@@ -1,0 +1,24 @@
+# Local SDK & Gradle environment
+local.properties
+.gradle/
+.idea/
+*.iml
+**/build/
+**/.cxx/
+
+# Large DCloud native SDK binaries (>100MB)
+SDK/libs/*.aar
+SDK/libs/*.jar
+
+# Build artifacts & signing keystores
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Auto-transpiled & synced from App/ by pack-android.ps1 (robocopy /MIR)
+uniappxnativepackage/uniappx/src/main/java/
+uniappxnativepackage/uniappx/src/main/assets/apps/
+uniappxnativepackage/cool-open-web/src/main/java/
+uniappxnativepackage/cool-vibrate/src/main/java/
+

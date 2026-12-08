@@ -1,0 +1,37 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.jetbrains.kotlin.android)
+    id 'io.dcloud.uts.kotlin'
+}
+
+android {
+    namespace 'uts.sdk.modules.coolVibrate'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 21
+        consumerProguardFiles "consumer-rules.pro"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+dependencies {
+    compileOnly fileTree(dir: '../../SDK/libs', include: rootProject.ext.wmsSdkAars)
+    compileOnly 'com.alibaba:fastjson:1.2.83'
+    compileOnly 'androidx.core:core-ktx:1.10.1'
+    compileOnly 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4'
+    compileOnly 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
+}
