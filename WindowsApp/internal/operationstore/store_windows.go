@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -33,45 +34,73 @@ type journal struct {
 	Events     []api.OperationEvent `json:"events"`
 }
 
+var storeMu sync.Mutex
+
 func Load(apiBaseURL, mobile string) ([]api.OperationEvent, error) {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+
 	name, err := path(apiBaseURL, mobile)
 	if err != nil {
 		return nil, err
 	}
-	encrypted, err := os.ReadFile(name)
+	stored, err := loadJournalFile(name)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			if bak, bakErr := loadJournalFile(name + ".bak"); bakErr == nil {
+				stored = bak
+			} else {
+				return nil, nil
+			}
+		} else if bak, bakErr := loadJournalFile(name + ".bak"); bakErr == nil {
+			stored = bak
+		} else {
+			return nil, err
 		}
-		return nil, err
-	}
-	plain, err := securestore.Open(encrypted)
-	if err != nil {
-		return nil, err
-	}
-	var stored journal
-	if err := json.Unmarshal(plain, &stored); err != nil {
-		return nil, err
 	}
 	if stored.Version != journalVersion || !sameScope(stored.APIBaseURL, stored.Mobile, apiBaseURL, mobile) {
 		return nil, nil
 	}
 	events := normalizeEvents(stored.Events, time.Now())
 	if len(events) != len(stored.Events) {
-		if err := Save(apiBaseURL, mobile, events); err != nil {
+		if err := saveLocked(name, apiBaseURL, mobile, events); err != nil {
 			return nil, err
 		}
 	}
 	return events, nil
 }
 
+func loadJournalFile(name string) (journal, error) {
+	encrypted, err := os.ReadFile(name)
+	if err != nil {
+		return journal{}, err
+	}
+	plain, err := securestore.Open(encrypted)
+	if err != nil {
+		return journal{}, err
+	}
+	var stored journal
+	if err := json.Unmarshal(plain, &stored); err != nil {
+		return journal{}, err
+	}
+	return stored, nil
+}
+
 func Save(apiBaseURL, mobile string, events []api.OperationEvent) error {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+
 	name, err := path(apiBaseURL, mobile)
 	if err != nil {
 		return err
 	}
+	return saveLocked(name, apiBaseURL, mobile, events)
+}
+
+func saveLocked(name, apiBaseURL, mobile string, events []api.OperationEvent) error {
 	events = normalizeEvents(events, time.Now())
 	if len(events) == 0 {
+		_ = os.Remove(name + ".bak")
 		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -87,6 +116,9 @@ func Save(apiBaseURL, mobile string, events []api.OperationEvent) error {
 	encrypted, err := securestore.Seal(data)
 	if err != nil {
 		return err
+	}
+	if existing, readErr := os.ReadFile(name); readErr == nil && len(existing) > 0 {
+		_ = atomicWrite(name+".bak", existing)
 	}
 	return atomicWrite(name, encrypted)
 }

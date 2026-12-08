@@ -39,8 +39,8 @@ func TestValidateFastOutboundRequestRejectsBrokenTimelineAndFuture(t *testing.T)
 }
 
 func TestFastOutboundDayUnixUsesLocalNaturalDay(t *testing.T) {
-	value := time.Date(2026, 8, 22, 18, 35, 17, 0, time.Local)
-	want := time.Date(2026, 8, 22, 0, 0, 0, 0, time.Local).Unix()
+	value := time.Date(2026, 8, 22, 18, 35, 17, 0, businessLocation())
+	want := time.Date(2026, 8, 22, 0, 0, 0, 0, businessLocation()).Unix()
 	if got := fastOutboundDayUnix(value); got != want {
 		t.Fatalf("day = %d, want %d", got, want)
 	}

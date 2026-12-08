@@ -150,25 +150,42 @@ func readPID(name string) (uint32, error) {
 	return uint32(value), nil
 }
 
-func visibleTopLevelWindow(pid uint32) (win.HWND, error) {
-	var target win.HWND
-	callback := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		if target != 0 {
+var (
+	enumWindowMu           sync.Mutex
+	enumWindowTargetPID    uint32
+	enumWindowResult       win.HWND
+	enumWindowCallbackOnce sync.Once
+	enumWindowCallbackPtr  uintptr
+)
+
+func getEnumWindowCallback() uintptr {
+	enumWindowCallbackOnce.Do(func() {
+		enumWindowCallbackPtr = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+			if enumWindowResult != 0 {
+				return 1
+			}
+			window := win.HWND(hwnd)
+			if !win.IsWindowVisible(window) {
+				return 1
+			}
+			var processID uint32
+			win.GetWindowThreadProcessId(window, &processID)
+			if processID == enumWindowTargetPID {
+				enumWindowResult = window
+			}
 			return 1
-		}
-		window := win.HWND(hwnd)
-		if !win.IsWindowVisible(window) {
-			return 1
-		}
-		var processID uint32
-		win.GetWindowThreadProcessId(window, &processID)
-		if processID == pid {
-			target = window
-		}
-		return 1
+		})
 	})
-	if err := windows.EnumWindows(callback, nil); err != nil {
+	return enumWindowCallbackPtr
+}
+
+func visibleTopLevelWindow(pid uint32) (win.HWND, error) {
+	enumWindowMu.Lock()
+	defer enumWindowMu.Unlock()
+	enumWindowTargetPID = pid
+	enumWindowResult = 0
+	if err := windows.EnumWindows(getEnumWindowCallback(), nil); err != nil {
 		return 0, err
 	}
-	return target, nil
+	return enumWindowResult, nil
 }

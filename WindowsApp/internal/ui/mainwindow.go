@@ -398,6 +398,7 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 	}
 	pages = append(pages, ui.systemPageWidget())
 	initialBounds := ui.initialMainWindowBounds()
+	envLabel, envTooltip, envColor := environmentBanner(cfg.APIBaseURL)
 	err := MainWindow{
 		AssignTo: &ui.window,
 		Title:    title,
@@ -438,6 +439,11 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 						Text: "展开或收起功能菜单", Shortcut: Shortcut{Modifiers: walk.ModControl, Key: walk.KeyM},
 						OnTriggered: ui.toggleSideMenu,
 					},
+					Separator{},
+					Action{
+						Text:        "检查更新",
+						OnTriggered: func() { ui.checkForWindowsUpdate(true) },
+					},
 				},
 			},
 		},
@@ -446,7 +452,7 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 				Layout: HBox{Spacing: 10},
 				Children: []Widget{
 					Label{Text: "正时 WMS", Font: Font{Family: "Microsoft YaHei UI", PointSize: 16, Bold: true}},
-					Label{Text: "线上生产环境", Font: Font{Family: "Microsoft YaHei UI", PointSize: 9, Bold: true}, TextColor: dangerTextColor(), ToolTipText: "当前所有业务操作直接访问生产数据"},
+					Label{Text: envLabel, Font: Font{Family: "Microsoft YaHei UI", PointSize: 9, Bold: true}, TextColor: envColor, ToolTipText: envTooltip},
 					Label{Text: cfg.APIBaseURL, TextColor: secondaryTextColor()},
 					HSpacer{},
 					Label{Text: session.Profile.Name, Font: Font{Family: "Microsoft YaHei UI", PointSize: 9, Bold: true}},
@@ -459,7 +465,9 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 						ui.saveWorkspaceState()
 						result.LoggedOut = true
 						_ = securestore.Delete()
-						guardedGo(func() { _ = session.Client.Logout(context.Background()) })
+						logoutCtx, logoutCancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+						_ = session.Client.Logout(logoutCtx)
+						logoutCancel()
 						ui.window.Close()
 					}},
 				},
@@ -591,6 +599,7 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 	})
 	ui.handleTabChanged()
 	ui.showRestoredOperationSummary()
+	ui.checkForWindowsUpdate(false)
 	ui.window.Run()
 	return result, nil
 }
@@ -736,9 +745,16 @@ func (ui *mainUI) closeTabAt(index int) {
 		walk.MsgBox(ui.window, "头像任务正在执行", "请先取消头像上传，或等待头像更新与线上回读完成后再关闭页面。", walk.MsgBoxIconInformation)
 		return
 	}
+	pageKey := ui.keyForTab(page)
 	if err := ui.tabs.Pages().RemoveAt(index); err != nil {
 		walk.MsgBox(ui.window, "无法关闭页面", err.Error(), walk.MsgBoxIconError)
 		return
+	}
+	if pageKey != "" {
+		ui.releasePage(pageKey)
+	}
+	if page != nil && !page.IsDisposed() {
+		page.Dispose()
 	}
 	ui.syncNavigationFromTab()
 	ui.saveWorkspaceState()
@@ -755,6 +771,9 @@ func (ui *mainUI) disposeDetachedTabs() {
 				s.tab.Dispose()
 			}
 		}
+	}
+	for key := range ui.initializedPages {
+		ui.releasePage(key)
 	}
 	if ui.tabs == nil {
 		return

@@ -23,17 +23,17 @@ func secondaryTextColor() walk.Color {
 }
 
 func successTextColor() walk.Color {
-	return successTextColor()
+	return accessibleStatusColor(walk.RGB(22, 101, 52))
 }
 
 func warningTextColor() walk.Color {
-	return warningTextColor()
+	return accessibleStatusColor(walk.RGB(180, 83, 9))
 }
 
 func dangerTextColor() walk.Color {
-	return dangerTextColor()
+	return accessibleStatusColor(walk.RGB(185, 28, 28))
 }
 
 func infoTextColor() walk.Color {
-	return infoTextColor()
+	return accessibleStatusColor(walk.RGB(29, 78, 216))
 }

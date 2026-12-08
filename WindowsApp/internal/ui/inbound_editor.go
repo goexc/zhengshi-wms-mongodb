@@ -685,7 +685,7 @@ func buildInboundReceiptRequest(state *inboundEditorUI) (api.InboundReceiptReque
 	receivingDate := int64(0)
 	dateText := strings.TrimSpace(state.planDate.Text())
 	if dateText != "" {
-		date, err := time.ParseInLocation("2006-01-02", dateText, time.Local)
+		date, err := time.ParseInLocation("2006-01-02", dateText, businessLocation())
 		if err != nil {
 			return api.InboundReceiptRequest{}, fmt.Errorf("预计入库日期必须使用 YYYY-MM-DD 格式")
 		}

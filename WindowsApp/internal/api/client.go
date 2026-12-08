@@ -14,17 +14,20 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type Client struct {
 	baseURL        string
+	mu             sync.RWMutex
 	token          string
 	http           *http.Client
 	logger         Logger
 	onUnauthorized func()
 	operationMu    sync.RWMutex
 	onOperation    OperationObserver
+	requestSeq     atomic.Uint64
 }
 
 type Logger interface {
@@ -751,9 +754,30 @@ func withOperationTimeout(ctx context.Context, timeout time.Duration) (context.C
 	return context.WithTimeout(ctx, timeout)
 }
 
-func (c *Client) SetToken(token string)                 { c.token = token }
-func (c *Client) SetLogger(logger Logger)               { c.logger = logger }
-func (c *Client) SetUnauthorizedHandler(handler func()) { c.onUnauthorized = handler }
+func (c *Client) SetToken(token string) {
+	c.mu.Lock()
+	c.token = token
+	c.mu.Unlock()
+}
+
+func (c *Client) SetLogger(logger Logger) {
+	c.mu.Lock()
+	c.logger = logger
+	c.mu.Unlock()
+}
+
+func (c *Client) SetUnauthorizedHandler(handler func()) {
+	c.mu.Lock()
+	c.onUnauthorized = handler
+	c.mu.Unlock()
+}
+
+func (c *Client) snapshotState() (string, Logger, func()) {
+	c.mu.RLock()
+	token, logger, onUnauthorized := c.token, c.logger, c.onUnauthorized
+	c.mu.RUnlock()
+	return token, logger, onUnauthorized
+}
 func (c *Client) SetOperationObserver(observer OperationObserver) {
 	c.operationMu.Lock()
 	c.onOperation = observer
@@ -1014,8 +1038,31 @@ func (c *Client) CreateOutbound(ctx context.Context, request OutboundOrderReques
 	return c.do(ctx, http.MethodPost, "/outbound", nil, request, nil)
 }
 
-func (c *Client) DeleteOutbound(ctx context.Context, orderID string) error {
+type OutboundRemovePreview struct {
+	ID                  string  `json:"id"`
+	Code                string  `json:"code"`
+	CustomerName        string  `json:"customer_name"`
+	Status              string  `json:"status"`
+	Allowed             bool    `json:"allowed"`
+	BlockReason         string  `json:"block_reason"`
+	PreviewToken        string  `json:"preview_token"`
+	TransactionCount    int64   `json:"transaction_count"`
+	ReceivableReduction float64 `json:"receivable_reduction"`
+}
+
+func (c *Client) PreviewDeleteOutbound(ctx context.Context, orderID string) (OutboundRemovePreview, error) {
+	var result OutboundRemovePreview
 	query := url.Values{"id": {strings.TrimSpace(orderID)}}
+	return result, c.do(ctx, http.MethodGet, "/outbound/remove-preview", query, nil, &result)
+}
+
+func (c *Client) DeleteOutbound(ctx context.Context, orderID string) error {
+	return c.DeleteOutboundWithToken(ctx, orderID, "")
+}
+
+func (c *Client) DeleteOutboundWithToken(ctx context.Context, orderID, previewToken string) error {
+	query := url.Values{"id": {strings.TrimSpace(orderID)}}
+	setTrimmedQuery(query, "preview_token", previewToken)
 	return c.do(ctx, http.MethodDelete, "/outbound", query, nil, nil)
 }
 
@@ -1227,7 +1274,7 @@ func (c *Client) request(ctx context.Context, method, path, target, contentType 
 	requestContext, cancel := withOperationTimeout(ctx, operationTimeout(method, path))
 	defer cancel()
 	started := time.Now()
-	requestID := fmt.Sprintf("%d", time.Now().UnixNano())
+	requestID := fmt.Sprintf("%d-%d", started.UnixNano(), c.requestSeq.Add(1))
 	observe := method != http.MethodGet && method != http.MethodHead && path != "/auth/login" && path != "/auth/logout"
 	if observe {
 		c.notifyOperation(OperationEvent{
@@ -1264,14 +1311,15 @@ func (c *Client) request(ctx context.Context, method, path, target, contentType 
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	if c.token != "" {
+	token, logger, onUnauthorized := c.snapshotState()
+	if token != "" {
 		// Existing Web client sends the raw JWT value, without a Bearer prefix.
-		req.Header.Set("Authorization", c.token)
+		req.Header.Set("Authorization", token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		if c.logger != nil {
-			c.logger.Printf("request_id=%s method=%s path=%s duration=%s result=network_error", requestID, method, path, time.Since(started))
+		if logger != nil {
+			logger.Printf("request_id=%s method=%s path=%s duration=%s result=network_error", requestID, method, path, time.Since(started))
 		}
 		return &TransportError{Err: err}
 	}
@@ -1284,15 +1332,15 @@ func (c *Client) request(ctx context.Context, method, path, target, contentType 
 	if err := json.Unmarshal(data, &env); err != nil {
 		return fmt.Errorf("服务返回了无法识别的响应（HTTP %d）", resp.StatusCode)
 	}
-	if c.logger != nil {
-		c.logger.Printf("request_id=%s method=%s path=%s http=%d code=%d duration=%s", requestID, method, path, resp.StatusCode, env.Code, time.Since(started))
+	if logger != nil {
+		logger.Printf("request_id=%s method=%s path=%s http=%d code=%d duration=%s", requestID, method, path, resp.StatusCode, env.Code, time.Since(started))
 	}
 	if env.Code != http.StatusOK {
 		if env.Msg == "" {
 			env.Msg = http.StatusText(env.Code)
 		}
-		if env.Code == http.StatusUnauthorized && c.onUnauthorized != nil {
-			c.onUnauthorized()
+		if env.Code == http.StatusUnauthorized && onUnauthorized != nil {
+			onUnauthorized()
 		}
 		return &BusinessError{Code: env.Code, Msg: env.Msg}
 	}

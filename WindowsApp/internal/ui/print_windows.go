@@ -197,6 +197,10 @@ func (printer *nativeDocumentPrinter) drawText(text string, pointSize, weight, g
 		if err := printer.newPage(); err != nil {
 			return err
 		}
+		// StartPage 会重置打印机 DC 状态，换页后必须重新选入字体与文本绘制属性
+		win.SelectObject(printer.hdc, win.HGDIOBJ(font))
+		win.SetBkMode(printer.hdc, win.TRANSPARENT)
+		win.SetTextColor(printer.hdc, win.RGB(0, 0, 0))
 		rect = win.RECT{Left: printer.left, Top: printer.y, Right: printer.right, Bottom: printer.bottom}
 	}
 	rect.Bottom = printer.y + height

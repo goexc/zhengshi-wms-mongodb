@@ -127,7 +127,7 @@ func TestParseRequiredReportDateUsesWebMidnightContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := time.Date(2026, 7, 31, 0, 0, 0, 0, time.Local).Unix()
+	want := time.Date(2026, 7, 31, 0, 0, 0, 0, businessLocation()).Unix()
 	if got != want {
 		t.Fatalf("date = %d, want %d", got, want)
 	}

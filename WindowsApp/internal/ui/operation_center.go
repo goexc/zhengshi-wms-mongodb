@@ -139,12 +139,10 @@ func (ui *mainUI) recordOperation(event api.OperationEvent) {
 	}
 	state.mu.Unlock()
 	ui.persistOperationJournal()
-	if ui.window != nil {
-		ui.window.Synchronize(func() {
-			ui.refreshOperationCenter()
-			ui.showOperationStatus(event)
-		})
-	}
+	safeSync(ui.window, func() {
+		ui.refreshOperationCenter()
+		ui.showOperationStatus(event)
+	})
 }
 
 func (ui *mainUI) persistOperationJournal() {
@@ -377,6 +375,10 @@ func operationModule(path string) string {
 		return "出库"
 	case "partner":
 		return "合作伙伴"
+	case "customer_acceptance":
+		return "客户承兑"
+	case "customer_invoice":
+		return "销售开票"
 	case "warehouse":
 		return "仓储结构"
 	case "admin":
@@ -400,6 +402,10 @@ func operationModuleKey(path string) string {
 		return "inbound"
 	case strings.HasPrefix(path, "/outbound"):
 		return "outbound"
+	case strings.HasPrefix(path, "/customer/acceptance"):
+		return "customer_acceptance"
+	case strings.HasPrefix(path, "/customer/invoice"):
+		return "customer_invoice"
 	case strings.HasPrefix(path, "/supplier"), strings.HasPrefix(path, "/customer"), strings.HasPrefix(path, "/carrier"):
 		return "partner"
 	case strings.HasPrefix(path, "/warehouse"):

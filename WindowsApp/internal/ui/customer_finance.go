@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,6 +22,7 @@ type customerFinanceUI struct {
 	customer      partnerDetail
 	table         *walk.TableView
 	balance       *walk.Label
+	creditBalance *walk.Label
 	info          *walk.Label
 	add           *walk.PushButton
 	refresh       *walk.PushButton
@@ -143,12 +145,13 @@ func (ui *mainUI) customerFinancePageWidget(state *customerFinanceUI) TabPage {
 			},
 			GroupBox{
 				Title:  "客户摘要",
-				Layout: Grid{Columns: 8, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
+				Layout: Grid{Columns: 10, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
 					Label{Text: "客户名称"}, Label{Text: displayMaterialValue(state.customer.Name), Font: Font{Bold: true}},
 					Label{Text: "客户编号"}, Label{Text: displayMaterialValue(state.customer.Code)},
 					Label{Text: "客户状态"}, Label{Text: displayMaterialValue(state.customer.Status)},
 					Label{Text: "当前应收"}, Label{AssignTo: &state.balance, Text: fmt.Sprintf("%.2f 元", state.customer.ReceivableValue), Font: Font{Bold: true}, Accessibility: Accessibility{Name: "客户当前应收余额"}},
+					Label{Text: "预收/贷项"}, Label{AssignTo: &state.creditBalance, Text: fmt.Sprintf("%s 元", displayMaterialValue(state.customer.CreditBalance)), Font: Font{Bold: true}, Accessibility: Accessibility{Name: "客户预收或贷项余额"}},
 				},
 			},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
@@ -238,7 +241,7 @@ func (ui *mainUI) loadCustomerFinanceTransactions() {
 		if ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.customerFinance || generation != state.generation || state.table == nil {
 				return
 			}
@@ -369,6 +372,12 @@ func (ui *mainUI) addCustomerFinanceTransaction() {
 		return
 	}
 	_ = state.date.SetDate(time.Now())
+	state.dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if state.busy {
+			*canceled = true
+			walk.MsgBox(state.dlg, "正在提交", "客户交易正在提交中，请等待线上响应完成后再关闭窗口。", walk.MsgBoxIconInformation)
+		}
+	})
 	state.dlg.Disposing().Attach(func() {
 		state.closed.Store(true)
 		state.cancel()
@@ -539,15 +548,15 @@ func (ui *mainUI) submitCustomerFinanceTransaction(state *customerTransactionDia
 		_ = state.date.SetFocus()
 		return
 	}
-	transactionTime := time.Date(transactionDate.Year(), transactionDate.Month(), transactionDate.Day(), 0, 0, 0, 0, time.Local)
+	transactionTime := time.Date(transactionDate.Year(), transactionDate.Month(), transactionDate.Day(), 0, 0, 0, 0, businessLocation())
 	if transactionTime.After(time.Now()) {
 		state.info.SetText("交易日期不能晚于今天。")
 		_ = state.date.SetFocus()
 		return
 	}
 	amount, err := strconv.ParseFloat(strings.TrimSpace(state.amount.Text()), 64)
-	if err != nil || amount <= 0 {
-		state.info.SetText("交易金额必须是大于 0 的数字。")
+	if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+		state.info.SetText("交易金额必须是大于 0 的有效数字。")
 		_ = state.amount.SetFocus()
 		return
 	}
@@ -568,18 +577,23 @@ func (ui *mainUI) submitCustomerFinanceTransaction(state *customerTransactionDia
 	state.submit.SetText("正在提交……")
 	state.info.SetText("正在提交线上交易；请求不会自动重试……")
 	guardedGo(func() {
-		requestErr := ui.session.Client.AddCustomerTransaction(state.ctx, request)
+		// 使用独立上下文避免窗口关闭时中断已发出入账请求
+		requestErr := ui.session.Client.AddCustomerTransaction(context.Background(), request)
 		if state.closed.Load() {
 			return
 		}
-		state.dlg.Synchronize(func() {
+		safeSync(state.dlg, func() {
 			if state.closed.Load() {
 				return
 			}
 			state.submit.SetText("核对并提交")
 			setCustomerTransactionDialogEnabled(state, true)
 			if requestErr != nil {
-				state.info.SetText("交易提交未确认：" + requestFailureText(requestErr) + "。请先刷新流水；再次提交将沿用原幂等键。")
+				if isDeterministicClientError(requestErr) {
+					state.info.SetText("交易被服务端拒绝：" + requestFailureText(requestErr) + "。请修正后重试。")
+				} else {
+					state.info.SetText("交易提交未确认：" + requestFailureText(requestErr) + "。请先刷新流水；再次提交将沿用原幂等键。")
+				}
 				return
 			}
 			state.info.SetText("交易提交成功，正在刷新流水和客户余额……")
@@ -606,7 +620,7 @@ func (ui *mainUI) refreshCustomerFinanceBalance() {
 		if ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.customerFinance || state.balance == nil {
 				return
 			}
@@ -617,6 +631,9 @@ func (ui *mainUI) refreshCustomerFinanceBalance() {
 			}
 			state.customer = customerPartnerRow(customer).Detail
 			state.balance.SetText(fmt.Sprintf("%.2f 元", state.customer.ReceivableValue))
+			if state.creditBalance != nil {
+				state.creditBalance.SetText(fmt.Sprintf("%s 元", displayMaterialValue(state.customer.CreditBalance)))
+			}
 		})
 	})
 }

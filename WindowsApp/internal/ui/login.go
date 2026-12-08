@@ -97,6 +97,7 @@ func Login(cfg *config.Config) (*Session, bool) {
 		})
 	}
 
+	envLabel, envTooltip, envColor := environmentBanner(cfg.APIBaseURL)
 	err := Dialog{
 		AssignTo:      &dlg,
 		Title:         "登录 · 正时 WMS",
@@ -112,8 +113,8 @@ func Login(cfg *config.Config) (*Session, bool) {
 				Title:  "连接环境",
 				Layout: VBox{Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 6},
 				Children: []Widget{
-					Label{Text: "线上生产环境", Font: Font{Family: "Microsoft YaHei UI", PointSize: 9, Bold: true}, TextColor: dangerTextColor()},
-					Label{Text: "登录后将直接读取和操作生产数据，请确认账号与操作内容。", TextColor: secondaryTextColor()},
+					Label{Text: envLabel, Font: Font{Family: "Microsoft YaHei UI", PointSize: 9, Bold: true}, TextColor: envColor},
+					Label{Text: envTooltip, TextColor: secondaryTextColor()},
 				},
 			},
 			GroupBox{

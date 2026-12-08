@@ -191,8 +191,15 @@ func (ui *mainUI) loadDashboard() {
 					total = page.Total
 				case "outbound":
 					var page api.OutboundPage
+					isPack, isWeigh := -1, -1
+					switch spec.Status {
+					case "待打包":
+						isPack = 0
+					case "待称重":
+						isWeigh = 0
+					}
 					page, err = ui.session.Client.OutboundOrders(ctx, 1, 10, api.OutboundFilters{
-						Status: spec.Status, IsPack: -1, IsWeigh: -1,
+						Status: spec.Status, IsPack: isPack, IsWeigh: isWeigh,
 					})
 					total = page.Total
 				default:
@@ -211,7 +218,7 @@ func (ui *mainUI) loadDashboard() {
 			if ctx.Err() != nil {
 				return
 			}
-			ui.window.Synchronize(func() {
+			safeSync(ui.window, func() {
 				if state != ui.dashboard || generation != state.generation || result.index >= len(state.cards) {
 					return
 				}
@@ -231,7 +238,7 @@ func (ui *mainUI) loadDashboard() {
 		if ctx.Err() != nil {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.dashboard || generation != state.generation {
 				return
 			}

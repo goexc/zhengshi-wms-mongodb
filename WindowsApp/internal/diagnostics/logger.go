@@ -133,6 +133,9 @@ func (l *Logger) Printf(format string, args ...any) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.file == nil {
+		return
+	}
 	l.rotateDuringRun()
 	l.log.Printf(format, args...)
 }
@@ -161,10 +164,20 @@ func (l *Logger) rotateDuringRun() {
 }
 
 func (l *Logger) Close() error {
-	if l == nil || l.file == nil {
+	if l == nil {
 		return nil
 	}
-	return l.file.Close()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file == nil {
+		return nil
+	}
+	err := l.file.Close()
+	l.file = nil
+	if l.log != nil {
+		l.log.SetOutput(io.Discard)
+	}
+	return err
 }
 
 func IncidentID() string {

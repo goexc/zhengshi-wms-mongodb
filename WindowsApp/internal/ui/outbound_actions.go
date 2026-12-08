@@ -145,7 +145,17 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 		walk.MsgBox(owner, "确认出库窗口错误", err.Error(), walk.MsgBoxIconError)
 		return false
 	}
+	var submitting bool
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if submitting {
+			*canceled = true
+			walk.MsgBox(dlg, "正在提交", "确认出库请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+		}
+	})
 	submit.Clicked().Attach(func() {
+		if submitting {
+			return
+		}
 		operationTime, parseErr := parseOperationTime(timeEdit.Text())
 		if parseErr != nil {
 			walk.MsgBox(dlg, "确认时间格式错误", parseErr.Error(), walk.MsgBoxIconWarning)
@@ -171,6 +181,7 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 		) != walk.DlgCmdYes {
 			return
 		}
+		submitting = true
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -179,7 +190,8 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 				preflightErr = fmt.Errorf("服务端最新状态为“%s”，已停止提交", current.Status)
 			}
 			if preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText("核对并提交")
 					walk.MsgBox(dlg, "提交前刷新失败", preflightErr.Error(), walk.MsgBoxIconWarning)
@@ -187,7 +199,8 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 				return
 			}
 			if preflightErr = validateCurrentAllocationAvailability(client, request); preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText("核对并提交")
 					walk.MsgBox(dlg, "库存已变化", preflightErr.Error(), walk.MsgBoxIconWarning)
@@ -199,8 +212,15 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 			if requestErr == nil {
 				verifyErr = verifyOutboundStatus(client, order.Code, "待拣货")
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				submitting = false
 				if requestErr != nil {
+					if isDeterministicClientError(requestErr) {
+						submit.SetEnabled(true)
+						submit.SetText("核对并提交")
+						walk.MsgBox(dlg, "提交未通过", requestErr.Error(), walk.MsgBoxIconWarning)
+						return
+					}
 					walk.MsgBox(dlg, "操作结果未知", unknownWriteResultMessage(requestErr), walk.MsgBoxIconError)
 					dlg.Cancel()
 					return
@@ -374,7 +394,17 @@ func showOutboundTimeAction(
 		walk.MsgBox(owner, title+"窗口错误", err.Error(), walk.MsgBoxIconError)
 		return false
 	}
+	var submitting bool
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if submitting {
+			*canceled = true
+			walk.MsgBox(dlg, "正在提交", title+"请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+		}
+	})
 	submit.Clicked().Attach(func() {
+		if submitting {
+			return
+		}
 		operationTime, parseErr := parseOperationTime(timeEdit.Text())
 		if parseErr != nil {
 			walk.MsgBox(dlg, timeLabel+"格式错误", parseErr.Error(), walk.MsgBoxIconWarning)
@@ -388,6 +418,7 @@ func showOutboundTimeAction(
 		) != walk.DlgCmdYes {
 			return
 		}
+		submitting = true
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -396,7 +427,8 @@ func showOutboundTimeAction(
 				preflightErr = fmt.Errorf("服务端最新状态为“%s”，已停止提交", current.Status)
 			}
 			if preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText(title)
 					walk.MsgBox(dlg, "提交前刷新失败", preflightErr.Error(), walk.MsgBoxIconWarning)
@@ -408,8 +440,15 @@ func showOutboundTimeAction(
 			if requestErr == nil {
 				verifyErr = verifyOutboundStatus(client, order.Code, targetStatus)
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				submitting = false
 				if requestErr != nil {
+					if isDeterministicClientError(requestErr) {
+						submit.SetEnabled(true)
+						submit.SetText(title)
+						walk.MsgBox(dlg, "提交未通过", requestErr.Error(), walk.MsgBoxIconWarning)
+						return
+					}
 					walk.MsgBox(dlg, "操作结果未知", unknownWriteResultMessage(requestErr), walk.MsgBoxIconError)
 					dlg.Cancel()
 					return
@@ -510,6 +549,13 @@ func ShowOutboundWeigh(owner walk.Form, client *api.Client, order api.OutboundOr
 		if walk.MsgBox(dlg, "确认线上称重", fmt.Sprintf("出库单：%s\r\n物料：%d 项\r\n\r\n是否提交？", order.Code, len(materials)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 			return
 		}
+		submitting := true
+		dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+			if submitting {
+				*canceled = true
+				walk.MsgBox(dlg, "正在提交", "称重请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+			}
+		})
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -518,7 +564,8 @@ func ShowOutboundWeigh(owner walk.Form, client *api.Client, order api.OutboundOr
 				preflightErr = fmt.Errorf("服务端最新状态为“%s”，已停止提交", current.Status)
 			}
 			if preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText("核对并提交")
 					walk.MsgBox(dlg, "提交前刷新失败", preflightErr.Error(), walk.MsgBoxIconWarning)
@@ -530,8 +577,15 @@ func ShowOutboundWeigh(owner walk.Form, client *api.Client, order api.OutboundOr
 			if requestErr == nil {
 				verifyErr = verifyOutboundStatus(client, order.Code, "已称重")
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				submitting = false
 				if requestErr != nil {
+					if isDeterministicClientError(requestErr) {
+						submit.SetEnabled(true)
+						submit.SetText("核对并提交")
+						walk.MsgBox(dlg, "提交未通过", requestErr.Error(), walk.MsgBoxIconWarning)
+						return
+					}
 					walk.MsgBox(dlg, "操作结果未知", unknownWriteResultMessage(requestErr), walk.MsgBoxIconError)
 					dlg.Cancel()
 					return
@@ -639,6 +693,13 @@ func ShowOutboundDeparture(owner walk.Form, client *api.Client, order api.Outbou
 		), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 			return
 		}
+		submitting := true
+		dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+			if submitting {
+				*canceled = true
+				walk.MsgBox(dlg, "正在提交", "出库发货请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+			}
+		})
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -647,7 +708,8 @@ func ShowOutboundDeparture(owner walk.Form, client *api.Client, order api.Outbou
 				preflightErr = fmt.Errorf("服务端最新状态为“%s”，已停止提交", current.Status)
 			}
 			if preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText("核对并提交")
 					walk.MsgBox(dlg, "提交前刷新失败", preflightErr.Error(), walk.MsgBoxIconWarning)
@@ -659,8 +721,15 @@ func ShowOutboundDeparture(owner walk.Form, client *api.Client, order api.Outbou
 			if requestErr == nil {
 				verifyErr = verifyOutboundStatus(client, order.Code, "已出库")
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				submitting = false
 				if requestErr != nil {
+					if isDeterministicClientError(requestErr) {
+						submit.SetEnabled(true)
+						submit.SetText("核对并提交")
+						walk.MsgBox(dlg, "提交未通过", requestErr.Error(), walk.MsgBoxIconWarning)
+						return
+					}
 					walk.MsgBox(dlg, "操作结果未知", unknownWriteResultMessage(requestErr), walk.MsgBoxIconError)
 					dlg.Cancel()
 					return
@@ -690,41 +759,65 @@ func ShowOutboundReceipt(owner walk.Form, client *api.Client, order api.Outbound
 	var dlg *walk.Dialog
 	var timeEdit, fileEdit *walk.LineEdit
 	var submit *walk.PushButton
-	var filePath string
+	var filePaths []string
 	var success bool
+	updateAttachmentDisplay := func() {
+		if len(filePaths) == 0 {
+			fileEdit.SetText("")
+			return
+		}
+		names := make([]string, 0, len(filePaths))
+		for _, p := range filePaths {
+			names = append(names, filepath.Base(p))
+		}
+		fileEdit.SetText(fmt.Sprintf("已选 %d 张：%s", len(names), strings.Join(names, "、")))
+	}
 	err := Dialog{
 		AssignTo: &dlg,
 		Title:    "确认签收 - " + order.Code,
-		MinSize:  Size{Width: 620, Height: 310},
-		Size:     Size{Width: 700, Height: 350},
+		MinSize:  Size{Width: 640, Height: 320},
+		Size:     Size{Width: 740, Height: 360},
 		Layout:   VBox{Margins: Margins{Left: 18, Top: 16, Right: 18, Bottom: 16}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: "线上写操作", Font: Font{Bold: true}, TextColor: walk.RGB(190, 45, 35)},
-			Composite{Layout: Grid{Columns: 3, Spacing: 8}, Children: []Widget{
+			Composite{Layout: Grid{Columns: 4, Spacing: 8}, Children: []Widget{
 				Label{Text: "签收时间"},
 				LineEdit{
-					AssignTo: &timeEdit, Text: time.Now().Format("2006-01-02 15:04:05"),
-					ColumnSpan: 2,
+					AssignTo: &timeEdit, Text: time.Now().In(businessLocation()).Format("2006-01-02 15:04:05"),
+					ColumnSpan: 3,
 				},
 				Label{Text: "签收附件"},
-				LineEdit{AssignTo: &fileEdit, ReadOnly: true, CueBanner: "可选，支持常见图片格式"},
-				PushButton{Text: "选择图片", OnClicked: func() {
+				LineEdit{AssignTo: &fileEdit, ReadOnly: true, CueBanner: "可选，支持多选图片附件"},
+				PushButton{Text: "添加图片", OnClicked: func() {
 					fileDialog := new(walk.FileDialog)
-					fileDialog.Title = "选择签收附件"
+					fileDialog.Title = "选择签收附件（支持多选）"
 					fileDialog.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif"
-					ok, openErr := fileDialog.ShowOpen(dlg)
+					ok, openErr := fileDialog.ShowOpenMultiple(dlg)
 					if openErr != nil {
 						walk.MsgBox(dlg, "无法选择文件", openErr.Error(), walk.MsgBoxIconError)
 						return
 					}
-					if !ok {
+					if !ok || len(fileDialog.FilePaths) == 0 {
 						return
 					}
-					filePath = fileDialog.FilePath
-					fileEdit.SetText(filepath.Base(filePath))
+					existing := make(map[string]bool, len(filePaths))
+					for _, p := range filePaths {
+						existing[p] = true
+					}
+					for _, p := range fileDialog.FilePaths {
+						if !existing[p] {
+							filePaths = append(filePaths, p)
+							existing[p] = true
+						}
+					}
+					updateAttachmentDisplay()
+				}},
+				PushButton{Text: "清空", OnClicked: func() {
+					filePaths = nil
+					updateAttachmentDisplay()
 				}},
 			}},
-			Label{Text: "若选择附件，将先调用现有图片上传接口，再提交签收。写请求不会自动重试。", TextColor: secondaryTextColor()},
+			Label{Text: "若选择附件，将依次上传所有图片后提交签收（与原附件自动合并）。写请求不会自动重试。", TextColor: secondaryTextColor()},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
 				HSpacer{},
 				PushButton{Text: "取消", OnClicked: func() { dlg.Cancel() }},
@@ -736,21 +829,33 @@ func ShowOutboundReceipt(owner walk.Form, client *api.Client, order api.Outbound
 		walk.MsgBox(owner, "签收窗口错误", err.Error(), walk.MsgBoxIconError)
 		return false
 	}
+	var submitting bool
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if submitting {
+			*canceled = true
+			walk.MsgBox(dlg, "正在提交", "签收请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+		}
+	})
 	submit.Clicked().Attach(func() {
+		if submitting {
+			return
+		}
 		operationTime, parseErr := parseOperationTime(timeEdit.Text())
 		if parseErr != nil {
 			walk.MsgBox(dlg, "签收时间格式错误", parseErr.Error(), walk.MsgBoxIconWarning)
 			return
 		}
 		attachment := "无"
-		if filePath != "" {
-			attachment = filepath.Base(filePath)
+		if len(filePaths) > 0 {
+			attachment = fmt.Sprintf("%d 张图片", len(filePaths))
 		}
+		selectedFiles := append([]string(nil), filePaths...)
 		if walk.MsgBox(dlg, "确认线上签收", fmt.Sprintf(
 			"出库单：%s\r\n签收附件：%s\r\n\r\n是否提交？", order.Code, attachment,
 		), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 			return
 		}
+		submitting = true
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -759,21 +864,23 @@ func ShowOutboundReceipt(owner walk.Form, client *api.Client, order api.Outbound
 				preflightErr = fmt.Errorf("服务端最新状态为“%s”，已停止提交", current.Status)
 			}
 			if preflightErr != nil {
-				dlg.Synchronize(func() {
+				safeSync(dlg, func() {
+					submitting = false
 					submit.SetEnabled(true)
 					submit.SetText("核对并提交")
 					walk.MsgBox(dlg, "提交前刷新失败", preflightErr.Error(), walk.MsgBoxIconWarning)
 				})
 				return
 			}
-			annex := make([]string, 0, 1)
+			annex := make([]string, 0, len(selectedFiles))
 			var requestErr error
-			if filePath != "" {
+			for _, fp := range selectedFiles {
 				var imageURL string
-				imageURL, requestErr = client.UploadImage(context.Background(), filePath)
-				if requestErr == nil {
-					annex = append(annex, imageURL)
+				imageURL, requestErr = client.UploadImage(context.Background(), fp)
+				if requestErr != nil {
+					break
 				}
+				annex = append(annex, imageURL)
 			}
 			if requestErr == nil {
 				requestErr = client.ReceiptOutbound(context.Background(), api.OutboundReceiptRequest{
@@ -784,8 +891,15 @@ func ShowOutboundReceipt(owner walk.Form, client *api.Client, order api.Outbound
 			if requestErr == nil {
 				verifyErr = verifyOutboundStatus(client, order.Code, "已签收")
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				submitting = false
 				if requestErr != nil {
+					if isDeterministicClientError(requestErr) {
+						submit.SetEnabled(true)
+						submit.SetText("核对并提交")
+						walk.MsgBox(dlg, "提交未通过", requestErr.Error(), walk.MsgBoxIconWarning)
+						return
+					}
 					walk.MsgBox(dlg, "操作结果未知", unknownWriteResultMessage(requestErr), walk.MsgBoxIconError)
 					dlg.Cancel()
 					return
@@ -803,7 +917,7 @@ func ShowOutboundReceipt(owner walk.Form, client *api.Client, order api.Outbound
 }
 
 func parseOperationTime(text string) (int64, error) {
-	value, err := time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(text), time.Local)
+	value, err := time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(text), businessLocation())
 	if err != nil {
 		return 0, fmt.Errorf("请使用 YYYY-MM-DD HH:mm:ss")
 	}

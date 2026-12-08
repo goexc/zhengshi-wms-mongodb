@@ -275,9 +275,10 @@ func ReceiveInbound(owner walk.Form, client *api.Client, receipt api.InboundRece
 	var dependencyCancel context.CancelFunc
 	var closed atomic.Bool
 	quantityEdits := make([]*walk.LineEdit, len(receipt.Materials))
+	envText, _, envColor := environmentBanner(client.BaseURL())
 	children := []Widget{
-		Label{Text: "线上生产环境写操作", Font: Font{Bold: true}, TextColor: walk.RGB(190, 45, 35)},
-		Label{Text: "入库单：" + receipt.Code + "。提交后会实际增加线上库存。"},
+		Label{Text: envText + "写操作", Font: Font{Bold: true}, TextColor: envColor},
+		Label{Text: "入库单：" + receipt.Code + "。提交后会实际增加当前服务库存。"},
 		Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
 			Label{
 				AssignTo: &dependencyLabel, Text: "正在加载仓储位置和承运商……",
@@ -316,9 +317,15 @@ func ReceiveInbound(owner walk.Form, client *api.Client, receipt api.InboundRece
 			LineEdit{AssignTo: &quantityEdits[index], Text: "0"},
 		)
 	}
-	children = append(children, Composite{
-		Layout:   Grid{Columns: 2, Spacing: 8},
-		Children: materialGrid,
+	children = append(children, ScrollView{
+		StretchFactor: 1,
+		Layout:        VBox{MarginsZero: true},
+		Children: []Widget{
+			Composite{
+				Layout:   Grid{Columns: 2, Spacing: 8},
+				Children: materialGrid,
+			},
+		},
 	})
 	children = append(children, Composite{Layout: HBox{}, Children: []Widget{
 		HSpacer{},

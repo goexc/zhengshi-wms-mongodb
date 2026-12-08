@@ -97,7 +97,7 @@ func (state *fastOutboundUI) summary() (quantity, amount float64, unpriced int) 
 }
 
 func (ui *mainUI) fastOutboundPageWidget(state *fastOutboundUI) TabPage {
-	dateMin := time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local)
+	dateMin := time.Date(2000, 1, 1, 0, 0, 0, 0, businessLocation())
 	dateMax := time.Now().AddDate(1, 0, 0)
 	return TabPage{
 		AssignTo: &state.tab,
@@ -480,7 +480,7 @@ func fastOutboundDayUnix(value time.Time) int64 {
 	if value.IsZero() {
 		return 0
 	}
-	return time.Date(value.Year(), value.Month(), value.Day(), 0, 0, 0, 0, time.Local).Unix()
+	return time.Date(value.Year(), value.Month(), value.Day(), 0, 0, 0, 0, businessLocation()).Unix()
 }
 
 func buildFastOutboundRequest(state *fastOutboundUI, now time.Time) (api.FastOutboundRequest, int, error) {

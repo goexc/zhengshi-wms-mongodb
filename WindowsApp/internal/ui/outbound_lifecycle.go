@@ -23,23 +23,29 @@ func (ui *mainUI) deleteSelectedOutbound() {
 		walk.MsgBox(ui.window, "当前不可删除", "Windows 客户端只允许删除仍处于“预发货”的出库单。", walk.MsgBoxIconWarning)
 		return
 	}
-	message := fmt.Sprintf("即将删除线上预发货单：\r\n\r\n单号：%s\r\n类型：%s\r\n金额：%.3f\r\n\r\n删除后不可在客户端撤销。是否继续？", order.Code, order.Type, order.TotalAmount)
+	message := fmt.Sprintf("即将删除线上预发货单：\r\n\r\n单号：%s\r\n类型：%s\r\n金额：%.3f\r\n\r\n提交前会先拉取服务端删除预览令牌以防并发状态变化。是否继续？", order.Code, order.Type, order.TotalAmount)
 	if walk.MsgBox(ui.window, "确认删除预发货单", message, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 		return
 	}
-	ui.setOutboundOperationBusy(true, "正在重新读取出库单状态……")
+	ui.setOutboundOperationBusy(true, "正在获取删除预览并校验状态……")
 	guardedGo(func() {
-		current, found, err := ui.session.Client.FindOutbound(context.Background(), order.ID, order.Code)
+		preview, err := ui.session.Client.PreviewDeleteOutbound(context.Background(), order.ID)
 		if err == nil {
 			switch {
-			case !found:
-				err = fmt.Errorf("出库单已不存在，请刷新列表")
-			case !canDeleteOutbound(current):
-				err = fmt.Errorf("出库单状态已变为“%s”，客户端已停止删除", current.Status)
+			case !preview.Allowed:
+				reason := strings.TrimSpace(preview.BlockReason)
+				if reason == "" {
+					reason = "服务端当前不允许删除该出库单"
+				}
+				err = fmt.Errorf("%s", reason)
+			case strings.TrimSpace(preview.Status) != "预发货":
+				err = fmt.Errorf("出库单状态已变为“%s”，客户端已停止删除", preview.Status)
+			case strings.TrimSpace(preview.PreviewToken) == "":
+				err = fmt.Errorf("服务端未返回删除预览令牌，已停止删除")
 			}
 		}
 		if err == nil {
-			err = ui.session.Client.DeleteOutbound(context.Background(), current.ID)
+			err = ui.session.Client.DeleteOutboundWithToken(context.Background(), order.ID, preview.PreviewToken)
 		}
 		serverAccepted := err == nil
 		var verifyErr error
@@ -50,7 +56,7 @@ func (ui *mainUI) deleteSelectedOutbound() {
 				verifyErr = fmt.Errorf("删除后仍查询到该出库单")
 			}
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if ui.outbound == nil {
 				return
 			}
@@ -63,9 +69,9 @@ func (ui *mainUI) deleteSelectedOutbound() {
 			ui.loadOutbound()
 			ui.loadDashboard()
 			if verifyErr != nil {
-				message := "服务端已返回删除成功，但在线复核失败：" + verifyErr.Error() + "。请勿重复删除，刷新列表后人工核对。"
-				ui.outbound.actionHint.SetText(message)
-				walk.MsgBox(ui.window, "删除后复核失败", message, walk.MsgBoxIconWarning)
+				msg := "服务端已返回删除成功，但在线复核失败：" + verifyErr.Error() + "。请勿重复删除，刷新列表后人工核对。"
+				ui.outbound.actionHint.SetText(msg)
+				walk.MsgBox(ui.window, "删除后复核失败", msg, walk.MsgBoxIconWarning)
 				return
 			}
 			ui.notifyStatusSuccess("预发货单 " + order.Code + " 已删除，并完成线上回读复核。")

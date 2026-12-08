@@ -12,12 +12,33 @@ const (
 	mainWindowDefaultHeight = 840
 )
 
+func primarySystemDPI() int {
+	hdc := win.GetDC(0)
+	if hdc == 0 {
+		return 96
+	}
+	defer win.ReleaseDC(0, hdc)
+	dpi := int(win.GetDeviceCaps(hdc, win.LOGPIXELSX))
+	if dpi < 96 {
+		return 96
+	}
+	return dpi
+}
+
+func scalePixelsTo96DPI(px, dpi int) int {
+	if dpi <= 96 {
+		return px
+	}
+	return walk.IntTo96DPI(px, dpi)
+}
+
 func virtualDesktopBounds() walk.Rectangle {
+	dpi := primarySystemDPI()
 	bounds := walk.Rectangle{
-		X:      int(win.GetSystemMetrics(win.SM_XVIRTUALSCREEN)),
-		Y:      int(win.GetSystemMetrics(win.SM_YVIRTUALSCREEN)),
-		Width:  int(win.GetSystemMetrics(win.SM_CXVIRTUALSCREEN)),
-		Height: int(win.GetSystemMetrics(win.SM_CYVIRTUALSCREEN)),
+		X:      scalePixelsTo96DPI(int(win.GetSystemMetrics(win.SM_XVIRTUALSCREEN)), dpi),
+		Y:      scalePixelsTo96DPI(int(win.GetSystemMetrics(win.SM_YVIRTUALSCREEN)), dpi),
+		Width:  scalePixelsTo96DPI(int(win.GetSystemMetrics(win.SM_CXVIRTUALSCREEN)), dpi),
+		Height: scalePixelsTo96DPI(int(win.GetSystemMetrics(win.SM_CYVIRTUALSCREEN)), dpi),
 	}
 	if bounds.Width <= 0 || bounds.Height <= 0 {
 		return walk.Rectangle{Width: 1920, Height: 1080}

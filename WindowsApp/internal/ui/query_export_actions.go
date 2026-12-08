@@ -200,7 +200,7 @@ func (ui *mainUI) exportOutboundQuery() {
 		stage = outboundStages[index]
 	}
 	filters := api.OutboundFilters{
-		Code: state.search.Text(), Status: stage.Status, IsPack: stage.IsPack, IsWeigh: stage.IsWeigh,
+		Code: state.search.Text(), Model: state.model.Text(), Status: stage.Status, IsPack: stage.IsPack, IsWeigh: stage.IsWeigh,
 		SupplierID: selectedOptionID(state.supplier, state.supplierOptions), CustomerID: selectedOptionID(state.customer, state.customerOptions),
 		StartTime: startTime, EndTime: endTime,
 	}

@@ -6,12 +6,15 @@ import (
 	"zhengshi-wms-windowsapp/internal/api"
 )
 
-func TestOutboundCreateTypesExcludeBrokenReturnContract(t *testing.T) {
-	if stringIndex(outboundCreateTypes, "退货出库") >= 0 {
-		t.Fatal("return outbound must stay hidden until the existing supplier/customer contract is consistent")
+func TestOutboundCreateTypesIncludeReturnOutboundContract(t *testing.T) {
+	if stringIndex(outboundCreateTypes, "退货出库") < 0 {
+		t.Fatal("return outbound should be enabled now that the supplier/customer contract is aligned")
 	}
-	if !outboundTypeRequiresCustomer("销售出库") || outboundTypeRequiresCustomer("报废出库") {
+	if !outboundTypeRequiresCustomer("销售出库") || outboundTypeRequiresCustomer("报废出库") || outboundTypeRequiresCustomer("退货出库") {
 		t.Fatal("customer requirement does not match outbound add logic")
+	}
+	if !outboundTypeRequiresSupplier("退货出库") || outboundTypeRequiresSupplier("销售出库") {
+		t.Fatal("supplier requirement does not match outbound add logic")
 	}
 }
 

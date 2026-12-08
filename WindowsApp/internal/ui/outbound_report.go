@@ -394,7 +394,7 @@ func parseRequiredReportDate(text, field string) (int64, error) {
 	if text == "" {
 		return 0, fmt.Errorf("%s不能为空。", field)
 	}
-	value, err := time.ParseInLocation("2006-01-02", text, time.Local)
+	value, err := time.ParseInLocation("2006-01-02", text, businessLocation())
 	if err != nil {
 		return 0, fmt.Errorf("%s格式错误，请使用 YYYY-MM-DD。", field)
 	}

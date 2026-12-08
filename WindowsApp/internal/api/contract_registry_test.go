@@ -21,13 +21,14 @@ func TestWindowsClientCriticalRoutesRemainRegistered(t *testing.T) {
 
 	required := []string{
 		"POST /auth/login", "POST /auth/logout",
+		"GET /app/version/check",
 		"GET /account/profile", "PATCH /account/avatar", "PATCH /account/password", "GET /account/menu",
 		"GET /material", "GET /material/info", "GET /material/category", "POST /material", "PUT /material", "POST /material/category", "PUT /material/category", "GET /material/price",
 		"GET /material/new_delivery", "POST /material/new_delivery/quote/export", "POST /material/new_delivery/rebuild", "GET /material/new_delivery/rebuild/latest", "GET /material/new_delivery/rebuild/tasks",
 		"GET /material/quote", "GET /material/quote/info", "POST /material/quote", "PUT /material/quote", "POST /material/quote/submit", "POST /material/quote/price", "PATCH /material/quote/void", "POST /material/quote/export",
 		"GET /inventory", "GET /inventory/record", "GET /inventory/list",
 		"GET /inbound/receipt", "POST /inbound/receipt", "PUT /inbound/receipt", "DELETE /inbound/receipt", "PATCH /inbound/receipt/check", "GET /inbound/receipt/receive", "POST /inbound/receipt/receive",
-		"GET /outbound/page", "GET /outbound/materials", "POST /outbound", "DELETE /outbound", "PATCH /outbound/confirm", "PATCH /outbound/pick", "PATCH /outbound/pack", "PATCH /outbound/weigh", "PATCH /outbound/departure", "PATCH /outbound/receipt", "PATCH /outbound/revise", "POST /outbound/fast_departure",
+		"GET /outbound/page", "GET /outbound/materials", "GET /outbound/remove-preview", "POST /outbound", "DELETE /outbound", "PATCH /outbound/confirm", "PATCH /outbound/pick", "PATCH /outbound/pack", "PATCH /outbound/weigh", "PATCH /outbound/departure", "PATCH /outbound/receipt", "PATCH /outbound/revise", "POST /outbound/fast_departure",
 		"GET /outbound/summary",
 		"GET /supplier", "GET /supplier/list", "POST /supplier", "PUT /supplier", "PATCH /supplier/status",
 		"GET /customer", "GET /customer/list", "POST /customer", "PUT /customer", "PATCH /customer/status",
@@ -130,6 +131,9 @@ func TestDynamicClientContractsRemainExplicitlyCovered(t *testing.T) {
 	for _, contract := range []string{
 		"GET /inventory", "GET /inventory/record",
 		"POST /material/quote", "PUT /material/quote",
+		"GET /customer/acceptance", "GET /customer/acceptance/detail", "POST /customer/acceptance", "PUT /customer/acceptance",
+		"POST /customer/acceptance/redeem", "POST /customer/acceptance/reverse", "GET /customer/acceptance/payments", "POST /customer/acceptance/void",
+		"GET /customer/invoice", "GET /customer/invoice/detail", "POST /customer/invoice", "PUT /customer/invoice", "POST /customer/invoice/void",
 	} {
 		if !routes[contract] {
 			t.Errorf("dynamic client contract is no longer registered: %s", contract)

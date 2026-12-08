@@ -339,14 +339,20 @@ func (ui *mainUI) loadSelectedImageAssetThumbnail() {
 	guardedGo(func() {
 		defer cancel()
 		data, requestErr := ui.session.Client.DownloadImage(ctx, imageURL)
-		var decoded image.Image
+		var rendered image.Image
 		if requestErr == nil {
+			var decoded image.Image
 			decoded, _, requestErr = image.Decode(bytes.NewReader(data))
+			if requestErr == nil {
+				// 在后台线程完成缩略图缩放，避免大图阻塞 Win32 UI 消息循环
+				targetScale := materialFitWidthZoom(decoded.Bounds(), 320)
+				rendered = scaleMaterialDrawing(decoded, targetScale)
+			}
 		}
 		if ctx.Err() != nil {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.imageAssets || generation != state.previewGeneration || state.preview == nil {
 				return
 			}
@@ -354,8 +360,6 @@ func (ui *mainUI) loadSelectedImageAssetThumbnail() {
 				state.previewStatus.SetText("缩略预览加载失败：" + requestErr.Error())
 				return
 			}
-			targetScale := materialFitWidthZoom(decoded.Bounds(), 320)
-			rendered := scaleMaterialDrawing(decoded, targetScale)
 			bitmap, bitmapErr := walk.NewBitmapFromImageForDPI(rendered, ui.window.DPI())
 			if bitmapErr != nil {
 				state.previewStatus.SetText("缩略预览生成失败：" + bitmapErr.Error())

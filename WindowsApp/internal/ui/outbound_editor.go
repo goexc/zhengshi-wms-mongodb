@@ -16,7 +16,7 @@ import (
 )
 
 var outboundCreateTypes = []string{
-	"销售出库", "样品出库", "报废出库", "赠品出库", "生产用料出库", "损耗出库",
+	"销售出库", "样品出库", "退货出库", "报废出库", "赠品出库", "生产用料出库", "损耗出库",
 }
 
 func outboundTypeRequiresCustomer(orderType string) bool {
@@ -26,6 +26,10 @@ func outboundTypeRequiresCustomer(orderType string) bool {
 	default:
 		return false
 	}
+}
+
+func outboundTypeRequiresSupplier(orderType string) bool {
+	return strings.TrimSpace(orderType) == "退货出库"
 }
 
 type outboundEditorMaterial struct {
@@ -48,6 +52,8 @@ type outboundEditorUI struct {
 	orderType        *walk.ComboBox
 	customerLabel    *walk.Label
 	customer         *walk.ComboBox
+	supplierLabel    *walk.Label
+	supplier         *walk.ComboBox
 	total            *walk.Label
 	remark           *walk.LineEdit
 	attachment       *walk.ComboBox
@@ -67,6 +73,7 @@ type outboundEditorUI struct {
 	rows            []outboundEditorMaterial
 	annex           []string
 	customerOptions []selectOption
+	supplierOptions []selectOption
 	dirty           bool
 	initializing    bool
 	busy            bool
@@ -123,7 +130,7 @@ func (ui *mainUI) outboundEditorPageWidget(state *outboundEditorUI) TabPage {
 		Children: []Widget{
 			Label{Text: "新建出库单", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
 			Label{
-				Text:      "仅创建预发货单；退货出库因现有接口的客户/供应商约束不一致，客户端暂不提供。",
+				Text:      "仅创建预发货单；销售/样品/赠品出库需选择客户，退货出库需选择供应商。",
 				TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "出库建单范围说明"},
 			},
 			GroupBox{
@@ -138,8 +145,10 @@ func (ui *mainUI) outboundEditorPageWidget(state *outboundEditorUI) TabPage {
 					ComboBox{AssignTo: &state.customer, Model: []string{"正在加载客户……"}, CurrentIndex: 0, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "出库客户"}},
 					Label{Text: "合计金额"},
 					Label{AssignTo: &state.total, Text: "0.000", Font: Font{Bold: true}, Accessibility: Accessibility{Name: "出库单合计金额"}},
+					Label{AssignTo: &state.supplierLabel, Text: "供应商（不适用）"},
+					ComboBox{AssignTo: &state.supplier, Model: []string{"正在加载供应商……"}, CurrentIndex: 0, Enabled: false, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "退货供应商"}},
 					Label{Text: "备注"},
-					LineEdit{AssignTo: &state.remark, ColumnSpan: 7, CueBanner: "可选，填写出库说明", Accessibility: Accessibility{Name: "出库单备注"}},
+					LineEdit{AssignTo: &state.remark, ColumnSpan: 5, CueBanner: "可选，填写出库说明", Accessibility: Accessibility{Name: "出库单备注"}},
 				},
 			},
 			GroupBox{
@@ -262,6 +271,7 @@ func (ui *mainUI) initializeOutboundEditor(state *outboundEditorUI) {
 		ui.refreshOutboundEditorPriceReferences()
 		markDirty()
 	})
+	state.supplier.CurrentIndexChanged().Attach(markDirty)
 	state.initializing = false
 	state.dirty = false
 	ui.loadOutboundEditorCustomers(state)
@@ -269,11 +279,12 @@ func (ui *mainUI) initializeOutboundEditor(state *outboundEditorUI) {
 
 func (ui *mainUI) loadOutboundEditorCustomers(state *outboundEditorUI) {
 	guardedGo(func() {
-		customers, err := ui.session.Client.Customers(state.ctx)
+		customers, customerErr := ui.session.Client.Customers(state.ctx)
+		suppliers, supplierErr := ui.session.Client.Suppliers(state.ctx)
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.outboundEditor || state.closed.Load() {
 				return
 			}
@@ -281,18 +292,27 @@ func (ui *mainUI) loadOutboundEditorCustomers(state *outboundEditorUI) {
 			for _, customer := range customers {
 				state.customerOptions = append(state.customerOptions, selectOption{ID: customer.ID, Label: businessOptionLabel(customer.Name, customer.Code)})
 			}
-			label := "请选择客户"
-			if err != nil {
-				label = "客户加载失败"
+			for _, supplier := range suppliers {
+				state.supplierOptions = append(state.supplierOptions, selectOption{ID: supplier.ID, Label: businessOptionLabel(supplier.Name, supplier.Code)})
 			}
-			_ = state.customer.SetModel(optionLabels(label, state.customerOptions))
+			customerLabel := "请选择客户"
+			if customerErr != nil {
+				customerLabel = "客户加载失败"
+			}
+			supplierLabel := "请选择供应商"
+			if supplierErr != nil {
+				supplierLabel = "供应商加载失败"
+			}
+			_ = state.customer.SetModel(optionLabels(customerLabel, state.customerOptions))
 			state.customer.SetCurrentIndex(0)
+			_ = state.supplier.SetModel(optionLabels(supplierLabel, state.supplierOptions))
+			state.supplier.SetCurrentIndex(0)
 			state.initializing = false
 			ui.updateOutboundEditorPartnerControls()
-			if err != nil {
-				state.info.SetText("客户选项加载失败：" + err.Error() + "。销售、样品和赠品出库暂不能提交，请关闭后重试。")
+			if customerErr != nil || supplierErr != nil {
+				state.info.SetText("部分往来方选项加载失败，对应出库类型暂不能提交，请关闭后重试。")
 			} else {
-				state.info.SetText("客户选项已加载；请添加出库物料。")
+				state.info.SetText("客户与供应商选项已加载；请添加出库物料。")
 			}
 		})
 	})
@@ -303,13 +323,25 @@ func (ui *mainUI) updateOutboundEditorPartnerControls() {
 	if state == nil || state.orderType == nil {
 		return
 	}
-	required := outboundTypeRequiresCustomer(state.orderType.Text())
-	if required {
+	orderType := state.orderType.Text()
+	needCustomer := outboundTypeRequiresCustomer(orderType)
+	needSupplier := outboundTypeRequiresSupplier(orderType)
+	if needCustomer {
 		state.customerLabel.SetText("客户 *")
 	} else {
 		state.customerLabel.SetText("客户（不适用）")
 	}
-	state.customer.SetEnabled(required && !state.busy && !state.submitted)
+	if state.supplierLabel != nil {
+		if needSupplier {
+			state.supplierLabel.SetText("供应商 *")
+		} else {
+			state.supplierLabel.SetText("供应商（不适用）")
+		}
+	}
+	state.customer.SetEnabled(needCustomer && !state.busy && !state.submitted)
+	if state.supplier != nil {
+		state.supplier.SetEnabled(needSupplier && !state.busy && !state.submitted)
+	}
 }
 
 func (ui *mainUI) closeOutboundEditor(force bool) {
@@ -752,6 +784,12 @@ func buildOutboundOrderRequest(state *outboundEditorUI) (api.OutboundOrderReques
 		request.CustomerID = selectedOptionID(state.customer, state.customerOptions)
 		if request.CustomerID == "" {
 			return api.OutboundOrderRequest{}, 0, fmt.Errorf("%s必须选择客户", orderType)
+		}
+	}
+	if outboundTypeRequiresSupplier(orderType) {
+		request.SupplierID = selectedOptionID(state.supplier, state.supplierOptions)
+		if request.SupplierID == "" {
+			return api.OutboundOrderRequest{}, 0, fmt.Errorf("%s必须选择供应商", orderType)
 		}
 	}
 	if len(state.rows) == 0 {
