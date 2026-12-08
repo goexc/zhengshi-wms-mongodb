@@ -1048,6 +1048,10 @@ type OutboundRemovePreview struct {
 	PreviewToken        string  `json:"preview_token"`
 	TransactionCount    int64   `json:"transaction_count"`
 	ReceivableReduction float64 `json:"receivable_reduction"`
+	ReceivableBefore    float64 `json:"receivable_before"`
+	CreditBefore        float64 `json:"credit_before"`
+	ReceivableAfter     float64 `json:"receivable_after"`
+	CreditAfter         float64 `json:"credit_after"`
 }
 
 func (c *Client) PreviewDeleteOutbound(ctx context.Context, orderID string) (OutboundRemovePreview, error) {
