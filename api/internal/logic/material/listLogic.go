@@ -237,12 +237,15 @@ func (l *ListLogic) getSubCategorys(parentId string) (subIds []string) {
 
 	subCategorys := parent.Children*/
 
+	visited := map[string]bool{parentId: true}
 	var dfs func(string)
 	dfs = func(id string) {
 		for _, one := range categorys {
-			if one.ParentId == id {
-				subIds = append(subIds, one.Id.Hex())
-				dfs(one.Id.Hex())
+			childID := one.Id.Hex()
+			if one.ParentId == id && !visited[childID] {
+				visited[childID] = true
+				subIds = append(subIds, childID)
+				dfs(childID)
 			}
 		}
 	}

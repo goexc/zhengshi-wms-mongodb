@@ -34,6 +34,11 @@ export const useAuthStore = defineStore("zs-auth", {
     async setRouteName(name: string) {
       this.routeName = name;
     },
+    clearAuth() {
+      this.authMenuList = [];
+      this.authButtonList = [];
+      this.routeName = "";
+    },
   },
   // persist: piniaPersistConfig('zs-auth')
 });

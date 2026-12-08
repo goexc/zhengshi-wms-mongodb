@@ -53,7 +53,10 @@ const shortcuts = [
 
 //出库列表
 let list = ref<OutboundOrderRecord[]>([])
-const reportTotalAmount = computed(() => NP.strip(list.value.reduce((total, item) => NP.plus(total + NP.times(item.quantity, item.price)), 0)))
+const reportTotalAmount = computed(() => NP.strip(list.value.reduce((total, item) => NP.plus(total, NP.times(item.quantity, item.price)), 0)))
+const sumMaterialQuantity = (rows: OutboundOrderRecord[]) => rows.reduce((total, one) => NP.plus(total, one.quantity), 0)
+const formatLineAmount = (row: OutboundOrderRecord) => NP.times(row.quantity, row.price).toFixed(4)
+const formatMaterialTotalAmount = (rows: OutboundOrderRecord[]) => rows.reduce((total, one) => NP.plus(total, NP.times(one.price, one.quantity)), 0).toFixed(4)
 //出库物料map数组
 let materialMap = ref<Map<string, OutboundOrderRecord[]>>(new Map<string, OutboundOrderRecord[]>())
 //出库物料二维数组
@@ -436,10 +439,10 @@ let handleSearch = async () => {
           <td style="width:140px;min-width:140px;">{{ row.order_code }}</td>
           <td style="min-width:90px">{{ row.price }}</td>
           <td style="min-width:100px">{{ row.quantity }}</td>
-          <td style="min-width:100px" :rowspan="material.length" v-if="idx===0">{{ material.map(one=>one.quantity).reduce((total, value)=>total+value, 0) }}</td>
-          <td style="min-width:140px">{{ (row.quantity * row.price).toFixed(4) }}</td>
+          <td style="min-width:100px" :rowspan="material.length" v-if="idx===0">{{ sumMaterialQuantity(material) }}</td>
+          <td style="min-width:140px">{{ formatLineAmount(row) }}</td>
           <td style="min-width:140px" :rowspan="material.length" v-if="idx===0">￥{{
-              material.map(one => one.price * one.quantity).reduce((total, value) => total + value, 0).toFixed(4)
+              formatMaterialTotalAmount(material)
             }}
           </td>
         </tr>

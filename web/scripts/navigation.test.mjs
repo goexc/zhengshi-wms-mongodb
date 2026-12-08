@@ -96,6 +96,7 @@ test('actual router guard shows Chinese browser titles while keeping route names
     '@/router/modules/dynamicRouter.ts': { initDynamicRouter: async () => {} },
     '@/router/modules/staticRouter.ts': { errorRouter: [], staticRouter: [] },
     '@/utils/menu.ts': navigation,
+    '@/utils/authSession.ts': { registerSessionHandlers() {} },
   }, { document: browserDocument });
   for (const [path, name, expected] of [['/finance/acceptance', 'Finance_acceptance', '客户承兑'], ['/finance/invoice', 'Finance_invoice', '销售开票记录'], ['/warehouse/rack', 'WarehouseRack', '货架管理']]) {
     await guard({ path, name, meta: { title: 'English' } }, {});

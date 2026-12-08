@@ -97,6 +97,7 @@ type outboundUI struct {
 	page               int
 	total              int64
 	rows               []api.OutboundOrder
+	selectedOrderCode  string
 	selectedMaterials  []api.OutboundMaterial
 	supplierOptions    []selectOption
 	customerOptions    []selectOption
@@ -636,12 +637,17 @@ func (ui *mainUI) outboundSelectionChanged() {
 	}
 	index := state.table.CurrentIndex()
 	if index < 0 || index >= len(state.rows) {
+		state.selectedOrderCode = ""
 		state.selectedMaterials = nil
 		_ = state.materials.SetModel([]outboundMaterialRow{})
 		ui.setOutboundActionButtons(nil)
 		return
 	}
 	order := state.rows[index]
+	// 切换选中出库单时立即清空上一单物料缓存，防止快速点击确认/称重带入旧单明细
+	state.selectedOrderCode = ""
+	state.selectedMaterials = nil
+	_ = state.materials.SetModel([]outboundMaterialRow{})
 	ui.setOutboundActionButtons(&order)
 	state.actionHint.SetText(outboundActionHint(order))
 	ui.loadSelectedOutboundMaterials(order)
@@ -684,6 +690,7 @@ func (ui *mainUI) loadSelectedOutboundMaterials(order api.OutboundOrder) {
 				state.actionHint.SetText("物料展示失败：" + modelErr.Error())
 				return
 			}
+			state.selectedOrderCode = order.Code
 			state.selectedMaterials = materials
 			state.actionHint.SetText(outboundActionHint(order))
 		})

@@ -13,6 +13,7 @@ type User struct {
 	DepartmentId   string             `json:"department_id" bson:"department_id"`     //部门id
 	DepartmentName string             `json:"department_name" bson:"department_name"` //部门名称
 	Status         string             `json:"status" bson:"status"`                   //用户状态：启用，禁用，删除
+	TokenVersion   int64              `json:"token_version,omitempty" bson:"token_version,omitempty"`
 	Remark         string             `json:"remark" bson:"remark"`                   //备注
 	CreatedAt      int64              `json:"created_at" bson:"created_at,omitempty"`
 	UpdatedAt      int64              `json:"updated_at" bson:"updated_at"`

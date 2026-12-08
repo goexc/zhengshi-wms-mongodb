@@ -33,7 +33,13 @@ func NewProfileLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ProfileLo
 func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 	resp = new(types.ProfileResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, ok := l.ctx.Value("uid").(string)
+	uid = strings.TrimSpace(uid)
+	if !ok || uid == "" {
+		resp.Code = http.StatusUnauthorized
+		resp.Msg = "请登录"
+		return resp, nil
+	}
 
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
@@ -54,7 +60,7 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 		resp.Msg = "个人不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询个人[%s]是否存在:%s\n", uid, err.Error())
+		l.Errorf("查询个人[%s]是否存在: %v", uid, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

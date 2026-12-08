@@ -86,6 +86,21 @@ func (l *AddLogic) Add(req *types.UserAddRequest) (resp *types.BaseResponse, err
 		return resp, nil
 	}
 
+	if containsSuperAdminRole(l.svcCtx, req.RolesId) {
+		actorSuper, e := isActorSuperAdmin(l.ctx, l.svcCtx)
+		if e != nil {
+			l.Errorf("校验操作人权限失败: %v", e)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if !actorSuper {
+			resp.Code = http.StatusForbidden
+			resp.Msg = "仅超级管理员可分配超级管理员角色"
+			return resp, nil
+		}
+	}
+
 	var rolesId = make([]primitive.ObjectID, 0)
 	for _, one := range req.RolesId {
 		roleId, e := primitive.ObjectIDFromHex(strings.TrimSpace(one))
@@ -176,7 +191,7 @@ func (l *AddLogic) Add(req *types.UserAddRequest) (resp *types.BaseResponse, err
 	//5.绑定新角色
 	var roles []string
 	for _, roleId := range req.RolesId {
-		roles = append(roles, fmt.Sprintf("role_%s", roleId))
+		roles = append(roles, fmt.Sprintf("role_%s", strings.TrimSpace(roleId)))
 	}
 
 	if len(roles) > 0 {

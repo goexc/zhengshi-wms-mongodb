@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -19,9 +20,13 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readconcern"
+	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
 const recountAmountTolerance = 0.000001
+
+var recountInProgress atomic.Bool
 
 type RecountLogic struct {
 	logx.Logger
@@ -52,6 +57,12 @@ func NewRecountLogic(ctx context.Context, svcCtx *svc.ServiceContext) *RecountLo
 // caches in customer-sized transactions.
 func (l *RecountLogic) Recount() (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
+	if !recountInProgress.CompareAndSwap(false, true) {
+		resp.Code = http.StatusConflict
+		resp.Msg = "客户应收重算正在执行中，请勿重复操作"
+		return resp, nil
+	}
+	defer recountInProgress.Store(false)
 
 	customers, _, _, err := l.activeCustomers(l.ctx)
 	if err != nil {
@@ -96,168 +107,169 @@ func (l *RecountLogic) recountCustomer(customerId primitive.ObjectID) ([]string,
 	}
 	defer session.EndSession(l.ctx)
 
-	dbCtx := mongo.NewSessionContext(l.ctx, session)
-	if err = session.StartTransaction(); err != nil {
-		return nil, err
-	}
+	txnOpts := options.Transaction().
+		SetReadConcern(readconcern.Snapshot()).
+		SetWriteConcern(writeconcern.Majority())
 
-	customer, err := l.activeCustomerByID(dbCtx, customerId)
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	orders, err := l.receivableOrdersByCustomer(dbCtx, customer.Id.Hex())
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	orderCodes := make([]string, 0, len(orders))
-	orderIdByCode := make(map[string]string, len(orders))
-	for _, order := range orders {
-		orderCodes = append(orderCodes, order.Code)
-		orderIdByCode[order.Code] = order.Id.Hex()
-	}
-
-	materialsByOrder, err := l.outboundMaterialsByOrder(dbCtx, orderCodes)
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	records, err := l.customerTransactions(dbCtx, []string{customer.Id.Hex()})
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-	postingByOrder, err := buildOrderPostingSnapshots(records, orderIdByCode)
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	for _, order := range orders {
-		outboundTypeCode := order.TypeCode
-		if outboundTypeCode == "" {
-			outboundTypeCode = financeCode.OutboundTypeCodeFromLabel(order.Type)
-		}
-		shouldCreateAR := financeCode.ShouldCreateReceivable(outboundTypeCode)
-		totalAmount, priceStatus := computeOutboundAmount(order, materialsByOrder[order.Code])
-		nextARStatus := financeCode.OutboundARStatusNotApplicable
-		if shouldCreateAR {
-			nextARStatus = financeCode.OutboundARStatusPending
-		}
-
-		snapshot := postingByOrder[order.Id.Hex()]
-		if shouldCreateAR && priceStatus != financeCode.OutboundPriceStatusFullyPriced && !snapshot.PostedAmount.IsZero() {
-			_ = session.AbortTransaction(dbCtx)
-			return nil, &customerfinance.BusinessError{Message: fmt.Sprintf("出库单[%s]未完整定价但已存在应收流水，请先补齐物料价格或人工核对", order.Code)}
-		}
-
-		wroteTransaction := false
-		if shouldCreateAR && priceStatus == financeCode.OutboundPriceStatusFullyPriced {
-			delta := totalAmount.Sub(snapshot.PostedAmount)
-			if !delta.IsZero() {
-				transactionType := financeCode.TransactionTypeARAdjustment
-				direction := financeCode.TransactionDirectionIncrease
-				remark := fmt.Sprintf("重算修复出库单[%s]应收差异", order.Code)
-				idempotencyKey := financeCode.IdempotencyKey(financeCode.TransactionTypeARAdjustment, order.Id.Hex(), "recount", fmt.Sprintf("%d", time.Now().UnixNano()))
-				if delta.IsNegative() {
-					direction = financeCode.TransactionDirectionDecrease
-				}
-				if snapshot.OriginalTransactionId == "" && delta.IsPositive() {
-					transactionType = financeCode.TransactionTypeOutboundAR
-					direction = financeCode.TransactionDirectionIncrease
-					remark = "重算补充出库应收"
-					idempotencyKey = financeCode.IdempotencyKey(financeCode.TransactionTypeOutboundAR, order.Id.Hex())
-				}
-
-				now := time.Now().Unix()
-				_, err = customerfinance.PostTransaction(dbCtx, l.svcCtx, customerfinance.PostTransactionRequest{
-					TransactionType:       transactionType,
-					Direction:             direction,
-					Status:                financeCode.TransactionStatusConfirmed,
-					Code:                  fmt.Sprintf("CT-RECOUNT-%s-%d", order.Code, time.Now().UnixMilli()%1000),
-					OrderCode:             order.Code,
-					SourceType:            financeCode.SourceTypeSystemRecount,
-					SourceId:              order.Id.Hex(),
-					SourceCode:            order.Code,
-					IdempotencyKey:        idempotencyKey,
-					OriginalTransactionId: snapshot.OriginalTransactionId,
-					CustomerId:            order.CustomerId,
-					CustomerName:          order.CustomerName,
-					Amount:                math.Abs(delta.InexactFloat64()),
-					Annex:                 order.Annex,
-					Remark:                remark,
-					Time:                  now,
-					Creator:               l.ctx.Value("uid").(string),
-					CreatorName:           l.ctx.Value("name").(string),
-					CreatedAt:             now,
-				})
-				if err != nil {
-					_ = session.AbortTransaction(dbCtx)
-					return nil, err
-				}
-				wroteTransaction = true
-				snapshot.HasAdjustment = snapshot.HasAdjustment || transactionType == financeCode.TransactionTypeARAdjustment
-			}
-
-			nextARStatus = financeCode.OutboundARStatusPosted
-			if snapshot.HasAdjustment {
-				nextARStatus = financeCode.OutboundARStatusAdjusted
-			}
-		}
-
-		if !orderFinanceStateChanged(order, outboundTypeCode, totalAmount, priceStatus, nextARStatus) && !wroteTransaction {
-			continue
-		}
-
-		update := bson.M{
-			"$set": bson.M{
-				"type_code":    outboundTypeCode,
-				"total_amount": totalAmount.InexactFloat64(),
-				"price_status": priceStatus,
-				"ar_status":    nextARStatus,
-				"updated_at":   time.Now().Unix(),
-			},
-			"$inc": bson.M{"revision_no": int64(1)},
-		}
-		updateRes, e := l.svcCtx.OutboundOrderModel.UpdateOne(dbCtx, recountRevisionFilter(order.Id, order.RevisionNo), update)
+	var gapWarnings []string
+	_, err = session.WithTransaction(l.ctx, func(dbCtx mongo.SessionContext) (interface{}, error) {
+		customer, e := l.activeCustomerByID(dbCtx, customerId)
 		if e != nil {
-			_ = session.AbortTransaction(dbCtx)
 			return nil, e
 		}
-		if updateRes.MatchedCount != 1 {
-			_ = session.AbortTransaction(dbCtx)
-			return nil, &customerfinance.BusinessError{Message: fmt.Sprintf("出库单[%s]已被其他操作修改，请刷新后重试", order.Code)}
+
+		orders, e := l.receivableOrdersByCustomer(dbCtx, customer.Id.Hex())
+		if e != nil {
+			return nil, e
 		}
-	}
 
-	records, err = l.customerTransactions(dbCtx, []string{customer.Id.Hex()})
+		orderCodes := make([]string, 0, len(orders))
+		orderIdByCode := make(map[string]string, len(orders))
+		for _, order := range orders {
+			orderCodes = append(orderCodes, order.Code)
+			orderIdByCode[order.Code] = order.Id.Hex()
+		}
+
+		materialsByOrder, e := l.outboundMaterialsByOrder(dbCtx, orderCodes)
+		if e != nil {
+			return nil, e
+		}
+
+		records, e := l.customerTransactions(dbCtx, []string{customer.Id.Hex()})
+		if e != nil {
+			return nil, e
+		}
+		postingByOrder, e := buildOrderPostingSnapshots(records, orderIdByCode)
+		if e != nil {
+			return nil, e
+		}
+
+		tolerance := decimal.NewFromFloat(recountAmountTolerance)
+		uid, _ := l.ctx.Value("uid").(string)
+		uname, _ := l.ctx.Value("name").(string)
+
+		for _, order := range orders {
+			outboundTypeCode := order.TypeCode
+			if outboundTypeCode == "" {
+				outboundTypeCode = financeCode.OutboundTypeCodeFromLabel(order.Type)
+			}
+			shouldCreateAR := financeCode.ShouldCreateReceivable(outboundTypeCode)
+			totalAmount, priceStatus := computeOutboundAmount(order, materialsByOrder[order.Code])
+			nextARStatus := financeCode.OutboundARStatusNotApplicable
+			if shouldCreateAR {
+				nextARStatus = financeCode.OutboundARStatusPending
+			}
+
+			snapshot := postingByOrder[order.Id.Hex()]
+			if shouldCreateAR && priceStatus != financeCode.OutboundPriceStatusFullyPriced && !snapshot.PostedAmount.IsZero() {
+				return nil, &customerfinance.BusinessError{Message: fmt.Sprintf("出库单[%s]未完整定价但已存在应收流水，请先补齐物料价格或人工核对", order.Code)}
+			}
+
+			wroteTransaction := false
+			if shouldCreateAR && priceStatus == financeCode.OutboundPriceStatusFullyPriced {
+				delta := totalAmount.Sub(snapshot.PostedAmount)
+				if delta.Abs().GreaterThan(tolerance) {
+					transactionType := financeCode.TransactionTypeARAdjustment
+					direction := financeCode.TransactionDirectionIncrease
+					remark := fmt.Sprintf("重算修复出库单[%s]应收差异", order.Code)
+					idempotencyKey := financeCode.IdempotencyKey(
+						financeCode.TransactionTypeARAdjustment,
+						order.Id.Hex(),
+						"recount",
+						fmt.Sprintf("rev:%d", order.RevisionNo),
+						delta.Round(4).String(),
+					)
+					if delta.IsNegative() {
+						direction = financeCode.TransactionDirectionDecrease
+					}
+					if snapshot.OriginalTransactionId == "" && delta.IsPositive() {
+						transactionType = financeCode.TransactionTypeOutboundAR
+						direction = financeCode.TransactionDirectionIncrease
+						remark = "重算补充出库应收"
+						idempotencyKey = financeCode.IdempotencyKey(financeCode.TransactionTypeOutboundAR, order.Id.Hex())
+					}
+
+					nowTime := time.Now()
+					now := nowTime.Unix()
+					if _, e = customerfinance.PostTransaction(dbCtx, l.svcCtx, customerfinance.PostTransactionRequest{
+						TransactionType:       transactionType,
+						Direction:             direction,
+						Status:                financeCode.TransactionStatusConfirmed,
+						Code:                  fmt.Sprintf("CT-RECOUNT-%s-%03d", order.Code, nowTime.UnixMilli()%1000),
+						OrderCode:             order.Code,
+						SourceType:            financeCode.SourceTypeSystemRecount,
+						SourceId:              order.Id.Hex(),
+						SourceCode:            order.Code,
+						IdempotencyKey:        idempotencyKey,
+						OriginalTransactionId: snapshot.OriginalTransactionId,
+						CustomerId:            order.CustomerId,
+						CustomerName:          order.CustomerName,
+						Amount:                math.Abs(delta.InexactFloat64()),
+						Annex:                 order.Annex,
+						Remark:                remark,
+						Time:                  now,
+						Creator:               uid,
+						CreatorName:           uname,
+						CreatedAt:             now,
+					}); e != nil {
+						return nil, e
+					}
+					wroteTransaction = true
+					snapshot.HasAdjustment = snapshot.HasAdjustment || transactionType == financeCode.TransactionTypeARAdjustment
+				}
+
+				nextARStatus = financeCode.OutboundARStatusPosted
+				if snapshot.HasAdjustment {
+					nextARStatus = financeCode.OutboundARStatusAdjusted
+				}
+			}
+
+			if !orderFinanceStateChanged(order, outboundTypeCode, totalAmount, priceStatus, nextARStatus) && !wroteTransaction {
+				continue
+			}
+
+			update := bson.M{
+				"$set": bson.M{
+					"type_code":    outboundTypeCode,
+					"total_amount": totalAmount.InexactFloat64(),
+					"price_status": priceStatus,
+					"ar_status":    nextARStatus,
+					"updated_at":   time.Now().Unix(),
+				},
+				"$inc": bson.M{"revision_no": int64(1)},
+			}
+			updateRes, e := l.svcCtx.OutboundOrderModel.UpdateOne(dbCtx, recountRevisionFilter(order.Id, order.RevisionNo), update)
+			if e != nil {
+				return nil, e
+			}
+			if updateRes.MatchedCount != 1 {
+				return nil, &customerfinance.BusinessError{Message: fmt.Sprintf("出库单[%s]已被其他操作修改，请刷新后重试", order.Code)}
+			}
+		}
+
+		records, e = l.customerTransactions(dbCtx, []string{customer.Id.Hex()})
+		if e != nil {
+			return nil, e
+		}
+
+		customer, e = l.activeCustomerByID(dbCtx, customer.Id)
+		if e != nil {
+			return nil, e
+		}
+
+		warnings, e := balanceCacheGapSummary([]model.Customer{customer}, records)
+		if e != nil {
+			return nil, e
+		}
+
+		if e = l.rewriteCustomerBalances(dbCtx, []model.Customer{customer}, records); e != nil {
+			return nil, e
+		}
+
+		gapWarnings = warnings
+		return nil, nil
+	}, txnOpts)
 	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	customer, err = l.activeCustomerByID(dbCtx, customer.Id)
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	gapWarnings, err := balanceCacheGapSummary([]model.Customer{customer}, records)
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	if err = l.rewriteCustomerBalances(dbCtx, []model.Customer{customer}, records); err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return nil, err
-	}
-
-	if err = session.CommitTransaction(dbCtx); err != nil {
 		return nil, err
 	}
 	return gapWarnings, nil
@@ -509,10 +521,16 @@ func (l *RecountLogic) rewriteCustomerBalances(ctx context.Context, customers []
 			{"is_deleted", bson.M{"$ne": true}},
 			{"status", bson.M{"$ne": "删除"}},
 		})
-		bulkWrite.SetUpdate(bson.D{{"$set", bson.D{
-			{"receivable_balance", receivable.InexactFloat64()},
-			{"credit_balance", credit.InexactFloat64()},
-		}}})
+		bulkWrite.SetUpdate(bson.D{
+			{Key: "$set", Value: bson.D{
+				{Key: "receivable_balance", Value: receivable.InexactFloat64()},
+				{Key: "credit_balance", Value: credit.InexactFloat64()},
+				{Key: "updated_at", Value: time.Now().Unix()},
+			}},
+			{Key: "$inc", Value: bson.D{
+				{Key: "balance_revision", Value: int64(1)},
+			}},
+		})
 		bulkWrites = append(bulkWrites, bulkWrite)
 	}
 	if len(bulkWrites) == 0 {

@@ -52,28 +52,57 @@ func InboundReceiptStatusCode(text string) (code int) {
 
 // 3.根据物料状态判断入库单状态
 func Material2InboundReceiptStatus(statuses map[string]int) (status string) {
-	//1.空map
 	if len(statuses) == 0 {
-		return
+		return ""
 	}
 
-	//2.只有一种状态
-	if len(statuses) == 1 {
-		for key := range statuses {
-			return key
+	var hasCompleted, hasPartial, hasUnshipped, hasInTransit, hasVoid bool
+	var fallback string
+	activeDistinct := 0
+	for k, c := range statuses {
+		if c <= 0 {
+			continue
+		}
+		if fallback == "" {
+			fallback = k
+		}
+		switch k {
+		case "作废":
+			hasVoid = true
+		case "入库完成":
+			hasCompleted = true
+			activeDistinct++
+		case "部分入库":
+			hasPartial = true
+			activeDistinct++
+		case "未发货":
+			hasUnshipped = true
+			activeDistinct++
+		case "在途":
+			hasInTransit = true
+			activeDistinct++
+		default:
+			activeDistinct++
 		}
 	}
 
-	//3.状态排序：忽略"作废"状态
-	//var _s = []string{"入库完成", "部分入库", "在途", "未发货"}
-	var _s = []string{"部分入库", "未发货"}
-
-	//3.返回状态
-	for _, one := range _s {
-		if _, ok := statuses[one]; ok {
-			return one
+	if activeDistinct == 0 {
+		if hasVoid {
+			return "作废"
 		}
+		return ""
 	}
-
-	return
+	if hasPartial {
+		return "部分入库"
+	}
+	if hasCompleted {
+		if hasUnshipped || hasInTransit || activeDistinct > 1 {
+			return "部分入库"
+		}
+		return "入库完成"
+	}
+	if hasUnshipped || hasInTransit {
+		return "未发货"
+	}
+	return fallback
 }

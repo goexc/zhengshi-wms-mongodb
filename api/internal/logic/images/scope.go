@@ -17,16 +17,6 @@ func scopeAllowed(ctx context.Context, s *svc.ServiceContext, scope string, writ
 	if uid == "" {
 		return false
 	}
-	subject := "user_" + uid
-	roles, err := s.Enforcer.GetRolesForUser(subject)
-	if err != nil {
-		return false
-	}
-	for _, role := range roles {
-		if role == "role_"+s.Config.Ids.Role {
-			return true
-		}
-	}
 	path := "/customer/acceptance"
 	if scope == "invoice" {
 		path = "/customer/invoice"
@@ -40,7 +30,7 @@ func scopeAllowed(ctx context.Context, s *svc.ServiceContext, scope string, writ
 		}
 	}
 	for _, method := range methods {
-		if allowed, e := s.Enforcer.Enforce(subject, path, method); e == nil && allowed {
+		if allowed, e := s.EnforceEnabledRoles(ctx, uid, path, method); e == nil && allowed {
 			return true
 		}
 	}

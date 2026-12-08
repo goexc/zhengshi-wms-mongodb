@@ -33,7 +33,13 @@ func NewChangeAvatarLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Chan
 func (l *ChangeAvatarLogic) ChangeAvatar(req *types.ProfileAvatarRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, ok := l.ctx.Value("uid").(string)
+	uid = strings.TrimSpace(uid)
+	if !ok || uid == "" {
+		resp.Code = http.StatusUnauthorized
+		resp.Msg = "请登录"
+		return resp, nil
+	}
 
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(uid)
@@ -61,7 +67,7 @@ func (l *ChangeAvatarLogic) ChangeAvatar(req *types.ProfileAvatarRequest) (resp 
 		resp.Msg = "个人不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询并修改个人[%s]头像:%s\n", uid, err.Error())
+		l.Errorf("查询并修改个人[%s]头像: %v", uid, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

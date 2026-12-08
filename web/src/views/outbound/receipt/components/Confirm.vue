@@ -43,8 +43,15 @@ let initInventoryListForm = () => {
 }
 //物料库存参数
 let form = ref<InventoryListRequest>(initInventoryListForm())
-//物料库存列表
-let materialsInventorys = new Map<string, Inventory[]>()
+//物料库存列表（使用 reactive 确保同物料刷新触发视图更新）
+const materialsInventorys = reactive(new Map<string, Inventory[]>())
+
+const allocatableQuantity = (row: Inventory): number => {
+  const available = Number(row.available_quantity || 0)
+  const frozen = Number(row.frozen_quantity || 0)
+  const locked = Number(row.locked_quantity || 0)
+  return Math.max(0, Number((available - frozen - locked).toFixed(3)))
+}
 
 //查询物料库存
 let getInventorys = async () => {
@@ -110,9 +117,13 @@ const rules = reactive<FormRules>({
       trigger: ['blur', 'change']
     },
     {
-      message: '日期不能超过当前时间',
-      type: "number",
-      max: dayjs().unix(),
+      validator: (_rule, value, callback) => {
+        if (typeof value === 'number' && value > dayjs().unix()) {
+          callback(new Error('日期不能超过当前时间'))
+        } else {
+          callback()
+        }
+      },
       trigger: ['blur', 'change']
     }
   ],
@@ -203,13 +214,16 @@ let submit = async () => {
   }
 
   loading.value = true
-  let res = await reqConfirmOutboundOrder(req)
-  loading.value = false
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  try {
+    let res = await reqConfirmOutboundOrder(req)
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    loading.value = false
   }
 }
 
@@ -220,7 +234,6 @@ let submit = async () => {
     <el-form
         inline
         size="default"
-        ref="reqRef"
         :model="req"
     >
       <el-form-item label="出库单号" prop="code">
@@ -320,26 +333,23 @@ let submit = async () => {
         </el-table-column>
         <el-table-column prop="available_quantity" label="可用数量">
           <template #default="{row}">
-            <el-text type="success" size="default">{{
-                row.available_quantity - row.frozen_quantity - row.locked_quantity
-              }}
+            <el-text type="success" size="default">{{ allocatableQuantity(row) }}
             </el-text>
           </template>
         </el-table-column>
         <el-table-column label="发货数量" width="180px" align="center">
           <template #default="{row}">
             <el-input-number
-                v-model.trim="row.shipment_quantity"
+                v-model="row.shipment_quantity"
                 :controls="false"
                 :precision="3"
                 :min="0"
-                :max="row.quantity-row.frozen_quantity-row.locked_quantity"
+                :max="allocatableQuantity(row)"
                 :value-on-clear="0"
                 :step="1"
                 size="small"
             />
-<!--            <el-text type="primary" size="small" @click="row.shipment_quantity=row.available_quantity - row.frozen_quantity - row.locked_quantity">全部</el-text>-->
-            <el-text type="primary" size="small" @click="row.shipment_quantity=currentMaterialShipmentQuantity">全部</el-text>
+            <el-text type="primary" size="small" @click="row.shipment_quantity = Math.min(currentMaterialShipmentQuantity, allocatableQuantity(row))">全部</el-text>
           </template>
         </el-table-column>
       </el-table>

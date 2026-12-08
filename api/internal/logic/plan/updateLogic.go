@@ -46,7 +46,7 @@ func (l *UpdateLogic) Update(req *types.PlanUpdateRequest) (resp *types.BaseResp
 		resp.Msg = "计划不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询并修改计划[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("查询并修改计划[%s]: %v", req.Id, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

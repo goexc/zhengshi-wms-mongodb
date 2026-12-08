@@ -70,19 +70,10 @@ export function openWeb(url: string): boolean {
 		// 8. 类型安全：将获取的对象转换为Activity类型
 		let currentActivity = activity as Activity;
 
-		// 9. 验证系统中是否有能够处理该Intent的应用
-		let packageManager = currentActivity.getPackageManager();
-		let resolveInfos = packageManager.queryIntentActivities(intent, 0);
-
-		if (resolveInfos.size == 0) {
-			console.error("[cool-openurl] 系统中没有可以打开URL的应用");
-			return false;
-		}
-
-		// 10. 启动Intent，打开URL
+		// 9. 直接启动Intent（遵循 Android 11+ 官方建议，避免包可见性限制导致 queryIntentActivities 误判空列表）
 		currentActivity.startActivity(intent);
 
-		// 11. 记录成功日志
+		// 10. 记录成功日志
 		console.log("[cool-openurl] 成功打开URL：" + trimmedUrl);
 		return true;
 	} catch (error: any) {

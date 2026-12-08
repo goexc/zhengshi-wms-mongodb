@@ -8,8 +8,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
-	"log"
 	"net/http"
+	"regexp"
 
 	"api/internal/svc"
 	"api/internal/types"
@@ -48,14 +48,14 @@ func (l *PageLogic) Page(req *types.InventorysRequest) (resp *types.InventorysRe
 	//1.2 物料名称
 	if req.MaterialName != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + req.MaterialName + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(req.MaterialName), Options: "i"}}
 		filter["name"] = regex
 	}
 
 	//1.3 物料型号
 	if req.MaterialModel != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + req.MaterialModel + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(req.MaterialModel), Options: "i"}}
 		filter["model"] = regex
 	}
 
@@ -84,11 +84,12 @@ func (l *PageLogic) Page(req *types.InventorysRequest) (resp *types.InventorysRe
 	//2.查询数据
 	cur, err := l.svcCtx.InventoryModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询库存分页:%s\n", err.Error())
+		l.Errorf("查询库存分页: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
+	defer cur.Close(l.ctx)
 
 	var inventorys = make([]model.Inventory, 0)
 	if err = cur.All(l.ctx, &inventorys); err != nil {
@@ -159,22 +160,28 @@ func (l *PageLogic) Page(req *types.InventorysRequest) (resp *types.InventorysRe
 		groupStage,
 	}
 
-	cur, err = l.svcCtx.InventoryModel.Aggregate(l.ctx, pipeline)
+	aggCur, err := l.svcCtx.InventoryModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询符合条件的物料的库存总数:%s\n", err.Error())
+		l.Errorf("查询符合条件的物料的库存总数: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
-	// 解码结果
-	var result []bson.M
-	if err = cur.All(l.ctx, &result); err != nil {
-		log.Fatal(err)
+	defer aggCur.Close(l.ctx)
+	// 解码结果（使用强类型结构体，禁止 log.Fatal 杀进程和裸 float64 强断言）
+	var result []struct {
+		Total float64 `bson:"total"`
+	}
+	if err = aggCur.All(l.ctx, &result); err != nil {
+		l.Errorf("解析库存总数聚合结果: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
 	}
 	// 输出库存总数量
 	var quantity float64
 	if len(result) > 0 {
-		quantity = result[0]["total"].(float64)
+		quantity = result[0].Total
 	}
 
 	resp.Code = http.StatusOK

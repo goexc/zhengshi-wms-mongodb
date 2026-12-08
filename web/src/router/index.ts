@@ -6,6 +6,7 @@ import NProgress from "@/config/nprogress";
 import {initDynamicRouter} from "@/router/modules/dynamicRouter.ts";
 import {errorRouter, staticRouter} from "@/router/modules/staticRouter.ts";
 import {getNavigationTitle} from "@/utils/menu.ts";
+import {registerSessionHandlers} from "@/utils/authSession.ts";
 
 /**
  * @description 📚 路由参数配置简介
@@ -80,7 +81,20 @@ export const resetRouter = () => {
     const {name} = route;
     if (name && router.hasRoute(name)) router.removeRoute(name);
   });
+  authStore.clearAuth();
 };
+
+registerSessionHandlers({
+  resetRoutes: resetRouter,
+  redirectToLogin: async () => {
+    const current = router.currentRoute.value;
+    if (current.path.toLowerCase() === LOGIN_URL) {
+      return;
+    }
+    const query = current.path && current.path !== "/" ? { redirect: current.fullPath } : undefined;
+    await router.replace({ path: LOGIN_URL, query });
+  },
+});
 
 /**
  * @description 路由跳转错误

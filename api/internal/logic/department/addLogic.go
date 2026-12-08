@@ -49,8 +49,8 @@ func (l *AddLogic) Add(req *types.DepartmentRequest) (resp *types.BaseResponse, 
 			resp.Msg = "上级部门不存在"
 			return resp, nil
 		default:
-			fmt.Printf("[Error]查询上级部门[%s]:%s\n", req.ParentId, err.Error())
-			resp.Code = http.StatusBadRequest
+			l.Errorf("查询上级部门[%s]: %v", req.ParentId, parentRes.Err())
+			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务内部错误"
 			return resp, nil
 		}

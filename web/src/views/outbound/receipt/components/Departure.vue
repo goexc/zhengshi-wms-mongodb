@@ -29,9 +29,13 @@ let rules = reactive<FormRules>({
     trigger: ['blur', 'change']
   },
   {
-    message: '出库时间不能超过当前时间',
-    type: "number",
-    max: dayjs().unix(),
+    validator: (_rule, value, callback) => {
+      if (typeof value === 'number' && value > dayjs().unix()) {
+        callback(new Error('出库时间不能超过当前时间'))
+      } else {
+        callback()
+      }
+    },
     trigger: ['blur', 'change']
   }
 ],
@@ -61,13 +65,16 @@ let form = ref<OutboundOrderDepartureRequest>({
 })
 
 let materials = ref<OutboundOrderMaterial[]>([])
+const submitting = ref(false)
 
 //查询发货单物料列表
 let getMaterials = async (order_code: string) => {
   let res = await reqOutboundOrderMaterials({order_code: order_code})
   if (res.code === 200) {
-    materials.value = res.data
-    materials.value.every(item => item.returned_quantity = 0)
+    materials.value = res.data || []
+    materials.value.forEach((item) => {
+      item.returned_quantity = 0
+    })
   } else {
     ElMessage.error(res.msg)
   }
@@ -83,28 +90,22 @@ let handleChange = () => {
 
 //提交
 let handleSubmit = async () => {
-  //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
-      console.log('fields:', fields)
-    }
-    return
-  })
-
-  console.log('valid:', valid)
+  if (submitting.value) return
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
-
-  //2.提交
-  let res = await reqDepartureOutboundOrder(form.value)
-  if (res.code === 200) {
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    let res = await reqDepartureOutboundOrder(form.value)
+    if (res.code === 200) {
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -197,6 +198,7 @@ onMounted(async () => {
             plain
             type="primary"
             size="default"
+            :loading="submitting"
             @click="handleSubmit"
         >出库
         </el-button>

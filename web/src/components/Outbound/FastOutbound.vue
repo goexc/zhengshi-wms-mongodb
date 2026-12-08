@@ -3,7 +3,7 @@
 import { reactive, ref } from "vue";
 import dayjs from "dayjs";
 import NP from "number-precision";
-import { ElMessage, FormInstance, FormRules } from "element-plus";
+import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import { reqFastDepartureOutboundOrder } from "@/api/outbound";
 import { FastOutboundRequest } from "@/api/outbound/types.ts";
@@ -171,6 +171,15 @@ const getPrices = async (materialId: string) => {
 };
 
 const removeMaterialPrice = async (id: string, customerId: string, price: number) => {
+  try {
+    await ElMessageBox.confirm(`确认永久删除该物料历史单价 ${price}？`, "删除价格确认", {
+      type: "warning",
+      confirmButtonText: "确认删除",
+      cancelButtonText: "取消",
+    });
+  } catch {
+    return;
+  }
   const res = await reqRemoveMaterialPrice(id, customerId, price);
   if (res.code === 200) {
     ElMessage.success(res.msg);
@@ -234,13 +243,13 @@ const validateMaterials = () => {
 };
 
 const totalAmount = () => {
-  return outboundMaterials.value.reduce((total, current) => total + NP.times(current.price, current.quantity), 0);
+  return outboundMaterials.value.reduce((total, current) => NP.plus(total, NP.times(current.price, current.quantity)), 0);
 };
 
 const submit = async () => {
   if (!formRef.value || submitting.value) return;
 
-  const valid = await formRef.value.validate();
+  const valid = await formRef.value.validate().catch(() => false);
   if (!valid || !validateMaterials() || !validateTimeChain()) return;
   if (!CustomerOutbondReceiptTypes.includes(fastForm.type)) {
     ElMessage.warning("极速出库只允许客户应收类出库");

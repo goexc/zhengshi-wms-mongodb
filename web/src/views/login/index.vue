@@ -5,7 +5,8 @@ import {ElMessage, ElNotification, FormInstance, FormRules} from "element-plus";
 import {useUserStore} from "@/store/modules/user.ts";
 import {reqAccountInfo, reqLogin} from "@/api/user";
 import {initDynamicRouter} from "@/router/modules/dynamicRouter.ts";
-import {HOME_URL} from "@/config";
+import {HOME_URL, LOGIN_URL} from "@/config";
+import {clearLocalSession} from "@/utils/authSession.ts";
 
 let loading = ref<boolean>(false)
 
@@ -51,30 +52,40 @@ const login = async () => {
 
   loading.value = true
   try {
+    // 登录前先清空任何残留的旧账号会话与动态路由
+    clearLocalSession()
+
     // 1.执行登录接口
-   let res =  await reqLogin(loginForm)
-   if(res.code != 200){
-     ElMessage.error(res.msg)
-     return
-   }
-    userStore.setToken(res.data.token);
+    const res = await reqLogin(loginForm)
+    if (res.code !== 200) {
+      ElMessage.error(res.msg)
+      return
+    }
+    userStore.setToken(res.data.token)
 
     // 2.获取用户信息
-    let { data } = await reqAccountInfo()
-    userStore.setAccount(data)
+    const accountRes = await reqAccountInfo()
+    if (accountRes.code !== 200 || !accountRes.data) {
+      clearLocalSession()
+      ElMessage.error(accountRes.msg || '获取账号信息失败，请重试')
+      return
+    }
+    userStore.setAccount(accountRes.data)
 
     // 3.添加动态路由
-    await initDynamicRouter();
+    await initDynamicRouter()
 
-
-
-    // 3.清空 tabs、keepAlive 数据
-    // tabsStore.closeMultipleTab();
-    // keepAliveStore.setKeepAliveName();
-
-    // 4.跳转到首页
-    let redirect = route.query.redirect as string
-    await router.push({path: redirect||HOME_URL})
+    // 4.仅在目标路径属于当前账号有效动态路由时才重定向，防止跨账号串页
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    let targetPath = HOME_URL
+    if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && rawRedirect.toLowerCase() !== LOGIN_URL) {
+      const resolved = router.resolve(rawRedirect)
+      const isNotFound = resolved.matched.length === 0 || resolved.matched.some((r) => r.path === '/:pathMatch(.*)*' || r.path === '/404')
+      if (!isNotFound) {
+        targetPath = rawRedirect
+      }
+    }
+    await router.push({ path: targetPath })
 
     ElNotification({
       type: 'success',
@@ -82,15 +93,12 @@ const login = async () => {
       message: '欢迎回来'
     })
   } catch (e) {
-    //登录失败，关闭加载效果
-    loading.value = false
-
     ElNotification({
       type: 'error',
-      message: (e as Error).message
+      message: (e as Error).message || '登录失败'
     })
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 
 }

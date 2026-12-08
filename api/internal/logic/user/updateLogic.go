@@ -41,27 +41,66 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 	}
 
 	// 1.用户是否存在
-	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	targetUID := strings.TrimSpace(req.Id)
+	id, err := primitive.ObjectIDFromHex(targetUID)
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]id转换: %v", req.Id, err)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
 	}
 
+	var existingUser model.User
 	var filter = bson.M{"_id": id}
 	singleRes := l.svcCtx.UserModel.FindOne(l.ctx, filter)
 	switch singleRes.Err() {
 	case nil: //用户存在
+		if err = singleRes.Decode(&existingUser); err != nil {
+			l.Errorf("解析用户[%s]: %v", targetUID, err)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务内部错误"
+			return resp, nil
+		}
 	case mongo.ErrNoDocuments: //用户不存在
-		fmt.Printf("[Error]用户[%s]不存在\n", req.Id)
+		l.Errorf("用户[%s]不存在", targetUID)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "用户不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询用户[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("查询用户[%s]是否存在: %v", targetUID, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+
+	// 防提权与根账号保护
+	actorSuper, err := isActorSuperAdmin(l.ctx, l.svcCtx)
+	if err != nil {
+		l.Errorf("校验操作人权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	targetSuper, err := isTargetSuperAdmin(l.ctx, l.svcCtx, targetUID)
+	if err != nil {
+		l.Errorf("校验目标用户权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if !actorSuper && (targetSuper || containsSuperAdminRole(l.svcCtx, req.RolesId)) {
+		resp.Code = http.StatusForbidden
+		resp.Msg = "仅超级管理员可管理超级管理员账号或角色"
+		return resp, nil
+	}
+	if req.Status != "启用" && (targetUID == l.svcCtx.Config.Ids.User || targetUID == actorUID(l.ctx)) {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "禁止禁用或删除系统根账号或当前登录账号"
+		return resp, nil
+	}
+	if targetUID == l.svcCtx.Config.Ids.User && !containsSuperAdminRole(l.svcCtx, req.RolesId) {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "禁止移除系统根账号的超级管理员角色"
 		return resp, nil
 	}
 
@@ -130,7 +169,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 		resp.Msg = "部门不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询部门[%s]是否存在:%s\n", req.DepartmentId, err.Error())
+		l.Errorf("查询部门[%s]是否存在: %v", req.DepartmentId, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -171,51 +210,52 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 		return resp, nil
 	}
 
-	//5.更新：密码单独更新
-	update := bson.M{
-		"$set": bson.M{
-			"name": strings.TrimSpace(req.Name),
-			//"password":        cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, req.Password),
-			"mobile":          req.Mobile,
-			"email":           req.Email,
-			"avatar":          l.svcCtx.Config.Avatar,
-			"sex":             req.Sex,
-			"status":          req.Status,
-			"department_id":   strings.TrimSpace(req.DepartmentId),
-			"department_name": department.Name,
-			"remark":          req.Remark,
-			"updated_at":      time.Now().Unix(),
-		},
+	//5.更新：密码与头像单独更新；状态变更为非启用时递增 token_version 立即吊销旧令牌
+	setFields := bson.M{
+		"name":            strings.TrimSpace(req.Name),
+		"mobile":          strings.TrimSpace(req.Mobile),
+		"email":           strings.TrimSpace(req.Email),
+		"sex":             req.Sex,
+		"status":          req.Status,
+		"department_id":   strings.TrimSpace(req.DepartmentId),
+		"department_name": department.Name,
+		"remark":          req.Remark,
+		"updated_at":      time.Now().Unix(),
+	}
+	update := bson.M{"$set": setFields}
+	if req.Status != "启用" && existingUser.Status == "启用" {
+		update["$inc"] = bson.M{"token_version": 1}
 	}
 	_, err = l.svcCtx.UserModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新用户[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("更新用户[%s]信息: %v", targetUID, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	//6.解绑旧角色,绑定新角色
-	var roles []string
-	for _, roleId := range req.RolesId {
-		roles = append(roles, fmt.Sprintf("role_%s", roleId))
-	}
-
-	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", req.Id))
+	//6.解绑旧角色,绑定新角色（软删除用户同时清空 Casbin 角色）
+	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", targetUID))
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]清空角色:%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]清空角色: %v", targetUID, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
 
-	if len(roles) > 0 {
-		_, err = l.svcCtx.Enforcer.AddRolesForUser(fmt.Sprintf("user_%s", req.Id), roles)
-		if err != nil {
-			fmt.Printf("[Error]用户[%s]分配角色:%s\n", req.Id, err.Error())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
+	if req.Status != "删除" {
+		var roles []string
+		for _, roleId := range req.RolesId {
+			roles = append(roles, fmt.Sprintf("role_%s", strings.TrimSpace(roleId)))
+		}
+		if len(roles) > 0 {
+			_, err = l.svcCtx.Enforcer.AddRolesForUser(fmt.Sprintf("user_%s", targetUID), roles)
+			if err != nil {
+				l.Errorf("用户[%s]分配角色: %v", targetUID, err)
+				resp.Code = http.StatusInternalServerError
+				resp.Msg = "服务内部错误"
+				return resp, nil
+			}
 		}
 	}
 

@@ -3,7 +3,7 @@
 import {onMounted, ref} from "vue";
 import {useRouter} from 'vue-router';
 import {useAuthStore} from '@/store/modules/auth';
-import {ElMessage} from "element-plus";
+import {ElMessage, ElMessageBox} from "element-plus";
 import {Customer, CustomersRequest, CustomerStatusRequest} from "@/api/customer/types.ts";
 import {reqChangeCustomerStatus, reqCustomers, reqRecountReceivableBalance} from "@/api/customer";
 import {Sizes, Types} from "@/utils/enum.ts";
@@ -86,15 +86,33 @@ let handleCurrentChange = () => {
 }
 
 const handleRecount = async () => {
-  recounting.value = true
-  let res = await reqRecountReceivableBalance()
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    await getCustomers()
-  } else {
-    ElMessage.error(res.msg)
+  if (recounting.value) return
+  try {
+    await ElMessageBox.confirm(
+      '全量重算将核对全部客户的出库应收与流水余额，耗时较长且开销较大，确认立即执行？',
+      '重算应收确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确认重算',
+        cancelButtonText: '取消',
+      }
+    )
+  } catch {
+    return
   }
-  recounting.value = false
+
+  recounting.value = true
+  try {
+    let res = await reqRecountReceivableBalance()
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      await getCustomers()
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    recounting.value = false
+  }
 }
 
 
@@ -138,8 +156,8 @@ let customer = ref<Customer>(initCustomer())
 
 //添加客户
 let add = async () => {
-
   action.value = 'add'
+  dialogWidth.value = 800
   customer.value = initCustomer()
   title.value = '添加客户'
   visible.value = true
@@ -148,6 +166,7 @@ let add = async () => {
 //修改客户
 const edit = (item: Customer) => {
   action.value = 'edit'
+  dialogWidth.value = 800
   customer.value = item
   title.value = `修改客户[${item.name}]`
   visible.value = true
@@ -156,6 +175,7 @@ const edit = (item: Customer) => {
 //修改状态
 const changeStatus = (item: Customer) => {
   action.value = 'status'
+  dialogWidth.value = 800
   customer.value = item
   title.value = `修改客户[${item.name}]状态`
   visible.value = true

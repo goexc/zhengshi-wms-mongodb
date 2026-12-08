@@ -48,12 +48,18 @@ function mountSfc(path, dependencies, props = {}) {
 
 const settle = async () => { await Promise.resolve(); await vue.nextTick(); };
 
-function createRealRequest(messages) {
+function createRealRequest(messages, onSessionExpired) {
   const source = readFileSync(new URL('../src/utils/request.ts', import.meta.url), 'utf8');
   return evaluateTypeScript(source.replaceAll('import.meta.env', '({VITE_SERVER: ""})'), {
     axios: {__esModule: true, default: axios},
     'element-plus': {ElMessage: ({message}) => messages.push(message)},
     '@/store/modules/user.ts': {useUserStore: () => ({token: ''})},
+    '@/utils/authSession.ts': {
+      handleSessionExpired: (message) => {
+        messages.push(message);
+        onSessionExpired?.(message);
+      },
+    },
   }).default;
 }
 
@@ -374,12 +380,31 @@ for (const failure of [
 
 test('real response interceptor leaves HTTP 200 business conflicts to the removal dialog', async () => {
   const messages = [];
-  const request = createRealRequest(messages);
+  const expired = [];
+  const request = createRealRequest(messages, msg => expired.push(msg));
   const businessConflict = {code: 409, msg: '库存已变化'};
   request.defaults.adapter = async config => ({config, status: 200, statusText: 'OK', headers: {}, data: businessConflict});
   const response = await request.delete('/outbound');
   assert.equal(response, businessConflict);
   assert.deepEqual(messages, []);
+  assert.deepEqual(expired, []);
+});
+
+test('real response interceptor triggers session expiration on HTTP 200 business 401 and HTTP 401', async () => {
+  const messages = [];
+  const expired = [];
+  const request = createRealRequest(messages, msg => expired.push(msg));
+  request.defaults.adapter = async config => ({config, status: 200, statusText: 'OK', headers: {}, data: {code: 401, msg: '登录已失效，请重新登录'}});
+  const response = await request.get('/account/profile');
+  assert.equal(response.code, 401);
+  assert.deepEqual(expired, ['登录已失效，请重新登录']);
+
+  request.defaults.adapter = async config => Promise.reject({
+    config,
+    response: {status: 401, data: {msg: 'token expired'}},
+  });
+  await assert.rejects(() => request.get('/account/profile'));
+  assert.equal(expired.length, 2);
 });
 
 for (const [page, apiName] of [['index.vue', 'reqOutboundOrders'], ['index2.vue', 'reqOutboundOrders2']]) {

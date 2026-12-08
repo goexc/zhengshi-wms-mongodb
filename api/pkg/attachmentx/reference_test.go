@@ -32,6 +32,29 @@ func TestStorageContract(t *testing.T) {
 	if _, err := NewReference("invoice", "a.exe", now); err == nil {
 		t.Fatal("accepted executable")
 	}
+	for _, dangerous := range []string{"xss.html", "xss.htm", "icon.svg", "payload.js", "shell.sh", "noext"} {
+		if _, err := NewReference("", dangerous, now); err == nil {
+			t.Fatalf("default scope accepted dangerous file %s", dangerous)
+		}
+	}
+}
+
+func TestInspectUploadContentMagicValidation(t *testing.T) {
+	if ct, disp, err := InspectUploadContent("doc.pdf", []byte("%PDF-1.7 body")); err != nil || ct != "application/pdf" || disp != "" {
+		t.Fatalf("valid pdf rejected: ct=%q disp=%q err=%v", ct, disp, err)
+	}
+	if ct, disp, err := InspectUploadContent("img.png", []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00}); err != nil || ct != "image/png" || disp != "" {
+		t.Fatalf("valid png rejected: ct=%q disp=%q err=%v", ct, disp, err)
+	}
+	if ct, disp, err := InspectUploadContent("sheet.xlsx", []byte{'P', 'K', 0x03, 0x04, 0x14}); err != nil || disp != "attachment" || ct == "" {
+		t.Fatalf("valid xlsx rejected: ct=%q disp=%q err=%v", ct, disp, err)
+	}
+	if _, _, err := InspectUploadContent("fake.jpg", []byte("<script>alert(1)</script>")); err == nil {
+		t.Fatal("accepted HTML disguised as jpg")
+	}
+	if _, _, err := InspectUploadContent("fake.pdf", []byte("<html><body>xss</body></html>")); err == nil {
+		t.Fatal("accepted HTML disguised as pdf")
+	}
 }
 
 func TestLegacyAndUnsafeReferences(t *testing.T) {

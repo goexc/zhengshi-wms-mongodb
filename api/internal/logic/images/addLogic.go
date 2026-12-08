@@ -5,12 +5,16 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/attachmentx"
+	"bytes"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/tencentyun/cos-go-sdk-v5"
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -66,8 +70,32 @@ func (l *AddLogic) Add(r *http.Request) (*types.ImageResponse, error) {
 		resp.Msg = err.Error()
 		return resp, nil
 	}
+	var head [512]byte
+	n, readErr := io.ReadFull(f, head[:])
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		resp.Msg = "文件读取失败"
+		return resp, nil
+	}
+	contentType, disposition, err := attachmentx.InspectUploadContent(h.Filename, head[:n])
+	if err != nil {
+		resp.Msg = err.Error()
+		return resp, nil
+	}
+	var uploadReader io.Reader
+	if _, seekErr := f.Seek(0, io.SeekStart); seekErr == nil {
+		uploadReader = f
+	} else {
+		uploadReader = io.MultiReader(bytes.NewReader(head[:n]), f)
+	}
+	putOpts := &cos.ObjectPutOptions{
+		ObjectPutHeaderOptions: &cos.ObjectPutHeaderOptions{
+			ContentType:        contentType,
+			ContentDisposition: disposition,
+			ContentLength:      h.Size,
+		},
+	}
 	objectPath := "images/" + key
-	if _, err = l.svcCtx.Cos.Object.Put(l.ctx, objectPath, f, nil); err != nil {
+	if _, err = l.svcCtx.Cos.Object.Put(l.ctx, objectPath, uploadReader, putOpts); err != nil {
 		l.Errorf("upload attachment: %v", err)
 		resp.Msg = "文件上传失败"
 		return resp, nil

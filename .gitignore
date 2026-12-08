@@ -27,3 +27,15 @@ go.work
 
 社区
 doc
+# Local private agent rules (production server info)
+GEMINI.md
+
+# Serena local overrides and caches
+.serena/project.local.yml
+.serena/cache/
+.serena/logs/
+
+outputs
+
+# Local signing certificates and passwords
+certs/

@@ -17,7 +17,7 @@ let emit = defineEmits(['success'])
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
 let rules = reactive<FormRules>({
-  receipt: [
+  annex: [
     {type: 'array', min: 1, message: '请上传收据', trigger: ['blur', 'change']},
     {type: 'array', max: 10, message: '最多上传10张收据', trigger: ['blur', 'change']},
   ],
@@ -34,15 +34,20 @@ let rules = reactive<FormRules>({
       trigger: ['blur', 'change']
     },
     {
-      message: '签收日期不能超过当前时间',
-      type: "number",
-      max: dayjs().unix(),
+      validator: (_rule, value, callback) => {
+        if (typeof value === 'number' && value > dayjs().unix()) {
+          callback(new Error('签收日期不能超过当前时间'))
+        } else {
+          callback()
+        }
+      },
       trigger: ['blur', 'change']
     }
   ]
 })
 let formRef = ref<FormInstance>()
 let form = ref<OutboundOrderReceiptRequest>({code:props.code, annex: [],receipt_time: 0})
+const submitting = ref(false)
 
 //更换物料收据
 const handleSelect = (image: string) => {
@@ -59,28 +64,22 @@ const handleRemove = (image: string) => {
 
 //提交
 let handleSubmit = async () => {
-  //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
-      console.log('fields:', fields)
-    }
-    return
-  })
-
-  console.log('valid:', valid)
+  if (submitting.value) return
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
-  //提交
-
-  let res = await reqReceiptOutboundOrder(form.value)
-  if (res.code === 200) {
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    let res = await reqReceiptOutboundOrder(form.value)
+    if (res.code === 200) {
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -94,13 +93,13 @@ let handleSubmit = async () => {
       label-width="80px"
       size="default"
   >
-    <el-form-item label="收据" prop="receipt">
+    <el-form-item label="收据" prop="annex">
       <ImageUpload
           @select="handleSelect"
           @remove="handleRemove"
           :multiple="true"
           :limit="10"
-          :urls.sync="form.annex"
+          :urls="form.annex"
       />
     </el-form-item>
     <el-form-item>
@@ -152,6 +151,7 @@ let handleSubmit = async () => {
           type="primary"
           size="default"
           icon="Stamp"
+          :loading="submitting"
           @click="handleSubmit"
       >签收
       </el-button>

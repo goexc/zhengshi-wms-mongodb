@@ -3,12 +3,12 @@ package user
 import (
 	"api/pkg/cryptx"
 	"context"
-	"fmt"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
 	"strings"
+	"time"
 
 	"api/internal/svc"
 	"api/internal/types"
@@ -40,11 +40,32 @@ func (l *ChangePasswordLogic) ChangePassword(req *types.ChangePasswordRequest) (
 	}
 
 	// 1.用户是否存在
-	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	targetUID := strings.TrimSpace(req.Id)
+	id, err := primitive.ObjectIDFromHex(targetUID)
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]id转换: %v", req.Id, err)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
+		return resp, nil
+	}
+
+	actorSuper, err := isActorSuperAdmin(l.ctx, l.svcCtx)
+	if err != nil {
+		l.Errorf("校验操作人权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	targetSuper, err := isTargetSuperAdmin(l.ctx, l.svcCtx, targetUID)
+	if err != nil {
+		l.Errorf("校验目标用户权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if !actorSuper && targetSuper {
+		resp.Code = http.StatusForbidden
+		resp.Msg = "仅超级管理员可修改超级管理员密码"
 		return resp, nil
 	}
 
@@ -53,27 +74,31 @@ func (l *ChangePasswordLogic) ChangePassword(req *types.ChangePasswordRequest) (
 	switch singleRes.Err() {
 	case nil: //用户存在
 	case mongo.ErrNoDocuments: //用户不存在
-		fmt.Printf("[Error]用户[%s]不存在\n", req.Id)
+		l.Errorf("用户[%s]不存在", targetUID)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "用户不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询用户[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("查询用户[%s]是否存在: %v", targetUID, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
 
-	//2.修改用户状态
+	//2.修改用户密码并递增 token_version 立即失效旧令牌
 	update := bson.M{
 		"$set": bson.M{
-			"password": cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, req.Password),
+			"password":   cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, strings.TrimSpace(req.Password)),
+			"updated_at": time.Now().Unix(),
+		},
+		"$inc": bson.M{
+			"token_version": 1,
 		},
 	}
 
 	_, err = l.svcCtx.UserModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]修改用户[%s]密码：%s\n", req.Id, err.Error())
+		l.Errorf("修改用户[%s]密码: %v", targetUID, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

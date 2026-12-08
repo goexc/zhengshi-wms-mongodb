@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import dayjs from "dayjs";
+import NP from "number-precision";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   MaterialQuote,
@@ -392,14 +393,14 @@ const sectionTotal = (code: string) =>
   roundMoney(
     quoteForm.value.cost_items
       .filter((item) => item.category_code === code && item.enabled)
-      .reduce((sum, item) => sum + costAmount(item), 0),
+      .reduce((sum, item) => NP.plus(sum, costAmount(item)), 0),
   );
 
 const totalCost = computed(() =>
   roundMoney(
     quoteForm.value.cost_items
       .filter((item) => item.enabled)
-      .reduce((sum, item) => sum + costAmount(item), 0),
+      .reduce((sum, item) => NP.plus(sum, costAmount(item)), 0),
   ),
 );
 
@@ -407,11 +408,11 @@ const profitAmount = computed(() =>
   roundMoney(Number(quoteForm.value.profit_amount || 0)),
 );
 const quoteBaseWithoutTax = computed(() =>
-  roundMoney(totalCost.value + profitAmount.value),
+  roundMoney(NP.plus(totalCost.value, profitAmount.value)),
 );
 const profitRate = computed(() =>
   quoteBaseWithoutTax.value > 0
-    ? roundRateFraction(profitAmount.value / quoteBaseWithoutTax.value)
+    ? roundRateFraction(NP.divide(profitAmount.value, quoteBaseWithoutTax.value))
     : 0,
 );
 const simpleQuotePrice = computed({
@@ -436,16 +437,16 @@ const quoteBaseAmount = computed(() =>
     : quoteBaseWithoutTax.value,
 );
 const taxAmount = computed(() =>
-  roundMoney(quoteBaseAmount.value * Number(quoteForm.value.tax_rate || 0)),
+  roundMoney(NP.times(quoteBaseAmount.value, Number(quoteForm.value.tax_rate || 0))),
 );
 const computedFinalPrice = computed(() =>
-  roundMoney(quoteBaseAmount.value + taxAmount.value),
+  roundMoney(NP.plus(quoteBaseAmount.value, taxAmount.value)),
 );
 const taxRatePercent = computed({
   get: () =>
-    roundDecimal(Number(quoteForm.value.tax_rate || 0) * 100, RATE_DECIMALS),
+    roundDecimal(NP.times(Number(quoteForm.value.tax_rate || 0), 100), RATE_DECIMALS),
   set: (value: number | undefined) => {
-    quoteForm.value.tax_rate = roundRateFraction(Number(value || 0) / 100);
+    quoteForm.value.tax_rate = roundRateFraction(NP.divide(Number(value || 0), 100));
   },
 });
 
@@ -472,7 +473,7 @@ const removeCostItem = (item: MaterialQuoteCostItem) => {
 };
 
 const roundDecimal = (value: number, decimals = MONEY_DECIMALS) =>
-  Number(Number(value || 0).toFixed(decimals));
+  NP.round(Number(value || 0), decimals);
 const roundMoney = (value: number) => roundDecimal(value, MONEY_DECIMALS);
 const roundRateFraction = (value: number) =>
   roundDecimal(value, RATE_DECIMALS + 2);
@@ -480,7 +481,7 @@ function profitAmountFromRate(totalCost?: number, profitRate?: number) {
   const cost = Number(totalCost || 0);
   const rate = Number(profitRate || 0);
   if (cost <= 0 || rate <= 0 || rate >= 1) return 0;
-  return roundMoney((cost * rate) / (1 - rate));
+  return roundMoney(NP.divide(NP.times(cost, rate), NP.minus(1, rate)));
 }
 const priceText = (value: number) =>
   value > 0 ? roundMoney(value).toFixed(MONEY_DECIMALS) : "-";

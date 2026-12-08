@@ -51,7 +51,7 @@ func (l *RemoveLogic) Remove(req *types.ApiIdRequest) (resp *types.BaseResponse,
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]删除Api[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("删除Api[%s]: %v", req.Id, singleRes.Err())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

@@ -54,9 +54,9 @@ export const reqAddOrUpdateCustomer = (data: CustomerRequest) => {
 export const reqChangeCustomerStatus = (data: CustomerStatusRequest) =>
   request.patch<any, baseResponse>(API.CUSTOMER_STATUS_URL, data);
 
-//重新统计客户应收账款
+//重新统计客户应收账款（全量重算耗时较长，设置独立 120s 超时）
 export const reqRecountReceivableBalance = ()=>
-    request.post<any,baseResponse>(API.CUSTOMER_RECOUNT, {})
+    request.post<any,baseResponse>(API.CUSTOMER_RECOUNT, {}, { timeout: 120000 })
 
 //获取客户交易流水分页接口
 export const reqCustomerTransactions = (req:CustomerTransactionPageRequest) => {

@@ -39,20 +39,25 @@ func (l *StatusLogic) Status(req *types.RoleStatusRequest) (resp *types.BaseResp
 	}
 
 	// 1.角色是否存在
-	var ids = make([]primitive.ObjectID, 0)
-	for _, id := range req.Id {
-		userId, e := primitive.ObjectIDFromHex(strings.TrimSpace(id))
+	var ids = make([]primitive.ObjectID, 0, len(req.Id))
+	var hexIDs = make([]string, 0, len(req.Id))
+	for _, rawID := range req.Id {
+		trimmed := strings.TrimSpace(rawID)
+		if req.Status != "启用" && trimmed == strings.TrimSpace(l.svcCtx.Config.Ids.Role) {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "禁止禁用或删除系统超级管理员角色"
+			return resp, nil
+		}
+		roleId, e := primitive.ObjectIDFromHex(trimmed)
 		if e != nil {
-			fmt.Printf("[Error]角色[%s]id转换：%s\n", req.Id, e.Error())
+			l.Errorf("角色[%s]id转换: %v", rawID, e)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "参数错误"
 			return resp, nil
 		}
-		ids = append(ids, userId)
+		ids = append(ids, roleId)
+		hexIDs = append(hexIDs, trimmed)
 	}
-
-	fmt.Println("角色列表：", strings.Join(req.Id, ","))
-	fmt.Println("角色列表：", ids)
 
 	var filter = bson.M{"_id": bson.M{"$in": ids}, "status": bson.M{"$ne": "删除"}}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
@@ -76,10 +81,30 @@ func (l *StatusLogic) Status(req *types.RoleStatusRequest) (resp *types.BaseResp
 	}}
 	_, err = l.svcCtx.RoleModel.UpdateMany(l.ctx, filter, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新角色[%s]状态：%s\n", req.Id, err.Error())
+		l.Errorf("更新角色[%s]状态: %v", strings.Join(hexIDs, ","), err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
+	}
+
+	if req.Status == "删除" {
+		rmFilter := bson.M{"role_id": bson.M{"$in": append(toBsonArray(ids), toStringBsonArray(hexIDs)...)}}
+		if _, err = l.svcCtx.RoleMenuModel.DeleteMany(l.ctx, rmFilter); err != nil {
+			l.Errorf("软删角色[%s]菜单绑定失败: %v", strings.Join(hexIDs, ","), err)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if l.svcCtx.Enforcer != nil {
+			for _, hexID := range hexIDs {
+				if _, err = l.svcCtx.Enforcer.DeleteRole(fmt.Sprintf("role_%s", hexID)); err != nil {
+					l.Errorf("软删角色[%s]Casbin策略失败: %v", hexID, err)
+					resp.Code = http.StatusInternalServerError
+					resp.Msg = "服务内部错误"
+					return resp, nil
+				}
+			}
+		}
 	}
 
 	resp.Code = http.StatusOK

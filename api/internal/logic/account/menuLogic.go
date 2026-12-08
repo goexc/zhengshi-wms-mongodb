@@ -33,7 +33,13 @@ func NewMenuLogic(ctx context.Context, svcCtx *svc.ServiceContext) *MenuLogic {
 func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 	resp = new(types.AccountPermsResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, ok := l.ctx.Value("uid").(string)
+	uid = strings.TrimSpace(uid)
+	if !ok || uid == "" {
+		resp.Code = http.StatusUnauthorized
+		resp.Msg = "请登录"
+		return resp, nil
+	}
 
 	// 1.账号是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
@@ -59,34 +65,31 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 		return resp, nil
 	}
 
-	//2.查询绑定的角色
-	var isSystemRole bool //超级管理员标记
-	var casbinRoles []string
+	//2.查询绑定的启用角色
+	activeRoleIDs, isSystemRole, err := l.svcCtx.EnabledRoleIDs(l.ctx, uid)
+	if err != nil {
+		l.Errorf("查询账号[%s]角色失败: %v", uid, err)
+		resp.Msg = "服务器内部错误"
+		resp.Code = http.StatusInternalServerError
+		return resp, nil
+	}
 	var rolesId bson.A
-	casbinRoles, err = l.svcCtx.Enforcer.GetRolesForUser(fmt.Sprintf("user_%s", uid))
-	for _, casbinRole := range casbinRoles {
-		if strings.TrimPrefix(casbinRole, "role_") == l.svcCtx.Config.Ids.Role {
-			isSystemRole = true
-		}
-		one, e := primitive.ObjectIDFromHex(strings.TrimPrefix(casbinRole, "role_"))
+	for _, roleID := range activeRoleIDs {
+		one, e := primitive.ObjectIDFromHex(roleID)
 		if e != nil {
-			fmt.Printf("用户角色[%s]格式错误：%s\n", casbinRole, e.Error())
+			l.Errorf("用户角色[%s]格式错误: %v", roleID, e)
 			resp.Msg = "服务器内部错误"
 			resp.Code = http.StatusInternalServerError
 			return resp, nil
 		}
-
 		rolesId = append(rolesId, one)
 	}
 
-	if len(rolesId) == 0 {
+	if len(rolesId) == 0 && !isSystemRole {
 		resp.Code = http.StatusNoContent
-		resp.Msg = "用户没有绑定任何角色"
+		resp.Msg = "用户没有绑定任何启用角色"
 		return resp, nil
 	}
-
-	fmt.Println("用户角色：", rolesId)
-	fmt.Println("系统管理员：", isSystemRole)
 
 	//3.查询角色绑定的菜单
 	var cur *mongo.Cursor

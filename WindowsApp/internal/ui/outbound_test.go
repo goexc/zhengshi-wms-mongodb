@@ -87,6 +87,25 @@ func TestBuildOutboundConfirmRequestRejectsDisplayedAvailabilityOverflow(t *test
 	}
 }
 
+func TestBuildOutboundConfirmRequestSubtractsLockedAndFrozenQuantity(t *testing.T) {
+	allocations := []outboundAllocationData{{
+		Material: api.OutboundMaterial{MaterialID: "material", Index: 1, Name: "螺栓", Quantity: 10},
+		Inventories: []api.Inventory{{
+			ID:                "inventory",
+			ReceiveCode:       "A",
+			AvailableQuantity: 10,
+			LockedQuantity:    6,
+			FrozenQuantity:    1,
+		}},
+	}}
+	if _, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"4"}}); err == nil {
+		t.Fatal("expected overflow error when allocation exceeds available - locked - frozen")
+	}
+	if _, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"3"}}); err != nil {
+		t.Fatalf("expected allocation equal to allocatable quantity (3) to pass, got %v", err)
+	}
+}
+
 func TestOutboundDateParsingUsesLocalDayBoundaries(t *testing.T) {
 	start, err := parseOutboundFilterDate("2026-07-30", false)
 	if err != nil {

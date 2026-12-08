@@ -39,9 +39,10 @@ func (l *RolesLogic) Roles(req *types.UserRolesRequest) (resp *types.BaseRespons
 	}
 
 	// 1.用户是否存在
-	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	targetUID := strings.TrimSpace(req.Id)
+	id, err := primitive.ObjectIDFromHex(targetUID)
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]id转换: %v", req.Id, err)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -52,14 +53,39 @@ func (l *RolesLogic) Roles(req *types.UserRolesRequest) (resp *types.BaseRespons
 	switch singleRes.Err() {
 	case nil: //用户存在
 	case mongo.ErrNoDocuments: //用户不存在
-		fmt.Printf("[Error]用户[%s]不存在\n", req.Id)
+		l.Errorf("用户[%s]不存在", targetUID)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "用户不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询用户[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("查询用户[%s]是否存在: %v", targetUID, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+
+	actorSuper, err := isActorSuperAdmin(l.ctx, l.svcCtx)
+	if err != nil {
+		l.Errorf("校验操作人权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	targetSuper, err := isTargetSuperAdmin(l.ctx, l.svcCtx, targetUID)
+	if err != nil {
+		l.Errorf("校验目标用户权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if !actorSuper && (targetSuper || containsSuperAdminRole(l.svcCtx, req.RolesId)) {
+		resp.Code = http.StatusForbidden
+		resp.Msg = "仅超级管理员可分配或修改超级管理员角色"
+		return resp, nil
+	}
+	if targetUID == l.svcCtx.Config.Ids.User && !containsSuperAdminRole(l.svcCtx, req.RolesId) {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "禁止移除系统根账号的超级管理员角色"
 		return resp, nil
 	}
 
@@ -93,21 +119,21 @@ func (l *RolesLogic) Roles(req *types.UserRolesRequest) (resp *types.BaseRespons
 	//解绑旧角色,绑定新角色
 	var roles []string
 	for _, roleId := range req.RolesId {
-		roles = append(roles, fmt.Sprintf("role_%s", roleId))
+		roles = append(roles, fmt.Sprintf("role_%s", strings.TrimSpace(roleId)))
 	}
 
-	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", req.Id))
+	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", targetUID))
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]清空角色:%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]清空角色: %v", targetUID, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
 
 	if len(roles) > 0 {
-		_, err = l.svcCtx.Enforcer.AddRolesForUser(fmt.Sprintf("user_%s", req.Id), roles)
+		_, err = l.svcCtx.Enforcer.AddRolesForUser(fmt.Sprintf("user_%s", targetUID), roles)
 		if err != nil {
-			fmt.Printf("[Error]用户[%s]分配角色:%s\n", req.Id, err.Error())
+			l.Errorf("用户[%s]分配角色: %v", targetUID, err)
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务内部错误"
 			return resp, nil

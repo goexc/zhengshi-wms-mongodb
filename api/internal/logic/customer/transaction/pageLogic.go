@@ -61,7 +61,7 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 		resp.Msg = "客户不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询客户[%s]是否存在:%s\n", req.CustomerId, err.Error())
+		l.Errorf("查询客户[%s]是否存在: %v", req.CustomerId, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

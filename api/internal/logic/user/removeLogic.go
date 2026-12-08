@@ -33,11 +33,37 @@ func (l *RemoveLogic) Remove(req *types.UserIdRequest) (resp *types.BaseResponse
 	resp = new(types.BaseResponse)
 
 	//1.确定用户存在并删除
-	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	targetUID := strings.TrimSpace(req.Id)
+	id, err := primitive.ObjectIDFromHex(targetUID)
 	if err != nil {
-		fmt.Printf("[Error]解析用户id[%s]：%s\n", req.Id, err.Error())
+		l.Errorf("解析用户id[%s]: %v", req.Id, err)
 		resp.Msg = "参数错误"
+		resp.Code = http.StatusBadRequest
+		return resp, nil
+	}
+
+	if targetUID == l.svcCtx.Config.Ids.User || (actorUID(l.ctx) != "" && targetUID == actorUID(l.ctx)) {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "禁止删除系统根账号或当前登录账号"
+		return resp, nil
+	}
+	actorSuper, err := isActorSuperAdmin(l.ctx, l.svcCtx)
+	if err != nil {
+		l.Errorf("校验操作人权限失败: %v", err)
 		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	targetSuper, err := isTargetSuperAdmin(l.ctx, l.svcCtx, targetUID)
+	if err != nil {
+		l.Errorf("校验目标用户权限失败: %v", err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if !actorSuper && targetSuper {
+		resp.Code = http.StatusForbidden
+		resp.Msg = "仅超级管理员可删除超级管理员账号"
 		return resp, nil
 	}
 
@@ -50,16 +76,16 @@ func (l *RemoveLogic) Remove(req *types.UserIdRequest) (resp *types.BaseResponse
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询并删除用户[%s]：%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("查询并删除用户[%s]: %v", targetUID, singleRes.Err())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
 	}
 
 	//2.解绑旧角色
-	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", req.Id))
+	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", targetUID))
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]清空角色:%s\n", req.Id, err.Error())
+		l.Errorf("用户[%s]清空角色: %v", targetUID, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

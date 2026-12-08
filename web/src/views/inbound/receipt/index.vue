@@ -262,7 +262,7 @@ onMounted(async () => {
               <el-table-column label="单价" prop="price" align="center"/>
               <el-table-column label="实际金额" align="center">
                 <template #default="{row}">
-                {{NP.times(row.price * row.actual_quantity).toFixed(3)}}
+                {{ NP.times(row.price, row.actual_quantity).toFixed(3) }}
                 </template>
               </el-table-column>
               <el-table-column label="入库状态" prop="status" align="center">

@@ -1,39 +1,61 @@
 import axios, { AxiosResponse } from "axios";
 import { ElMessage } from "element-plus";
 import { useUserStore } from "@/store/modules/user.ts";
+import { handleSessionExpired } from "@/utils/authSession.ts";
+
 //创建axios实例
 const request = axios.create({
-  // baseURL: import.meta.env.VITE_BASE_API,
   baseURL: import.meta.env.VITE_SERVER,
-  timeout: 5000,
+  timeout: 20000,
 });
 
 //请求拦截器
 request.interceptors.request.use((config) => {
-  //config配置对象，headers属性请求头，经常给服务器端携带公共参数
   const userStore = useUserStore();
   if (userStore.token) {
     config.headers.Authorization = userStore.token;
   }
   return config;
 });
+
 //响应拦截器
 request.interceptors.response.use(
   (response: AxiosResponse) => {
-    return response.data;
+    const payload = response.data;
+    // 后端在令牌吊销/账号禁用/版本失效时返回 HTTP 200 + { code: 401 }
+    if (payload && typeof payload === "object" && payload.code === 401) {
+      const msg =
+        typeof payload.msg === "string" && payload.msg.trim()
+          ? payload.msg
+          : "登录已失效，请重新登录";
+      handleSessionExpired(msg);
+    }
+    return payload;
   },
   (error) => {
-    //处理网络错误
-    let msg = "";
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
     const status = error.response?.status;
+    if (status === 401) {
+      handleSessionExpired("登录已过期，请重新登录");
+      return Promise.reject(error);
+    }
+
+    let msg = "";
     switch (status) {
-      case 400:
-        console.log("参数错误：", error.response.data);
-        msg = error.response.data;
+      case 400: {
+        const data = error.response?.data;
+        if (typeof data === "string" && data.trim()) {
+          msg = data;
+        } else if (data && typeof data.msg === "string" && data.msg.trim()) {
+          msg = data.msg;
+        } else {
+          msg = "请求参数错误";
+        }
         break;
-      case 401:
-        msg = "token过期";
-        break;
+      }
       case 403:
         msg = "无权访问";
         break;
@@ -42,19 +64,28 @@ request.interceptors.response.use(
         break;
       case 409: {
         const responseMessage = error.response?.data?.msg;
-        msg = typeof responseMessage === "string" && responseMessage.trim()
-          ? responseMessage
-          : "数据已变化，请刷新后重试";
+        msg =
+          typeof responseMessage === "string" && responseMessage.trim()
+            ? responseMessage
+            : "数据已变化，请刷新后重试";
         break;
       }
       case 500:
         msg = "服务器出现问题";
         break;
+      case 502:
+      case 504:
+        msg = "网关超时或服务重启中，请核对操作结果";
+        break;
       case 503:
         msg = "服务暂时不可用，请核对操作结果";
         break;
       default:
-        msg = "无网络";
+        if (error.code === "ECONNABORTED" || /timeout/i.test(String(error.message ?? ""))) {
+          msg = "请求超时，请核对操作结果后重试";
+        } else {
+          msg = "无网络";
+        }
     }
     ElMessage({
       type: "error",

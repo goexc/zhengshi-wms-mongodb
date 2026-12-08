@@ -34,7 +34,13 @@ func NewEditProfileLogic(ctx context.Context, svcCtx *svc.ServiceContext) *EditP
 func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, ok := l.ctx.Value("uid").(string)
+	uid = strings.TrimSpace(uid)
+	if !ok || uid == "" {
+		resp.Code = http.StatusUnauthorized
+		resp.Msg = "请登录"
+		return resp, nil
+	}
 
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(uid)
@@ -55,7 +61,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 		resp.Msg = "个人不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询个人[%s]:%s\n", uid, err.Error())
+		l.Errorf("查询个人[%s]: %v", uid, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -107,101 +113,15 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 		return resp, nil
 	}
 
-	//3.部门是否存在
-	departmentId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.DepartmentId))
-	if err != nil {
-		fmt.Printf("[Error]解析部门id[%s]：%s\n", req.DepartmentId, err.Error())
-		resp.Msg = "部门参数错误"
-		resp.Code = http.StatusBadRequest
-		return resp, nil
-	}
-
-	filter = bson.M{"_id": departmentId}
-	singleRes = l.svcCtx.DepartmentModel.FindOne(l.ctx, filter)
-	switch singleRes.Err() {
-	case nil: //存在
-	case mongo.ErrNoDocuments: //部门不存在
-		fmt.Printf("[Error]部门[%s]不存在\n", req.DepartmentId)
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "部门不存在"
-		return resp, nil
-	default: //其他错误
-		fmt.Printf("[Error]查询部门[%s]是否存在:%s\n", req.DepartmentId, singleRes.Err().Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
-	}
-
-	var department model.Department
-	if err = singleRes.Decode(&department); err != nil {
-		fmt.Printf("[Error]部门[%s]数据解析\n", req.DepartmentId)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-
-	//4.角色是否存在
-	var rolesId bson.A
-	for _, one := range req.RolesId {
-		roleId, e := primitive.ObjectIDFromHex(strings.TrimSpace(one))
-		if e != nil {
-			fmt.Printf("[Error]解析角色id[%s]：%s\n", one, e.Error())
-			resp.Msg = "角色参数错误"
-			resp.Code = http.StatusBadRequest
-			return resp, nil
-		}
-		rolesId = append(rolesId, roleId)
-	}
-
-	filter = bson.M{"_id": bson.M{"$in": rolesId}}
-	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
-	if err != nil {
-		fmt.Printf("[Error]查询角色列表是否存在:%s\n", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	if count != int64(len(req.RolesId)) {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "部分角色不存在"
-		return resp, nil
-	}
-
-	//解绑旧角色,绑定新角色
-	var roles []string
-	for _, roleId := range req.RolesId {
-		roles = append(roles, fmt.Sprintf("role_%s", roleId))
-	}
-
-	_, err = l.svcCtx.Enforcer.DeleteRolesForUser(fmt.Sprintf("user_%s", uid))
-	if err != nil {
-		fmt.Printf("[Error]个人[%s]清空角色:%s\n", uid, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
-	}
-
-	if len(roles) > 0 {
-		_, err = l.svcCtx.Enforcer.AddRolesForUser(fmt.Sprintf("user_%s", uid), roles)
-		if err != nil {
-			fmt.Printf("[Error]个人[%s]分配角色:%s\n", uid, err.Error())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
-		}
-	}
-
-	//6.更新：密码单独修改
+	//3.更新个人基础资料（禁止在个人中心接口修改部门、角色、状态与头像，密码和头像请走专用接口）
 	update := bson.M{
 		"$set": bson.M{
-			"name":            strings.TrimSpace(req.Name),
-			"mobile":          req.Mobile,
-			"email":           req.Email,
-			"avatar":          l.svcCtx.Config.Avatar,
-			"sex":             req.Sex,
-			"department_id":   strings.TrimSpace(req.DepartmentId),
-			"department_name": department.Name,
-			"updated_at":      time.Now().Unix(),
+			"name":       strings.TrimSpace(req.Name),
+			"mobile":     strings.TrimSpace(req.Mobile),
+			"email":      strings.TrimSpace(req.Email),
+			"sex":        strings.TrimSpace(req.Sex),
+			"remark":     strings.TrimSpace(req.Remark),
+			"updated_at": time.Now().Unix(),
 		},
 	}
 

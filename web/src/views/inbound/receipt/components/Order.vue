@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {InboundReceiptTypes} from "@/enums/inbound.ts";
 import {onMounted, reactive, ref} from "vue";
-import {ElMessage, FormInstance, FormRules} from "element-plus";
+import {ElMessage, ElMessageBox, FormInstance, FormRules} from "element-plus";
 import {InboundMaterial, InboundReceipt} from "@/api/inbound/types.ts";
 import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import {Material, MaterialPrice, MaterialsRequest} from "@/api/material/types.ts";
@@ -170,12 +170,22 @@ let getPrices = async (id: string) => {
 //计算总金额
 let computeTotalAmount = () => {
   receipt.value.total_amount = inboundMaterials.value.reduce((total, current) => {
-    return total + NP.times(current.price, current.estimated_quantity);
+    return NP.plus(total, NP.times(current.price, current.estimated_quantity));
   }, 0)
 }
 
-//删除物料价格
+//删除物料价格（二次确认）
 let removeMaterialPrice = async (id: string, customer_id: string, price: number) => {
+  if (!id) return
+  try {
+    await ElMessageBox.confirm(`确认永久删除该物料历史单价 ${price}？`, '删除价格确认', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   let res = await reqRemoveMaterialPrice(id, customer_id, price)
   if (res.code === 200) {
     ElMessage.success(res.msg)
@@ -371,7 +381,7 @@ onMounted(async () => {
               size="default"
               closable
               @click="()=>{row.price=one.price;computeTotalAmount()}"
-              @close="removeMaterialPrice(row.material_id, receipt.customer_id, one.price)"
+              @close="removeMaterialPrice(row.id, '', one.price)"
           >
             {{ one.price }}
           </el-tag>

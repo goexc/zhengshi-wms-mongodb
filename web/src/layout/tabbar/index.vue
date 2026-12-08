@@ -7,6 +7,7 @@ import useSettingStore from "@/store/modules/setting.ts";
 import {reqLogout} from "@/api/user";
 import {ElMessage} from "element-plus";
 import {getNavigationTitle} from "@/utils/menu.ts";
+import {clearLocalSession} from "@/utils/authSession.ts";
 
 defineOptions({
   name: "LayoutTabBar"
@@ -41,18 +42,19 @@ const fullscreen = () => {
 
 }
 
-//退出登录
+//退出登录（无论接口成功、401 或网络失败，都确保清理本地会话并退出）
 const logout = async () => {
-  //1.向服务器发出退出登录的请求
-  let res = await reqLogout()
-  if(res.code !== 200){
-    ElMessage.error(res.msg)
-    return
+  try {
+    const res = await reqLogout()
+    if (res.code !== 200 && res.code !== 401) {
+      ElMessage.warning(res.msg || '退出请求未确认，已清理本地登录态')
+    }
+  } catch {
+    // 令牌过期或断网时仍允许用户可靠退出
+  } finally {
+    clearLocalSession()
+    await router.replace({ path: '/login' })
   }
-  //2.清空仓库中的相关数据[token|name|avatar]
-  await userStore.setToken('')
-  //3.跳转到登录页面
-  await router.push({path: '/login', query: {redirect: route.path}})
 }
 
 //预定义主题颜色

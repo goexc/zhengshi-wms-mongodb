@@ -38,11 +38,12 @@ func (l *ListLogic) List(req *types.InventoryListRequest) (resp *types.Inventory
 	//2.查询数据
 	cur, err := l.svcCtx.InventoryModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询物料库存:%s\n", err.Error())
+		l.Errorf("查询物料库存: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
+	defer cur.Close(l.ctx)
 
 	var inventorys = make([]model.Inventory, 0)
 	if err = cur.All(l.ctx, &inventorys); err != nil {

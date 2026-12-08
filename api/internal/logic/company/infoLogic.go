@@ -52,7 +52,7 @@ func (l *InfoLogic) Info() (resp *types.CompanyResponse, err error) {
 		resp.Msg = "企业信息不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询企业[%s]信息：%s\n", l.svcCtx.Config.Ids.Company, err.Error())
+		l.Errorf("查询企业[%s]信息: %v", l.svcCtx.Config.Ids.Company, res.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

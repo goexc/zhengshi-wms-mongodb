@@ -18,12 +18,23 @@ type outboundAllocationData struct {
 	Inventories []api.Inventory
 }
 
+func allocatableInventoryQuantity(inventory api.Inventory) float64 {
+	allocatable := inventory.AvailableQuantity - inventory.LockedQuantity - inventory.FrozenQuantity
+	if allocatable < 0 {
+		return 0
+	}
+	return allocatable
+}
+
 func (ui *mainUI) confirmSelectedOutbound() {
 	order, ok := ui.selectedOutbound()
 	if !ok {
 		return
 	}
-	materials := append([]api.OutboundMaterial(nil), ui.outbound.selectedMaterials...)
+	var materials []api.OutboundMaterial
+	if ui.outbound != nil && ui.outbound.selectedOrderCode == order.Code && len(ui.outbound.selectedMaterials) > 0 {
+		materials = append([]api.OutboundMaterial(nil), ui.outbound.selectedMaterials...)
+	}
 	ui.setOutboundOperationBusy(true, "正在重新查询订单物料及可用库存……")
 	guardedGo(func() {
 		var err error
@@ -74,10 +85,15 @@ func ShowOutboundConfirm(owner walk.Form, client *api.Client, order api.Outbound
 			if batch == "" {
 				batch = inventory.ReceiptCode
 			}
+			allocatable := allocatableInventoryQuantity(inventory)
+			availabilityText := fmt.Sprintf("可分配 %g %s", allocatable, inventory.Unit)
+			if inventory.LockedQuantity > 0 || inventory.FrozenQuantity > 0 {
+				availabilityText = fmt.Sprintf("可分配 %g %s（在库 %g/锁 %g/冻 %g）", allocatable, inventory.Unit, inventory.AvailableQuantity, inventory.LockedQuantity, inventory.FrozenQuantity)
+			}
 			gridChildren = append(gridChildren,
 				Label{Text: location, ToolTipText: location},
 				Label{Text: batch},
-				Label{Text: fmt.Sprintf("可用 %g %s", inventory.AvailableQuantity, inventory.Unit)},
+				Label{Text: availabilityText},
 				LineEdit{
 					AssignTo: &editRows[materialIndex][inventoryIndex], Text: "0",
 					CueBanner: "分配数量", MinSize: Size{Width: 100, Height: 28},
@@ -231,10 +247,12 @@ func buildOutboundConfirmRequest(
 			if quantity <= 0 {
 				continue
 			}
-			if quantity > inventory.AvailableQuantity+0.0000001 {
+			allocatable := allocatableInventoryQuantity(inventory)
+			if quantity > allocatable+0.0000001 {
 				return request, "", fmt.Errorf(
-					"物料“%s”在批次“%s”的分配数量 %g 超过接口返回的可用数量 %g",
-					allocation.Material.Name, inventory.ReceiveCode, quantity, inventory.AvailableQuantity,
+					"物料“%s”在批次“%s”的分配数量 %g 超过可分配数量 %g（在库 %g / 锁定 %g / 冻结 %g）",
+					allocation.Material.Name, inventory.ReceiveCode, quantity, allocatable,
+					inventory.AvailableQuantity, inventory.LockedQuantity, inventory.FrozenQuantity,
 				)
 			}
 			total += quantity
@@ -268,7 +286,7 @@ func validateCurrentAllocationAvailability(client *api.Client, request api.Outbo
 		}
 		available := make(map[string]float64, len(inventories))
 		for _, inventory := range inventories {
-			available[inventory.ID] = inventory.AvailableQuantity
+			available[inventory.ID] = allocatableInventoryQuantity(inventory)
 		}
 		for _, allocation := range material.Inventorys {
 			current, ok := available[allocation.InventoryID]
@@ -277,7 +295,7 @@ func validateCurrentAllocationAvailability(client *api.Client, request api.Outbo
 			}
 			if allocation.ShipmentQuantity > current+0.0000001 {
 				return fmt.Errorf(
-					"库存批次 %s 的最新可用数量为 %g，小于本次分配数量 %g；请关闭窗口后刷新",
+					"库存批次 %s 的最新可分配数量为 %g，小于本次分配数量 %g；请关闭窗口后刷新",
 					allocation.InventoryID, current, allocation.ShipmentQuantity,
 				)
 			}
@@ -415,11 +433,11 @@ func (ui *mainUI) weighSelectedOutbound() {
 	if !ok {
 		return
 	}
-	materials := append([]api.OutboundMaterial(nil), ui.outbound.selectedMaterials...)
-	if len(materials) == 0 {
-		walk.MsgBox(ui.window, "物料尚未加载", "请等待订单物料加载完成后再称重。", walk.MsgBoxIconInformation)
+	if ui.outbound == nil || ui.outbound.selectedOrderCode != order.Code || len(ui.outbound.selectedMaterials) == 0 {
+		walk.MsgBox(ui.window, "物料尚未加载", "请等待当前订单物料加载完成后再称重。", walk.MsgBoxIconInformation)
 		return
 	}
+	materials := append([]api.OutboundMaterial(nil), ui.outbound.selectedMaterials...)
 	ShowOutboundWeigh(ui.window, ui.session.Client, order, materials)
 	ui.loadOutbound()
 }

@@ -58,7 +58,13 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	//2.查询分配的api是否存在
 	var apisId bson.A
 	for _, apiId := range req.ApisId {
-		aId, _ := primitive.ObjectIDFromHex(apiId)
+		aId, e := primitive.ObjectIDFromHex(strings.TrimSpace(apiId))
+		if e != nil {
+			l.Errorf("解析待绑定Api id[%s]: %v", apiId, e)
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "参数错误"
+			return resp, nil
+		}
 		apisId = append(apisId, aId)
 	}
 	filter = bson.M{"_id": bson.M{"$in": apisId}}
@@ -114,18 +120,12 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	}
 	_, err = l.svcCtx.Enforcer.AddPolicies(permissions)
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]添加权限:%s\n", req.Id, err.Error())
+		l.Errorf("角色[%s]添加权限: %v", req.Id, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
-
-	if err = l.svcCtx.Enforcer.SavePolicy(); err != nil {
-		fmt.Printf("[Error]角色[%s]保存权限:%s\n", req.Id, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
-	}
+	// Casbin AutoSave 已自动增量持久化策略，严禁调用 SavePolicy()（redis-adapter 会先 DEL 全库再 RPUSH）
 
 	resp.Code = http.StatusOK
 	resp.Msg = "成功"

@@ -17,6 +17,7 @@ type InboundReceipt struct {
 	//70.作废：当入库单发生错误或不再需要时，可以将其状态设置为作废，表示该入库单无效。
 	//80.入库完成：当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
 	Status string `json:"status" bson:"status"` //入库单状态
+	RevisionNo int64 `json:"revision_no" bson:"revision_no,omitempty"`
 	//入库单类型
 	//采购入库
 	//外协入库

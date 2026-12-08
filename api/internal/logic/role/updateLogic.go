@@ -60,7 +60,7 @@ func (l *UpdateLogic) Update(req *types.RoleRequest) (resp *types.BaseResponse, 
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]修改角色[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("修改角色[%s]: %v", req.Id, singleRes.Err())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

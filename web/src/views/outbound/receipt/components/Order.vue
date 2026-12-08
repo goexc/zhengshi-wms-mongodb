@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import {CustomerOutbondReceiptTypes, OutboundOrderTypes, SupplierOutbondReceiptTypes} from "@/enums/outbound.ts";
 import {onMounted, reactive, ref} from "vue";
-import {ElMessage, FormInstance, FormRules} from "element-plus";
+import {ElMessage, ElMessageBox, FormInstance, FormRules} from "element-plus";
 import {OutboundOrderMaterial, OutboundOrder} from "@/api/outbound/types.ts";
 import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import {Material, MaterialPrice, MaterialsRequest} from "@/api/material/types.ts";
@@ -192,12 +192,21 @@ let getPrices = async (material_id: string) => {
 //计算总金额
 let computeTotalAmount = () => {
   receipt.value.total_amount = outboundMaterials.value.reduce((total, current) => {
-    return total + NP.times(current.price , current.quantity);
+    return NP.plus(total, NP.times(current.price, current.quantity));
   }, 0)
 }
 
 //删除物料价格
-let removeMaterialPrice= async (id:string, customer_id:string, price:number) =>{
+let removeMaterialPrice = async (id:string, customer_id:string, price:number) => {
+  try {
+    await ElMessageBox.confirm(`确认永久删除该物料历史单价 ${price}？`, '删除价格确认', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   let res = await reqRemoveMaterialPrice(id, customer_id, price)
   if (res.code === 200){
     ElMessage.success(res.msg)

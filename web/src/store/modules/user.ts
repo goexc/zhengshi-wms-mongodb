@@ -17,6 +17,10 @@ export const useUserStore = defineStore("zs-user", {
     setAccount(account: Account) {
       this.account = account;
     },
+    clearSession() {
+      this.token = "";
+      this.account = <Account>{};
+    },
   },
   persist: piniaPersistConfig("zs-user"),
 });

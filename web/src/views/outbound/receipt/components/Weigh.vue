@@ -18,13 +18,18 @@ let materials = ref<OutboundOrderMaterial[]>([])
 let getMaterials = async (order_code: string) => {
   let res = await reqOutboundOrderMaterials({order_code: order_code})
   if (res.code === 200) {
-    materials.value = res.data
+    materials.value = res.data || []
+    form.value.materials = materials.value.map((item) => ({
+      material_id: item.material_id,
+      weight: Number(item.weight ?? 0),
+    }))
   } else {
     ElMessage.error(res.msg)
   }
 }
 
 let form = ref<OutboundOrderWeighRequest>({code: props.code, weighing_time: 0, materials: []})
+const submitting = ref(false)
 
 let formRef = ref<FormInstance>()
 
@@ -42,50 +47,46 @@ let rules = ref<FormRules>({
       trigger: ['blur', 'change']
     },
     {
-      message: '称重日期不能超过当前时间',
-      type: "number",
-      max: dayjs().unix(),
+      validator: (_rule, value, callback) => {
+        if (typeof value === 'number' && value > dayjs().unix()) {
+          callback(new Error('称重日期不能超过当前时间'))
+        } else {
+          callback()
+        }
+      },
       trigger: ['blur', 'change']
     }
   ],
   weight: [
-      // {required: true, message: '请输入重量', trigger: ['blur','change']},
       {type: 'number', min: 0, message: '请输入≥0的数字', trigger: ['blur','change']},
   ]
 })
 
 //提交
-let handleSubmit =async () => {
-  //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
-      console.log('fields:', fields)
-    }
-    return
-  })
-
-  console.log('valid:', valid)
+let handleSubmit = async () => {
+  if (submitting.value) return
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
-  materials.value.forEach(item => {
-    form.value.materials.push({
-      material_id: item.material_id,
-      weight: item.weight
-    })
-  })
+  // 重建提交明细，避免校验/提交失败重试时重复 push 物料
+  form.value.materials = materials.value.map((item, idx) => ({
+    material_id: item.material_id,
+    weight: Number(form.value.materials[idx]?.weight ?? item.weight ?? 0),
+  }))
 
-  //确认称重,发送请求确认
-  let res = await reqWeighOutboundOrder(form.value)
-  if(res.code === 200){
-    emit('success')
-  }else{
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    let res = await reqWeighOutboundOrder(form.value)
+    if (res.code === 200) {
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
-
 }
 
 
@@ -125,9 +126,9 @@ onMounted(async ()=>{
             <template #append>{{ material.unit }}</template>
           </el-input>
         </el-form-item>
-        <el-form-item label="重量(kg)" :prop="`materials[${idx}].weight`" :rules="rules.weight">
+        <el-form-item v-if="form.materials[idx]" label="重量(kg)" :prop="`materials.${idx}.weight`" :rules="rules.weight">
           <el-input-number
-              v-model="material.weight"
+              v-model="form.materials[idx].weight"
               :controls="false"
               :min="0"
           >
@@ -137,7 +138,7 @@ onMounted(async ()=>{
       </div>
       <div>
         <el-form-item >
-          <el-button @click="handleSubmit">提交</el-button>
+          <el-button type="primary" :loading="submitting" @click="handleSubmit">提交</el-button>
         </el-form-item>
       </div>
     </el-form>

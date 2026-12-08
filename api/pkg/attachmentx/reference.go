@@ -2,6 +2,7 @@
 package attachmentx
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -101,19 +102,93 @@ func NewReference(scope, filename string, now time.Time) (string, error) {
 		return "", err
 	}
 	ext := strings.ToLower(path.Ext(strings.ReplaceAll(filename, "\\", "/")))
+	if !isAllowedUploadExt(ext) {
+		return "", fmt.Errorf("支持图片、PDF、OFD、Word和Excel文件")
+	}
 	if scope != "" {
-		switch ext {
-		case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".pdf", ".ofd", ".doc", ".docx", ".xls", ".xlsx":
-		default:
-			return "", fmt.Errorf("支持图片、PDF、OFD、Word和Excel文件")
-		}
 		prefix += now.Format("2006/01/")
-	} else if strings.ContainsAny(ext, ",:?#%\x00\r\n") {
-		return "", fmt.Errorf("文件扩展名不合法")
 	}
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return "", err
 	}
 	return prefix + hex.EncodeToString(id[:]) + ext, nil
+}
+
+func isAllowedUploadExt(ext string) bool {
+	switch ext {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".pdf", ".ofd", ".doc", ".docx", ".xls", ".xlsx":
+		return true
+	default:
+		return false
+	}
+}
+
+// InspectUploadContent validates file magic bytes against the allowed extension and returns
+// explicit safe Content-Type and Content-Disposition headers for object storage.
+func InspectUploadContent(filename string, header []byte) (contentType string, disposition string, err error) {
+	ext := strings.ToLower(path.Ext(strings.ReplaceAll(filename, "\\", "/")))
+	if !isAllowedUploadExt(ext) {
+		return "", "", fmt.Errorf("支持图片、PDF、OFD、Word和Excel文件")
+	}
+	if len(header) == 0 {
+		return "", "", fmt.Errorf("文件内容不能为空")
+	}
+	switch ext {
+	case ".jpg", ".jpeg":
+		if len(header) >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF {
+			return "image/jpeg", "", nil
+		}
+	case ".png":
+		if len(header) >= 8 && bytes.Equal(header[:8], []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}) {
+			return "image/png", "", nil
+		}
+	case ".gif":
+		if len(header) >= 6 && (bytes.HasPrefix(header, []byte("GIF87a")) || bytes.HasPrefix(header, []byte("GIF89a"))) {
+			return "image/gif", "", nil
+		}
+	case ".webp":
+		if len(header) >= 12 && bytes.HasPrefix(header, []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
+			return "image/webp", "", nil
+		}
+	case ".bmp":
+		if len(header) >= 2 && header[0] == 'B' && header[1] == 'M' {
+			return "image/bmp", "", nil
+		}
+	case ".pdf":
+		trimmed := bytes.TrimLeft(header, "\xEF\xBB\xBF \t\r\n")
+		if bytes.HasPrefix(trimmed, []byte("%PDF-")) {
+			return "application/pdf", "", nil
+		}
+	case ".ofd":
+		if isZIPHeader(header) {
+			return "application/octet-stream", "attachment", nil
+		}
+	case ".docx":
+		if isZIPHeader(header) {
+			return "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "attachment", nil
+		}
+	case ".xlsx":
+		if isZIPHeader(header) {
+			return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment", nil
+		}
+	case ".doc":
+		if isOLE2Header(header) {
+			return "application/msword", "attachment", nil
+		}
+	case ".xls":
+		if isOLE2Header(header) {
+			return "application/vnd.ms-excel", "attachment", nil
+		}
+	}
+	return "", "", fmt.Errorf("文件内容与扩展名不匹配或格式不受支持")
+}
+
+func isZIPHeader(b []byte) bool {
+	return len(b) >= 4 && b[0] == 'P' && b[1] == 'K' &&
+		((b[2] == 0x03 && b[3] == 0x04) || (b[2] == 0x05 && b[3] == 0x06) || (b[2] == 0x07 && b[3] == 0x08))
+}
+
+func isOLE2Header(b []byte) bool {
+	return len(b) >= 8 && bytes.Equal(b[:8], []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1})
 }

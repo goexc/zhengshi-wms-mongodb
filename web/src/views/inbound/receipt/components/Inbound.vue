@@ -66,9 +66,10 @@ let warehouses = ref<WarehouseTree[]>()
 
 //计算总金额
 let total_amount = ref<number>(0)
+const submitting = ref(false)
 let computeTotalAmount = (index: number=-1) => {
   total_amount.value = materials.value.reduce((total, current) => {
-    return total + NP.times(current.price, current.actual_quantity);
+    return NP.plus(total, NP.times(current.price, current.actual_quantity));
   }, 0)
   total_amount.value = NP.plus(total_amount.value, receive.value.carrier_cost, receive.value.other_cost)
 
@@ -116,15 +117,16 @@ let rules = reactive<FormRules>({
 
 //保存物料状态
 let submit = async () => {
+  if (submitting.value) return
   //1.表单校验
-  let valid = await formRef.value!.validate()
+  let valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
   //2.入库物料不能全部为0
   let actual_quantity = materials.value.reduce((total, current) => {
-    return total + current.actual_quantity;
+    return NP.plus(total, current.actual_quantity);
   }, 0)
 
   if (actual_quantity <= 0) {
@@ -134,7 +136,7 @@ let submit = async () => {
 
   //3.入库物料不能全部未发货
   if (materials.value.filter((item) => item.status === '未发货').length === materials.value.length) {
-    ElMessage.error('出库状态不能全部是「未发货」.')
+    ElMessage.error('入库状态不能全部是「未发货」.')
     return
   }
 
@@ -153,12 +155,17 @@ let submit = async () => {
     })
   })
 
-  let res = await reqInboundReceiptReceive(receive.value)
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    let res = await reqInboundReceiptReceive(receive.value)
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -322,7 +329,7 @@ let submit = async () => {
             size="default"
             @change="computeTotalAmount($index)"
         />
-        <el-text type="primary" @click="row.actual_quantity=row.estimated_quantity" size="small">全部</el-text>
+        <el-text type="primary" @click="() => { row.actual_quantity = row.estimated_quantity; computeTotalAmount($index) }" size="small">全部</el-text>
         <!--        <el-text type="primary" @click="handleActualQuantityChange(row)" size="small">全部</el-text>-->
       </template>
     </el-table-column>
@@ -386,6 +393,7 @@ let submit = async () => {
         type="primary"
         plain
         size="default"
+        :loading="submitting"
         @click="submit"
     >保存
     </el-button>
