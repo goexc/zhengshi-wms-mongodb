@@ -174,7 +174,7 @@ onMounted(async () => {
     <el-card>
       <el-form
           v-auth="'inbound:receipt:list'"
-          @submit.prevent="getReceipts"
+          @submit.prevent="() => { form.page = 1; getReceipts() }"
           inline
           size="default"
           style="display: flex; flex-wrap: wrap;"
@@ -183,7 +183,7 @@ onMounted(async () => {
             label="入库状态"
         >
           <el-radio-group v-model.trim="form.status">
-            <el-radio-button plain lable="">全部</el-radio-button>
+            <el-radio-button plain label="">全部</el-radio-button>
             <el-radio-button v-for="(item, idx) in InboundReceiptStatus" :key="idx" plain :label="item.label"/>
           </el-radio-group>
         </el-form-item>

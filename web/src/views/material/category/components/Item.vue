@@ -31,13 +31,13 @@ const rules = reactive<FormRules>({
     {
       required: true,
       message: '请设置排序值',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     },
     {
       type: 'number',
       min: 0,
       message: '排序值必须 ≥0',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   name: [
@@ -45,7 +45,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写物料分类名称',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   status: [
@@ -54,7 +54,7 @@ const rules = reactive<FormRules>({
       message: '请选择给定的状态',
       type: 'enum',
       enum: MaterialCategoryStatus,
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   remark: [
@@ -63,7 +63,7 @@ const rules = reactive<FormRules>({
       max: 125,
       message: '备注字数 ≤ 125',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ]
 

@@ -34,16 +34,24 @@ const total = ref<number>(0)
 const loading = ref<boolean>(false)
 const getZones = async () => {
   loading.value = true
-  let res = await reqZones(form.value)
-  if (res.code === 200) {
-    zones.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    zones.value = []
-    total.value = 0
+  try {
+    let res = await reqZones(form.value)
+    if (res.code === 200) {
+      zones.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      zones.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
+
+const handleSearch = async () => {
+  form.value.page = 1
+  await getZones()
 }
 const reset = async () => {
   form.value = initZonesForm()
@@ -152,7 +160,7 @@ onMounted(async () => {
     >
       <!--  三级组件  -->
       <el-form
-          @submit.prevent="getZones"
+          @submit.prevent="handleSearch"
           :inline="true"
           style="display: flex; flex-wrap: wrap;"
           :model="form"

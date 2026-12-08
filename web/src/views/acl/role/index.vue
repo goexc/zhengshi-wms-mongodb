@@ -413,7 +413,7 @@ const apisConfirm = async () => {
 
   <div>
     <el-card class="form-card" v-auth="'privilege:role:list'">
-      <el-form inline class="form" @submit.prevent="getRoles">
+      <el-form inline class="form" @submit.prevent="() => { page = 1; getRoles() }">
         <el-form-item label="角色名称">
           <el-input v-model.trim="roleForm.name" clearable placeholder="请输入角色名称"></el-input>
         </el-form-item>

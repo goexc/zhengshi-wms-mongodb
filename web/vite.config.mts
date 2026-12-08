@@ -45,7 +45,7 @@ export default defineConfig(({mode}: ConfigEnv) => {
           //是否跨域
           changeOrigin: true,
           //路径重写
-          rewrite: (path) => path.replace(/&\/api/, ''),
+          rewrite: (path) => path.replace(/^\/api/, ''),
         },
       },
     },
@@ -62,6 +62,20 @@ export default defineConfig(({mode}: ConfigEnv) => {
                 const normalizedId = id.replace(/\\/g, '/');
                 if (normalizedId.includes('/node_modules/exceljs/')) {
                   return 'vendor-excel';
+                }
+                if (
+                  normalizedId.includes('/node_modules/element-plus/') ||
+                  normalizedId.includes('/node_modules/@element-plus/')
+                ) {
+                  return 'vendor-ep';
+                }
+                if (
+                  normalizedId.includes('/node_modules/vue/') ||
+                  normalizedId.includes('/node_modules/@vue/') ||
+                  normalizedId.includes('/node_modules/vue-router/') ||
+                  normalizedId.includes('/node_modules/pinia')
+                ) {
+                  return 'vendor-vue';
                 }
                 // Keep shared runtime helpers outside the lazy ExcelJS chunk.
                 if (normalizedId.includes('/node_modules/') || normalizedId.includes('rolldown/runtime')) {

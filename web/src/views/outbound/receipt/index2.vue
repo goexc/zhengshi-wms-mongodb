@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import {OutboundOrderTypes} from "@/enums/outbound.ts";
+import {OutboundOrderTypes, OutboundPriceStatusOptions, ReceivableOutboundTypes} from "@/enums/outbound.ts";
 import {Sizes, Types} from "@/utils/enum.ts";
 import {OutboundOrder, OutboundOrdersRequest} from "@/api/outbound/types.ts";
 import {onBeforeUnmount, onMounted, ref} from "vue";
@@ -23,6 +23,7 @@ import NP from "number-precision";
 import {DateFormat} from "@/utils/time.ts";
 import Revise from "@/views/outbound/receipt/components/Revise.vue";
 import MaterialModelRemoteSelect from "@/components/Material/MaterialModelRemoteSelect.vue";
+import FastOutbound from "@/components/Outbound/FastOutbound.vue";
 
 
 //图片域名
@@ -30,12 +31,20 @@ const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 //当前Tab页状态
 let globalStatus = ref<string>('')
 
+const priceStatusOptions = OutboundPriceStatusOptions ?? [
+  {label: '全部', value: ''},
+  {label: '含未定价物料', value: 'has_unpriced'},
+  {label: '已全部定价', value: 'fully_priced'},
+]
+const receivableTypes = ReceivableOutboundTypes ?? ['销售出库', '样品出库']
+
 const initOutboundOrdersRequest = () => {
   return <OutboundOrdersRequest>{
     page: 1,
     size: 20,
     status: globalStatus.value,
     type: '',
+    price_status: '',
     code: '',
     model: '',
     supplier_id: '',
@@ -106,6 +115,17 @@ let reset = async () => {
   form.value = initOutboundOrdersRequest()
   await getReceipts()
 }
+
+const handleSearch = async () => {
+  form.value.page = 1
+  await getReceipts()
+}
+
+const isReceivableOrder = (item: OutboundOrder) =>
+  receivableTypes.includes(item.type)
+
+const hasUnpricedMaterial = (item: OutboundOrder) =>
+  isReceivableOrder(item) && Array.isArray(item.materials) && item.materials.some((one) => one.price <= 0)
 
 //dialog
 let visible = ref<boolean>(false)
@@ -243,12 +263,12 @@ let handleReceipt = async (item: OutboundOrder) => {
   }*/
 }
 
-//修正发货单的物料数量/物料单价
-const handleRevise =  async (item: OutboundOrder) => {
+//修正发货单的物料单价
+const handleRevise = async (item: OutboundOrder) => {
   receipt.value = item
   action.value = 'revise'
-  title.value = `修正物料数量/物料单价`
-  dialogWidth.value = '1880px'
+  title.value = `修正物料单价 [${item.code}]`
+  dialogWidth.value = 'min(1280px, calc(100vw - 32px))'
   visible.value = true
 }
 
@@ -296,6 +316,7 @@ let tabs = [
 //查询发货单
 let handleOutboundList = async (status: string, props: { is_pack: number, is_weigh: number }) => {
   globalStatus.value = status
+  form.value.page = 1
   form.value.status = status
   form.value.is_pack = props.is_pack
   form.value.is_weigh = props.is_weigh
@@ -357,7 +378,7 @@ let orderStatus = (status:string) => {
     <el-card>
       <el-form
           v-auth="'outbound:order:list'"
-          @submit.prevent="getReceipts"
+          @submit.prevent="handleSearch"
           inline
           size="default"
           style="display: flex; flex-wrap: wrap;"
@@ -368,6 +389,16 @@ let orderStatus = (status:string) => {
           <el-radio-group v-model.trim="form.type">
             <el-radio-button plain label="">全部</el-radio-button>
             <el-radio-button v-for="(item, idx) in OutboundOrderTypes" :key="idx" plain :label="item"/>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="定价状态">
+          <el-radio-group v-model="form.price_status" @change="handleSearch">
+            <el-radio-button
+                v-for="item in priceStatusOptions"
+                :key="item.value"
+                plain
+                :value="item.value"
+            >{{ item.label }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item
@@ -460,9 +491,9 @@ let orderStatus = (status:string) => {
       <!-- 发货单列表 -->
       <div v-for="(item,index) in receipts" :key="index" class="receipt">
         <div style="text-align: right;padding: 10px 10px 0 0">
-          <!-- 修正发货单的物料数量/物料单价 -->
+          <!-- 修正发货单的物料单价 -->
           <perms-button
-              v-if="globalStatus===''"
+              v-if="!!item.customer_id"
               perms="outbound:order:revise"
               :type="Types.success"
               :size="Sizes.small"
@@ -536,7 +567,7 @@ let orderStatus = (status:string) => {
         <div style="text-align: center"><h3>出库单</h3></div>
         <div>
           <el-row :gutter="20">
-            <el-col :span="8" :offset="1">客户：<b>{{ item.customer_name }}</b><el-tag v-if="item.materials.find((one) => one.price===0)" type="danger">包含未定价产品</el-tag></el-col>
+            <el-col :span="8" :offset="1">客户：<b>{{ item.customer_name }}</b><el-tag v-if="hasUnpricedMaterial(item)" type="danger" style="margin-left: 6px">包含未定价产品</el-tag></el-col>
             <el-col :span="8">出库类型：<b>{{item.type}}</b></el-col>
             <el-col :span="7">编号：<b>{{ item.code }}</b></el-col>
 <!--            <el-col :span="8">含税：<b>{{ !item.has_tax ? '否' : `是(${item.tax}%)` }}</b></el-col>-->
@@ -582,7 +613,16 @@ let orderStatus = (status:string) => {
               <td>{{ row.model }}</td>
               <td>{{ row.specification }}</td>
               <td>{{ row.quantity }}</td>
-              <td>{{ row.price }}</td>
+              <td :class="{'unpriced-cell': isReceivableOrder(item) && row.price <= 0}">
+                <span>{{ row.price }}</span>
+                <el-tag
+                    v-if="isReceivableOrder(item) && row.price <= 0"
+                    size="small"
+                    type="danger"
+                    effect="plain"
+                    style="margin-left: 6px"
+                >未定价</el-tag>
+              </td>
               <td>{{ NP.times(row.quantity, row.price) }}</td>
             </tr>
             <tr>
@@ -775,5 +815,10 @@ table th, table td {
 
 .el-tabs {
   --el-tabs-header-height: auto !important;
+}
+
+.unpriced-cell {
+  font-weight: 600;
+  color: var(--el-color-danger);
 }
 </style>

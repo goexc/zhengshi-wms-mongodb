@@ -38,16 +38,24 @@ let warehousesForm = ref<WarehousesRequest>(initWarehousesForm())
 //获取仓库列表
 const getWarehouses = async () => {
   loading.value = true
-  let res = await reqWarehouses(warehousesForm.value)
-  if (res.code === 200) {
-    warehouses.value = res.data.list
-    total.value = res.data.total
-  } else {
-    warehouses.value = []
-    total.value = 0
-    ElMessage.error(res.msg)
+  try {
+    let res = await reqWarehouses(warehousesForm.value)
+    if (res.code === 200) {
+      warehouses.value = res.data.list
+      total.value = res.data.total
+    } else {
+      warehouses.value = []
+      total.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg)
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
+
+const handleSearch = async () => {
+  warehousesForm.value.page = 1
+  await getWarehouses()
 }
 
 //重置表单
@@ -153,7 +161,7 @@ onMounted(async () => {
     >
       <!--  三级组件  -->
       <el-form
-          @submit.prevent="getWarehouses"
+          @submit.prevent="handleSearch"
           :inline="true"
           style="display: flex; flex-wrap: wrap;"
           :model="warehousesForm"

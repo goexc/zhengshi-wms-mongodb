@@ -1,13 +1,15 @@
 <script setup lang="ts">
 
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {ElMessage} from "element-plus";
 import {Carrier, CarriersRequest, CarrierStatusRequest} from "@/api/carrier/types.ts";
 import {reqChangeCarrierStatus, reqCarriers} from "@/api/carrier";
 import {Sizes, Types} from "@/utils/enum.ts";
 import {TimeFormat} from "@/utils/time.ts";
+import {useAuthStore} from "@/store/modules/auth.ts";
 import Status from "./components/Status.vue";
 import Item from "./components/Item.vue";
+import PartnerTransaction from "../components/PartnerTransaction.vue";
 
 
 let initCarriersForm = () => {
@@ -58,16 +60,24 @@ let total = ref<number>(0)
 
 let getCarriers = async () => {
   loading.value = true
-  let res = await reqCarriers(carriersForm.value)
-  if (res.code === 200) {
-    carriers.value = res.data.list
-    total.value = res.data.total
-  } else {
-    carriers.value = []
-    total.value = 0
+  try {
+    let res = await reqCarriers(carriersForm.value)
+    if (res.code === 200) {
+      carriers.value = res.data.list
+      total.value = res.data.total
+    } else {
+      carriers.value = []
+      total.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg || '查询承运商失败')
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
 
+let handleSearch = async () => {
+  carriersForm.value.page = 1
+  await getCarriers()
 }
 
 let reset = async () => {
@@ -95,9 +105,15 @@ const remove = async (id: string) => {
   }
 }
 
+const authStore = useAuthStore()
+const canManageTransaction = computed(() =>
+  authStore.authButtonListGet.some(item => item.perms === 'business_partner:carrier:transaction')
+)
 const title = ref<string>('')
 const visible = ref<boolean>(false)
 const action = ref<string>('')
+const dialogWidth = ref<number>(800)
+const txPreset = ref<'increase' | 'payment' | ''>('')
 
 let initCarrier = () => {
   return <Carrier>{
@@ -122,6 +138,7 @@ let carrier = ref<Carrier>(initCarrier())
 let add = async () => {
 
   action.value = 'add'
+  dialogWidth.value = 800
   carrier.value = initCarrier()
   title.value = '添加承运商'
   visible.value = true
@@ -130,6 +147,7 @@ let add = async () => {
 //修改承运商
 const edit = (item: Carrier) => {
   action.value = 'edit'
+  dialogWidth.value = 800
   carrier.value = item
   title.value = `修改承运商[${item.name}]`
   visible.value = true
@@ -138,8 +156,19 @@ const edit = (item: Carrier) => {
 //修改状态
 const changeStatus = (item: Carrier) => {
   action.value = 'status'
+  dialogWidth.value = 800
   carrier.value = item
   title.value = `修改承运商[${item.name}]状态`
+  visible.value = true
+}
+
+//承运商财务流水
+const openTransactions = (item: Carrier, preset: 'increase' | 'payment' | '' = '') => {
+  action.value = 'transaction'
+  dialogWidth.value = 1120
+  txPreset.value = preset
+  carrier.value = item
+  title.value = `承运商[${item.name}]财务流水`
   visible.value = true
 }
 
@@ -160,7 +189,7 @@ onMounted(() => {
         v-auth="'business_partner:carrier:list'"
     >
       <el-form
-          @submit.prevent="getCarriers"
+          @submit.prevent="handleSearch"
           inline
           :model="carriersForm"
           label-width="80px"
@@ -215,6 +244,7 @@ onMounted(() => {
           @click="add"
       />
       <el-table
+          v-loading="loading"
           class="table"
           border
           stripe
@@ -248,13 +278,19 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column label="编号" prop="code" width="150px"/>
-        <el-table-column label="应收账款" class="money" width="250px" align="center">
-<!--          <template #default="{row}">-->
-          <template >
-            <p>10000.000</p>
-            <el-text class="money" type="primary" size="small">+应收</el-text>
-            <el-text class="money" type="primary" size="small">-结款</el-text>
-            <el-text class="money" type="primary" size="small">查看流水</el-text>
+        <el-table-column label="应付运费" width="240px" align="center">
+          <template #default="{row}">
+            <div>
+              <el-text type="danger" tag="b">￥{{ Number(row.payable_balance ?? 0).toFixed(4) }}</el-text>
+            </div>
+            <div v-if="Number(row.prepaid_balance ?? 0) > 0">
+              <el-text type="success" size="small">预付 ￥{{ Number(row.prepaid_balance ?? 0).toFixed(4) }}</el-text>
+            </div>
+            <div v-if="canManageTransaction" class="money-actions">
+              <el-button link type="danger" size="small" @click="openTransactions(row, 'increase')">+应付</el-button>
+              <el-button link type="success" size="small" @click="openTransactions(row, 'payment')">-结款</el-button>
+              <el-button link type="primary" size="small" @click="openTransactions(row)">查看流水</el-button>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="承运商状态" prop="status" width="120px" align="center">
@@ -288,8 +324,16 @@ onMounted(() => {
             {{ TimeFormat(row.updated_at) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="300px">
+        <el-table-column label="操作" fixed="right" width="360px">
           <template #default="{row}">
+            <perms-button
+                perms="business_partner:carrier:transaction"
+                :type="Types.success"
+                :size="Sizes.small"
+                :plain="true"
+                text="财务流水"
+                @click="openTransactions(row)"
+            />
             <perms-button
                 perms="business_partner:carrier:status"
                 :type="Types.primary"
@@ -342,10 +386,10 @@ onMounted(() => {
       ></el-pagination>
     </el-card>
     <el-dialog
-        v-model.trim="visible"
+        v-model="visible"
         :title="title"
         draggable
-        width="800"
+        :width="dialogWidth"
         :close-on-click-modal="false"
     >
       <Item
@@ -359,6 +403,16 @@ onMounted(() => {
           :carrier="carrier"
           @success="handleSuccess"
           @cancel="visible=false"
+      />
+      <PartnerTransaction
+          v-if="visible&&action === 'transaction'"
+          partner-kind="carrier"
+          :partner-id="carrier.id"
+          :partner-name="carrier.name"
+          :initial-payable="carrier.payable_balance"
+          :initial-prepaid="carrier.prepaid_balance"
+          :initial-preset="txPreset"
+          @changed="getCarriers"
       />
     </el-dialog>
 
@@ -374,10 +428,11 @@ onMounted(() => {
   margin: 20px 0;
 }
 
-//应收账款
-.money {
-  cursor: pointer;
-  padding: 5px 11px;
-  margin-left: 12px;
+//应付账款操作链接
+.money-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
 }
 </style>

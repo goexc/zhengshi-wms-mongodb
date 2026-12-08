@@ -36,19 +36,26 @@ let loading = ref<boolean>(false)
 //查询库存
 let getInventorys = async () => {
   loading.value = true
-
-  let res = await reqInventoryRecord(form.value);
-  loading.value = false
-  if (res.code === 200) {
-    total.value = res.data.total
-    quantity.value = res.data.quantity
-    list.value = res.data.list
-  } else {
-    list.value = []
-    total.value = 0
-    quantity.value = 0
-    ElMessage.error(res.msg)
+  try {
+    let res = await reqInventoryRecord(form.value);
+    if (res.code === 200) {
+      total.value = res.data.total
+      quantity.value = res.data.quantity
+      list.value = res.data.list
+    } else {
+      list.value = []
+      total.value = 0
+      quantity.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg)
+    }
+  } finally {
+    loading.value = false
   }
+}
+
+let handleSearch = async () => {
+  form.value.page = 1
+  await getInventorys()
 }
 
 //重置表单
@@ -93,7 +100,7 @@ let inboundType = (text: string) => {
   <div>
     <el-card>
       <el-form
-          @submit.prevent="getInventorys"
+          @submit.prevent="handleSearch"
           :model="form"
           inline
           label-width="80px"

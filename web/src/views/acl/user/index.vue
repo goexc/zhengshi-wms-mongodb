@@ -61,7 +61,14 @@ const getUsers = async () => {
   if (res.code === 200) {
     total.value = res.data.total
     users.value = res.data.list
+  } else if (res.code !== 401) {
+    ElMessage.error(res.msg || '查询用户失败')
   }
+}
+
+const searchUsers = () => {
+  page.value = 1
+  getUsers()
 }
 
 //重置用户分页
@@ -313,7 +320,7 @@ const statusType = (status: string) => {
 
   <div>
     <el-card class="form-card">
-      <el-form inline class="form" @submit.prevent="getUsers">
+      <el-form inline class="form" @submit.prevent="searchUsers">
         <el-form-item label="用户名称">
           <el-input v-model.trim="searchForm.name" clearable placeholder="请输入用户名称"></el-input>
         </el-form-item>

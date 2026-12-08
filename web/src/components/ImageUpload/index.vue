@@ -44,7 +44,7 @@ const activeTab = ref<string>('upload')
 const visible = ref<boolean>(false)
 const loading = ref<boolean>(false)
 const total = ref<number>(0)
-const select = new Set()
+const select = reactive(new Set<string>())
 const uploader = ref<UploadInstance>()
 const uploads = reactive(new Set<number>())
 let disposed = false
@@ -188,6 +188,7 @@ const handleSelect = (image: string) => {
   }
 
   if (select.size < props.limit) {
+    select.add(image)
     // 向父组件传递素材链接
     emit('select', image)
     return
@@ -249,7 +250,7 @@ const handleTabChange = async () => {
               inline
               size="small"
               class="m-b-2"
-              @submit.prevent="loadImages"
+              @submit.prevent="() => { form.page = 1; loadImages() }"
           >
             <el-form-item label="名称" prop="name">
               <el-input v-model.trim="form.name" clearable placeholder="请填写图片名称"/>

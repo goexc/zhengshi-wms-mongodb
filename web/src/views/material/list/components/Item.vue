@@ -48,7 +48,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请选择物料分类',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   name: [
@@ -56,7 +56,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写物料名称',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   model: [
@@ -64,7 +64,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写物料规格',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   material: [
@@ -72,7 +72,7 @@ const rules = reactive<FormRules>({
       required: false,
       message: '请填写物料材质，如：碳钢、不锈钢、合金钢等',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   specification: [
@@ -80,7 +80,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写物料规格：包括长度、宽度、厚度等尺寸信息',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   surface_treatment: [
@@ -88,7 +88,7 @@ const rules = reactive<FormRules>({
       required: false,
       message: '请填写物料表面处理方式，如：热镀锌、喷涂等。',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   strength_grade: [
@@ -96,7 +96,7 @@ const rules = reactive<FormRules>({
       required: false,
       message: '请填写物料强度等级，如：Q235、Q345',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   quantity: [
@@ -105,7 +105,7 @@ const rules = reactive<FormRules>({
       message: '安全库存必须≥0',
       type: 'number',
       min: 0,
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   unit: [
@@ -113,7 +113,7 @@ const rules = reactive<FormRules>({
       required: false,
       message: '请填写物料计量单位，如：个、箱、千克等',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   remark: [
@@ -122,7 +122,7 @@ const rules = reactive<FormRules>({
       max: 125,
       message: '备注字数 ≤ 125',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   price: [
@@ -130,7 +130,7 @@ const rules = reactive<FormRules>({
       min: 0,
       message: '单价必须≥0',
       type: 'number',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ]
 

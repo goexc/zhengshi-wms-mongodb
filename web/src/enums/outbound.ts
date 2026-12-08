@@ -35,6 +35,19 @@ export const CustomerOutbondReceiptTypes = [
   '赠品出库',//赠品出库：将产品或物料作为赠品送给客户，用于促销或礼品赠送。
 ]
 
+//需要客户定价并计入应收的出库单类型
+export const ReceivableOutboundTypes = [
+  '销售出库',
+  '样品出库',
+]
+
+//出库单定价状态筛选项
+export const OutboundPriceStatusOptions = [
+  { label: '全部', value: '' },
+  { label: '含未定价物料', value: 'has_unpriced' },
+  { label: '已全部定价', value: 'fully_priced' },
+] as const
+
 //针对供应商的出库单类型
 export const SupplierOutbondReceiptTypes = [
   '退货出库',//退货出库：客户将产品退回仓库，可能是因为质量问题、不符合订单等原因。

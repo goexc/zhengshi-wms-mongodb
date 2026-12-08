@@ -61,16 +61,24 @@ let total = ref<number>(0)
 
 let getCustomers = async () => {
   loading.value = true
-  let res = await reqCustomers(customersForm.value)
-  if (res.code === 200) {
-    customers.value = res.data.list
-    total.value = res.data.total
-  } else {
-    customers.value = []
-    total.value = 0
+  try {
+    let res = await reqCustomers(customersForm.value)
+    if (res.code === 200) {
+      customers.value = res.data.list
+      total.value = res.data.total
+    } else {
+      customers.value = []
+      total.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg || '查询客户失败')
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
 
+let handleSearch = async () => {
+  customersForm.value.page = 1
+  await getCustomers()
 }
 
 let reset = async () => {
@@ -207,7 +215,7 @@ onMounted(() => {
     v-auth="'business_partner:customer:list'"
     >
       <el-form
-          @submit.prevent="getCustomers"
+          @submit.prevent="handleSearch"
           inline
           :model="customersForm"
           label-width="80px"

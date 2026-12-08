@@ -243,9 +243,13 @@ const rebuildDeliveries = async () => {
   }
 };
 
+let disposed = false;
+
 const refreshLatestRebuildTask = async (fromPolling = false) => {
+  if (disposed) return;
   const wasActive = isRebuildTaskActive.value;
   const res = await reqLatestMaterialDeliveryRebuildTask();
+  if (disposed) return;
   if (res.code === 200) {
     latestRebuildTask.value = res.data?.id ? res.data : null;
     if (isRebuildTaskActive.value) {
@@ -267,8 +271,12 @@ const refreshLatestRebuildTask = async (fromPolling = false) => {
 };
 
 const startRebuildTaskPolling = () => {
-  if (rebuildTaskTimer) return;
+  if (disposed || rebuildTaskTimer) return;
   rebuildTaskTimer = setInterval(() => {
+    if (disposed) {
+      stopRebuildTaskPolling();
+      return;
+    }
     refreshLatestRebuildTask(true);
   }, 3000);
 };
@@ -300,6 +308,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  disposed = true;
   stopRebuildTaskPolling();
 });
 </script>
@@ -307,7 +316,7 @@ onUnmounted(() => {
 <template>
   <div class="material-quote-page">
     <el-form
-      @submit.prevent="getDeliveries"
+      @submit.prevent="() => { searchForm.page = 1; getDeliveries(); }"
       :inline="true"
       :model="searchForm"
       class="filter-form"

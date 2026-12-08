@@ -34,16 +34,24 @@ const total = ref<number>(0)
 const loading = ref<boolean>(false)
 const getRacks = async () => {
   loading.value = true
-  let res = await reqRacks(form.value)
-  if (res.code === 200) {
-    racks.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    racks.value = []
-    total.value = 0
+  try {
+    let res = await reqRacks(form.value)
+    if (res.code === 200) {
+      racks.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      racks.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
+
+const handleSearch = async () => {
+  form.value.page = 1
+  await getRacks()
 }
 const reset = async () => {
   form.value = initRacksForm()
@@ -148,7 +156,7 @@ onMounted(async () => {
     >
       <!--  三级组件  -->
       <el-form
-          @submit.prevent="getRacks"
+          @submit.prevent="handleSearch"
           :inline="true"
           style="display: flex; flex-wrap: wrap;"
           :model="form"

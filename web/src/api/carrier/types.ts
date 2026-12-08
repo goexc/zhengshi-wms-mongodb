@@ -35,6 +35,8 @@ export interface Carrier {
   email: string; //email
   status: string; //承运商状态:10.审核中;20.审核不通过;30.活动;40.停用;50.黑名单;60.合同到期;100.删除
   remark: string; //备注
+  payable_balance?: number; //应付余额
+  prepaid_balance?: number; //预付/抵扣余额
   create_by?: string; //新增承运商没有create_by，创建人
   created_at?: number; //
   updated_at?: number; //
@@ -59,4 +61,22 @@ export interface CarrierRequest {
 export interface CarrierStatusRequest {
   id: string;
   status: string; //承运商状态:10.审核中;20.审核不通过;30.活动;40.停用;50.黑名单;60.合同到期;100.删除
+}
+
+export interface CarrierTransactionPageRequest {
+  page: number;
+  size: number;
+  carrier_id: string;
+}
+
+export interface CarrierTransactionAddRequest {
+  carrier_id: string;
+  time: number;
+  transaction_type: 'opening_ap' | 'freight_ap' | 'payment' | 'return_debit' | 'manual_adjustment';
+  direction?: 'payable_increase' | 'payable_decrease';
+  idempotency_key?: string;
+  amount: number;
+  source_code?: string;
+  annex: string[];
+  remark?: string;
 }

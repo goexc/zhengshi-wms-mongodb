@@ -2,11 +2,14 @@
 
 import request from "@/utils/request.ts";
 import {
+  PartnerTransactionsResponse,
   SupplierOrdersRequest, SupplierOrdersResponse,
   SupplierRequest,
   SuppliersRequest,
   SuppliersResponse,
-  SupplierStatusRequest
+  SupplierStatusRequest,
+  SupplierTransactionAddRequest,
+  SupplierTransactionPageRequest,
 } from "@/api/supplier/types.ts";
 import {baseResponse} from "@/api/types.ts";
 
@@ -22,6 +25,9 @@ enum API {
 
   //供应商订单分页
   SUPPLIER_ORDERS_URL = '/supplier/orders',
+
+  //供应商财务流水
+  SUPPLIER_TRANSACTION_URL = '/supplier/transaction',
 }
 
 //获取供应商列表接口
@@ -60,3 +66,13 @@ export const reqSupplierOrders = (req: SupplierOrdersRequest) =>
 //供应商订单删除
 export const reqRemoveSupplierOrder = (id: string) =>
   request.delete<any, baseResponse>(API.SUPPLIER_ORDERS_URL , {params: {id:id}});
+
+//供应商财务流水分页
+export const reqSupplierTransactions = (req: SupplierTransactionPageRequest) =>
+  request.get<any, PartnerTransactionsResponse>(API.SUPPLIER_TRANSACTION_URL, {
+    params: req,
+  });
+
+//供应商财务流水记账
+export const reqAddSupplierTransaction = (data: SupplierTransactionAddRequest) =>
+  request.post<any, baseResponse>(API.SUPPLIER_TRANSACTION_URL, data);

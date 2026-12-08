@@ -29,18 +29,24 @@ const total = ref<number>(0)
 //
 const getImages = async () => {
   loading.value = true
-
-  let res = await reqImages(form.value)
-  if (res.code === 200) {
-    images.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    images.value = []
-    total.value = 0
+  try {
+    let res = await reqImages(form.value)
+    if (res.code === 200) {
+      images.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      images.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
 
+const handleSearch = async () => {
+  form.value.page = 1
+  await getImages()
 }
 //
 const reset = async () => {
@@ -81,7 +87,7 @@ onMounted(async ()=>{
 <template>
 <div>
   <el-form
-    @submit.prevent="getImages"
+    @submit.prevent="handleSearch"
     inline
     size="default"
   >

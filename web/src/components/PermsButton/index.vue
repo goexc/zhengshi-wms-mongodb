@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import {PropType, ref} from "vue";
+import {computed, PropType} from "vue";
 import {Sizes, Types} from "@/utils/enum";
 import {useAuthStore} from "@/store/modules/auth.ts";
 
 const authStore = useAuthStore()
 
-defineProps({
+const props = defineProps({
   type: {//按钮类型
     type: String as PropType<Types>,
     default: Types.primary,
@@ -44,48 +44,39 @@ defineProps({
   }
 })
 
-const label = ref<string>('') //按钮显示文本
-const btnIcon = ref<string>('')
 const emit = defineEmits(['action'])
 const handleClick = () => {
-  // console.log('子组件向父组件传递消息')
   emit('action')
 }
 
-const hasPerms = (perms: string) => {
-  let res = authStore.authButtonListGet.filter((b) => b.perms === perms)
-  if (res.length < 1) {
-    return false
-  } else {
-    // let btn = res.pop() as Menu
-    let btn = res.pop()!
-    btnIcon.value = btn.icon
-    label.value = btn.name
-    return true
-  }
-}
+const matchedButton = computed(() => {
+  if (!props.perms) return null
+  const matches = authStore.authButtonListGet.filter((b) => b.perms === props.perms)
+  return matches.length > 0 ? matches[matches.length - 1] : null
+})
 
+const hasPerms = computed(() => matchedButton.value !== null)
+const resolvedIcon = computed(() => (props.icon.length > 0 ? props.icon : matchedButton.value?.icon || ''))
+const resolvedLabel = computed(() => (props.text.length > 0 ? props.text : matchedButton.value?.name || ''))
 </script>
 
 <template>
   <!-- 带权限按钮 -->
   <el-button
-      v-if="hasPerms(perms)"
+      v-if="hasPerms"
       :size="size"
       :type="type"
       :plain="plain"
       :circle="circle"
       :loading="loading"
       :disabled="disabled"
-      :icon="icon.length>0?icon:btnIcon"
+      :icon="resolvedIcon"
       @click="handleClick">
     <template #default v-if="!circle">
-      {{  text.length > 0 ? text : label }}
+      {{ resolvedLabel }}
     </template>
   </el-button>
 </template>
 
-
 <style scoped lang="scss">
-
 </style>

@@ -63,3 +63,8 @@
 .color-white{
   color: white;
 }
+
+// 防止超宽业务弹窗在中小屏溢出视口
+.el-dialog {
+  max-width: calc(100vw - 32px);
+}

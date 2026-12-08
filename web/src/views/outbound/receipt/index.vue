@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import {OutboundOrderTypes} from "@/enums/outbound.ts";
+import {OutboundOrderTypes, OutboundPriceStatusOptions} from "@/enums/outbound.ts";
 import {Sizes, Types} from "@/utils/enum.ts";
 import {OutboundOrder, OutboundOrderMaterial, OutboundOrdersRequest} from "@/api/outbound/types.ts";
 import {onBeforeUnmount, onMounted, ref} from "vue";
@@ -27,12 +27,19 @@ import MaterialModelRemoteSelect from "@/components/Material/MaterialModelRemote
 //当前Tab页状态
 let globalStatus = ref<string>('')
 
+const priceStatusOptions = OutboundPriceStatusOptions ?? [
+  {label: '全部', value: ''},
+  {label: '含未定价物料', value: 'has_unpriced'},
+  {label: '已全部定价', value: 'fully_priced'},
+]
+
 const initOutboundOrdersRequest = () => {
   return <OutboundOrdersRequest>{
     page: 1,
     size: 20,
     status: globalStatus.value,
     type: '',
+    price_status: '',
     code: '',
     model: '',
     supplier_id: '',
@@ -99,6 +106,11 @@ let getReceipts = async () => {
 
 let reset = async () => {
   form.value = initOutboundOrdersRequest()
+  await getReceipts()
+}
+
+const handleSearch = async () => {
+  form.value.page = 1
   await getReceipts()
 }
 
@@ -282,6 +294,7 @@ let tabs = [
 //查询发货单
 let handleOutboundList = async (status: string, props: { is_pack: number, is_weigh: number }) => {
   globalStatus.value = status
+  form.value.page = 1
   form.value.status = status
   form.value.is_pack = props.is_pack
   form.value.is_weigh = props.is_weigh
@@ -359,7 +372,7 @@ let orderStatus = (status:string) => {
     <el-card>
       <el-form
           v-auth="'outbound:order:list'"
-          @submit.prevent="getReceipts"
+          @submit.prevent="handleSearch"
           inline
           size="default"
           style="display: flex; flex-wrap: wrap;"
@@ -370,6 +383,16 @@ let orderStatus = (status:string) => {
           <el-radio-group v-model.trim="form.type">
             <el-radio-button plain label="">全部</el-radio-button>
             <el-radio-button v-for="(item, idx) in OutboundOrderTypes" :key="idx" plain :label="item"/>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="定价状态">
+          <el-radio-group v-model="form.price_status" @change="handleSearch">
+            <el-radio-button
+                v-for="item in priceStatusOptions"
+                :key="item.value"
+                plain
+                :value="item.value"
+            >{{ item.label }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item
@@ -423,7 +446,7 @@ let orderStatus = (status:string) => {
       </el-form>
       <!-- 发货单列表 -->
       <el-table
-          v-if="!loading"
+          v-loading="loading"
           class="table"
           border
           stripe

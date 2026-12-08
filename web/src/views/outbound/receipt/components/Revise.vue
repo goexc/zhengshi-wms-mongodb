@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /*修改出库单物料单价*/
 
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {OutboundOrderMaterial, OutboundOrderMaterialRevise} from "@/api/outbound/types.ts";
 import {reqOutboundOrderMaterials, reqReviseOutboundOrder} from "@/api/outbound";
-import {ElMessage} from "element-plus";
+import {ElMessage, ElMessageBox} from "element-plus";
 import {MaterialPrice} from "@/api/material/types.ts";
 import {reqMaterialPrices, reqRemoveMaterialPrice} from "@/api/material";
 import NP from "number-precision";
@@ -15,55 +15,161 @@ defineOptions({
   name: 'Revise'
 })
 
-let props = defineProps(['code', 'customer_id'])
+const props = withDefaults(defineProps<{
+  code?: string;
+  customer_id?: string;
+}>(), {
+  code: '',
+  customer_id: '',
+})
 const emit = defineEmits(['success', 'cancel'])
-let loading = ref<boolean>(false)
+const loading = ref<boolean>(false)
+const autoFilling = ref<boolean>(false)
 
-let materials = ref<OutboundOrderMaterial[]>([])
+const materials = ref<OutboundOrderMaterial[]>([])
+const initialTotalAmount = ref<number>(0)
+const total_amount = ref<number>(0)
+
+const sumMaterialsAmount = (rows: OutboundOrderMaterial[]) => {
+  return rows.reduce((sum, current) => {
+    return NP.plus(sum, NP.times(Number(current.price ?? 0), current.quantity))
+  }, 0)
+}
+
+//计算总金额
+const computeTotalAmount = () => {
+  total_amount.value = sumMaterialsAmount(materials.value)
+}
+
+const unpricedCount = computed(() => {
+  return materials.value.filter((item) => Number(item.price ?? 0) <= 0).length
+})
+
+const sortPricesForDisplay = (list: MaterialPrice[] = []) => {
+  return [...list]
+    .filter((item) => item.source_valid !== false)
+    .sort((a, b) => {
+      if (b.since !== a.since) {
+        return b.since - a.since
+      }
+      if (a.source_type === 'material_quote' && b.source_type !== 'material_quote') {
+        return -1
+      }
+      if (b.source_type === 'material_quote' && a.source_type !== 'material_quote') {
+        return 1
+      }
+      return 0
+    })
+}
+
+const pickBestQuotePrice = (list: MaterialPrice[] = []): MaterialPrice | undefined => {
+  const validPositive = list.filter((item) => item.source_valid !== false && item.price > 0)
+  const quotePrices = validPositive
+    .filter((item) => item.source_type === 'material_quote')
+    .sort((a, b) => b.since - a.since)
+  if (quotePrices.length > 0) {
+    return quotePrices[0]
+  }
+  return validPositive.sort((a, b) => b.since - a.since)[0]
+}
+
 //查询出库单物料列表
-let getOrderMaterials = async (order_code: string) => {
-  let res = await reqOutboundOrderMaterials({order_code: order_code})
+const getOrderMaterials = async (order_code: string) => {
+  const res = await reqOutboundOrderMaterials({order_code})
   if (res.code === 200) {
-    materials.value = res.data
+    materials.value = res.data ?? []
+    initialTotalAmount.value = sumMaterialsAmount(materials.value)
+    computeTotalAmount()
   } else {
     ElMessage.error(res.msg)
   }
 }
 
 //查询物料价格列表
-let prices = ref<MaterialPrice[]>([])
-let getPrices = async (material_id: string) => {
-  if(props.customer_id===''){
+const prices = ref<MaterialPrice[]>([])
+const getPrices = async (material_id: string) => {
+  if (!props.customer_id) {
     ElMessage.warning('请选择客户')
     return
   }
 
-  console.log('物料id:', material_id, ',', '客户id:', props.customer_id)
-
   prices.value = []
-  let res = await reqMaterialPrices(material_id,props.customer_id)
+  const res = await reqMaterialPrices(material_id, props.customer_id)
   if (res.code === 200) {
-    prices.value = res.data?.sort((a:MaterialPrice, b:MaterialPrice) => {
-      // 根据需要的排序逻辑进行比较
-      return a.since - b.since
-    })
+    prices.value = sortPricesForDisplay(res.data ?? [])
   } else {
     ElMessage.error(res.msg)
   }
 }
 
-//计算总金额
-const total_amount  = ref<number>(0)
-let computeTotalAmount = () => {
-  total_amount.value = materials.value.reduce((total, current) => {
-    return total + NP.times(current.price , current.quantity);
-  }, 0)
+//一键带入未定价物料的最新报价
+const applyLatestQuotes = async () => {
+  if (!props.customer_id) {
+    ElMessage.warning('当前单据未关联客户，无法匹配客户报价')
+    return
+  }
+  const unpricedRows = materials.value.filter((item) => Number(item.price ?? 0) <= 0)
+  if (unpricedRows.length === 0) {
+    ElMessage.info('当前单据没有未定价物料')
+    return
+  }
+
+  autoFilling.value = true
+  try {
+    const uniqueMaterialIds = Array.from(new Set(unpricedRows.map((item) => item.material_id)))
+    const priceMap = new Map<string, number>()
+
+    await Promise.all(
+      uniqueMaterialIds.map(async (materialId) => {
+        const res = await reqMaterialPrices(materialId, props.customer_id)
+        if (res.code === 200) {
+          const best = pickBestQuotePrice(res.data ?? [])
+          if (best) {
+            priceMap.set(materialId, best.price)
+          }
+        }
+      }),
+    )
+
+    let filledCount = 0
+    const missingLabels: string[] = []
+    for (const row of unpricedRows) {
+      const matchedPrice = priceMap.get(row.material_id)
+      if (matchedPrice !== undefined && matchedPrice > 0) {
+        row.price = matchedPrice
+        filledCount++
+      } else {
+        missingLabels.push(row.model || row.name)
+      }
+    }
+    computeTotalAmount()
+
+    if (filledCount > 0 && missingLabels.length === 0) {
+      ElMessage.success(`已带入 ${filledCount} 项未定价物料的最新报价，请核对后点击确定`)
+    } else if (filledCount > 0) {
+      ElMessage.warning(`已带入 ${filledCount} 项报价；仍有 ${missingLabels.length} 项暂无有效报价：${missingLabels.join('、')}`)
+    } else {
+      ElMessage.warning('未查询到未定价物料的有效客户报价，请先完成报价转定价或手动输入')
+    }
+  } catch {
+    ElMessage.error('获取客户最新报价失败，请重试')
+  } finally {
+    autoFilling.value = false
+  }
 }
 
-
-//删除物料价格
-let removeMaterialPrice = async (id: string, customer_id:string, price: number) => {
-  let res = await reqRemoveMaterialPrice(id, customer_id, price)
+//删除物料价格（二次确认）
+const removeMaterialPrice = async (id: string, customer_id: string, price: number) => {
+  try {
+    await ElMessageBox.confirm(`确认永久删除该物料历史单价 ${price}？`, '删除价格确认', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  const res = await reqRemoveMaterialPrice(id, customer_id, price)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getPrices(id)
@@ -73,110 +179,185 @@ let removeMaterialPrice = async (id: string, customer_id:string, price: number) 
 }
 
 //提交物料单价
-const submit = async ()=>{
-  let req = ref<OutboundOrderMaterialRevise>({
+const submit = async () => {
+  const req: OutboundOrderMaterialRevise = {
     code: props.code,
     customer_id: props.customer_id,
-    materials_price: []
-  })
-
-  materials.value.forEach((item:OutboundOrderMaterial)=>{
-    req.value.materials_price.push({
+    materials_price: materials.value.map((item) => ({
       material_id: item.material_id,
-      price: item.price,
-    })
-  })
+      price: Number(item.price ?? 0),
+    })),
+  }
 
   loading.value = true
-  let res = await reqReviseOutboundOrder(req.value)
-  loading.value = false
-  if (res.code === 200) {
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  try {
+    const res = await reqReviseOutboundOrder(req)
+    if (res.code === 200) {
+      ElMessage.success(res.msg || '修改成功')
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    loading.value = false
   }
 }
 
 onMounted(async () => {
   await getOrderMaterials(props.code)
 })
-
 </script>
 
 <template>
-<div>
-  <el-table
-      border
-      stripe
-      :data="materials"
-  >
-    <template #empty>
-      <el-empty/>
-    </template>
-    <el-table-column label="序号" prop="index" width="80px"/>
-    <el-table-column label="物料名称" prop="name"/>
-    <el-table-column label="物料规格" prop="model"/>
-    <el-table-column label="计划数量" prop="quantity" align="center">
-      <template #default="{row}">
-        {{row.quantity}}{{ row.unit }}
-      </template>
-    </el-table-column>
+  <div>
+    <div class="revise-toolbar">
+      <div class="revise-summary">
+        <el-tag v-if="unpricedCount > 0" type="danger">待补价物料：{{ unpricedCount }} 项</el-tag>
+        <el-tag v-else type="success">全部物料已定价</el-tag>
+        <span class="summary-text">原物料金额：<b>{{ initialTotalAmount }}</b></span>
+        <span class="summary-text">修改后物料金额：<b class="amount-highlight">{{ total_amount }}</b></span>
+      </div>
+      <el-button
+          type="primary"
+          plain
+          size="default"
+          :loading="autoFilling"
+          :disabled="loading || autoFilling || unpricedCount === 0 || !props.customer_id"
+          @click="applyLatestQuotes"
+      >
+        一键带入最新报价
+      </el-button>
+    </div>
 
-    <el-table-column label="入库价" prop="price">
-      <template #default="{row}">
-        <el-popover
-            placement="right"
-            :title="`[${row.name}] 历史价格：`"
-            :width="300"
-            trigger="hover"
-            @beforeEnter="getPrices(row.material_id)"
-        >
-          <template #reference>
-            <el-input-number
-                v-model.trim="row.price"
-                :controls="false"
-                :precision="3"
-                :step="1"
-                :min="0"
-                size="default"
-                autocomplete="off"
-                @change="computeTotalAmount"/>
-          </template>
-          <el-tag
-              v-if="prices?.length>0"
-              v-for="(one, idx) in prices"
-              :key="idx"
-              class="m-x-1"
-              size="default"
-              closable
-              @click="()=>{row.price=one.price;computeTotalAmount()}"
-              @close="removeMaterialPrice(row.material_id, props.customer_id, one.price)"
-          >
-            {{ one.price }}({{nameEncrypt(one.customer_name)}})[{{DateFormat(one.since)}}]
-          </el-tag>
-          <el-text
-              v-else
-              size="small"
-          >暂无
-          </el-text>
-        </el-popover>
+    <el-table
+        border
+        stripe
+        :data="materials"
+    >
+      <template #empty>
+        <el-empty/>
       </template>
-    </el-table-column>
-    <el-table-column label="金额">
-      <template #default="{row}">
-        {{ NP.times(row.price, row.quantity) }}
-      </template>
-    </el-table-column>
-  </el-table>
-  <el-row class="m-t-2">
-    <el-col :offset="20" :span="4">
+      <el-table-column label="序号" prop="index" width="80px"/>
+      <el-table-column label="物料名称" prop="name"/>
+      <el-table-column label="物料型号" prop="model"/>
+      <el-table-column label="规格" prop="specification"/>
+      <el-table-column label="计划数量" prop="quantity" align="center" width="130px">
+        <template #default="{row}">
+          {{ row.quantity }}{{ row.unit }}
+        </template>
+      </el-table-column>
+
+      <el-table-column label="单价" prop="price" width="240px">
+        <template #default="{row}">
+          <div class="price-input-cell">
+            <el-popover
+                placement="right"
+                :title="`[${row.name}] 历史价格与报价：`"
+                :width="360"
+                trigger="hover"
+                @before-enter="getPrices(row.material_id)"
+            >
+              <template #reference>
+                <el-input-number
+                    v-model="row.price"
+                    :controls="false"
+                    :precision="3"
+                    :step="1"
+                    :min="0"
+                    :value-on-clear="0"
+                    size="default"
+                    autocomplete="off"
+                    @change="computeTotalAmount"
+                />
+              </template>
+              <div v-if="prices.length > 0" class="price-tags">
+                <el-tag
+                    v-for="(one, idx) in prices"
+                    :key="idx"
+                    class="price-tag"
+                    size="default"
+                    :type="one.source_type === 'material_quote' ? 'success' : 'primary'"
+                    :closable="one.source_type !== 'material_quote'"
+                    @click="() => { row.price = one.price; computeTotalAmount() }"
+                    @close="removeMaterialPrice(row.material_id, props.customer_id, one.price)"
+                >
+                  {{ one.source_type === 'material_quote' ? '[报价定价] ' : '' }}{{ one.price }}({{ nameEncrypt(one.customer_name) }})[{{ DateFormat(one.since) }}]
+                </el-tag>
+              </div>
+              <el-text
+                  v-else
+                  size="small"
+              >暂无
+              </el-text>
+            </el-popover>
+            <el-tag
+                v-if="(row.price ?? 0) <= 0"
+                size="small"
+                type="danger"
+                effect="plain"
+            >未定价</el-tag>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="金额" width="140px">
+        <template #default="{row}">
+          {{ NP.times(Number(row.price ?? 0), row.quantity) }}
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="revise-footer">
       <el-button size="default" @click="emit('cancel')">取消</el-button>
-      <el-button size="default" plain type="primary" :disabled="loading" @click="submit">确定</el-button>
-    </el-col>
-  </el-row>
-</div>
+      <el-button size="default" plain type="primary" :loading="loading" :disabled="loading || autoFilling" @click="submit">确定</el-button>
+    </div>
+  </div>
 </template>
 
 <style scoped lang="scss">
+.revise-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
 
+.revise-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.summary-text {
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+}
+
+.amount-highlight {
+  color: var(--el-color-primary);
+}
+
+.price-input-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.price-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.price-tag {
+  cursor: pointer;
+}
+
+.revise-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
 </style>

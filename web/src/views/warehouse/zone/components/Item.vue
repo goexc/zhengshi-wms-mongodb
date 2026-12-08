@@ -53,7 +53,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写库区名称',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   code: [
@@ -61,7 +61,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请上传库区编号',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   // address: [
@@ -69,7 +69,7 @@ const rules = reactive<FormRules>({
   //     required: true,
   //     message: '请上传库区地址',
   //     type: 'string',
-  //     trigger: ['blue', 'change'],
+  //     trigger: ['blur', 'change'],
   //   }
   // ],
   image: [
@@ -77,7 +77,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请上传库区图片',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   capacity: [
@@ -85,13 +85,13 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写库区容量',
       type: 'number',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     },
     {
       min: 0,
       message: '库区容量必须 > 0',
       type: 'number',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   capacity_unit: [
@@ -99,7 +99,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写库区容量单位',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   manager: [
@@ -107,7 +107,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写负责人',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   contact: [
@@ -115,7 +115,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写联系方式',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   remark: [
@@ -124,7 +124,7 @@ const rules = reactive<FormRules>({
       max: 125,
       message: '备注字数 ≤ 125',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ]
 

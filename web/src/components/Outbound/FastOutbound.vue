@@ -23,17 +23,19 @@ const emit = defineEmits(["success"]);
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
+const todayStartSeconds = () => dayjs().startOf("day").unix();
+
 const initFastForm = (): FastOutboundRequest => {
-  const now = nowSeconds();
+  const today = todayStartSeconds();
   return {
     code: `O-${dayjs().format("YYYYMM")}-`,
     type: "销售出库",
     customer_id: "",
-    departure_time: now,
-    picking_time: now,
+    departure_time: today,
+    picking_time: today,
     packing_time: undefined,
     weighing_time: undefined,
-    receipt_time: now,
+    receipt_time: today,
     materials: []
   };
 };

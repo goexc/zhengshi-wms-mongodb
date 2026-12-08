@@ -1,7 +1,15 @@
 //统一管理承运商相关接口
 
 import request from "@/utils/request.ts";
-import {CarrierRequest, CarriersRequest, CarriersResponse, CarrierStatusRequest} from "@/api/carrier/types.ts";
+import {
+  CarrierRequest,
+  CarriersRequest,
+  CarriersResponse,
+  CarrierStatusRequest,
+  CarrierTransactionAddRequest,
+  CarrierTransactionPageRequest,
+} from "@/api/carrier/types.ts";
+import {PartnerTransactionsResponse} from "@/api/supplier/types.ts";
 import {baseResponse} from "@/api/types.ts";
 
 enum API {
@@ -13,6 +21,9 @@ enum API {
 
   //修改承运商状态/删除承运商
   CARRIER_STATUS_URL = '/carrier/status',
+
+  //承运商财务流水
+  CARRIER_TRANSACTION_URL = '/carrier/transaction',
 }
 
 //获取承运商列表接口
@@ -41,5 +52,15 @@ export const reqAddOrUpdateCarrier = (data: CarrierRequest) => {
 //修改承运商状态[包括删除]
 export const reqChangeCarrierStatus = (data: CarrierStatusRequest) =>
   request.patch<any, baseResponse>(API.CARRIER_STATUS_URL, data);
+
+//承运商财务流水分页
+export const reqCarrierTransactions = (req: CarrierTransactionPageRequest) =>
+  request.get<any, PartnerTransactionsResponse>(API.CARRIER_TRANSACTION_URL, {
+    params: req,
+  });
+
+//承运商财务流水记账
+export const reqAddCarrierTransaction = (data: CarrierTransactionAddRequest) =>
+  request.post<any, baseResponse>(API.CARRIER_TRANSACTION_URL, data);
 
 

@@ -1,73 +1,113 @@
 <script setup lang="ts">
-//带分页的客户下拉菜单
+// 带分页与远程搜索的客户下拉菜单
 defineOptions({
-  name: 'CustomerPageItem'
-})
-//客户列表
-import {onMounted, ref} from "vue";
-import {Customer, CustomersRequest} from "@/api/customer/types.ts";
-import {reqCustomers} from "@/api/customer";
-import {ElMessage} from "element-plus";
+  name: "CustomerPageItem",
+});
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { Customer, CustomersRequest } from "@/api/customer/types.ts";
+import { reqCustomers } from "@/api/customer";
+import { ElMessage } from "element-plus";
 
-defineProps(['form'])
-const emit = defineEmits(['change'])
+defineProps(["form"]);
+const emit = defineEmits(["change"]);
 
-const initCustomersForm = () => {
-  return {
-    page: 1,
-    size: 10,
-    name: '',
-    code: '',
-    manager: '',
-    contact: '',
-    email: '',
-    level: 0,
-  }
-}
-let customers = ref<Customer[]>([])
-let customersForm = ref<CustomersRequest>(initCustomersForm())
-let customersTotal = ref<number>(0)
+const initCustomersForm = (): CustomersRequest => ({
+  page: 1,
+  size: 10,
+  name: "",
+  code: "",
+  manager: "",
+  contact: "",
+  email: "",
+  level: 0,
+});
 
-//查询客户列表
+const customers = ref<Customer[]>([]);
+const customersForm = ref<CustomersRequest>(initCustomersForm());
+const customersTotal = ref<number>(0);
+const loading = ref(false);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let requestSeq = 0;
+
 const getCustomers = async () => {
-  let res = await reqCustomers(customersForm.value)
-  if (res.code === 200) {
-    customers.value = res.data.list
-    customersTotal.value = res.data.total
-  } else {
-    customers.value = []
-    customersTotal.value = 0
-    ElMessage.error(res.msg)
+  const seq = ++requestSeq;
+  loading.value = true;
+  try {
+    const res = await reqCustomers(customersForm.value);
+    if (seq !== requestSeq) return;
+    if (res.code === 200) {
+      customers.value = res.data.list ?? [];
+      customersTotal.value = res.data.total ?? 0;
+    } else {
+      customers.value = [];
+      customersTotal.value = 0;
+      ElMessage.error(res.msg);
+    }
+  } finally {
+    if (seq === requestSeq) loading.value = false;
   }
-}
+};
+
+const handleRemoteSearch = (keyword: string) => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    customersForm.value.name = keyword.trim();
+    customersForm.value.page = 1;
+    getCustomers();
+  }, 250);
+};
+
+const handleClear = () => {
+  if (customersForm.value.name !== "") {
+    customersForm.value.name = "";
+    customersForm.value.page = 1;
+    getCustomers();
+  }
+};
 
 const handleChange = (id?: string) => {
-  emit('change', customers.value.find(one => one.id === id))
-}
+  emit(
+    "change",
+    customers.value.find((one) => one.id === id),
+  );
+};
 
-onMounted(()=>{
-  getCustomers()
-})
+onMounted(getCustomers);
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 </script>
 
 <template>
   <el-form-item label="客户" prop="customer_id">
-    <el-select filterable v-model.trim="form.customer_id" autocomplete="off" clearable @change="handleChange">
+    <el-select
+      v-model="form.customer_id"
+      filterable
+      remote
+      reserve-keyword
+      :remote-method="handleRemoteSearch"
+      :loading="loading"
+      autocomplete="off"
+      clearable
+      @change="handleChange"
+      @clear="handleClear"
+    >
       <el-pagination
-          v-model:page-size="customersForm.size"
-          v-model:current-page="customersForm.page"
-          :total="customersTotal"
-          style="width: 100%"
-          layout="prev, pager, next"
-          @current-change="getCustomers"
+        v-model:page-size="customersForm.size"
+        v-model:current-page="customersForm.page"
+        :total="customersTotal"
+        style="width: 100%"
+        layout="prev, pager, next"
+        @current-change="getCustomers"
       />
-      <el-option v-for="(one,idx) in customers"
-                 :label="`${customersForm.size * (customersForm.page-1) + idx+1}. ${one.name}`"
-                 :value="one.id" :key="one.id"/>
+      <el-option
+        v-for="(one, idx) in customers"
+        :key="one.id"
+        :label="`${customersForm.size * (customersForm.page - 1) + idx + 1}. ${one.name}`"
+        :value="one.id"
+      />
     </el-select>
   </el-form-item>
 </template>
 
-<style scoped lang="scss">
-
-</style>
+<style scoped lang="scss"></style>

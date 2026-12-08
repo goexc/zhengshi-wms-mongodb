@@ -99,8 +99,10 @@ const initQuoteForm = (): MaterialQuoteSaveRequest => ({
 });
 
 const quoteForm = ref<MaterialQuoteSaveRequest>(initQuoteForm());
+let quoteLoadSeq = 0;
 
 const loadQuote = async (row: NewCustomerMaterialItem) => {
+  const seq = ++quoteLoadSeq;
   currentQuote.value = null;
   quoteValidRange.value = [];
   quoteForm.value = initQuoteForm();
@@ -108,18 +110,24 @@ const loadQuote = async (row: NewCustomerMaterialItem) => {
 
   if (!row.latest_quote_id) return;
 
-  const res = await reqMaterialQuoteInfo({ id: row.latest_quote_id });
-  if (res.code === 200) {
-    currentQuote.value = res.data;
-    quoteForm.value = toQuoteForm(res.data);
-    if (res.data.valid_from > 0 && res.data.valid_to > 0) {
-      quoteValidRange.value = [
-        String(res.data.valid_from),
-        String(res.data.valid_to),
-      ];
+  quoteLoading.value = true;
+  try {
+    const res = await reqMaterialQuoteInfo({ id: row.latest_quote_id });
+    if (seq !== quoteLoadSeq) return;
+    if (res.code === 200) {
+      currentQuote.value = res.data;
+      quoteForm.value = toQuoteForm(res.data);
+      if (res.data.valid_from > 0 && res.data.valid_to > 0) {
+        quoteValidRange.value = [
+          String(res.data.valid_from),
+          String(res.data.valid_to),
+        ];
+      }
+    } else if (res.code !== 401) {
+      ElMessage.warning(res.msg);
     }
-  } else {
-    ElMessage.warning(res.msg);
+  } finally {
+    if (seq === quoteLoadSeq) quoteLoading.value = false;
   }
 };
 
@@ -153,33 +161,42 @@ const toQuoteForm = (quote: MaterialQuote): MaterialQuoteSaveRequest => ({
 });
 
 const saveQuote = async (silent = false): Promise<MaterialQuote | null> => {
+  if (quoteLoading.value) return null;
   const payload = buildQuotePayload();
   if (!payload) return null;
   quoteLoading.value = true;
-  const res = await reqSaveMaterialQuote(payload);
-  quoteLoading.value = false;
-  if (res.code === 200) {
-    quoteForm.value = toQuoteForm(res.data);
-    currentQuote.value = res.data;
-    if (!silent) ElMessage.success(res.msg);
-    emit("changed");
-    return res.data;
+  try {
+    const res = await reqSaveMaterialQuote(payload);
+    if (res.code === 200) {
+      quoteForm.value = toQuoteForm(res.data);
+      currentQuote.value = res.data;
+      if (!silent) ElMessage.success(res.msg);
+      emit("changed");
+      return res.data;
+    }
+    ElMessage.error(res.msg);
+    return null;
+  } finally {
+    quoteLoading.value = false;
   }
-  ElMessage.error(res.msg);
-  return null;
 };
 
 const submitQuote = async () => {
   const quote = await saveQuote(true);
   if (!quote) return;
-  const res = await reqSubmitMaterialQuote({ id: quote.id });
-  if (res.code === 200) {
-    currentQuote.value = res.data;
-    quoteForm.value = toQuoteForm(res.data);
-    ElMessage.success(res.msg);
-    emit("changed");
-  } else {
-    ElMessage.error(res.msg);
+  quoteLoading.value = true;
+  try {
+    const res = await reqSubmitMaterialQuote({ id: quote.id });
+    if (res.code === 200) {
+      currentQuote.value = res.data;
+      quoteForm.value = toQuoteForm(res.data);
+      ElMessage.success(res.msg);
+      emit("changed");
+    } else {
+      ElMessage.error(res.msg);
+    }
+  } finally {
+    quoteLoading.value = false;
   }
 };
 

@@ -8,8 +8,8 @@ import {reqCustomerList} from "@/api/customer";
 import {ElMessage} from "element-plus";
 import { DateFormat} from "@/utils/time.ts";
 import NP from "number-precision";
-import ExcelJS from "exceljs";
-import type {Worksheet} from "exceljs";
+import type {Workbook, Worksheet} from "exceljs";
+
 import type {Customer} from "@/api/customer/types.ts";
 
 let form = ref<OutboundOrderSummaryRequest>({customer_id: '', start_date: dayjs().subtract(1, 'month').unix(), end_date: dayjs().unix()})
@@ -25,7 +25,7 @@ const disabledDate = (time: Date) => {
 const shortcuts = [
   {
     text: '今天',
-    value: new Date(),
+    value: () => new Date(),
   },
   {
     text: '昨天',
@@ -40,13 +40,13 @@ const shortcuts = [
     value: () => {
       const date = new Date()
       date.setTime(date.getTime() - 3600 * 1000 * 24 * 7)
-      return dayjs().startOf('week')
+      return dayjs().subtract((dayjs().day() + 6) % 7, 'day').startOf('day').toDate()
     }
   },
   {
     text: '本月初',
     value: () => {
-      return dayjs().startOf('month')
+      return dayjs().startOf('month').toDate()
     },
   },
 ]
@@ -144,7 +144,8 @@ const buildFileName = (type: string) => {
   return `出库报表-${type}-${DateFormat(searchedForm.value.start_date)}-${DateFormat(searchedForm.value.end_date)}.xlsx`
 }
 
-const createWorksheet = (sheetName: string) => {
+const createWorksheet = async (sheetName: string) => {
+  const {default: ExcelJS} = await import("exceljs")
   const workbook = new ExcelJS.Workbook()
   const worksheet = workbook.addWorksheet(sheetName)
 
@@ -204,14 +205,14 @@ const styleDataRows = (worksheet: Worksheet) => {
       }
     })
     row.getCell(7).numFmt = '#,##0.000'
-    row.getCell(8).numFmt = '#,##0'
-    row.getCell(9).numFmt = '#,##0'
+    row.getCell(8).numFmt = '#,##0.###'
+    row.getCell(9).numFmt = '#,##0.###'
     row.getCell(10).numFmt = '#,##0.000'
     row.getCell(11).numFmt = '#,##0.000'
   }
 }
 
-const saveWorkbook = async (workbook: ExcelJS.Workbook, fileName: string) => {
+const saveWorkbook = async (workbook: Workbook, fileName: string) => {
   const buffer = await workbook.xlsx.writeBuffer()
   const blob = new Blob([buffer as BlobPart], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
   const url = URL.createObjectURL(blob)
@@ -237,7 +238,7 @@ const exportByOrder = async () => {
     return
   }
 
-  const {workbook, worksheet} = createWorksheet('按单据导出')
+  const {workbook, worksheet} = await createWorksheet('按单据导出')
   const sortedRows = [...list.value].sort(compareRecord)
   const orderGroups = groupBy(sortedRows, row => row.order_code)
 
@@ -274,7 +275,7 @@ const exportByMaterial = async () => {
     return
   }
 
-  const {workbook, worksheet} = createWorksheet('按物料导出')
+  const {workbook, worksheet} = await createWorksheet('按物料导出')
   const materialGroups = groupBy([...list.value], row => row.material_id)
       .sort((a, b) => {
         return a[0].model.localeCompare(b[0].model)

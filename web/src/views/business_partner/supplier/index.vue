@@ -1,13 +1,15 @@
 <script setup lang="ts">
 
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {ElMessage} from "element-plus";
 import {Supplier, SuppliersRequest, SupplierStatusRequest} from "@/api/supplier/types.ts";
 import {reqChangeSupplierStatus, reqSuppliers} from "@/api/supplier";
 import {Sizes, Types} from "@/utils/enum.ts";
 import {TimeFormat} from "@/utils/time.ts";
+import {useAuthStore} from "@/store/modules/auth.ts";
 import Status from "./components/Status.vue";
 import Item from "./components/Item.vue";
+import PartnerTransaction from "../components/PartnerTransaction.vue";
 import {SupplierLevels} from "@/enums/supplier.ts";
 
 
@@ -79,16 +81,24 @@ let total = ref<number>(0)
 
 let getSuppliers = async () => {
   loading.value = true
-  let res = await reqSuppliers(suppliersForm.value)
-  if (res.code === 200) {
-    suppliers.value = res.data.list
-    total.value = res.data.total
-  } else {
-    suppliers.value = []
-    total.value = 0
+  try {
+    let res = await reqSuppliers(suppliersForm.value)
+    if (res.code === 200) {
+      suppliers.value = res.data.list
+      total.value = res.data.total
+    } else {
+      suppliers.value = []
+      total.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg || '查询供应商失败')
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
 
+let handleSearch = async () => {
+  suppliersForm.value.page = 1
+  await getSuppliers()
 }
 
 let reset = async () => {
@@ -116,9 +126,15 @@ const remove = async (id: string) => {
   }
 }
 
+const authStore = useAuthStore()
+const canManageTransaction = computed(() =>
+  authStore.authButtonListGet.some(item => item.perms === 'business_partner:supplier:transaction')
+)
 const title = ref<string>('')
 const visible = ref<boolean>(false)
 const action = ref<string>('')
+const dialogWidth = ref<number>(800)
+const txPreset = ref<'increase' | 'payment' | ''>('')
 
 let initSupplier = () => {
   return <Supplier>{
@@ -144,6 +160,7 @@ let supplier = ref<Supplier>(initSupplier())
 let add = async () => {
 
   action.value = 'add'
+  dialogWidth.value = 800
   supplier.value = initSupplier()
   title.value = '添加供应商'
   visible.value = true
@@ -152,6 +169,7 @@ let add = async () => {
 //修改供应商
 const edit = (item: Supplier) => {
   action.value = 'edit'
+  dialogWidth.value = 800
   supplier.value = item
   title.value = `修改供应商[${item.name}]`
   visible.value = true
@@ -160,8 +178,19 @@ const edit = (item: Supplier) => {
 //修改状态
 const changeStatus = (item: Supplier) => {
   action.value = 'status'
+  dialogWidth.value = 800
   supplier.value = item
   title.value = `修改供应商[${item.name}]状态`
+  visible.value = true
+}
+
+//供应商财务流水
+const openTransactions = (item: Supplier, preset: 'increase' | 'payment' | '' = '') => {
+  action.value = 'transaction'
+  dialogWidth.value = 1120
+  txPreset.value = preset
+  supplier.value = item
+  title.value = `供应商[${item.name}]财务流水`
   visible.value = true
 }
 
@@ -182,7 +211,7 @@ onMounted(() => {
         v-auth="'business_partner:supplier:list'"
     >
       <el-form
-          @submit.prevent="getSuppliers"
+          @submit.prevent="handleSearch"
           inline
           :model="suppliersForm"
           label-width="80px"
@@ -234,6 +263,7 @@ onMounted(() => {
     >
       <el-button type="primary" plain icon="CirclePlus" @click="add">添加供应商</el-button>
       <el-table
+          v-loading="loading"
           class="table"
           border
           stripe
@@ -267,13 +297,19 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column label="编号" prop="code" width="150px"/>
-        <el-table-column label="应付账款" class="money" width="250px" align="center">
-<!--          <template #default="{row}">-->
-          <template>
-            <p>10000.000</p>
-            <el-text class="money" type="primary" size="small">+应付</el-text>
-            <el-text class="money" type="primary" size="small">-结款</el-text>
-            <el-text class="money" type="primary" size="small">查看流水</el-text>
+        <el-table-column label="应付账款" width="240px" align="center">
+          <template #default="{row}">
+            <div>
+              <el-text type="danger" tag="b">￥{{ Number(row.payable_balance ?? 0).toFixed(4) }}</el-text>
+            </div>
+            <div v-if="Number(row.prepaid_balance ?? 0) > 0">
+              <el-text type="success" size="small">预付 ￥{{ Number(row.prepaid_balance ?? 0).toFixed(4) }}</el-text>
+            </div>
+            <div v-if="canManageTransaction" class="money-actions">
+              <el-button link type="danger" size="small" @click="openTransactions(row, 'increase')">+应付</el-button>
+              <el-button link type="success" size="small" @click="openTransactions(row, 'payment')">-结款</el-button>
+              <el-button link type="primary" size="small" @click="openTransactions(row)">查看流水</el-button>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="供应商状态" prop="status" width="120px" align="center">
@@ -312,8 +348,16 @@ onMounted(() => {
             {{ TimeFormat(row.updated_at) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="300px">
+        <el-table-column label="操作" fixed="right" width="360px">
           <template #default="{row}">
+            <perms-button
+                perms="business_partner:supplier:transaction"
+                :type="Types.success"
+                :size="Sizes.small"
+                :plain="true"
+                text="财务流水"
+                @click="openTransactions(row)"
+            />
             <perms-button
                 perms="business_partner:supplier:status"
                 :type="Types.primary"
@@ -366,10 +410,10 @@ onMounted(() => {
       ></el-pagination>
     </el-card>
     <el-dialog
-        v-model.trim="visible"
+        v-model="visible"
         :title="title"
         draggable
-        width="800"
+        :width="dialogWidth"
         :close-on-click-modal="false"
     >
       <Item
@@ -383,6 +427,16 @@ onMounted(() => {
           :supplier="supplier"
           @success="handleSuccess"
           @cancel="visible=false"
+      />
+      <PartnerTransaction
+          v-if="visible&&action === 'transaction'"
+          partner-kind="supplier"
+          :partner-id="supplier.id"
+          :partner-name="supplier.name"
+          :initial-payable="supplier.payable_balance"
+          :initial-prepaid="supplier.prepaid_balance"
+          :initial-preset="txPreset"
+          @changed="getSuppliers"
       />
     </el-dialog>
 
@@ -398,11 +452,12 @@ onMounted(() => {
   margin: 20px 0;
 }
 
-//应付账款
-.money {
-  cursor: pointer;
-  padding: 5px 11px;
-  margin-left: 12px;
+//应付账款操作链接
+.money-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
 }
 
 </style>

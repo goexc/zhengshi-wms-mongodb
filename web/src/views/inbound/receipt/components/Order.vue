@@ -77,16 +77,19 @@ const loading = ref<boolean>(false)
 let getMaterials = async () => {
   //查询物料分页
   loading.value = true
-  let res = await reqMaterials(materialsForm.value)
-  if (res.code === 200) {
-    materials.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    materials.value = []
-    total.value = 0
+  try {
+    let res = await reqMaterials(materialsForm.value)
+    if (res.code === 200) {
+      materials.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      materials.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
 }
 
 //重置物料查询表单

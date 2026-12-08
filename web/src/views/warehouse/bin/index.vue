@@ -38,16 +38,24 @@ const total = ref<number>(0)
 const loading = ref<boolean>(false)
 const getBins = async () => {
   loading.value = true
-  let res = await reqWarehouseBins(form.value)
-  if (res.code === 200) {
-    bins.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    bins.value = []
-    total.value = 0
+  try {
+    let res = await reqWarehouseBins(form.value)
+    if (res.code === 200) {
+      bins.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      bins.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
+
+const handleSearch = async () => {
+  form.value.page = 1
+  await getBins()
 }
 const reset = async () => {
   form.value = initBinsForm()
@@ -160,7 +168,7 @@ onMounted(async () => {
     >
       <!--  三级组件  -->
       <el-form
-          @submit.prevent="getBins"
+          @submit.prevent="handleSearch"
           :inline="true"
           style="display: flex; flex-wrap: wrap;"
           :model="form"

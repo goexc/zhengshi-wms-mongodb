@@ -5,6 +5,7 @@ export interface OutboundOrdersRequest {
   is_pack: number; //是否打包：-1忽略，0否,1是
   is_weigh: number; //是否称重：-1忽略，0否,1是
   type: string; //出库单类型
+  price_status?: string; //定价状态：''全部，has_unpriced含未定价物料，fully_priced已全部定价
   code: string; //出库单号
   model: string; //物料型号
   supplier_id: string; //供应商

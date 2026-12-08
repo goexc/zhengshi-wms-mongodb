@@ -36,7 +36,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写供应商名称',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   code: [
@@ -44,20 +44,20 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请上传供应商编号',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   level: [
     {
       required: true,
       message: '请选择供应商等级',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     },
     {
       type: 'enum',
       enum: [1, 2, 3],
       message: '请选择给定的供应商等级',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   legal_representative: [
@@ -65,7 +65,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写法定代表人',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   unified_social_credit_identifier: [
@@ -73,7 +73,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写统一社会信用代码',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   manager: [
@@ -81,7 +81,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写负责人',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   contact: [
@@ -89,7 +89,7 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写联系方式',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   email: [
@@ -97,7 +97,7 @@ const rules = reactive<FormRules>({
       required: false,
       message: 'Email格式错误',
       type: 'email',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ],
   remark: [
@@ -106,7 +106,7 @@ const rules = reactive<FormRules>({
       max: 125,
       message: '备注字数 ≤ 125',
       type: 'string',
-      trigger: ['blue', 'change'],
+      trigger: ['blur', 'change'],
     }
   ]
 

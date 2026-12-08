@@ -35,6 +35,8 @@ export interface Supplier {
   email: string; //邮箱
   status: string; //供应商状态:10.审核中;20.审核不通过;30.活动;40.停用;50.黑名单;60.合同到期;100.删除
   remark: string; //备注
+  payable_balance?: number; //应付余额
+  prepaid_balance?: number; //预付/抵扣余额
   create_by?: string; //新增供应商没有create_by，创建人
   created_at?: number; //
   updated_at?: number; //
@@ -108,4 +110,55 @@ export interface SupplierOrderMaterial {
   estimated_quantity: number;//采购数量
   quantity: number;//到货数量
   delivery_time:number;//到货时间
+}
+
+export interface PartnerTransaction {
+  id: string;
+  code: string;
+  partner_id: string;
+  partner_name: string;
+  type: string;
+  transaction_type: string;
+  direction: string;
+  status: string;
+  source_type: string;
+  source_id: string;
+  source_code: string;
+  time: number;
+  amount: number;
+  remark: string;
+  annex: string;
+  creator_name: string;
+  created_at: number;
+}
+
+export interface PartnerTransactionPaginate {
+  total: number;
+  payable_balance: number;
+  prepaid_balance: number;
+  list: PartnerTransaction[];
+}
+
+export interface PartnerTransactionsResponse {
+  code: number;
+  msg: string;
+  data: PartnerTransactionPaginate;
+}
+
+export interface SupplierTransactionPageRequest {
+  page: number;
+  size: number;
+  supplier_id: string;
+}
+
+export interface SupplierTransactionAddRequest {
+  supplier_id: string;
+  time: number;
+  transaction_type: 'opening_ap' | 'purchase_ap' | 'payment' | 'return_debit' | 'manual_adjustment';
+  direction?: 'payable_increase' | 'payable_decrease';
+  idempotency_key?: string;
+  amount: number;
+  source_code?: string;
+  annex: string[];
+  remark?: string;
 }

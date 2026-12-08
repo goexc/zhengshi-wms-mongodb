@@ -85,21 +85,30 @@ let materialsForm = ref<MaterialsRequest>(initMaterialsForm())
 const materials = ref<Material[]>([])
 const total = ref<number>(0)
 const loading = ref<boolean>(false)
+const submitting = ref<boolean>(false)
 
 //获取物料分页
 let getMaterials = async () => {
   //查询物料分页
   loading.value = true
-  let res = await reqMaterials(materialsForm.value)
-  if (res.code === 200) {
-    materials.value = res.data.list
-    total.value = res.data.total
-  } else {
-    ElMessage.error(res.msg)
-    materials.value = []
-    total.value = 0
+  try {
+    let res = await reqMaterials(materialsForm.value)
+    if (res.code === 200) {
+      materials.value = res.data.list
+      total.value = res.data.total
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg)
+      materials.value = []
+      total.value = 0
+    }
+  } finally {
+    loading.value = false
   }
-  loading.value = false
+}
+
+let handleMaterialSearch = async () => {
+  materialsForm.value.page = 1
+  await getMaterials()
 }
 
 //重置物料查询表单
@@ -249,22 +258,39 @@ let rules = reactive<FormRules>({
   ]
 })
 
+// 切换出库类型时清理无关往来方ID，避免退货出库残留 customer_id
+const handleTypeChange = (nextType: string | number | boolean | undefined) => {
+  const typeStr = String(nextType ?? '')
+  if (SupplierOutbondReceiptTypes.includes(typeStr)) {
+    receipt.value.customer_id = ''
+  } else if (CustomerOutbondReceiptTypes.includes(typeStr)) {
+    receipt.value.supplier_id = ''
+  } else {
+    receipt.value.customer_id = ''
+    receipt.value.supplier_id = ''
+  }
+}
+
 //提交表单
 const submit = async () => {
-  let valid = await receiptRef.value?.validate()
+  if (submitting.value) return
+  let valid = await receiptRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
-  // props.form.materials = outboundMaterials.value
-  receipt.value!.materials = outboundMaterials.value
-  //提交数据
-  let res = await reqAddOutboundOrder(receipt.value!)
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    receipt.value!.materials = outboundMaterials.value
+    let res = await reqAddOutboundOrder(receipt.value!)
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -303,7 +329,7 @@ onMounted(async () => {
       />
     </el-form-item>
     <el-form-item label="出库类型" prop="type">
-      <el-radio-group v-model.trim="receipt.type">
+      <el-radio-group v-model.trim="receipt.type" @change="handleTypeChange">
         <el-radio-button v-for="(item, idx) in OutboundOrderTypes" :key="idx" plain :label="item"/>
       </el-radio-group>
     </el-form-item>
@@ -470,6 +496,8 @@ onMounted(async () => {
           type="primary"
           plain
           class="add"
+          :loading="submitting"
+          :disabled="submitting"
           @click="submit"
       >
         保存
@@ -488,7 +516,7 @@ onMounted(async () => {
     <el-form
         inline
         label-width="80px"
-        @submit.prevent="getMaterials"
+        @submit.prevent="handleMaterialSearch"
     >
       <MaterialCategoryListItem
           :form="materialsForm"
