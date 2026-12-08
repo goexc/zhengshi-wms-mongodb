@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -42,7 +43,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehousesRequest) (resp *types.Ware
 	name := strings.TrimSpace(req.Name)
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		//filter = bson.M{"name": regex, "status": bson.M{"$ne": 100}}
 		filter["name"] = regex
 	}
@@ -119,12 +120,12 @@ func (l *PaginateLogic) Paginate(req *types.WarehousesRequest) (resp *types.Ware
 
 	pipeline := mongo.Pipeline{
 		matchStage,
-		lookupStage,
-		unwindStage,
-		projectStage,
 		sortStage,
 		skipStage,
 		limitStage,
+		lookupStage,
+		unwindStage,
+		projectStage,
 	}
 
 	cur, err := l.svcCtx.WarehouseModel.Aggregate(l.ctx, pipeline)

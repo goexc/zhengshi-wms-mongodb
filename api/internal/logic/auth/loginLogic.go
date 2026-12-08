@@ -8,13 +8,13 @@ import (
 	"api/pkg/jwtx"
 	"context"
 	"fmt"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type LoginLogic struct {
@@ -31,16 +31,40 @@ func NewLoginLogic(ctx context.Context, svcCtx *svc.ServiceContext) *LoginLogic 
 	}
 }
 
-const userTokenKey = "token:user:%s:%s"
+const (
+	userTokenKey          = "token:user:%s:%s"
+	loginFailKeyPrefix    = "auth:login:fail:"
+	loginMaxFailures      = 10
+	loginLockWindow       = 15 * time.Minute
+)
 
 func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, err error) {
 	//1.响应初始化
 	resp = new(types.LoginResponse)
+	mobile := strings.TrimSpace(req.Mobile)
+	password := strings.TrimSpace(req.Password)
+
+	//1.1 登录防爆破限流检查（连续失败达到阈值后临时锁定 15 分钟）
+	failKey := loginFailKeyPrefix + mobile
+	var failCount int
+	if l.svcCtx.Cache != nil && mobile != "" {
+		if cacheErr := l.svcCtx.Cache.GetCtx(l.ctx, failKey, &failCount); cacheErr == nil && failCount >= loginMaxFailures {
+			resp.Code = http.StatusTooManyRequests
+			resp.Msg = "登录失败次数过多，请 15 分钟后再试"
+			return resp, nil
+		}
+	}
+
+	recordLoginFailure := func() {
+		if l.svcCtx.Cache == nil || mobile == "" {
+			return
+		}
+		_ = l.svcCtx.Cache.SetWithExpireCtx(l.ctx, failKey, failCount+1, loginLockWindow)
+	}
 
 	//2.查询账号
 	filter := bson.M{
-		"mobile": req.Mobile,
-		//"password": req.Password,
+		"mobile": mobile,
 		"status": bson.M{"$ne": "删除"},
 	}
 	res := l.svcCtx.UserModel.FindOne(l.ctx, filter)
@@ -48,17 +72,19 @@ func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, 
 	switch res.Err() {
 	case nil:
 	case mongo.ErrClientDisconnected:
-		fmt.Println("[Error]账号查询：MongoDB连接断开")
+		l.Errorf("账号查询: MongoDB连接断开")
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	case mongo.ErrNoDocuments:
-		fmt.Println("[Error]账号不存在")
-		resp.Code = http.StatusUnauthorized
-		resp.Msg = "不存在的账号"
+		// 执行一次哑口令哈希以拉平响应时延，防止通过时延侧信道探测账号是否存在
+		_ = cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, password)
+		recordLoginFailure()
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "账号或密码错误"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]账号查询：%s\n", res.Err())
+		l.Errorf("账号查询失败: %v", res.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -67,22 +93,23 @@ func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, 
 	//3.账号解析
 	var user model.User
 	if err = res.Decode(&user); err != nil {
-		fmt.Println("[Error]账号数据解析失败：", err.Error())
+		l.Errorf("账号数据解析失败: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	//4.密码校验
-	if user.Password != cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, strings.TrimSpace(req.Password)) {
+	//4.恒定时间密码校验
+	if !cryptx.PasswordMatch(l.svcCtx.Config.Salt, password, user.Password) {
+		recordLoginFailure()
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "密码错误"
+		resp.Msg = "账号或密码错误"
 		return resp, nil
 	}
 
 	switch user.Status {
-	case "启用": //启用
-	case "禁用": //禁用
+	case "启用":
+	case "禁用":
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "账号已禁用"
 		return resp, nil
@@ -92,15 +119,20 @@ func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, 
 		return resp, nil
 	}
 
+	// 登录成功后清理失败计数
+	if l.svcCtx.Cache != nil && mobile != "" && failCount > 0 {
+		_ = l.svcCtx.Cache.DelCtx(l.ctx, failKey)
+	}
+
 	//5.生成token
 	now := time.Now()
 	deviceType := strings.TrimSpace(req.DeviceType)
 	if deviceType == "" {
 		deviceType = "web"
 	}
-	token, err := jwtx.GetToken(l.svcCtx.Config.Auth.AccessSecret, user.Id.Hex(), user.Name, deviceType, now.Unix(), l.svcCtx.Config.Auth.AccessExpire)
+	token, err := jwtx.GetTokenWithVersion(l.svcCtx.Config.Auth.AccessSecret, user.Id.Hex(), user.Name, deviceType, now.Unix(), l.svcCtx.Config.Auth.AccessExpire, user.TokenVersion)
 	if err != nil {
-		fmt.Printf("[Error]账号[%s]生成token:%s\n", user.Name, err.Error())
+		l.Errorf("账号[%s]生成token失败: %v", user.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -108,9 +140,9 @@ func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, 
 
 	logx.Infof("user id:%s", user.Id.Hex())
 	//6.缓存token
-	err = l.svcCtx.Cache.SetWithExpireCtx(l.ctx, fmt.Sprintf(userTokenKey, user.Id.Hex(), deviceType), token, time.Duration(l.svcCtx.Config.Auth.AccessExpire))
+	err = l.svcCtx.Cache.SetWithExpireCtx(l.ctx, fmt.Sprintf(userTokenKey, user.Id.Hex(), deviceType), token, time.Duration(l.svcCtx.Config.Auth.AccessExpire)*time.Second)
 	if err != nil {
-		fmt.Printf("[Error]缓存用户[%s]Token:%s\n", user.Name, err.Error())
+		l.Errorf("缓存用户[%s]Token失败: %v", user.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

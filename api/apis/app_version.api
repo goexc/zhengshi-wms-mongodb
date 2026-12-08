@@ -1,0 +1,121 @@
+syntax = "v1"
+
+info (
+	title:   "移动端版本管理数据结构"
+	desc:    "移动端版本检测、发布、上传数据结构"
+	version: "v1.0.0"
+)
+
+type AppVersionCheckRequest {
+	Platform    string `form:"platform,optional" validate:"required,oneof=android windows" comment:"平台"`
+	VersionCode int64  `form:"version_code,optional" validate:"required,gte=1" comment:"整型版本号"`
+	VersionName string `form:"version_name,optional" validate:"omitempty,lte=64" comment:"展示版本号"`
+	AppId       string `form:"app_id,optional" validate:"omitempty,lte=64" comment:"应用ID"`
+}
+
+type AppVersionCheckData {
+	HasUpdate               bool   `json:"has_update"`
+	UpdateMode              string `json:"update_mode"`
+	LatestVersionName       string `json:"latest_version_name"`
+	LatestVersionCode       int64  `json:"latest_version_code"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code"`
+	Title                   string `json:"title"`
+	ReleaseNotes            string `json:"release_notes"`
+	DownloadUrl             string `json:"download_url"`
+	FileSize                int64  `json:"file_size"`
+	Sha256                  string `json:"sha256"`
+	PublishedAt             int64  `json:"published_at"`
+}
+
+type AppVersionCheckResponse {
+	Code int                 `json:"code"`
+	Msg  string              `json:"msg"`
+	Data AppVersionCheckData `json:"data"`
+}
+
+type AppVersionPageRequest {
+	Page     int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size     int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	Platform string `form:"platform,optional" validate:"omitempty,oneof=android windows" comment:"平台"`
+	Status   string `form:"status,optional" validate:"omitempty,oneof=draft published disabled" comment:"状态"`
+	Keyword  string `form:"keyword,optional" validate:"omitempty,lte=64" comment:"关键词"`
+}
+
+type AppVersionItem {
+	Id                      string `json:"id"`
+	AppId                   string `json:"app_id"`
+	Platform                string `json:"platform"`
+	VersionName             string `json:"version_name"`
+	VersionCode             int64  `json:"version_code"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code"`
+	ForceUpdate             bool   `json:"force_update"`
+	Title                   string `json:"title"`
+	ReleaseNotes            string `json:"release_notes"`
+	FileName                string `json:"file_name"`
+	OriginalFileName        string `json:"original_file_name"`
+	DownloadUrl             string `json:"download_url"`
+	FileSize                int64  `json:"file_size"`
+	Sha256                  string `json:"sha256"`
+	FilePruned              bool   `json:"file_pruned"`
+	FilePrunedAt            int64  `json:"file_pruned_at"`
+	Status                  string `json:"status"`
+	StatusLabel             string `json:"status_label"`
+	PublishedAt             int64  `json:"published_at"`
+	CreatorName             string `json:"creator_name"`
+	UpdaterName             string `json:"updater_name"`
+	CreatedAt               int64  `json:"created_at"`
+	UpdatedAt               int64  `json:"updated_at"`
+}
+
+type AppVersionPaginate {
+	Total           int64            `json:"total"`
+	KeepLatestFiles int              `json:"keep_latest_files"`
+	List            []AppVersionItem `json:"list"`
+}
+
+type AppVersionPageResponse {
+	Code int                `json:"code"`
+	Msg  string             `json:"msg"`
+	Data AppVersionPaginate `json:"data"`
+}
+
+type AppVersionSaveRequest {
+	Id                      string `json:"id,optional" validate:"omitempty,mongodb" comment:"版本ID"`
+	Platform                string `json:"platform,optional" validate:"required,oneof=android windows" comment:"平台"`
+	VersionName             string `json:"version_name,optional" validate:"required,lte=32" comment:"展示版本号"`
+	VersionCode             int64  `json:"version_code,optional" validate:"required,gte=1" comment:"整型版本号"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code,optional" validate:"omitempty,gte=0" comment:"最低兼容版本号"`
+	ForceUpdate             bool   `json:"force_update,optional" comment:"是否强制更新"`
+	Title                   string `json:"title,optional" validate:"required,lte=100" comment:"更新标题"`
+	ReleaseNotes            string `json:"release_notes,optional" validate:"required,lte=4000" comment:"更新说明"`
+	FileName                string `json:"file_name,optional" validate:"required,lte=255" comment:"安装包文件名"`
+	OriginalFileName        string `json:"original_file_name,optional" validate:"omitempty,lte=255" comment:"原始文件名"`
+}
+
+type AppVersionSaveResponse {
+	Code int            `json:"code"`
+	Msg  string         `json:"msg"`
+	Data AppVersionItem `json:"data,optional"`
+}
+
+type AppVersionStatusRequest {
+	Id     string `json:"id,optional" validate:"required,mongodb" comment:"版本ID"`
+	Status string `json:"status,optional" validate:"required,oneof=draft published disabled" comment:"状态"`
+}
+
+type AppVersionRemoveRequest {
+	Id string `form:"id,optional" validate:"required,mongodb" comment:"版本ID"`
+}
+
+type AppVersionUploadData {
+	FileName         string `json:"file_name"`
+	OriginalFileName string `json:"original_file_name"`
+	FileSize         int64  `json:"file_size"`
+	Sha256           string `json:"sha256"`
+}
+
+type AppVersionUploadResponse {
+	Code int                  `json:"code"`
+	Msg  string               `json:"msg"`
+	Data AppVersionUploadData `json:"data,optional"`
+}

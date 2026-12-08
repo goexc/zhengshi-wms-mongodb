@@ -8,6 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -38,7 +39,7 @@ func (l *PaginateLogic) Paginate(req *types.RolesRequest) (resp *types.RolesResp
 	var filter = bson.M{}
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter = bson.M{"name": regex}
 	}
 	//分页中可以显示被删除的角色

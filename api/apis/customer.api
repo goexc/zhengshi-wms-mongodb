@@ -33,7 +33,7 @@ type CustomerListRequest {
 
 //客户分页
 type CustomersRequest {
-    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
     Name string `form:"name,optional" validate:"omitempty" comment:"客户名称"`   //客户名称
     Code string `form:"code,optional" validate:"omitempty" comment:"客户编号"`              //客户编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息

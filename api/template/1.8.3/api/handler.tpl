@@ -1,12 +1,10 @@
 package {{.PkgName}}
 
 import (
-    {{if .HasRequest}}
-	"cy.api/pkg/validatorx"
-    "github.com/go-playground/validator/v10"
-    "strings"
-    {{end}}
-	"net/http"
+	{{if .HasRequest}}"api/pkg/validatorx"
+	"github.com/go-playground/validator/v10"
+	"strings"
+	{{end}}"net/http"
 
 	"github.com/zeromicro/go-zero/rest/httpx"
 	{{.ImportPackages}}
@@ -21,22 +19,25 @@ func {{.HandlerName}}(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-        //参数校验
-        if err := validatorx.Validator.StructCtx(r.Context(), req); err != nil {
-            errs := err.(validator.ValidationErrors)
-            var es []string
-            for _, e := range errs {
-                es = append(es, e.Translate(validatorx.Trans))
-            }
-			var resp = types.BaseMsgResp{
+		// 参数校验
+		if err := validatorx.Validator.StructCtx(r.Context(), req); err != nil {
+			var es []string
+			if errs, ok := err.(validator.ValidationErrors); ok {
+				for _, e := range errs {
+					es = append(es, e.Translate(validatorx.Trans))
+				}
+			} else {
+				es = append(es, err.Error())
+			}
+			var resp = types.BaseResponse{
 				Code: http.StatusBadRequest,
-				Message:  strings.Join(es, ", "),
+				Msg:  strings.Join(es, ", "),
 			}
 
 			httpx.OkJsonCtx(r.Context(), w, resp)
 			return
-        }
-        
+		}
+
 		{{end}}l := {{.LogicName}}.New{{.LogicType}}(r.Context(), svcCtx)
 		{{if .HasResp}}resp, {{end}}err := l.{{.Call}}({{if .HasRequest}}&req{{end}})
 		if err != nil {

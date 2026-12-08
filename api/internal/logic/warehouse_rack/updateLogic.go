@@ -147,7 +147,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 			{"name": strings.TrimSpace(req.Name)},
 			{"code": strings.TrimSpace(req.Code)},
 		},
-		//"warehouse_zone_id": zone.Id,
+		"warehouse_zone_id": zone.Id,
 		"_id":    bson.M{"$ne": rack.Id},
 		"status": bson.M{"$ne": code.WarehouseRackStatusCode("删除")},
 	}

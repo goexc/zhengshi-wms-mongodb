@@ -53,7 +53,7 @@ func (l *UpdateLogic) Update(req *types.CompanyRequest) (resp *types.BaseRespons
 			"email":                            req.Email,
 			"site":                             req.Site,
 			"introduction":                     req.Introduction,
-			"business_scope":                   req.Name,
+			"business_scope":                   req.BusinessScope,
 			"updated_at":                       time.Now().Unix(),
 		},
 	}

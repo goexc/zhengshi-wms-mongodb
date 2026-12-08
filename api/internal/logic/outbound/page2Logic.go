@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -45,7 +46,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 	var filter = bson.M{}
 	if strings.TrimSpace(req.Code) != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + strings.TrimSpace(req.Code) + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(req.Code)), Options: "i"}}
 		filter["code"] = regex
 	}
 
@@ -73,10 +74,18 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 		filter["customer_id"] = strings.TrimSpace(req.CustomerId)
 	}
 
-	if err = applyMaterialModelFilter(l.ctx, l.svcCtx.OutboundMaterialModel, filter, req.Model); err != nil {
-		fmt.Printf("[Error]按物料型号查询出库单:%s\n", err.Error())
+	matched, err := applyOutboundMaterialFilter(l.ctx, l.svcCtx.OutboundMaterialModel, filter, req.Model, req.PriceStatus, req.Type)
+	if err != nil {
+		l.Errorf("按物料条件筛选出库单失败: %s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if !matched {
+		resp.Data.List = make([]types.OutboundOrderItem, 0)
+		resp.Data.Total = 0
+		resp.Code = http.StatusOK
+		resp.Msg = "成功"
 		return resp, nil
 	}
 
@@ -98,11 +107,12 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 	//2.查询出库单分页
 	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单分页:%s\n", err.Error())
+		l.Errorf("查询出库单分页: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
+	defer cur.Close(l.ctx)
 
 	var receipts = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
@@ -144,7 +154,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 		}
 
 		if len(one.Annex) > 0 {
-			receipt.Annex = strings.Split(one.Annex, ",")
+			receipt.Annex = splitNonEmptyAnnex(one.Annex)
 		}
 		//if len(one.Receipt) > 0 {
 		//	receipt.Receipt = strings.Split(one.Receipt, ",")

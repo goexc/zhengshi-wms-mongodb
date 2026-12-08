@@ -99,7 +99,10 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 			return resp, nil
 		}
 
-	case mongo.ErrNoDocuments: //物料分类未占用
+	case mongo.ErrNoDocuments:
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "物料分类不存在"
+		return resp, nil
 	default:
 		fmt.Printf("[Error]查询物料分类:%s\n", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError

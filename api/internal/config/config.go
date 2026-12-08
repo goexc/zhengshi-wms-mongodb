@@ -1,6 +1,10 @@
 package config
 
 import (
+	"fmt"
+	"strings"
+
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/cache"
 	"github.com/zeromicro/go-zero/rest"
 )
@@ -57,4 +61,29 @@ type Config struct {
 		Bucket    string
 		Domain    string
 	}
+	AppRelease struct {
+		Dir             string `json:",optional"`
+		MaxUploadMB     int64  `json:",default=150"`
+		KeepLatestFiles int    `json:",default=3"`
+		PublicBaseUrl   string `json:",optional"`
+	} `json:",optional"`
+}
+
+// ValidateSecurity fails fast when critical cryptographic configuration is missing.
+func (c Config) ValidateSecurity() error {
+	secret := strings.TrimSpace(c.Auth.AccessSecret)
+	salt := strings.TrimSpace(c.Salt)
+	if secret == "" {
+		return fmt.Errorf("Auth.AccessSecret 不能为空")
+	}
+	if salt == "" {
+		return fmt.Errorf("Salt 不能为空")
+	}
+	if len(secret) < 16 {
+		logx.Errorf("[SecurityWarning] Auth.AccessSecret 长度不足 16 位，建议尽快升级为 >=32 位高熵随机密钥")
+	}
+	if len(salt) < 16 {
+		logx.Errorf("[SecurityWarning] Salt 长度不足 16 位，建议尽快升级为 >=32 位高熵随机盐")
+	}
+	return nil
 }

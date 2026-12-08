@@ -60,58 +60,110 @@ func fastReplenishQuantity(outboundQuantity float64) float64 {
 	return math.Ceil(target/fastOutboundLotSize) * fastOutboundLotSize
 }
 
-func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp *types.BaseResponse, err error) {
-	resp = new(types.BaseResponse)
+// fastDepartureLine 是一条已校验的出库物料，保持请求中的顺序。
+type fastDepartureLine struct {
+	MaterialId string
+	ObjectId   primitive.ObjectID
+	Index      int
+	Price      float64
+	Quantity   float64
+}
+
+// fastDepartureInput 是事务外完成的纯参数校验结果；事务重试时复用，不包含任何数据库读取结果。
+type fastDepartureInput struct {
+	Code             string
+	OutboundType     string
+	OutboundTypeCode string
+	CustomerId       primitive.ObjectID
+	Uid              string
+	Name             string
+	Now              int64
+	PickingTime      int64
+	PackingTime      int64
+	WeighingTime     int64
+	DepartureTime    int64
+	ReceiptTime      int64
+	Lines            []fastDepartureLine
+}
+
+// FastDeparture 一步完成建单、扣库存、签收和应收。
+// 所有读取和写入都在会自动重试的同一事务内完成，避免读到的库存在扣减前被其他单据锁定或扣减。
+func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (*types.BaseResponse, error) {
+	input, rejected := l.prepareFastDeparture(req)
+	if rejected != nil {
+		return rejected, nil
+	}
+	return runOutboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewFastDepartureLogic(ctx, l.svcCtx).fastDeparture(input)
+	})
+}
+
+func fastBadRequest(msg string) *types.BaseResponse {
+	return &types.BaseResponse{Code: http.StatusBadRequest, Msg: msg}
+}
+
+func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest) (fastDepartureInput, *types.BaseResponse) {
 	now := time.Now().Unix()
-	uid := l.ctx.Value("uid").(string)
-	name := l.ctx.Value("name").(string)
-	code := strings.TrimSpace(req.Code)
-	outboundType := strings.TrimSpace(req.Type)
-	outboundTypeCode := financeCode.OutboundTypeCodeFromLabel(outboundType)
-	customerIdText := strings.TrimSpace(req.CustomerId)
-
-	if _, ok := fastOutboundCustomerTypes[outboundType]; !ok {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "极速出库只允许销售出库、样品出库、赠品出库"
-		return resp, nil
+	uid, _ := l.ctx.Value("uid").(string)
+	name, _ := l.ctx.Value("name").(string)
+	if uid == "" {
+		return fastDepartureInput{}, &types.BaseResponse{Code: http.StatusUnauthorized, Msg: "请登录"}
 	}
 
-	checkTimeNotFuture := func(value int64, label string) bool {
-		if value > now {
-			resp.Code = http.StatusBadRequest
-			resp.Msg = fmt.Sprintf("%s不能超过当前时间", label)
-			return false
+	input := fastDepartureInput{
+		Code:         strings.TrimSpace(req.Code),
+		OutboundType: strings.TrimSpace(req.Type),
+		Uid:          uid,
+		Name:         name,
+		Now:          now,
+		PackingTime:  req.PackingTime,
+		WeighingTime: req.WeighingTime,
+	}
+	input.OutboundTypeCode = financeCode.OutboundTypeCodeFromLabel(input.OutboundType)
+
+	if input.Code == "" {
+		return input, fastBadRequest("出库单号不能为空")
+	}
+	if _, ok := fastOutboundCustomerTypes[input.OutboundType]; !ok {
+		return input, fastBadRequest("极速出库只允许销售出库、样品出库、赠品出库")
+	}
+
+	customerId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.CustomerId))
+	if err != nil {
+		return input, fastBadRequest("客户参数错误")
+	}
+	input.CustomerId = customerId
+
+	for _, point := range []struct {
+		value int64
+		label string
+	}{
+		{req.PickingTime, "拣货时间"}, {req.PackingTime, "打包时间"}, {req.WeighingTime, "称重时间"},
+		{req.DepartureTime, "出库时间"}, {req.ReceiptTime, "签收时间"},
+	} {
+		if point.value > now {
+			return input, fastBadRequest(fmt.Sprintf("%s不能超过当前时间", point.label))
 		}
-		return true
-	}
-	if !checkTimeNotFuture(req.PickingTime, "拣货时间") ||
-		!checkTimeNotFuture(req.PackingTime, "打包时间") ||
-		!checkTimeNotFuture(req.WeighingTime, "称重时间") ||
-		!checkTimeNotFuture(req.DepartureTime, "出库时间") ||
-		!checkTimeNotFuture(req.ReceiptTime, "签收时间") {
-		return resp, nil
 	}
 
-	departureTime := req.DepartureTime
-	if departureTime == 0 {
-		departureTime = now
+	input.DepartureTime = req.DepartureTime
+	if input.DepartureTime == 0 {
+		input.DepartureTime = now
 	}
-	pickingTime := req.PickingTime
-	if pickingTime == 0 {
-		pickingTime = departureTime
+	input.PickingTime = req.PickingTime
+	if input.PickingTime == 0 {
+		input.PickingTime = input.DepartureTime
 	}
-	receiptTime := req.ReceiptTime
-	if receiptTime == 0 {
-		receiptTime = now
+	input.ReceiptTime = req.ReceiptTime
+	if input.ReceiptTime == 0 {
+		input.ReceiptTime = now
 	}
 
 	type timePoint struct {
 		label string
 		value int64
 	}
-	timeChain := []timePoint{
-		{label: "拣货时间", value: pickingTime},
-	}
+	timeChain := []timePoint{{label: "拣货时间", value: input.PickingTime}}
 	if req.PackingTime > 0 {
 		timeChain = append(timeChain, timePoint{label: "打包时间", value: req.PackingTime})
 	}
@@ -119,143 +171,195 @@ func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp
 		timeChain = append(timeChain, timePoint{label: "称重时间", value: req.WeighingTime})
 	}
 	timeChain = append(timeChain,
-		timePoint{label: "出库时间", value: departureTime},
-		timePoint{label: "签收时间", value: receiptTime},
+		timePoint{label: "出库时间", value: input.DepartureTime},
+		timePoint{label: "签收时间", value: input.ReceiptTime},
 	)
 	for index := 1; index < len(timeChain); index++ {
 		if timeChain[index].value < timeChain[index-1].value {
-			resp.Code = http.StatusBadRequest
-			resp.Msg = fmt.Sprintf("%s不能早于%s", timeChain[index].label, timeChain[index-1].label)
-			return resp, nil
+			return input, fastBadRequest(fmt.Sprintf("%s不能早于%s", timeChain[index].label, timeChain[index-1].label))
 		}
 	}
-	if receiptTime < departureTime {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "签收时间不能早于出库时间"
-		return resp, nil
+
+	if len(req.Materials) == 0 {
+		return input, fastBadRequest("请选择出库物料")
 	}
+	seen := make(map[string]struct{}, len(req.Materials))
+	for index, one := range req.Materials {
+		materialId := strings.TrimSpace(one.MaterialId)
+		objectId, idErr := primitive.ObjectIDFromHex(materialId)
+		if idErr != nil {
+			return input, fastBadRequest("物料参数错误")
+		}
+		if _, duplicate := seen[materialId]; duplicate {
+			return input, fastBadRequest("出库物料不允许重复")
+		}
+		seen[materialId] = struct{}{}
+		if one.Quantity <= 0 || math.IsNaN(one.Quantity) || math.IsInf(one.Quantity, 0) {
+			return input, fastBadRequest("出库数量必须大于0")
+		}
+		if one.Price < 0 || math.IsNaN(one.Price) || math.IsInf(one.Price, 0) {
+			return input, fastBadRequest("单价不能小于0")
+		}
+		input.Lines = append(input.Lines, fastDepartureLine{
+			MaterialId: materialId,
+			ObjectId:   objectId,
+			Index:      index + 1,
+			Price:      one.Price,
+			Quantity:   one.Quantity,
+		})
+	}
+
+	return input, nil
+}
+
+// fastAllocatableQuantity 是批次当前可分配数量：在库量减去已被其他出库单锁定和冻结的数量。
+func fastAllocatableQuantity(inv model.Inventory) decimal.Decimal {
+	allocatable := decimal.NewFromFloat(inv.AvailableQuantity).
+		Sub(decimal.NewFromFloat(inv.LockedQuantity)).
+		Sub(decimal.NewFromFloat(inv.FrozenQuantity))
+	if allocatable.IsNegative() {
+		return decimal.Zero
+	}
+	return allocatable
+}
+
+// allocateFastStock 按传入批次的顺序（先进先出）只从可分配数量中分配，返回分配结果和缺口数量。
+func allocateFastStock(inventories []model.Inventory, materialId string, quantity decimal.Decimal) ([]model.OutboundMaterialInventory, decimal.Decimal) {
+	remaining := quantity
+	allocations := make([]model.OutboundMaterialInventory, 0)
+	for _, inv := range inventories {
+		if !remaining.IsPositive() {
+			break
+		}
+		if inv.MaterialId != materialId {
+			continue
+		}
+		allocatable := fastAllocatableQuantity(inv)
+		if !allocatable.IsPositive() {
+			continue
+		}
+		take := decimal.Min(remaining, allocatable)
+		remaining = remaining.Sub(take)
+		allocations = append(allocations, model.OutboundMaterialInventory{
+			InventoryId:      inv.Id.Hex(),
+			ShipmentQuantity: take.InexactFloat64(),
+		})
+	}
+	if remaining.IsNegative() {
+		remaining = decimal.Zero
+	}
+	return allocations, remaining
+}
+
+// fastDeductFilter 只在扣减后仍不侵占锁定、冻结数量时命中，与出库确认的锁库口径一致。
+func fastDeductFilter(inventoryId primitive.ObjectID, materialId string, take float64) bson.M {
+	return bson.M{
+		"_id":         inventoryId,
+		"material_id": materialId,
+		"$expr": bson.M{"$gte": bson.A{
+			bson.M{"$subtract": bson.A{"$available_quantity", bson.M{"$add": bson.A{
+				bson.M{"$ifNull": bson.A{"$locked_quantity", 0}},
+				bson.M{"$ifNull": bson.A{"$frozen_quantity", 0}},
+			}}}},
+			take,
+		}},
+	}
+}
+
+// fastDeparture 在事务内执行。数据库故障返回 error，由 WithTransaction 判断是否重试；
+// 业务拒绝返回非 200 响应，由 runOutboundMutation 回滚并原样返回。
+func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseResponse, error) {
+	code := in.Code
+	now := in.Now
 
 	// 1. 出库单号是否冲突
 	count, err := l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, bson.M{"code": code})
 	if err != nil {
-		fmt.Printf("[Error]查询出库单是否冲突:%s\n", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, fmt.Errorf("查询出库单号是否冲突: %w", err)
 	}
 	if count > 0 {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "出库单号已占用"
-		return resp, nil
+		return fastBadRequest("出库单号已占用"), nil
 	}
 	referenced, err := materialdelivery.HasOutboundQuoteReference(l.ctx, l.svcCtx, code)
 	if err != nil {
-		l.Errorf("查询出库单历史报价引用失败: %s", err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, fmt.Errorf("查询出库单历史报价引用: %w", err)
 	}
 	if referenced {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "出库单号仍被历史报价引用，不能重复使用"
-		return resp, nil
+		return fastBadRequest("出库单号仍被历史报价引用，不能重复使用"), nil
 	}
 
-	// 2. 客户是否存在
+	// 2. 客户是否存在且未删除
 	var customer model.Customer
-	customerId, _ := primitive.ObjectIDFromHex(customerIdText)
-	err = l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": customerId}).Decode(&customer)
-	if err != nil {
-		fmt.Printf("[Error]未找到客户:%s\n", err.Error())
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "客户不存在"
-		return resp, nil
+	err = l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{
+		"_id":        in.CustomerId,
+		"is_deleted": bson.M{"$ne": true},
+		"status":     bson.M{"$ne": "删除"},
+	}).Decode(&customer)
+	switch {
+	case err == nil:
+	case err == mongo.ErrNoDocuments:
+		return fastBadRequest("客户不存在"), nil
+	default:
+		return nil, fmt.Errorf("查询客户: %w", err)
 	}
 
-	// 3. 收集物料信息
-	var materialIds []primitive.ObjectID
-	materialQuantities := make(map[string]float64)
-	materialIndexes := make(map[string]int)
-	materialPrices := make(map[string]float64)
-	for index, one := range req.Materials {
-		materialId := strings.TrimSpace(one.MaterialId)
-		mid, _ := primitive.ObjectIDFromHex(materialId)
-		if _, ok := materialQuantities[materialId]; !ok {
-			materialIds = append(materialIds, mid)
-			materialIndexes[materialId] = index + 1
-			materialPrices[materialId] = one.Price
-		} else {
-			resp.Code = http.StatusBadRequest
-			resp.Msg = "出库物料不允许重复"
-			return resp, nil
-		}
-		materialQuantities[materialId] += one.Quantity
+	// 3. 物料信息
+	materialIds := make([]primitive.ObjectID, 0, len(in.Lines))
+	materialIdTexts := make([]string, 0, len(in.Lines))
+	for _, line := range in.Lines {
+		materialIds = append(materialIds, line.ObjectId)
+		materialIdTexts = append(materialIdTexts, line.MaterialId)
 	}
-
 	cur, err := l.svcCtx.MaterialModel.Find(l.ctx, bson.M{"_id": bson.M{"$in": materialIds}})
 	if err != nil {
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "查询物料信息失败"
-		return resp, nil
+		return nil, fmt.Errorf("查询物料: %w", err)
 	}
 	defer cur.Close(l.ctx)
-
 	var ms []model.Material
 	if err = cur.All(l.ctx, &ms); err != nil {
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "解析物料信息失败"
-		return resp, nil
+		return nil, fmt.Errorf("解析物料: %w", err)
 	}
-
-	materialsMap := make(map[string]model.Material)
+	materialsMap := make(map[string]model.Material, len(ms))
 	for _, m := range ms {
 		materialsMap[m.Id.Hex()] = m
 	}
-
-	if len(materialsMap) != len(materialQuantities) {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "部分物料不存在"
-		return resp, nil
+	if len(materialsMap) != len(in.Lines) {
+		return fastBadRequest("部分物料不存在"), nil
 	}
 
-	// 4. 查询并聚合库存
-	var inventories []model.Inventory
-	invCur, err := l.svcCtx.InventoryModel.Find(l.ctx, bson.M{"material_id": bson.M{"$in": mapKeys(materialQuantities)}})
+	// 4. 读取有在库余量的库存批次（先进先出），避免全扫历史空批次
+	invCur, err := l.svcCtx.InventoryModel.Find(l.ctx,
+		bson.M{
+			"material_id":        bson.M{"$in": materialIdTexts},
+			"available_quantity": bson.M{"$gt": 0},
+		},
+		options.Find().SetSort(bson.D{{Key: "entry_time", Value: 1}, {Key: "_id", Value: 1}}),
+	)
 	if err != nil {
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "查询库存失败"
-		return resp, nil
+		return nil, fmt.Errorf("查询库存: %w", err)
 	}
+	defer invCur.Close(l.ctx)
+	var inventories []model.Inventory
 	if err = invCur.All(l.ctx, &inventories); err != nil {
-		_ = invCur.Close(l.ctx)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "解析库存失败"
-		return resp, nil
+		return nil, fmt.Errorf("解析库存: %w", err)
 	}
-	_ = invCur.Close(l.ctx)
-
-	inventoryMap := make(map[string]float64)
+	allocatableByMaterial := make(map[string]decimal.Decimal)
 	for _, inv := range inventories {
-		inventoryMap[inv.MaterialId] += inv.AvailableQuantity
+		allocatableByMaterial[inv.MaterialId] = allocatableByMaterial[inv.MaterialId].Add(fastAllocatableQuantity(inv))
 	}
 
+	// 5. 可分配库存不足时，按本次出库量补足约 20 次出库需求，并按 10000 批量向上取整。
 	var inboundMaterials []model.InboundMaterial
 	var inboundInventories []interface{}
-	unpricedCount := 0
-
-	// 5. 库存不足时，按本次出库量补足约 20 次出库需求，并按 10000 批量向上取整。
-	for materialId, quantity := range materialQuantities {
-		available := inventoryMap[materialId]
-		if available >= quantity {
+	for _, line := range in.Lines {
+		if allocatableByMaterial[line.MaterialId].GreaterThanOrEqual(decimal.NewFromFloat(line.Quantity)) {
 			continue
 		}
-
-		material := materialsMap[materialId]
-		inboundQty := fastReplenishQuantity(quantity)
-
+		material := materialsMap[line.MaterialId]
+		inboundQty := fastReplenishQuantity(line.Quantity)
 		inboundMaterials = append(inboundMaterials, model.InboundMaterial{
 			Id:                material.Id.Hex(),
-			Index:             materialIndexes[materialId],
+			Index:             line.Index,
 			Price:             0,
 			Name:              material.Name,
 			Model:             material.Model,
@@ -264,12 +368,11 @@ func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp
 			Unit:              material.Unit,
 			Status:            "入库完成",
 		})
-
 		newInv := model.Inventory{
 			Id:                primitive.NewObjectID(),
 			Type:              "生产入库",
 			ReceiptCode:       fmt.Sprintf("AUTO_IN_%s", code),
-			ReceiveCode:       fmt.Sprintf("BATCH_%s_%d", code, materialIndexes[materialId]),
+			ReceiveCode:       fmt.Sprintf("BATCH_%s_%d", code, line.Index),
 			EntryTime:         now,
 			MaterialId:        material.Id.Hex(),
 			Name:              material.Name,
@@ -278,87 +381,58 @@ func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp
 			Unit:              material.Unit,
 			Quantity:          inboundQty,
 			AvailableQuantity: inboundQty,
-			CreatorId:         uid,
-			CreatorName:       name,
+			CreatorId:         in.Uid,
+			CreatorName:       in.Name,
 			CreatedAt:         now,
 		}
 		inboundInventories = append(inboundInventories, newInv)
 		inventories = append(inventories, newInv)
 	}
 
-	outboundMaterials := make([]interface{}, 0, len(materialQuantities))
-	outboundMaterialDocs := make([]model.OutboundOrderMaterial, 0, len(materialQuantities))
+	// 6. 分配批次并构造扣减
+	outboundMaterials := make([]interface{}, 0, len(in.Lines))
+	outboundMaterialDocs := make([]model.OutboundOrderMaterial, 0, len(in.Lines))
 	bulkWrites := make([]mongo.WriteModel, 0)
 	var totalAmount decimal.Decimal
-
-	for materialId, quantity := range materialQuantities {
-		material := materialsMap[materialId]
-		price := materialPrices[materialId]
-		if price <= 0 {
+	unpricedCount := 0
+	for _, line := range in.Lines {
+		material := materialsMap[line.MaterialId]
+		if line.Price <= 0 {
 			unpricedCount++
 		}
-		qtyToDeduct := quantity
-		deductedInventories := make([]model.OutboundMaterialInventory, 0)
-
-		for _, inv := range inventories {
-			if inv.MaterialId != materialId || inv.AvailableQuantity <= 0 || qtyToDeduct <= 0 {
-				continue
+		allocations, shortage := allocateFastStock(inventories, line.MaterialId, decimal.NewFromFloat(line.Quantity))
+		if shortage.IsPositive() {
+			return fastBadRequest(fmt.Sprintf("物料[%s]库存不足", material.Name)), nil
+		}
+		for _, allocation := range allocations {
+			inventoryId, idErr := primitive.ObjectIDFromHex(allocation.InventoryId)
+			if idErr != nil {
+				return nil, fmt.Errorf("库存批次ID异常[%s]: %w", allocation.InventoryId, idErr)
 			}
-
-			take := math.Min(qtyToDeduct, inv.AvailableQuantity)
-			qtyToDeduct = decimal.NewFromFloat(qtyToDeduct).Sub(decimal.NewFromFloat(take)).InexactFloat64()
-			deductedInventories = append(deductedInventories, model.OutboundMaterialInventory{
-				InventoryId:      inv.Id.Hex(),
-				ShipmentQuantity: take,
-			})
-
 			bulkWrite := mongo.NewUpdateOneModel()
-			bulkWrite.SetFilter(bson.M{"_id": inv.Id, "available_quantity": bson.M{"$gte": take}})
-			bulkWrite.SetUpdate(bson.M{"$inc": bson.M{"available_quantity": -take}})
+			bulkWrite.SetFilter(fastDeductFilter(inventoryId, line.MaterialId, allocation.ShipmentQuantity))
+			bulkWrite.SetUpdate(bson.M{"$inc": bson.M{"available_quantity": -allocation.ShipmentQuantity}})
 			bulkWrites = append(bulkWrites, bulkWrite)
 		}
 
-		if qtyToDeduct > 0 {
-			resp.Code = http.StatusBadRequest
-			resp.Msg = fmt.Sprintf("物料[%s]库存不足", material.Name)
-			return resp, nil
-		}
-
-		totalAmount = decimal.NewFromFloat(quantity).Mul(decimal.NewFromFloat(price)).Add(totalAmount)
-
+		totalAmount = decimal.NewFromFloat(line.Quantity).Mul(decimal.NewFromFloat(line.Price)).Add(totalAmount)
 		outboundMaterial := model.OutboundOrderMaterial{
 			OrderCode:     code,
 			MaterialId:    material.Id.Hex(),
-			Index:         materialIndexes[materialId],
-			Price:         price,
+			Index:         line.Index,
+			Price:         line.Price,
 			Name:          material.Name,
 			Model:         material.Model,
 			Specification: material.Specification,
-			Quantity:      quantity,
+			Quantity:      line.Quantity,
 			Unit:          material.Unit,
-			Inventorys:    deductedInventories,
+			Inventorys:    allocations,
 		}
 		outboundMaterialDocs = append(outboundMaterialDocs, outboundMaterial)
 		outboundMaterials = append(outboundMaterials, outboundMaterial)
 	}
 
-	session, err := l.svcCtx.DBClient.StartSession()
-	if err != nil {
-		fmt.Printf("[Error]极速出库创建事务:%s\n", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	defer session.EndSession(l.ctx)
-
-	dbCtx := mongo.NewSessionContext(l.ctx, session)
-	if err = session.StartTransaction(); err != nil {
-		fmt.Printf("[Error]极速出库开启事务:%s\n", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-
+	// 7. 自动补入库
 	if len(inboundMaterials) > 0 {
 		inboundReceipt := model.InboundReceipt{
 			Status:        "入库完成",
@@ -368,154 +442,122 @@ func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp
 			TotalAmount:   0,
 			Materials:     inboundMaterials,
 			Remark:        fmt.Sprintf("极速出库自动补入库，来源出库单:%s", code),
-			CreatorId:     uid,
-			CreatorName:   name,
+			CreatorId:     in.Uid,
+			CreatorName:   in.Name,
 			CreatedAt:     now,
 			UpdatedAt:     now,
 		}
-		if _, err = l.svcCtx.InboundReceiptModel.InsertOne(dbCtx, &inboundReceipt); err != nil {
-			_ = session.AbortTransaction(dbCtx)
+		if _, err = l.svcCtx.InboundReceiptModel.InsertOne(l.ctx, &inboundReceipt); err != nil {
 			if mongo.IsDuplicateKeyError(err) {
-				resp.Code = http.StatusBadRequest
-				resp.Msg = "出库单号已占用"
-			} else {
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "自动生成入库单失败"
+				return fastBadRequest("出库单号已占用"), nil
 			}
-			return resp, nil
+			return nil, fmt.Errorf("自动生成入库单: %w", err)
 		}
-
-		if len(inboundInventories) > 0 {
-			if _, err = l.svcCtx.InventoryModel.InsertMany(dbCtx, inboundInventories); err != nil {
-				_ = session.AbortTransaction(dbCtx)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "增加库存失败"
-				return resp, nil
-			}
+		if _, err = l.svcCtx.InventoryModel.InsertMany(l.ctx, inboundInventories); err != nil {
+			return nil, fmt.Errorf("增加自动入库库存: %w", err)
 		}
 	}
 
+	// 8. 扣减库存：条件不满足说明可分配量已变化
 	if len(bulkWrites) > 0 {
-		bulkRes, e := l.svcCtx.InventoryModel.BulkWrite(dbCtx, bulkWrites)
+		bulkRes, e := l.svcCtx.InventoryModel.BulkWrite(l.ctx, bulkWrites)
 		if e != nil {
-			_ = session.AbortTransaction(dbCtx)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "扣减库存失败"
-			return resp, nil
+			return nil, fmt.Errorf("扣减库存: %w", e)
 		}
-		if bulkRes.ModifiedCount != int64(len(bulkWrites)) {
-			_ = session.AbortTransaction(dbCtx)
-			resp.Code = http.StatusBadRequest
-			resp.Msg = "库存已发生变化，请重试"
-			return resp, nil
+		if bulkRes.MatchedCount != int64(len(bulkWrites)) {
+			return &types.BaseResponse{Code: http.StatusConflict, Msg: "可用库存已变化，请刷新后重试"}, nil
 		}
 	}
 
+	// 9. 出库单（直接为已签收）
 	outboundOrder := model.OutboundOrder{
 		Id:            primitive.NewObjectID(),
 		Status:        "已签收",
-		IsPack:        boolToInt(req.PackingTime > 0),
-		IsWeigh:       boolToInt(req.WeighingTime > 0),
-		Type:          outboundType,
-		TypeCode:      outboundTypeCode,
+		IsPack:        boolToInt(in.PackingTime > 0),
+		IsWeigh:       boolToInt(in.WeighingTime > 0),
+		Type:          in.OutboundType,
+		TypeCode:      in.OutboundTypeCode,
 		Code:          code,
 		CustomerId:    customer.Id.Hex(),
 		CustomerName:  customer.Name,
 		TotalAmount:   totalAmount.InexactFloat64(),
 		PriceStatus:   financeCode.OutboundPriceStatusFullyPriced,
 		ArStatus:      financeCode.OutboundARStatusNotApplicable,
-		CreatorId:     uid,
-		CreatorName:   name,
-		ConfirmTime:   pickingTime,
-		PickingTime:   pickingTime,
-		PackingTime:   req.PackingTime,
-		WeighingTime:  req.WeighingTime,
-		DepartureTime: departureTime,
-		ReceiptTime:   receiptTime,
+		CreatorId:     in.Uid,
+		CreatorName:   in.Name,
+		ConfirmTime:   in.PickingTime,
+		PickingTime:   in.PickingTime,
+		PackingTime:   in.PackingTime,
+		WeighingTime:  in.WeighingTime,
+		DepartureTime: in.DepartureTime,
+		ReceiptTime:   in.ReceiptTime,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
 	switch {
-	case unpricedCount == len(materialQuantities):
+	case unpricedCount == len(in.Lines):
 		outboundOrder.PriceStatus = financeCode.OutboundPriceStatusUnpriced
 	case unpricedCount > 0:
 		outboundOrder.PriceStatus = financeCode.OutboundPriceStatusPartialPriced
 	default:
 		outboundOrder.PriceStatus = financeCode.OutboundPriceStatusFullyPriced
 	}
-	if financeCode.ShouldCreateReceivable(outboundTypeCode) {
+	if financeCode.ShouldCreateReceivable(in.OutboundTypeCode) {
 		outboundOrder.ArStatus = financeCode.OutboundARStatusPending
 	}
 
-	if _, err = l.svcCtx.OutboundOrderModel.InsertOne(dbCtx, &outboundOrder); err != nil {
-		_ = session.AbortTransaction(dbCtx)
+	if _, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &outboundOrder); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
-			resp.Code = http.StatusBadRequest
-			resp.Msg = "出库单号已占用"
-		} else {
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "新增出库单失败"
+			return fastBadRequest("出库单号已占用"), nil
 		}
-		return resp, nil
+		return nil, fmt.Errorf("新增出库单: %w", err)
+	}
+	if _, err = l.svcCtx.OutboundMaterialModel.InsertMany(l.ctx, outboundMaterials); err != nil {
+		return nil, fmt.Errorf("新增出库单物料: %w", err)
 	}
 
-	if len(outboundMaterials) > 0 {
-		if _, err = l.svcCtx.OutboundMaterialModel.InsertMany(dbCtx, outboundMaterials); err != nil {
-			_ = session.AbortTransaction(dbCtx)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "新增出库单物料失败"
-			return resp, nil
-		}
+	if err = materialdelivery.SyncCustomerMaterialDeliveries(l.ctx, l.svcCtx, outboundOrder, outboundMaterialDocs); err != nil {
+		return nil, fmt.Errorf("极速出库[%s]维护客户物料首次交付记录: %w", code, err)
 	}
 
-	if err = materialdelivery.SyncCustomerMaterialDeliveries(dbCtx, l.svcCtx, outboundOrder, outboundMaterialDocs); err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		fmt.Printf("[Error]极速出库[%s]维护客户物料首次交付记录:%s\n", code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "维护客户物料首次交付记录失败"
-		return resp, nil
-	}
-
-	for materialId, price := range materialPrices {
-		if price <= 0 {
+	// 10. 物料价格历史
+	for _, line := range in.Lines {
+		if line.Price <= 0 {
 			continue
 		}
-
 		update := bson.M{
 			"$set": bson.M{
-				"material":              materialId,
+				"material":              line.MaterialId,
 				"customer_id":           customer.Id.Hex(),
 				"customer_name":         customer.Name,
-				"price":                 price,
-				"creator":               uid,
-				"creator_name":          name,
+				"price":                 line.Price,
+				"creator":               in.Uid,
+				"creator_name":          in.Name,
 				"source_type":           financeCode.MaterialPriceSourceOutbound,
 				"source_quote_id":       "",
 				"source_delivery_id":    "",
 				"source_valid":          true,
 				"source_invalid_reason": "",
-				"created_at":            now,
 			},
+			// 复用已有价格时保留首次创建时间，避免旧价被重新排到最新。
+			"$setOnInsert": bson.M{"created_at": now},
 		}
-		_, err = l.svcCtx.MaterialPriceModel.UpdateOne(
-			dbCtx,
-			bson.M{"material": materialId, "customer_id": customer.Id.Hex(), "price": price},
+		if _, err = l.svcCtx.MaterialPriceModel.UpdateOne(
+			l.ctx,
+			bson.M{"material": line.MaterialId, "customer_id": customer.Id.Hex(), "price": line.Price},
 			update,
 			options.Update().SetUpsert(true),
-		)
-		if err != nil {
-			_ = session.AbortTransaction(dbCtx)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "记录物料价格失败"
-			return resp, nil
+		); err != nil {
+			return nil, fmt.Errorf("记录物料价格: %w", err)
 		}
 	}
 
-	if financeCode.ShouldCreateReceivable(outboundTypeCode) && outboundOrder.PriceStatus == financeCode.OutboundPriceStatusFullyPriced {
-		if _, err = customerfinance.PostTransaction(dbCtx, l.svcCtx, customerfinance.PostTransactionRequest{
+	// 11. 应收
+	if financeCode.ShouldCreateReceivable(in.OutboundTypeCode) && outboundOrder.PriceStatus == financeCode.OutboundPriceStatusFullyPriced {
+		if _, err = customerfinance.PostTransaction(l.ctx, l.svcCtx, customerfinance.PostTransactionRequest{
 			TransactionType: financeCode.TransactionTypeOutboundAR,
 			Status:          financeCode.TransactionStatusConfirmed,
-			Code:            fmt.Sprintf("CT-%s-%d", time.Now().Format("2006-01-02-15-04-05"), time.Now().UnixMilli()%1000),
+			Code:            financeCode.NextCustomerTransactionCode(),
 			OrderCode:       code,
 			SourceType:      financeCode.SourceTypeOutboundOrder,
 			SourceId:        outboundOrder.Id.Hex(),
@@ -525,39 +567,23 @@ func (l *FastDepartureLogic) FastDeparture(req *types.FastOutboundRequest) (resp
 			CustomerName:    customer.Name,
 			Amount:          totalAmount.InexactFloat64(),
 			Remark:          "极速出库自动签收",
-			Time:            receiptTime,
-			Creator:         uid,
-			CreatorName:     name,
+			Time:            in.ReceiptTime,
+			Creator:         in.Uid,
+			CreatorName:     in.Name,
 			CreatedAt:       now,
 		}); err != nil {
-			_ = session.AbortTransaction(dbCtx)
 			if msg, isBusiness := customerfinance.IsBusinessError(err); isBusiness {
-				resp.Code = http.StatusBadRequest
-				resp.Msg = msg
-				return resp, nil
+				return fastBadRequest(msg), nil
 			}
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "生成客户交易流水失败"
-			return resp, nil
+			return nil, fmt.Errorf("生成客户交易流水: %w", err)
 		}
 
-		if _, err = l.svcCtx.OutboundOrderModel.UpdateByID(dbCtx, outboundOrder.Id, bson.M{"$set": bson.M{"ar_status": financeCode.OutboundARStatusPosted}}); err != nil {
-			_ = session.AbortTransaction(dbCtx)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "更新出库单应收状态失败"
-			return resp, nil
+		if _, err = l.svcCtx.OutboundOrderModel.UpdateByID(l.ctx, outboundOrder.Id, bson.M{"$set": bson.M{"ar_status": financeCode.OutboundARStatusPosted}}); err != nil {
+			return nil, fmt.Errorf("更新出库单应收状态: %w", err)
 		}
 	}
 
-	if err = session.CommitTransaction(dbCtx); err != nil {
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "极速出库事务提交失败"
-		return resp, nil
-	}
-
-	resp.Code = http.StatusOK
-	resp.Msg = "极速出库成功"
-	return resp, nil
+	return &types.BaseResponse{Code: http.StatusOK, Msg: "极速出库成功"}, nil
 }
 
 func mapKeys(m map[string]float64) []string {

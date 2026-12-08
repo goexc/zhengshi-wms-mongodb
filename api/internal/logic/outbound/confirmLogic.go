@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 	"fmt"
 	"github.com/shopspring/decimal"
@@ -77,7 +78,7 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	//1.2 出库单状态是“预发货”
 	if order.Status != "预发货" {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "无需重复确认入库单"
+		resp.Msg = "无需重复确认出库单"
 		return resp, nil
 	}
 
@@ -105,7 +106,7 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	var confirmMaterials = make(map[string]types.OutboundConfirmMaterial) //确认的物料列表
 	var confirmQuantity = make(map[string]float64)                        //确认的物料的出货数量
 	var restMaterials = make([]interface{}, 0)                            //其余的物料列表
-	var inventorys = make(map[primitive.ObjectID]float64)                 //库存锁定数量
+	var inventorys = make(map[primitive.ObjectID]decimal.Decimal)        //库存锁定数量
 	inventoryMaterials := make(map[primitive.ObjectID]string)
 	originByMaterial := make(map[string]model.OutboundOrderMaterial, len(originMaterials))
 	for _, material := range originMaterials {
@@ -114,9 +115,9 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 		}
 		originByMaterial[material.MaterialId] = material
 	}
-	//新增入库单的单号
-	var restCode = fmt.Sprintf("O-%s-%d", time.Now().Format("20060102-15-04-05"), time.Now().UnixMilli()%1000) //YYYY-MM-DD-HH-mm-ss-SSS
-	order.TotalAmount = 0                                                                                      //重置出库单总金额
+	//拆分后的新预发货单单号（单次取时+单调递增毫秒，避免跨秒错乱与并发碰撞）
+	var restCode = financeCode.NextOutboundOrderCode()
+	order.TotalAmount = 0 //重置出库单总金额
 
 	for _, one := range req.Materials {
 		original, exists := originByMaterial[one.MaterialId]
@@ -138,34 +139,36 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 			}
 			inventoryMaterials[inventoryId] = one.MaterialId
 			confirmQuantity[one.MaterialId] = decimal.NewFromFloat(confirmQuantity[one.MaterialId]).Add(decimal.NewFromFloat(item.ShipmentQuantity)).InexactFloat64()
-			inventorys[inventoryId] += item.ShipmentQuantity
+			inventorys[inventoryId] = inventorys[inventoryId].Add(decimal.NewFromFloat(item.ShipmentQuantity))
 		}
 		if confirmQuantity[one.MaterialId] > original.Quantity {
 			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "确认数量不能超过出库单数量"}, nil
 		}
 	}
 
-	//累计总金额
-	var totalAmount float64 = 0
+	//累计总金额与拆分后的定价状态
+	confirmedTyped := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
+	restTyped := make([]model.OutboundOrderMaterial, 0)
 
 	for _, one := range originMaterials {
 		if _, ok := confirmMaterials[one.MaterialId]; ok {
 			if one.Quantity > confirmQuantity[one.MaterialId] { //出货数量小于原定出货数量：差额存入其他物料数组
 				restMaterial := model.OutboundOrderMaterial{
-					OrderCode:  restCode,
-					MaterialId: one.MaterialId,
-					Index:      one.Index,
-					Price:      one.Price,
-					Name:       one.Name,
-					Model:      one.Model,
-					Quantity:   one.Quantity - confirmQuantity[one.MaterialId],
-					Unit:       one.Unit,
+					OrderCode:     restCode,
+					MaterialId:    one.MaterialId,
+					Index:         one.Index,
+					Price:         one.Price,
+					Name:          one.Name,
+					Model:         one.Model,
+					Specification: one.Specification,
+					Quantity:      decimal.NewFromFloat(one.Quantity).Sub(decimal.NewFromFloat(confirmQuantity[one.MaterialId])).InexactFloat64(),
+					Unit:          one.Unit,
 				}
 				restMaterials = append(restMaterials, restMaterial)
+				restTyped = append(restTyped, restMaterial)
 			}
 
 			one.Quantity = confirmQuantity[one.MaterialId]
-			totalAmount += decimal.NewFromFloat(one.Quantity).Mul(decimal.NewFromFloat(one.Price)).InexactFloat64()
 
 			//确认后的分配替换预发货数据，避免重复保留旧批次。
 			one.Inventorys = nil
@@ -178,19 +181,21 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 			}
 
 			materials = append(materials, one)
-			order.TotalAmount += one.Quantity * one.Price
+			confirmedTyped = append(confirmedTyped, one)
 		} else { //没有选择的物料：全部存入其他物料数组
 			restMaterial := model.OutboundOrderMaterial{
-				OrderCode:  restCode,
-				MaterialId: one.MaterialId,
-				Index:      one.Index,
-				Price:      one.Price,
-				Name:       one.Name,
-				Model:      one.Model,
-				Quantity:   one.Quantity,
-				Unit:       one.Unit,
+				OrderCode:     restCode,
+				MaterialId:    one.MaterialId,
+				Index:         one.Index,
+				Price:         one.Price,
+				Name:          one.Name,
+				Model:         one.Model,
+				Specification: one.Specification,
+				Quantity:      one.Quantity,
+				Unit:          one.Unit,
 			}
 			restMaterials = append(restMaterials, restMaterial)
+			restTyped = append(restTyped, restMaterial)
 		}
 	}
 
@@ -225,14 +230,15 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	//3.3 在对应的库存记录中，锁定相应的数量
 	// 3.3.1 构建批量更新的过滤条件
 	var bulkWrites = make([]mongo.WriteModel, 0)
-	for inventoryId, shipmentQuantity := range inventorys {
+	for inventoryId, shipmentQtyDec := range inventorys {
+		shipmentQuantity := shipmentQtyDec.InexactFloat64()
 		filter := bson.M{"_id": inventoryId, "material_id": inventoryMaterials[inventoryId], "$expr": bson.M{"$gte": bson.A{
 			bson.M{"$subtract": bson.A{"$available_quantity", bson.M{"$add": bson.A{
 				bson.M{"$ifNull": bson.A{"$locked_quantity", 0}}, bson.M{"$ifNull": bson.A{"$frozen_quantity", 0}},
 			}}}}, shipmentQuantity,
 		}}}
 		update := bson.D{
-			{"$inc", bson.D{{"locked_quantity", shipmentQuantity}}},
+			{Key: "$inc", Value: bson.D{{Key: "locked_quantity", Value: shipmentQuantity}}},
 		}
 
 		bulkWrite := mongo.NewUpdateOneModel()
@@ -256,13 +262,32 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "可用库存已变化，请刷新后重新确认"}, nil
 	}
 
-	//3.4 出库单状态：预发货->待拣货
+	//3.4 出库单状态：预发货->待拣货，并同步重算定价状态与财务分类
+	confirmedAmount, confirmedPriceStatus := computeOutboundPricing(order, confirmedTyped)
+	outboundTypeCode := order.TypeCode
+	if outboundTypeCode == "" {
+		outboundTypeCode = financeCode.OutboundTypeCodeFromLabel(order.Type)
+	}
+	defaultARStatus := financeCode.OutboundARStatusNotApplicable
+	if financeCode.ShouldCreateReceivable(outboundTypeCode) {
+		defaultARStatus = financeCode.OutboundARStatusPending
+	}
+	orderARStatus := order.ArStatus
+	if orderARStatus == "" {
+		orderARStatus = defaultARStatus
+	}
+
 	var update = bson.M{
 		"$set": bson.M{
 			"status":       "待拣货",
 			"confirm_time": req.ConfirmTime,
-			"total_amount": totalAmount,
+			"total_amount": confirmedAmount.InexactFloat64(),
+			"type_code":    outboundTypeCode,
+			"price_status": confirmedPriceStatus,
+			"ar_status":    orderARStatus,
+			"updated_at":   time.Now().Unix(),
 		},
+		"$inc": bson.M{"revision_no": int64(1)},
 	}
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
@@ -275,21 +300,27 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库单已变化或已删除，请刷新后重试"}, nil
 	}
 
-	//3.4 存在发货数量差值列表时，用新的出库单保存，状态设置为【预发货】
+	//3.5 存在发货数量差值列表时，用新的出库单保存，状态设置为【预发货】
 	if len(restMaterials) > 0 {
+		restAmount, restPriceStatus := computeOutboundPricing(model.OutboundOrder{}, restTyped)
+		creatorId, _ := l.ctx.Value("uid").(string)
+		creatorName, _ := l.ctx.Value("name").(string)
 		var restOrder = model.OutboundOrder{
 			Status:        "预发货",
 			Type:          order.Type,
+			TypeCode:      outboundTypeCode,
 			Code:          restCode,
 			SupplierId:    order.SupplierId,
 			SupplierName:  order.SupplierName,
 			CustomerId:    order.CustomerId,
 			CustomerName:  order.CustomerName,
-			TotalAmount:   0,
+			TotalAmount:   restAmount.InexactFloat64(),
+			PriceStatus:   restPriceStatus,
+			ArStatus:      defaultARStatus,
 			Remark:        order.Remark,
 			Annex:         order.Annex,
-			CreatorId:     l.ctx.Value("uid").(string),
-			CreatorName:   l.ctx.Value("name").(string),
+			CreatorId:     creatorId,
+			CreatorName:   creatorName,
 			ConfirmTime:   0,
 			PickingTime:   0,
 			PackingTime:   0,
@@ -297,11 +328,6 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 			DepartureTime: 0,
 			ReceiptTime:   0,
 			CreatedAt:     time.Now().Unix(),
-		}
-
-		//计算出库单总金额
-		for _, one := range restMaterials {
-			restOrder.TotalAmount += one.(model.OutboundOrderMaterial).Quantity * one.(model.OutboundOrderMaterial).Price
 		}
 
 		_, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &restOrder)

@@ -4,18 +4,28 @@ import (
 	"api/model"
 	"context"
 	"errors"
-	"fmt"
+	"net/http"
+	"time"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
-	"net/http"
-	"time"
 
 	"api/internal/svc"
 	"api/internal/types"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
+
+var shanghaiTZ = loadShanghaiLocation()
+
+func loadShanghaiLocation() *time.Location {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		return time.FixedZone("CST", 8*3600)
+	}
+	return loc
+}
 
 type SummaryLogic struct {
 	logx.Logger
@@ -32,28 +42,32 @@ func NewSummaryLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SummaryLo
 }
 
 func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.OutboundSummaryResponse, err error) {
-	fmt.Println("请求出库单汇总信息")
 	resp = new(types.OutboundSummaryResponse)
+	resp.Data = make([]types.OutboundOrderRecord, 0)
 
-	//1.确定起止时间
-	year, month, day := time.Unix(req.StartDate, 0).Date()
-	startDate := time.Date(year, month, day, 0, 0, 0, 0, time.Local).Unix()
-	year, month, day = time.Unix(req.EndDate, 0).Date()
-	endDate := time.Date(year, month, day+1, 0, 0, -1, 0, time.Local).Unix()
+	//1.确定起止时间（统一按 Asia/Shanghai 业务自然日边界）
+	year, month, day := time.Unix(req.StartDate, 0).In(shanghaiTZ).Date()
+	startDate := time.Date(year, month, day, 0, 0, 0, 0, shanghaiTZ).Unix()
+	year, month, day = time.Unix(req.EndDate, 0).In(shanghaiTZ).Date()
+	endDate := time.Date(year, month, day+1, 0, 0, -1, 0, shanghaiTZ).Unix()
 
 	//2.客户是否存在
-	customerId, _ := primitive.ObjectIDFromHex(req.CustomerId)
+	customerId, e := primitive.ObjectIDFromHex(req.CustomerId)
+	if e != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "客户不存在"
+		return resp, nil
+	}
 	var customer model.Customer
 	err = l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": customerId}).Decode(&customer)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "客户不存在"
-
 			return resp, nil
 		}
 
-		fmt.Printf("[Error]查询客户[%s]:%s\n", req.CustomerId, err.Error())
+		l.Errorf("查询客户[%s]失败: %v", req.CustomerId, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -62,7 +76,7 @@ func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.O
 	//3.查询出库单
 	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, bson.M{"customer_id": req.CustomerId, "receipt_time": bson.M{"$gte": startDate, "$lte": endDate}})
 	if err != nil {
-		fmt.Printf("[Error]查询客户[%s]出库单列表:%s\n", customer.Name, err.Error())
+		l.Errorf("查询客户[%s]出库单列表失败: %v", customer.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -71,39 +85,43 @@ func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.O
 
 	var orders = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &orders); err != nil {
-		fmt.Printf("[Error]解析客户[%s]出库单列表:%s\n", customer.Name, err.Error())
+		l.Errorf("解析客户[%s]出库单列表失败: %v", customer.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
+	if len(orders) == 0 {
+		resp.Code = http.StatusOK
+		resp.Msg = "成功"
+		return resp, nil
+	}
 
-	var orderMap = make(map[string]model.OutboundOrder)
-	var ordersCode = make([]string, 0)
+	var orderMap = make(map[string]model.OutboundOrder, len(orders))
+	var ordersCode = make([]string, 0, len(orders))
 	for _, one := range orders {
 		orderMap[one.Code] = one
 		ordersCode = append(ordersCode, one.Code)
 	}
 
 	//4.查询出库单物料列表
-	cur, err = l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": bson.M{"$in": ordersCode}})
+	matCur, err := l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": bson.M{"$in": ordersCode}})
 	if err != nil {
-		fmt.Printf("[Error]查询客户[%s]出库单物料列表:%s\n", customer.Name, err.Error())
+		l.Errorf("查询客户[%s]出库单物料列表失败: %v", customer.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
-	defer cur.Close(l.ctx)
+	defer matCur.Close(l.ctx)
 
 	var materials = make([]model.OutboundOrderMaterial, 0)
-	if err = cur.All(l.ctx, &materials); err != nil {
-		fmt.Printf("[Error]解析客户[%s]出库单物料列表:%s\n", customer.Name, err.Error())
+	if err = matCur.All(l.ctx, &materials); err != nil {
+		l.Errorf("解析客户[%s]出库单物料列表失败: %v", customer.Name, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
 	}
 
 	for _, material := range materials {
-		fmt.Printf("出库单[%s]物料：%s(%s)\n", material.OrderCode, material.OrderCode, material.Name)
 		resp.Data = append(resp.Data, types.OutboundOrderRecord{
 			Code:          material.OrderCode,
 			ReceiptDate:   orderMap[material.OrderCode].ReceiptTime,

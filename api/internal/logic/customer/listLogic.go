@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -37,7 +38,7 @@ func (l *ListLogic) List(req *types.CustomerListRequest) (resp *types.CustomersR
 	var filter = bson.M{"is_deleted": bson.M{"$ne": true}, "status": bson.M{"$ne": "删除"}} //过滤已删除客户，索引字段使用 is_deleted
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter = bson.M{"name": regex, "is_deleted": bson.M{"$ne": true}, "status": bson.M{"$ne": "删除"}}
 	}
 	if strings.TrimSpace(req.Code) != "" {
@@ -83,6 +84,7 @@ func (l *ListLogic) List(req *types.CustomerListRequest) (resp *types.CustomersR
 			{"name", 1},
 			{"address", 1},
 			{"contact", 1},
+			{"email", 1},
 			{"manager", 1},
 			{"level", 1},
 			{"status", 1},
@@ -154,6 +156,7 @@ func (l *ListLogic) List(req *types.CustomerListRequest) (resp *types.CustomersR
 			Name:                          customer.Name,
 			Address:                       customer.Address,
 			Contact:                       customer.Contact,
+			Email:                         customer.Email,
 			Manager:                       customer.Manager,
 			Status:                        customer.Status,
 			Remark:                        customer.Remark,

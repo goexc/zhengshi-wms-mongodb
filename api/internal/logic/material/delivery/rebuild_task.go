@@ -10,13 +10,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-const rebuildTaskTimeout = 30 * time.Minute
+const (
+	rebuildTaskTimeout         = 30 * time.Minute
+	rebuildLeaseTimeout        = 3 * time.Minute
+	rebuildHeartbeatInterval   = 30 * time.Second
+)
 
 type rebuildTaskMessage struct {
 	taskId primitive.ObjectID
@@ -28,9 +33,33 @@ var (
 	rebuildWorkerOnce   sync.Once
 	rebuildTaskMu       sync.Mutex
 	activeRebuildTaskId string
+
+	rebuildWorkerCtxMu sync.Mutex
+	rebuildWorkerCtx   context.Context
+	rebuildWorkerStop  context.CancelFunc
 )
 
+// StopRebuildWorker gracefully cancels any running background rebuild task during server shutdown.
+func StopRebuildWorker() {
+	rebuildWorkerCtxMu.Lock()
+	cancel := rebuildWorkerStop
+	rebuildWorkerCtxMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func getRebuildWorkerCtx() context.Context {
+	rebuildWorkerCtxMu.Lock()
+	defer rebuildWorkerCtxMu.Unlock()
+	if rebuildWorkerCtx == nil {
+		rebuildWorkerCtx, rebuildWorkerStop = context.WithCancel(context.Background())
+	}
+	return rebuildWorkerCtx
+}
+
 // EnqueueRebuildTask creates a rebuild task and sends it to the background worker.
+// Uses MongoDB lease timestamps so multi-instance deployments neither duplicate nor kill each other's active tasks.
 func EnqueueRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext, creatorId, creatorName string) (model.MaterialDeliveryRebuildTask, bool, error) {
 	startRebuildWorker()
 
@@ -44,13 +73,23 @@ func EnqueueRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext, creator
 				return model.MaterialDeliveryRebuildTask{}, false, err
 			}
 			activeRebuildTaskId = ""
-		} else {
+		} else if task.Status == taskCode.MaterialDeliveryRebuildTaskStatusQueued || task.Status == taskCode.MaterialDeliveryRebuildTaskStatusRunning {
 			return task, false, nil
+		} else {
+			activeRebuildTaskId = ""
 		}
 	}
 
-	if err := markInterruptedRebuildTasks(ctx, svcCtx); err != nil {
+	// 仅回收租约已过期的僵尸任务，避免误杀其他实例或刚入队的任务
+	if err := markStaleRebuildTasks(ctx, svcCtx); err != nil {
 		return model.MaterialDeliveryRebuildTask{}, false, err
+	}
+
+	// 检查数据库中是否存在其他实例正在执行的活跃任务（租约未过期）
+	if existing, found, err := findActiveRebuildTask(ctx, svcCtx); err != nil {
+		return model.MaterialDeliveryRebuildTask{}, false, err
+	} else if found {
+		return existing, false, nil
 	}
 
 	now := time.Now().Unix()
@@ -83,12 +122,12 @@ func EnqueueRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext, creator
 
 // LatestRebuildTask returns the latest rebuild task.
 func LatestRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext) (model.MaterialDeliveryRebuildTask, error) {
-	if err := markInterruptedRebuildTasksWhenIdle(ctx, svcCtx); err != nil {
+	if err := markStaleRebuildTasks(ctx, svcCtx); err != nil {
 		return model.MaterialDeliveryRebuildTask{}, err
 	}
 
 	var task model.MaterialDeliveryRebuildTask
-	err := svcCtx.MaterialDeliveryRebuildTaskModel.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{"created_at", -1}})).Decode(&task)
+	err := svcCtx.MaterialDeliveryRebuildTaskModel.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "created_at", Value: -1}})).Decode(&task)
 	if err != nil {
 		return model.MaterialDeliveryRebuildTask{}, err
 	}
@@ -97,7 +136,7 @@ func LatestRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext) (model.M
 
 // ListRebuildTasks returns rebuild tasks by status and pagination.
 func ListRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext, status string, page, size int64) ([]model.MaterialDeliveryRebuildTask, int64, error) {
-	if err := markInterruptedRebuildTasksWhenIdle(ctx, svcCtx); err != nil {
+	if err := markStaleRebuildTasks(ctx, svcCtx); err != nil {
 		return nil, 0, err
 	}
 
@@ -110,7 +149,7 @@ func ListRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext, status st
 		return nil, 0, fmt.Errorf("统计客户新增物料重建任务失败:%w", err)
 	}
 	opts := options.Find().
-		SetSort(bson.D{{"created_at", -1}}).
+		SetSort(bson.D{{Key: "created_at", Value: -1}}).
 		SetSkip((page - 1) * size).
 		SetLimit(size)
 	cur, err := svcCtx.MaterialDeliveryRebuildTaskModel.Find(ctx, filter, opts)
@@ -128,16 +167,27 @@ func ListRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext, status st
 
 func startRebuildWorker() {
 	rebuildWorkerOnce.Do(func() {
+		parentCtx := getRebuildWorkerCtx()
 		go func() {
-			for msg := range rebuildTaskQueue {
-				runRebuildTask(msg)
+			for {
+				select {
+				case <-parentCtx.Done():
+					return
+				case msg := <-rebuildTaskQueue:
+					runRebuildTask(parentCtx, msg)
+				}
 			}
 		}()
 	})
 }
 
-func runRebuildTask(msg rebuildTaskMessage) {
+func runRebuildTask(parentCtx context.Context, msg rebuildTaskMessage) {
+	var lastOrderCount, lastDeliveryCount int64
 	defer func() {
+		if r := recover(); r != nil {
+			logx.Errorf("客户新增物料重建任务[%s]发生 panic: %v", msg.taskId.Hex(), r)
+			_ = updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusFailed, lastOrderCount, lastDeliveryCount, "任务执行异常中断", fmt.Sprintf("panic: %v", r))
+		}
 		rebuildTaskMu.Lock()
 		if activeRebuildTaskId == msg.taskId.Hex() {
 			activeRebuildTaskId = ""
@@ -146,29 +196,51 @@ func runRebuildTask(msg rebuildTaskMessage) {
 	}()
 
 	if err := updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusRunning, 0, 0, "任务正在执行", ""); err != nil {
-		fmt.Printf("[Error]更新客户新增物料重建任务[%s]为执行中失败:%s\n", msg.taskId.Hex(), err.Error())
+		logx.Errorf("更新客户新增物料重建任务[%s]为执行中失败: %v", msg.taskId.Hex(), err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), rebuildTaskTimeout)
+	ctx, cancel := context.WithTimeout(parentCtx, rebuildTaskTimeout)
 	defer cancel()
 
+	// 定时心跳续约 updated_at，防止长耗时任务被误判为过期中断
+	heartbeatDone := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(rebuildHeartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-heartbeatDone:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = touchRebuildTaskHeartbeat(msg.svcCtx, msg.taskId)
+			}
+		}
+	}()
+	defer close(heartbeatDone)
+
 	progress := func(orderCount, deliveryCount int) {
-		if err := updateRebuildTaskProgress(msg.svcCtx, msg.taskId, int64(orderCount), int64(deliveryCount), "任务正在执行"); err != nil {
-			fmt.Printf("[Error]更新客户新增物料重建任务[%s]进度失败:%s\n", msg.taskId.Hex(), err.Error())
+		lastOrderCount = int64(orderCount)
+		lastDeliveryCount = int64(deliveryCount)
+		if err := updateRebuildTaskProgress(msg.svcCtx, msg.taskId, lastOrderCount, lastDeliveryCount, "任务正在执行"); err != nil {
+			logx.Errorf("更新客户新增物料重建任务[%s]进度失败: %v", msg.taskId.Hex(), err)
 		}
 	}
 	orderCount, deliveryCount, err := RebuildCustomerMaterialDeliveries(ctx, msg.svcCtx, progress)
+	lastOrderCount = int64(orderCount)
+	lastDeliveryCount = int64(deliveryCount)
 	if err != nil {
-		if e := updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusFailed, int64(orderCount), int64(deliveryCount), "任务执行失败", err.Error()); e != nil {
-			fmt.Printf("[Error]更新客户新增物料重建任务[%s]失败状态失败:%s\n", msg.taskId.Hex(), e.Error())
+		if e := updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusFailed, lastOrderCount, lastDeliveryCount, "任务执行失败", err.Error()); e != nil {
+			logx.Errorf("更新客户新增物料重建任务[%s]失败状态失败: %v", msg.taskId.Hex(), e)
 		}
-		fmt.Printf("[Error]客户新增物料重建任务[%s]执行失败:%s\n", msg.taskId.Hex(), err.Error())
+		logx.Errorf("客户新增物料重建任务[%s]执行失败: %v", msg.taskId.Hex(), err)
 		return
 	}
 
 	message := fmt.Sprintf("任务执行成功，扫描出库单%d张，生成客户新增物料记录%d条", orderCount, deliveryCount)
-	if err = updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusSuccess, int64(orderCount), int64(deliveryCount), message, ""); err != nil {
-		fmt.Printf("[Error]更新客户新增物料重建任务[%s]成功状态失败:%s\n", msg.taskId.Hex(), err.Error())
+	if err = updateRebuildTaskStatus(msg.svcCtx, msg.taskId, taskCode.MaterialDeliveryRebuildTaskStatusSuccess, lastOrderCount, lastDeliveryCount, message, ""); err != nil {
+		logx.Errorf("更新客户新增物料重建任务[%s]成功状态失败: %v", msg.taskId.Hex(), err)
 	}
 }
 
@@ -184,30 +256,54 @@ func findRebuildTaskById(ctx context.Context, svcCtx *svc.ServiceContext, taskId
 	return task, nil
 }
 
-func markInterruptedRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext) error {
+func findActiveRebuildTask(ctx context.Context, svcCtx *svc.ServiceContext) (model.MaterialDeliveryRebuildTask, bool, error) {
+	cutoff := time.Now().Add(-rebuildLeaseTimeout).Unix()
+	filter := bson.M{
+		"status":     bson.M{"$in": []string{taskCode.MaterialDeliveryRebuildTaskStatusQueued, taskCode.MaterialDeliveryRebuildTaskStatusRunning}},
+		"updated_at": bson.M{"$gt": cutoff},
+	}
+	var task model.MaterialDeliveryRebuildTask
+	err := svcCtx.MaterialDeliveryRebuildTaskModel.FindOne(ctx, filter, options.FindOne().SetSort(bson.D{{Key: "created_at", Value: -1}})).Decode(&task)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.MaterialDeliveryRebuildTask{}, false, nil
+	}
+	if err != nil {
+		return model.MaterialDeliveryRebuildTask{}, false, fmt.Errorf("查询进行中的客户新增物料重建任务失败:%w", err)
+	}
+	return task, true, nil
+}
+
+// markStaleRebuildTasks only marks tasks whose lease heartbeat has expired so active tasks
+// (including on sibling instances or concurrently enqueued) are never falsely killed.
+func markStaleRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	now := time.Now().Unix()
-	filter := bson.M{"status": bson.M{"$in": []string{taskCode.MaterialDeliveryRebuildTaskStatusQueued, taskCode.MaterialDeliveryRebuildTaskStatusRunning}}}
+	cutoff := time.Now().Add(-rebuildLeaseTimeout).Unix()
+	filter := bson.M{
+		"status":     bson.M{"$in": []string{taskCode.MaterialDeliveryRebuildTaskStatusQueued, taskCode.MaterialDeliveryRebuildTaskStatusRunning}},
+		"updated_at": bson.M{"$lte": cutoff},
+	}
 	update := bson.M{"$set": bson.M{
 		"status":        taskCode.MaterialDeliveryRebuildTaskStatusFailed,
 		"message":       "任务已中断",
-		"error_message": "服务重启或任务未被当前进程接管",
+		"error_message": "服务重启或任务心跳超时",
 		"finished_at":   now,
 		"updated_at":    now,
 	}}
 	if _, err := svcCtx.MaterialDeliveryRebuildTaskModel.UpdateMany(ctx, filter, update); err != nil {
-		return fmt.Errorf("恢复客户新增物料重建任务状态失败:%w", err)
+		return fmt.Errorf("恢复过期客户新增物料重建任务状态失败:%w", err)
 	}
 	return nil
 }
 
-func markInterruptedRebuildTasksWhenIdle(ctx context.Context, svcCtx *svc.ServiceContext) error {
-	rebuildTaskMu.Lock()
-	idle := activeRebuildTaskId == ""
-	rebuildTaskMu.Unlock()
-	if !idle {
-		return nil
-	}
-	return markInterruptedRebuildTasks(ctx, svcCtx)
+func touchRebuildTaskHeartbeat(svcCtx *svc.ServiceContext, taskId primitive.ObjectID) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := svcCtx.MaterialDeliveryRebuildTaskModel.UpdateOne(
+		ctx,
+		bson.M{"_id": taskId, "status": taskCode.MaterialDeliveryRebuildTaskStatusRunning},
+		bson.M{"$set": bson.M{"updated_at": time.Now().Unix()}},
+	)
+	return err
 }
 
 func updateRebuildTaskProgress(svcCtx *svc.ServiceContext, taskId primitive.ObjectID, orderCount, deliveryCount int64, message string) error {

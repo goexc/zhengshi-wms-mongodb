@@ -8,6 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -38,7 +39,7 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 	var filter = bson.M{"status": bson.M{"$ne": "删除"}} //过滤已删除供应商
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter = bson.M{"name": regex, "status": bson.M{"$ne": "删除"}}
 		//matchStage = bson.D{
 		//	{"$match", filter},
@@ -95,6 +96,8 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			{"email", 1},
 			{"address", 1},
 			{"remark", 1},
+			{"payable_balance", 1},
+			{"prepaid_balance", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
 				//如果为空（即关联集合没有数据），则将 create_by 字段置为空字符串。
@@ -117,12 +120,12 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 
 	pipeline := mongo.Pipeline{
 		matchStage,
-		lookupStage,
-		unwindStage,
-		projectStage,
 		sortStage,
 		skipStage,
 		limitStage,
+		lookupStage,
+		unwindStage,
+		projectStage,
 	}
 
 	cur, err := l.svcCtx.SupplierModel.Aggregate(l.ctx, pipeline)
@@ -170,6 +173,8 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			Email:                         supplier.Email,
 			Address:                       supplier.Address,
 			Remark:                        supplier.Remark,
+			PayableBalance:                supplier.PayableBalance,
+			PrepaidBalance:                supplier.PrepaidBalance,
 			CreateBy:                      supplier.CreatorName,
 			CreatedAt:                     supplier.CreatedAt,
 			UpdatedAt:                     supplier.UpdatedAt,

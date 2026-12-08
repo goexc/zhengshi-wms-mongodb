@@ -60,6 +60,9 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 			return resp, nil
 		}
 	case mongo.ErrNoDocuments: //api不存在
+		resp.Msg = "api不存在"
+		resp.Code = http.StatusBadRequest
+		return resp, nil
 	default:
 		fmt.Printf("[Error]查询Api：%s\n", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
@@ -69,7 +72,12 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 
 	//2.上级api是否存在
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		parentId, pErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if pErr != nil {
+			resp.Msg = "上级api参数错误"
+			resp.Code = http.StatusBadRequest
+			return resp, nil
+		}
 		filter = bson.M{"_id": parentId}
 		singleRes = l.svcCtx.ApiModel.FindOne(l.ctx, filter)
 
@@ -172,11 +180,16 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 		},
 	}
 
-	_, err = l.svcCtx.ApiModel.UpdateByID(l.ctx, id, update)
+	updateRes, err := l.svcCtx.ApiModel.UpdateByID(l.ctx, id, update)
 	if err != nil {
-		fmt.Printf("[Error]更新Api[%s]：%s\n", req.Id, err.Error())
+		l.Errorf("更新Api[%s]: %v", req.Id, err)
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
+		return resp, nil
+	}
+	if updateRes.MatchedCount == 0 {
+		resp.Msg = "api不存在"
+		resp.Code = http.StatusBadRequest
 		return resp, nil
 	}
 

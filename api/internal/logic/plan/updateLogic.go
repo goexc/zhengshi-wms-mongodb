@@ -3,14 +3,15 @@ package plan
 import (
 	"api/internal/svc"
 	"api/internal/types"
+	"api/model"
 	"context"
-	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
-	"net/http"
-
-	"github.com/zeromicro/go-zero/core/logx"
 )
 
 type UpdateLogic struct {
@@ -30,25 +31,53 @@ func NewUpdateLogic(ctx context.Context, svcCtx *svc.ServiceContext) *UpdateLogi
 func (l *UpdateLogic) Update(req *types.PlanUpdateRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	//1.查询并修改计划
-	planId, _ := primitive.ObjectIDFromHex(req.Id)
-	var update = bson.M{"$set": bson.M{
-		"material_quantity": req.MaterialQuantity,
-		"deadline":          req.Deadline,
-	}}
+	planId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "计划参数错误"
+		return resp, nil
+	}
 
-	singleRes := l.svcCtx.PlanModel.FindOneAndUpdate(l.ctx, bson.M{"_id": planId}, &update)
-	switch singleRes.Err() {
-	case nil: //计划存在
-	case mongo.ErrNoDocuments: //计划不存在
-		fmt.Printf("[Error]计划[%s]不存在\n", req.Id)
+	var existing model.Plan
+	findRes := l.svcCtx.PlanModel.FindOne(l.ctx, bson.M{"_id": planId})
+	switch findRes.Err() {
+	case nil:
+		if err = findRes.Decode(&existing); err != nil {
+			l.Errorf("解析计划[%s]: %v", req.Id, err)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务内部错误"
+			return resp, nil
+		}
+		if existing.Status == "已完成" {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "已完成的计划不允许修改"
+			return resp, nil
+		}
+	case mongo.ErrNoDocuments:
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "计划不存在"
 		return resp, nil
-	default: //其他错误
-		l.Errorf("查询并修改计划[%s]: %v", req.Id, singleRes.Err())
+	default:
+		l.Errorf("查询计划[%s]: %v", req.Id, findRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+
+	update := bson.M{"$set": bson.M{
+		"material_quantity": req.MaterialQuantity,
+		"deadline":          req.Deadline,
+	}}
+	updateRes, err := l.svcCtx.PlanModel.UpdateOne(l.ctx, bson.M{"_id": planId, "status": bson.M{"$ne": "已完成"}}, &update)
+	if err != nil {
+		l.Errorf("修改计划[%s]: %v", req.Id, err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+	if updateRes.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "计划状态已变化，请刷新后重试"
 		return resp, nil
 	}
 

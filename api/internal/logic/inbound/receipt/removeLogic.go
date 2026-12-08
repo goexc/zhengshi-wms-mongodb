@@ -6,12 +6,13 @@ import (
 	"api/model"
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
-	"net/http"
-
-	"github.com/zeromicro/go-zero/core/logx"
 )
 
 type RemoveLogic struct {
@@ -32,49 +33,72 @@ func NewRemoveLogic(ctx context.Context, svcCtx *svc.ServiceContext) *RemoveLogi
 var canDeleteStatus = map[string]string{"待审核": "", "审核不通过": ""}
 
 func (l *RemoveLogic) Remove(req *types.InboundReceiptIdRequest) (resp *types.BaseResponse, err error) {
+	return runInboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewRemoveLogic(ctx, l.svcCtx).remove(req)
+	})
+}
+
+func (l *RemoveLogic) remove(req *types.InboundReceiptIdRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	//待审核、审核不通过的入库单可以删除
+	// 待审核、审核不通过的入库单可以删除
+	id, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "入库单参数错误"
+		return resp, nil
+	}
 
-	//1.入库单是否存在
-	id, _ := primitive.ObjectIDFromHex(req.Id)
-	filter := bson.M{"_id": id}
 	var receipt model.InboundReceipt
-	singleRes := l.svcCtx.InboundReceiptModel.FindOne(l.ctx, filter)
+	singleRes := l.svcCtx.InboundReceiptModel.FindOne(l.ctx, bson.M{"_id": id})
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&receipt); err != nil {
-			fmt.Printf("[Error]解析重复个人:%s\n", err.Error())
+			l.Errorf("解析入库单[%s]: %v", req.Id, err)
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
 		}
-
-		//if _, ok := canDeleteStatus[code.InboundReceiptStatusText(receipt.Status)]; !ok {
 		if _, ok := canDeleteStatus[receipt.Status]; !ok {
 			resp.Code = http.StatusBadRequest
-			//resp.Msg = fmt.Sprintf("无法删除[%s]状态的入库单", code.InboundReceiptStatusText(receipt.Status))
 			resp.Msg = fmt.Sprintf("无法删除[%s]状态的入库单", receipt.Status)
 			return resp, nil
 		}
-
-	case mongo.ErrNoDocuments: //入库单不存在
+	case mongo.ErrNoDocuments:
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "入库单不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询入库单[%s]是否存在:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("查询入库单[%s]是否存在: %v", req.Id, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	//2.删除入库单
-	_, err = l.svcCtx.InboundReceiptModel.DeleteOne(l.ctx, filter)
+	// 二次防护：若已存在批次收货记录则禁止删除
+	receiveCount, err := l.svcCtx.InboundReceiptReceiveModel.CountDocuments(l.ctx, bson.M{"inbound_receipt_id": id.Hex()})
 	if err != nil {
-		fmt.Printf("[Error]删除入库单[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("查询入库单[%s]收货记录: %v", req.Id, err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务器内部错误"
+		return resp, nil
+	}
+	if receiveCount > 0 {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "入库单已存在批次入库记录，不能删除"
+		return resp, nil
+	}
+
+	deleteRes, err := l.svcCtx.InboundReceiptModel.DeleteOne(l.ctx, inboundStateFilter(id, receipt.Status, receipt.RevisionNo))
+	if err != nil {
+		l.Errorf("删除入库单[%s]: %v", req.Id, err)
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
+		return resp, nil
+	}
+	if deleteRes.DeletedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "入库单状态已变化，请刷新后重试"
 		return resp, nil
 	}
 

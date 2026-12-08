@@ -27,7 +27,7 @@ type CarrierStatusRequest {
 
 //承运商列表
 type CarriersRequest {
-    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
     Name string `form:"name,optional" validate:"omitempty" comment:"承运商名称"`              //承运商名称
     Code string `form:"code,optional" validate:"omitempty" comment:"承运商编号"`              //承运商编号：分配给承运商的唯一标识符或编号，用于快速识别和检索客户信息
@@ -50,6 +50,8 @@ type Carrier {
     Email string `json:"email"`                                                       //Email
     Remark string `json:"remark"`                                                     //备注
     Status string `json:"status"`                                                     //状态
+    PayableBalance float64 `json:"payable_balance"`                                   //应付运费余额
+    PrepaidBalance float64 `json:"prepaid_balance"`                                   //预付余额
     CreateBy string `json:"create_by,optional"`                                       //创建人
     CreatedAt int64 `json:"created_at,optional"`
     UpdatedAt int64 `json:"updated_at,optional"`

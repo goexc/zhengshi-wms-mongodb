@@ -15,9 +15,9 @@ Salt: ''
 Avatar: ''
 
 CacheRedis:
-  - Host: 127.0.0.1:6379
-    Pass: ''
-    Type: node
+  Host: 127.0.0.1:6379
+  Pass: ''
+  Type: node
 
 Casbin:
   Redis: 127.0.0.1:6379
@@ -65,3 +65,10 @@ COS:
   SecretKey: ''
   Bucket: ''
   Domain: ''
+
+# 移动端安装包本地存储配置（目录应独立于程序和证书目录）
+AppRelease:
+  Dir: '/var/www/wmsx_releases/app/android'
+  MaxUploadMB: 150
+  KeepLatestFiles: 3
+  PublicBaseUrl: 'https://wmsx.api.goexc.cn:1443'

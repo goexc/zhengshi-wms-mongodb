@@ -27,12 +27,14 @@ import (
 	"apis/customer.api"
 	"apis/customer_transaction.api"
 	"apis/customer_documents.api"
+	"apis/partner_transaction.api"
 	"apis/material.api"
 	"apis/inbound.api"
 	"apis/outbound.api"
 	"apis/inventory.api"
 	"apis/plan.api"
 	"apis/images.api"
+	"apis/app_version.api"
 )
 
 //身份验证
@@ -724,6 +726,38 @@ service main {
 	post / (CustomerTransactionAddRequest) returns (BaseResponse)
 }
 
+//供应商财务流水
+@server (
+	jwt:    Auth
+	group:  supplier/transaction
+	prefix: supplier/transaction
+)
+service main {
+	@doc "供应商财务流水分页"
+	@handler page
+	get / (SupplierTransactionPageRequest) returns (PartnerTransactionsResponse)
+
+	@doc "添加供应商财务流水"
+	@handler add
+	post / (SupplierTransactionAddRequest) returns (BaseResponse)
+}
+
+//承运商财务流水
+@server (
+	jwt:    Auth
+	group:  carrier/transaction
+	prefix: carrier/transaction
+)
+service main {
+	@doc "承运商财务流水分页"
+	@handler page
+	get / (CarrierTransactionPageRequest) returns (PartnerTransactionsResponse)
+
+	@doc "添加承运商财务流水"
+	@handler add
+	post / (CarrierTransactionAddRequest) returns (BaseResponse)
+}
+
 //计划管理
 @server (
 	jwt:    Auth
@@ -838,5 +872,44 @@ service main {
 	@doc "作废销售开票"
 	@handler void
 	post /void (CustomerDocumentVoidRequest) returns (CustomerInvoiceResponse)
+}
+
+// 移动端版本检测（公开接口）
+@server (
+	group:  app_version
+	prefix: app/version
+)
+service main {
+	@doc "移动端版本检测"
+	@handler check
+	get /check (AppVersionCheckRequest) returns (AppVersionCheckResponse)
+}
+
+// 移动端版本管理
+@server (
+	jwt:    Auth
+	group:  app_version
+	prefix: app/version
+)
+service main {
+	@doc "移动端版本分页"
+	@handler paginate
+	get / (AppVersionPageRequest) returns (AppVersionPageResponse)
+
+	@doc "新增移动端版本"
+	@handler add
+	post / (AppVersionSaveRequest) returns (AppVersionSaveResponse)
+
+	@doc "编辑移动端版本"
+	@handler update
+	put / (AppVersionSaveRequest) returns (AppVersionSaveResponse)
+
+	@doc "变更移动端版本状态"
+	@handler status
+	patch /status (AppVersionStatusRequest) returns (BaseResponse)
+
+	@doc "删除移动端版本"
+	@handler remove
+	delete / (AppVersionRemoveRequest) returns (BaseResponse)
 }
 

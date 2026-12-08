@@ -38,6 +38,7 @@ const (
 	OutboundTypeCodeSample = "sample_outbound"
 	OutboundTypeCodeGift   = "gift_outbound"
 
+	OutboundPriceFilterHasUnpriced   = "has_unpriced"
 	OutboundPriceStatusUnpriced      = "unpriced"
 	OutboundPriceStatusPartialPriced = "partial_priced"
 	OutboundPriceStatusFullyPriced   = "fully_priced"

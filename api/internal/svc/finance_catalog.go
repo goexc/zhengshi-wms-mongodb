@@ -71,6 +71,15 @@ func financeCatalogID(key string) primitive.ObjectID {
 func ensureFinanceMenu(ctx context.Context, s *ServiceContext, menu model.Menu) (string, error) {
 	menu.Id = financeCatalogID("menu:" + menu.Perms)
 	menu.CreatedAt = time.Now().Unix()
+
+	// 先按确定性 _id 检查，避免管理员重命名菜单路径或权限后重启因主键冲突 panic
+	var existingByID model.Menu
+	if err := s.MenuModel.FindOne(ctx, bson.M{"_id": menu.Id}).Decode(&existingByID); err == nil {
+		return existingByID.Id.Hex(), nil
+	} else if err != mongo.ErrNoDocuments {
+		return "", err
+	}
+
 	filter := bson.M{"type": menu.Type, "perms": menu.Perms}
 	if menu.Type == 1 {
 		filter = bson.M{"type": 1, "path": menu.Path}
@@ -80,10 +89,14 @@ func ensureFinanceMenu(ctx context.Context, s *ServiceContext, menu model.Menu) 
 		return "", err
 	}
 	var current model.Menu
-	if err = s.MenuModel.FindOne(ctx, filter).Decode(&current); err != nil {
-		return "", err
+	if err = s.MenuModel.FindOne(ctx, filter).Decode(&current); err == nil {
+		return current.Id.Hex(), nil
+	} else if err == mongo.ErrNoDocuments {
+		if idErr := s.MenuModel.FindOne(ctx, bson.M{"_id": menu.Id}).Decode(&current); idErr == nil {
+			return current.Id.Hex(), nil
+		}
 	}
-	return current.Id.Hex(), nil
+	return "", err
 }
 
 func financeAPIEntries() []model.Api {

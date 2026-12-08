@@ -451,7 +451,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 			if _, err = customerfinance.PostTransaction(l.ctx, l.svcCtx, customerfinance.PostTransactionRequest{
 				TransactionType: financeCode.TransactionTypeReturnCredit,
 				Status:          financeCode.TransactionStatusConfirmed,
-				Code:            fmt.Sprintf("CT-%s-%03d", nowTime.Format("20060102-15-04-05"), nowTime.UnixMilli()%1000),
+				Code:            financeCode.NextCustomerTransactionCode(),
 				OrderCode:       receiveCode,
 				SourceType:      financeCode.SourceTypeInboundReturn,
 				SourceId:        receiptIDHex,

@@ -8,6 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -38,7 +39,7 @@ func (l *ListLogic) List(req *types.RoleListRequest) (resp *types.RoleListRespon
 	var filter = bson.M{}
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter = bson.M{"name": regex}
 	}
 	filter["status"] = bson.M{"$ne": "删除"}

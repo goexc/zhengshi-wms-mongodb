@@ -53,7 +53,7 @@ type WarehouseBinListResponse {
 
 //货位分页
 type WarehouseBinsRequest {
-    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
     WarehouseId string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`                         //仓库Id
     WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`                //库区Id

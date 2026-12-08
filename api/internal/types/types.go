@@ -44,6 +44,120 @@ type ApisResponse struct {
 	Data []*Api `json:"data"`
 }
 
+type AppVersionCheckData struct {
+	HasUpdate               bool   `json:"has_update"`
+	UpdateMode              string `json:"update_mode"`
+	LatestVersionName       string `json:"latest_version_name"`
+	LatestVersionCode       int64  `json:"latest_version_code"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code"`
+	Title                   string `json:"title"`
+	ReleaseNotes            string `json:"release_notes"`
+	DownloadUrl             string `json:"download_url"`
+	FileSize                int64  `json:"file_size"`
+	Sha256                  string `json:"sha256"`
+	PublishedAt             int64  `json:"published_at"`
+}
+
+type AppVersionCheckRequest struct {
+	Platform    string `form:"platform,optional" validate:"required,oneof=android windows" comment:"平台"`
+	VersionCode int64  `form:"version_code,optional" validate:"required,gte=1" comment:"整型版本号"`
+	VersionName string `form:"version_name,optional" validate:"omitempty,lte=64" comment:"展示版本号"`
+	AppId       string `form:"app_id,optional" validate:"omitempty,lte=64" comment:"应用ID"`
+}
+
+type AppVersionCheckResponse struct {
+	Code int                 `json:"code"`
+	Msg  string              `json:"msg"`
+	Data AppVersionCheckData `json:"data"`
+}
+
+type AppVersionItem struct {
+	Id                      string `json:"id"`
+	AppId                   string `json:"app_id"`
+	Platform                string `json:"platform"`
+	VersionName             string `json:"version_name"`
+	VersionCode             int64  `json:"version_code"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code"`
+	ForceUpdate             bool   `json:"force_update"`
+	Title                   string `json:"title"`
+	ReleaseNotes            string `json:"release_notes"`
+	FileName                string `json:"file_name"`
+	OriginalFileName        string `json:"original_file_name"`
+	DownloadUrl             string `json:"download_url"`
+	FileSize                int64  `json:"file_size"`
+	Sha256                  string `json:"sha256"`
+	FilePruned              bool   `json:"file_pruned"`
+	FilePrunedAt            int64  `json:"file_pruned_at"`
+	Status                  string `json:"status"`
+	StatusLabel             string `json:"status_label"`
+	PublishedAt             int64  `json:"published_at"`
+	CreatorName             string `json:"creator_name"`
+	UpdaterName             string `json:"updater_name"`
+	CreatedAt               int64  `json:"created_at"`
+	UpdatedAt               int64  `json:"updated_at"`
+}
+
+type AppVersionPageRequest struct {
+	Page     int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size     int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	Platform string `form:"platform,optional" validate:"omitempty,oneof=android windows" comment:"平台"`
+	Status   string `form:"status,optional" validate:"omitempty,oneof=draft published disabled" comment:"状态"`
+	Keyword  string `form:"keyword,optional" validate:"omitempty,lte=64" comment:"关键词"`
+}
+
+type AppVersionPageResponse struct {
+	Code int                `json:"code"`
+	Msg  string             `json:"msg"`
+	Data AppVersionPaginate `json:"data"`
+}
+
+type AppVersionPaginate struct {
+	Total           int64            `json:"total"`
+	KeepLatestFiles int              `json:"keep_latest_files"`
+	List            []AppVersionItem `json:"list"`
+}
+
+type AppVersionRemoveRequest struct {
+	Id string `form:"id,optional" validate:"required,mongodb" comment:"版本ID"`
+}
+
+type AppVersionSaveRequest struct {
+	Id                      string `json:"id,optional" validate:"omitempty,mongodb" comment:"版本ID"`
+	Platform                string `json:"platform,optional" validate:"required,oneof=android windows" comment:"平台"`
+	VersionName             string `json:"version_name,optional" validate:"required,lte=32" comment:"展示版本号"`
+	VersionCode             int64  `json:"version_code,optional" validate:"required,gte=1" comment:"整型版本号"`
+	MinSupportedVersionCode int64  `json:"min_supported_version_code,optional" validate:"omitempty,gte=0" comment:"最低兼容版本号"`
+	ForceUpdate             bool   `json:"force_update,optional" comment:"是否强制更新"`
+	Title                   string `json:"title,optional" validate:"required,lte=100" comment:"更新标题"`
+	ReleaseNotes            string `json:"release_notes,optional" validate:"required,lte=4000" comment:"更新说明"`
+	FileName                string `json:"file_name,optional" validate:"required,lte=255" comment:"安装包文件名"`
+	OriginalFileName        string `json:"original_file_name,optional" validate:"omitempty,lte=255" comment:"原始文件名"`
+}
+
+type AppVersionSaveResponse struct {
+	Code int            `json:"code"`
+	Msg  string         `json:"msg"`
+	Data AppVersionItem `json:"data,optional"`
+}
+
+type AppVersionStatusRequest struct {
+	Id     string `json:"id,optional" validate:"required,mongodb" comment:"版本ID"`
+	Status string `json:"status,optional" validate:"required,oneof=draft published disabled" comment:"状态"`
+}
+
+type AppVersionUploadData struct {
+	FileName         string `json:"file_name"`
+	OriginalFileName string `json:"original_file_name"`
+	FileSize         int64  `json:"file_size"`
+	Sha256           string `json:"sha256"`
+}
+
+type AppVersionUploadResponse struct {
+	Code int                  `json:"code"`
+	Msg  string               `json:"msg"`
+	Data AppVersionUploadData `json:"data,optional"`
+}
+
 type BaseResponse struct {
 	Code int    `json:"code"`
 	Msg  string `json:"msg"`
@@ -56,22 +170,24 @@ type Button struct {
 }
 
 type Carrier struct {
-	Id                            string `json:"id,optional" path:"id"`
-	Type                          string `json:"type"`                             //承运商类型：个人、企业、组织
-	Code                          string `json:"code"`                             //承运商编号：分配给承运商的唯一标识符或编号，用于快速识别和检索承运商信息
-	Name                          string `json:"name"`                             //承运商名称
-	Image                         string `json:"image,optional"`                   //承运商图片
-	LegalRepresentative           string `json:"legal_representative"`             //法定代表人
-	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier"` //统一社会信用代码
-	Address                       string `json:"address"`                          //承运商地址
-	Contact                       string `json:"contact"`                          //联系方式
-	Manager                       string `json:"manager"`                          //负责人
-	Email                         string `json:"email"`                            //Email
-	Remark                        string `json:"remark"`                           //备注
-	Status                        string `json:"status"`                           //状态
-	CreateBy                      string `json:"create_by,optional"`               //创建人
-	CreatedAt                     int64  `json:"created_at,optional"`
-	UpdatedAt                     int64  `json:"updated_at,optional"`
+	Id                            string  `json:"id,optional" path:"id"`
+	Type                          string  `json:"type"`                             //承运商类型：个人、企业、组织
+	Code                          string  `json:"code"`                             //承运商编号：分配给承运商的唯一标识符或编号，用于快速识别和检索承运商信息
+	Name                          string  `json:"name"`                             //承运商名称
+	Image                         string  `json:"image,optional"`                   //承运商图片
+	LegalRepresentative           string  `json:"legal_representative"`             //法定代表人
+	UnifiedSocialCreditIdentifier string  `json:"unified_social_credit_identifier"` //统一社会信用代码
+	Address                       string  `json:"address"`                          //承运商地址
+	Contact                       string  `json:"contact"`                          //联系方式
+	Manager                       string  `json:"manager"`                          //负责人
+	Email                         string  `json:"email"`                            //Email
+	Remark                        string  `json:"remark"`                           //备注
+	Status                        string  `json:"status"`                           //状态
+	PayableBalance                float64 `json:"payable_balance"`                  //应付运费余额
+	PrepaidBalance                float64 `json:"prepaid_balance"`                  //预付余额
+	CreateBy                      string  `json:"create_by,optional"`               //创建人
+	CreatedAt                     int64   `json:"created_at,optional"`
+	UpdatedAt                     int64   `json:"updated_at,optional"`
 }
 
 type CarrierPaginate struct {
@@ -99,8 +215,26 @@ type CarrierStatusRequest struct {
 	Status string `json:"status" validate:"required,oneof=活跃 停用 暂停合作 终止合作 待审核 审核不通过 审核中 审核通过 资质过期 删除" comment:"状态"` //状态
 }
 
+type CarrierTransactionAddRequest struct {
+	CarrierId       string   `json:"carrier_id,optional" validate:"required,mongodb" comment:"承运商"`
+	Time            int64    `json:"time,optional" validate:"required,gt=0" comment:"交易时间"`
+	TransactionType string   `json:"transaction_type,optional" validate:"required,oneof=opening_ap freight_ap payment return_debit manual_adjustment" comment:"交易类型"`
+	Direction       string   `json:"direction,optional" validate:"omitempty,oneof=payable_increase payable_decrease" comment:"余额方向"`
+	IdempotencyKey  string   `json:"idempotency_key,optional" validate:"omitempty,lte=128" comment:"幂等键"`
+	Amount          float64  `json:"amount,optional" validate:"required,gt=0" comment:"交易金额"`
+	SourceCode      string   `json:"source_code,optional" validate:"omitempty,lte=64" comment:"关联单据号"`
+	Annex           []string `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`
+	Remark          string   `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+}
+
+type CarrierTransactionPageRequest struct {
+	Page      int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size      int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	CarrierId string `form:"carrier_id,optional" validate:"required,mongodb" comment:"承运商"`
+}
+
 type CarriersRequest struct {
-	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size    int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name    string `form:"name,optional" validate:"omitempty" comment:"承运商名称"`           //承运商名称
 	Code    string `form:"code,optional" validate:"omitempty" comment:"承运商编号"`           //承运商编号：分配给承运商的唯一标识符或编号，用于快速识别和检索客户信息
@@ -173,6 +307,203 @@ type Customer struct {
 	UpdatedAt                     int64   `json:"updated_at,optional"`
 }
 
+type CustomerAcceptance struct {
+	Id              string                    `json:"id"`
+	CustomerId      string                    `json:"customer_id"`
+	CustomerName    string                    `json:"customer_name"`
+	BillNumber      string                    `json:"bill_number"`
+	Amount          float64                   `json:"amount"`
+	ReceivedDate    int64                     `json:"received_date"`
+	IssueDate       int64                     `json:"issue_date"`
+	DueDate         int64                     `json:"due_date"`
+	RedemptionDate  int64                     `json:"redemption_date"`
+	Status          string                    `json:"status"`
+	Annex           []string                  `json:"annex"`
+	RedemptionAnnex []string                  `json:"redemption_annex"`
+	Remark          string                    `json:"remark"`
+	Version         int64                     `json:"version"`
+	TransactionId   string                    `json:"transaction_id"`
+	CreatedAt       int64                     `json:"created_at"`
+	UpdatedAt       int64                     `json:"updated_at"`
+	CreatorName     string                    `json:"creator_name"`
+	History         []CustomerDocumentHistory `json:"history"`
+}
+
+type CustomerAcceptancePage struct {
+	Total   int64                     `json:"total"`
+	List    []CustomerAcceptance      `json:"list"`
+	Summary CustomerAcceptanceSummary `json:"summary"`
+}
+
+type CustomerAcceptancePageResponse struct {
+	Code int                    `json:"code"`
+	Msg  string                 `json:"msg"`
+	Data CustomerAcceptancePage `json:"data"`
+}
+
+type CustomerAcceptancePayment struct {
+	Id         string   `json:"id"`
+	Code       string   `json:"code"`
+	CustomerId string   `json:"customer_id"`
+	Amount     float64  `json:"amount"`
+	Time       int64    `json:"time"`
+	Remark     string   `json:"remark"`
+	Annex      []string `json:"annex"`
+}
+
+type CustomerAcceptancePaymentsPage struct {
+	Total int64                       `json:"total"`
+	List  []CustomerAcceptancePayment `json:"list"`
+}
+
+type CustomerAcceptancePaymentsRequest struct {
+	CustomerId string  `form:"customer_id"`
+	Amount     float64 `form:"amount"`
+	Page       int64   `form:"page,default=1"`
+	Size       int64   `form:"size,default=20"`
+}
+
+type CustomerAcceptancePaymentsResponse struct {
+	Code int                            `json:"code"`
+	Msg  string                         `json:"msg"`
+	Data CustomerAcceptancePaymentsPage `json:"data"`
+}
+
+type CustomerAcceptanceRedeemRequest struct {
+	Id              string   `json:"id"`
+	Version         int64    `json:"version"`
+	RedemptionDate  int64    `json:"redemption_date"`
+	RedemptionAnnex []string `json:"redemption_annex,optional"`
+	Remark          string   `json:"remark,optional"`
+	IdempotencyKey  string   `json:"idempotency_key"`
+	TransactionId   string   `json:"transaction_id,optional"`
+}
+
+type CustomerAcceptanceResponse struct {
+	Code int                `json:"code"`
+	Msg  string             `json:"msg"`
+	Data CustomerAcceptance `json:"data"`
+}
+
+type CustomerAcceptanceSaveRequest struct {
+	Id             string   `json:"id,optional"`
+	Version        int64    `json:"version,optional"`
+	IdempotencyKey string   `json:"idempotency_key,optional"`
+	CustomerId     string   `json:"customer_id"`
+	BillNumber     string   `json:"bill_number"`
+	Amount         float64  `json:"amount"`
+	ReceivedDate   int64    `json:"received_date"`
+	IssueDate      int64    `json:"issue_date"`
+	DueDate        int64    `json:"due_date"`
+	Annex          []string `json:"annex,optional"`
+	Remark         string   `json:"remark,optional"`
+}
+
+type CustomerAcceptanceSummary struct {
+	Count          int64   `json:"count"`
+	Amount         float64 `json:"amount"`
+	PendingAmount  float64 `json:"pending_amount"`
+	RedeemedAmount float64 `json:"redeemed_amount"`
+	VoidedAmount   float64 `json:"voided_amount"`
+	OverdueAmount  float64 `json:"overdue_amount"`
+}
+
+type CustomerDocumentDetailRequest struct {
+	Id string `form:"id"`
+}
+
+type CustomerDocumentHistory struct {
+	Action       string `json:"action"`
+	Remark       string `json:"remark"`
+	Time         int64  `json:"time"`
+	Operator     string `json:"operator"`
+	OperatorName string `json:"operator_name"`
+}
+
+type CustomerDocumentPageRequest struct {
+	Page            int64  `form:"page,default=1"`
+	Size            int64  `form:"size,default=20"`
+	CustomerId      string `form:"customer_id,optional"`
+	Keyword         string `form:"keyword,optional"`
+	Status          string `form:"status,optional"`
+	DateStart       int64  `form:"date_start,optional"`
+	DateEnd         int64  `form:"date_end,optional"`
+	DueStart        int64  `form:"due_start,optional"`
+	DueEnd          int64  `form:"due_end,optional"`
+	RedemptionStart int64  `form:"redemption_start,optional"`
+	RedemptionEnd   int64  `form:"redemption_end,optional"`
+	TaxRate         string `form:"tax_rate,optional"`
+	DueState        string `form:"due_state,optional"`
+}
+
+type CustomerDocumentVoidRequest struct {
+	Id             string `json:"id"`
+	Version        int64  `json:"version"`
+	Reason         string `json:"reason"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type CustomerInvoice struct {
+	Id                 string                    `json:"id"`
+	CustomerId         string                    `json:"customer_id"`
+	CustomerName       string                    `json:"customer_name"`
+	InvoiceNumber      string                    `json:"invoice_number"`
+	InvoiceDate        int64                     `json:"invoice_date"`
+	TaxRate            float64                   `json:"tax_rate"`
+	AmountExcludingTax float64                   `json:"amount_excluding_tax"`
+	TaxAmount          float64                   `json:"tax_amount"`
+	TotalAmount        float64                   `json:"total_amount"`
+	Annex              []string                  `json:"annex"`
+	Remark             string                    `json:"remark"`
+	Status             string                    `json:"status"`
+	Version            int64                     `json:"version"`
+	CreatedAt          int64                     `json:"created_at"`
+	UpdatedAt          int64                     `json:"updated_at"`
+	CreatorName        string                    `json:"creator_name"`
+	History            []CustomerDocumentHistory `json:"history"`
+}
+
+type CustomerInvoicePage struct {
+	Total   int64                  `json:"total"`
+	List    []CustomerInvoice      `json:"list"`
+	Summary CustomerInvoiceSummary `json:"summary"`
+}
+
+type CustomerInvoicePageResponse struct {
+	Code int                 `json:"code"`
+	Msg  string              `json:"msg"`
+	Data CustomerInvoicePage `json:"data"`
+}
+
+type CustomerInvoiceResponse struct {
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Data CustomerInvoice `json:"data"`
+}
+
+type CustomerInvoiceSaveRequest struct {
+	Id                 string   `json:"id,optional"`
+	Version            int64    `json:"version,optional"`
+	IdempotencyKey     string   `json:"idempotency_key,optional"`
+	CustomerId         string   `json:"customer_id"`
+	InvoiceNumber      string   `json:"invoice_number"`
+	InvoiceDate        int64    `json:"invoice_date"`
+	TaxRate            float64  `json:"tax_rate"`
+	AmountExcludingTax float64  `json:"amount_excluding_tax"`
+	TaxAmount          float64  `json:"tax_amount"`
+	TotalAmount        float64  `json:"total_amount"`
+	Annex              []string `json:"annex,optional"`
+	Remark             string   `json:"remark,optional"`
+}
+
+type CustomerInvoiceSummary struct {
+	Count              int64   `json:"count"`
+	AmountExcludingTax float64 `json:"amount_excluding_tax"`
+	TaxAmount          float64 `json:"tax_amount"`
+	TotalAmount        float64 `json:"total_amount"`
+	VoidedAmount       float64 `json:"voided_amount"`
+}
+
 type CustomerListRequest struct {
 	Name    string `form:"name,optional" validate:"omitempty" comment:"客户名称"`           //客户名称
 	Code    string `form:"code,optional" validate:"omitempty" comment:"客户编号"`           //客户编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
@@ -235,7 +566,7 @@ type CustomerTransactionAddRequest struct {
 }
 
 type CustomerTransactionPageRequest struct {
-	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	CustomerId string `form:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
 }
@@ -252,7 +583,7 @@ type CustomerTransactionsResponse struct {
 }
 
 type CustomersRequest struct {
-	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size    int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name    string `form:"name,optional" validate:"omitempty" comment:"客户名称"`           //客户名称
 	Code    string `form:"code,optional" validate:"omitempty" comment:"客户编号"`           //客户编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
@@ -350,7 +681,7 @@ type ImageUrl struct {
 
 type ImagesRequest struct {
 	Scope string `form:"scope,optional" validate:"omitempty,oneof=acceptance acceptance_redemption invoice" comment:"附件业务分类"`
-	Page  int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page  int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size  int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name  string `form:"name,optional" validate:"omitempty,lte=20" comment:"图片名称"`
 }
@@ -453,7 +784,7 @@ type InboundReceiptUpdateRequest struct {
 }
 
 type InboundReceiptsRequest struct {
-	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Code       string `form:"code,optional" validate:"omitempty" comment:"入库单号"`                                             //入库单号
 	Status     string `form:"status,optional" validate:"omitempty,oneof=待审核 审核不通过 审核通过 未发货 在途 部分入库 作废 入库完成" comment:"入库单状态"` //入库单状态
@@ -564,7 +895,7 @@ type InventoryPaginate struct {
 }
 
 type InventorysRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Type            string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"` //入库单类型
 	MaterialName    string `form:"material_name,optional" validate:"omitempty" comment:"物料名称"`
@@ -857,7 +1188,7 @@ type MaterialResponse struct {
 }
 
 type MaterialsRequest struct {
-	Page             int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page             int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size             int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name             string `form:"name,optional" validate:"omitempty" comment:"物料名称"`                //物料名称
 	CategoryId       string `form:"category_id,optional" validate:"omitempty,mongodb" comment:"物料分类"` //物料分类
@@ -1021,9 +1352,9 @@ type OutboundMaterialStatus struct {
 type OutboundOrderAddRequest struct {
 	Code          string             `json:"code,optional" validate:"required" comment:"出库单号"`                                                     //出库单号
 	Status        string             `json:"status,optional" validate:"omitempty,oneof=  预发货 待拣货 已拣货 待打包 已打包 待称重 已称重 待出库 已出库 已签收" comment:"出库单状态"` //出库单状态
-	Type          string             `json:"type,optional" validate:"required,oneof=销售出库 样品出库 退货出库 报废出库 赠品出库 生产用料出库 退货出库 损耗出库" comment:"出库单类型"`    //出库单类型
-	SupplierId    string             `json:"supplier_id,optional" validate:"excluded_if=type 退货出库,omitempty,mongodb" comment:"供应商"`                //供应商
-	CustomerId    string             `json:"customer_id,optional" validate:"required_if=type 退货出库,omitempty,mongodb" comment:"客户"`                 //供应商
+	Type          string             `json:"type,optional" validate:"required,oneof=销售出库 样品出库 报废出库 赠品出库 生产用料出库 退货出库 损耗出库" comment:"出库单类型"`         //出库单类型
+	SupplierId    string             `json:"supplier_id,optional" validate:"required_if=Type 退货出库,omitempty,mongodb" comment:"供应商"`                //供应商
+	CustomerId    string             `json:"customer_id,optional" validate:"excluded_if=Type 退货出库,omitempty,mongodb" comment:"客户"`                 //客户
 	TotalAmount   float64            `json:"total_amount,optional" validate:"omitempty,gte=0" comment:"总金额"`                                       //总金额
 	ReceivingDate int64              `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"出库日期"`                                    //出库日期
 	Materials     []OutboundMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`                                        //物料
@@ -1146,18 +1477,19 @@ type OutboundOrderWeighRequest struct {
 }
 
 type OutboundOrdersRequest struct {
-	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
-	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=50" comment:"条数"`
-	Code       string `form:"code,optional" validate:"omitempty" comment:"出库单号"`                                                    //出库单号
-	Status     string `form:"status,optional" validate:"omitempty,oneof=  预发货 待拣货 已拣货 待打包 已打包 待称重 已称重 待出库 已出库 已签收" comment:"出库单状态"` //出库单状态
-	IsPack     int    `form:"is_pack,optional" validate:"omitempty,oneof=-1 0 1" comment:"是否打包"`                                    //是否打包：-1忽略，0否,1是
-	IsWeigh    int    `form:"is_weigh,optional" validate:"omitempty,oneof=-1 0 1" comment:"是否称重"`                                   //是否称重：-1忽略，0否,1是
-	Type       string `form:"type,optional" validate:"omitempty,oneof=销售出库 样品出库 报废出库 赠品出库 生产用料出库 退货出库 损耗出库" comment:"出库单类型"`        //出库单类型
-	Model      string `form:"model,optional" validate:"omitempty" comment:"物料型号"`                                                   //物料型号
-	SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`                                      //供应商
-	CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`                                       //客户
-	StartTime  int64  `form:"start_time,optional" validate:"omitempty,gte=0" comment:"签收起始时间"`
-	EndTime    int64  `form:"end_time,optional" validate:"omitempty,gte=0" comment:"签收截止时间"`
+	Page        int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size        int64  `form:"size,optional" validate:"required,gte=5,lte=50" comment:"条数"`
+	Code        string `form:"code,optional" validate:"omitempty" comment:"出库单号"`                                                                 //出库单号
+	Status      string `form:"status,optional" validate:"omitempty,oneof=  预发货 待拣货 已拣货 待打包 已打包 待称重 已称重 待出库 已出库 已签收" comment:"出库单状态"`              //出库单状态
+	IsPack      int    `form:"is_pack,optional" validate:"omitempty,oneof=-1 0 1" comment:"是否打包"`                                                 //是否打包：-1忽略，0否,1是
+	IsWeigh     int    `form:"is_weigh,optional" validate:"omitempty,oneof=-1 0 1" comment:"是否称重"`                                                //是否称重：-1忽略，0否,1是
+	Type        string `form:"type,optional" validate:"omitempty,oneof=销售出库 样品出库 报废出库 赠品出库 生产用料出库 退货出库 损耗出库" comment:"出库单类型"`                     //出库单类型
+	PriceStatus string `form:"price_status,optional" validate:"omitempty,oneof=has_unpriced unpriced partial_priced fully_priced" comment:"定价状态"` //定价状态
+	Model       string `form:"model,optional" validate:"omitempty" comment:"物料型号"`                                                                //物料型号
+	SupplierId  string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`                                                   //供应商
+	CustomerId  string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`                                                    //客户
+	StartTime   int64  `form:"start_time,optional" validate:"omitempty,gte=0" comment:"签收起始时间"`
+	EndTime     int64  `form:"end_time,optional" validate:"omitempty,gte=0" comment:"签收截止时间"`
 }
 
 type OutboundOrdersResponse struct {
@@ -1200,7 +1532,7 @@ type OutboundRemovePreview struct {
 }
 
 type OutboundRemovePreviewResponse struct {
-	Code int                   `json:"code"`
+	Code int                   `json:"code"` // 响应体业务码：200 预览完成，400 出库单ID非法，404 出库单已删除或不存在，500 服务器内部错误
 	Msg  string                `json:"msg"`
 	Data OutboundRemovePreview `json:"data"`
 }
@@ -1220,6 +1552,39 @@ type OutboundSummaryResponse struct {
 type OutboundWeighMaterial struct {
 	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"` //物料id
 	Weight     float64 `json:"weight,optional" validate:"gte=0" comment:"物料重量"`               //物料重量
+}
+
+type PartnerTransaction struct {
+	Id              string  `json:"id"`
+	Code            string  `json:"code"`
+	PartnerId       string  `json:"partner_id"`
+	PartnerName     string  `json:"partner_name"`
+	Type            string  `json:"type"`
+	TransactionType string  `json:"transaction_type"`
+	Direction       string  `json:"direction"`
+	Status          string  `json:"status"`
+	SourceType      string  `json:"source_type"`
+	SourceId        string  `json:"source_id"`
+	SourceCode      string  `json:"source_code"`
+	Time            int64   `json:"time"`
+	Amount          float64 `json:"amount"`
+	Remark          string  `json:"remark"`
+	Annex           string  `json:"annex"`
+	CreatorName     string  `json:"creator_name"`
+	CreatedAt       int64   `json:"created_at"`
+}
+
+type PartnerTransactionPaginate struct {
+	Total          int64                `json:"total"`
+	PayableBalance float64              `json:"payable_balance"`
+	PrepaidBalance float64              `json:"prepaid_balance"`
+	List           []PartnerTransaction `json:"list"`
+}
+
+type PartnerTransactionsResponse struct {
+	Code int                        `json:"code"`
+	Msg  string                     `json:"msg"`
+	Data PartnerTransactionPaginate `json:"data"`
 }
 
 type Perms struct {
@@ -1275,7 +1640,7 @@ type PlanUpdateRequest struct {
 }
 
 type PlansRequest struct {
-	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size   int64  `form:"size,optional" validate:"required,gte=5,lte=50" comment:"条数"`
 	Status string `form:"status,optional" validate:"omitempty,oneof=执行中 已完成" comment:"状态"` //状态
 }
@@ -1309,13 +1674,11 @@ type ProfilePasswordRequest struct {
 }
 
 type ProfileRequest struct {
-	Name         string   `json:"name"`            //账号名称
-	Sex          string   `json:"sex"`             //性别
-	DepartmentId string   `json:"department_id"`   //部门id
-	RolesId      []string `json:"roles_id"`        //角色id
-	Mobile       string   `json:"mobile"`          //手机号码
-	Email        string   `json:"email,optional"`  //邮箱
-	Remark       string   `json:"remark,optional"` //备注
+	Name   string `json:"name"`            //账号名称
+	Sex    string `json:"sex"`             //性别
+	Mobile string `json:"mobile"`          //手机号码
+	Email  string `json:"email,optional"`  //邮箱
+	Remark string `json:"remark,optional"` //备注
 }
 
 type ProfileResponse struct {
@@ -1403,7 +1766,7 @@ type RoleStatusRequest struct {
 
 type RolesRequest struct {
 	Page int64  `form:"page" validate:"required,gte=1" comment:"页数"`
-	Size int64  `form:"size" validate:"required,gte=1" comment:"条数"`
+	Size int64  `form:"size" validate:"required,gte=1,lte=100" comment:"条数"`
 	Name string `form:"name,optional" validate:"omitempty" comment:"角色名称"` //角色名称
 }
 
@@ -1414,23 +1777,25 @@ type RolesResponse struct {
 }
 
 type Supplier struct {
-	Id                            string `json:"id,optional" path:"id"`
-	Type                          string `json:"type"`                             //供应商类型：个人、企业、组织
-	Name                          string `json:"name"`                             //供应商名称
-	Code                          string `json:"code"`                             //供应商编号：分配给供应商的唯一标识符或编号，用于快速识别和检索客户信息
-	Image                         string `json:"image,optional"`                   //供应商图片
-	LegalRepresentative           string `json:"legal_representative"`             //法定代表人
-	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier"` //统一社会信用代码
-	Address                       string `json:"address"`                          //供应商地址
-	Contact                       string `json:"contact"`                          //联系方式
-	Manager                       string `json:"manager"`                          //负责人
-	Level                         int    `json:"level"`                            //供应商等级
-	Email                         string `json:"email"`                            //Email
-	Remark                        string `json:"remark"`                           //备注
-	Status                        string `json:"status"`                           //状态：10.启用；100.删除
-	CreateBy                      string `json:"create_by,optional"`               //创建人
-	CreatedAt                     int64  `json:"created_at,optional"`
-	UpdatedAt                     int64  `json:"updated_at,optional"`
+	Id                            string  `json:"id,optional" path:"id"`
+	Type                          string  `json:"type"`                             //供应商类型：个人、企业、组织
+	Name                          string  `json:"name"`                             //供应商名称
+	Code                          string  `json:"code"`                             //供应商编号：分配给供应商的唯一标识符或编号，用于快速识别和检索客户信息
+	Image                         string  `json:"image,optional"`                   //供应商图片
+	LegalRepresentative           string  `json:"legal_representative"`             //法定代表人
+	UnifiedSocialCreditIdentifier string  `json:"unified_social_credit_identifier"` //统一社会信用代码
+	Address                       string  `json:"address"`                          //供应商地址
+	Contact                       string  `json:"contact"`                          //联系方式
+	Manager                       string  `json:"manager"`                          //负责人
+	Level                         int     `json:"level"`                            //供应商等级
+	Email                         string  `json:"email"`                            //Email
+	Remark                        string  `json:"remark"`                           //备注
+	Status                        string  `json:"status"`                           //状态：10.启用；100.删除
+	PayableBalance                float64 `json:"payable_balance"`                  //应付余额
+	PrepaidBalance                float64 `json:"prepaid_balance"`                  //预付余额
+	CreateBy                      string  `json:"create_by,optional"`               //创建人
+	CreatedAt                     int64   `json:"created_at,optional"`
+	UpdatedAt                     int64   `json:"updated_at,optional"`
 }
 
 type SupplierListRequest struct {
@@ -1468,8 +1833,26 @@ type SupplierStatusRequest struct {
 	Status string `json:"status" validate:"required,oneof=审核中 审核不通过 活动 停用 黑名单 合同到期 删除" comment:"状态"` //状态
 }
 
+type SupplierTransactionAddRequest struct {
+	SupplierId      string   `json:"supplier_id,optional" validate:"required,mongodb" comment:"供应商"`
+	Time            int64    `json:"time,optional" validate:"required,gt=0" comment:"交易时间"`
+	TransactionType string   `json:"transaction_type,optional" validate:"required,oneof=opening_ap purchase_ap payment return_debit manual_adjustment" comment:"交易类型"`
+	Direction       string   `json:"direction,optional" validate:"omitempty,oneof=payable_increase payable_decrease" comment:"余额方向"`
+	IdempotencyKey  string   `json:"idempotency_key,optional" validate:"omitempty,lte=128" comment:"幂等键"`
+	Amount          float64  `json:"amount,optional" validate:"required,gt=0" comment:"交易金额"`
+	SourceCode      string   `json:"source_code,optional" validate:"omitempty,lte=64" comment:"关联单据号"`
+	Annex           []string `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`
+	Remark          string   `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+}
+
+type SupplierTransactionPageRequest struct {
+	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	SupplierId string `form:"supplier_id,optional" validate:"required,mongodb" comment:"供应商"`
+}
+
 type SuppliersRequest struct {
-	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page    int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size    int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name    string `form:"name,optional" validate:"omitempty" comment:"供应商名称"`               //供应商名称
 	Code    string `form:"code,optional" validate:"omitempty" comment:"供应商编号"`               //供应商编号：分配给供应商的唯一标识符或编号，用于快速识别和检索客户信息
@@ -1545,7 +1928,7 @@ type UserUpdateRequest struct {
 }
 
 type UsersRequest struct {
-	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size   int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name   string `form:"name,optional"`   //搜索关键词：用户名
 	Mobile string `form:"mobile,optional"` //搜索关键词：手机号码
@@ -1636,7 +2019,7 @@ type WarehouseBinStatusRequest struct {
 }
 
 type WarehouseBinsRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`        //仓库Id
 	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`   //库区Id
@@ -1731,7 +2114,7 @@ type WarehouseRackStatusRequest struct {
 }
 
 type WarehouseRacksRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`             //仓库Id
 	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`        //库区Id
@@ -1834,7 +2217,7 @@ type WarehouseZoneStatusRequest struct {
 }
 
 type WarehouseZonesRequest struct {
-	Page        int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page        int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size        int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	WarehouseId string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`                                                //仓库Id
 	Type        string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产库区 跨境库区 电商库区 冷链库区 合规库区 专用库区 跨渠道库区 自动化库区 第三方物流库区" comment:"库区类型"` //库区类型
@@ -1850,7 +2233,7 @@ type WarehouseZonesResponse struct {
 }
 
 type WarehousesRequest struct {
-	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size   int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Type   string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产仓库 跨境仓库 电商仓库 冷链仓库 合规仓库 专用仓库 跨渠道仓库 自动化仓库 第三方物流仓库 " comment:"仓库类型"` //仓库类型
 	Name   string `form:"name,optional" validate:"omitempty" comment:"仓库名称"`                                                               //仓库名称
@@ -1869,201 +2252,4 @@ type Warehousing struct {
 	WarehouseZoneId string `json:"warehouse_zone_id,optional"` //库区id
 	WarehouseRackId string `json:"warehouse_rack_id,optional"` //货架id
 	WarehouseBinId  string `json:"warehouse_bin_id,optional"`  //货位id
-}
-
-type CustomerAcceptance struct {
-	Id              string                    `json:"id"`
-	CustomerId      string                    `json:"customer_id"`
-	CustomerName    string                    `json:"customer_name"`
-	BillNumber      string                    `json:"bill_number"`
-	Amount          float64                   `json:"amount"`
-	ReceivedDate    int64                     `json:"received_date"`
-	IssueDate       int64                     `json:"issue_date"`
-	DueDate         int64                     `json:"due_date"`
-	RedemptionDate  int64                     `json:"redemption_date"`
-	Status          string                    `json:"status"`
-	Annex           []string                  `json:"annex"`
-	RedemptionAnnex []string                  `json:"redemption_annex"`
-	Remark          string                    `json:"remark"`
-	Version         int64                     `json:"version"`
-	TransactionId   string                    `json:"transaction_id"`
-	CreatedAt       int64                     `json:"created_at"`
-	UpdatedAt       int64                     `json:"updated_at"`
-	CreatorName     string                    `json:"creator_name"`
-	History         []CustomerDocumentHistory `json:"history"`
-}
-
-type CustomerAcceptancePage struct {
-	Total   int64                     `json:"total"`
-	List    []CustomerAcceptance      `json:"list"`
-	Summary CustomerAcceptanceSummary `json:"summary"`
-}
-
-type CustomerAcceptancePageResponse struct {
-	Code int                    `json:"code"`
-	Msg  string                 `json:"msg"`
-	Data CustomerAcceptancePage `json:"data"`
-}
-
-type CustomerAcceptancePayment struct {
-	Id         string   `json:"id"`
-	Code       string   `json:"code"`
-	CustomerId string   `json:"customer_id"`
-	Amount     float64  `json:"amount"`
-	Time       int64    `json:"time"`
-	Remark     string   `json:"remark"`
-	Annex      []string `json:"annex"`
-}
-
-type CustomerAcceptancePaymentsPage struct {
-	Total int64                       `json:"total"`
-	List  []CustomerAcceptancePayment `json:"list"`
-}
-
-type CustomerAcceptancePaymentsRequest struct {
-	CustomerId string  `form:"customer_id"`
-	Amount     float64 `form:"amount"`
-	Page       int64   `form:"page,default=1"`
-	Size       int64   `form:"size,default=20"`
-}
-
-type CustomerAcceptancePaymentsResponse struct {
-	Code int                            `json:"code"`
-	Msg  string                         `json:"msg"`
-	Data CustomerAcceptancePaymentsPage `json:"data"`
-}
-
-type CustomerAcceptanceRedeemRequest struct {
-	Id              string   `json:"id"`
-	Version         int64    `json:"version"`
-	RedemptionDate  int64    `json:"redemption_date"`
-	RedemptionAnnex []string `json:"redemption_annex,optional"`
-	Remark          string   `json:"remark,optional"`
-	IdempotencyKey  string   `json:"idempotency_key"`
-	TransactionId   string   `json:"transaction_id,optional"`
-}
-
-type CustomerAcceptanceResponse struct {
-	Code int                `json:"code"`
-	Msg  string             `json:"msg"`
-	Data CustomerAcceptance `json:"data"`
-}
-
-type CustomerAcceptanceSaveRequest struct {
-	Id             string   `json:"id,optional"`
-	Version        int64    `json:"version,optional"`
-	IdempotencyKey string   `json:"idempotency_key,optional"`
-	CustomerId     string   `json:"customer_id"`
-	BillNumber     string   `json:"bill_number"`
-	Amount         float64  `json:"amount"`
-	ReceivedDate   int64    `json:"received_date"`
-	IssueDate      int64    `json:"issue_date"`
-	DueDate        int64    `json:"due_date"`
-	Annex          []string `json:"annex,optional"`
-	Remark         string   `json:"remark,optional"`
-}
-
-type CustomerAcceptanceSummary struct {
-	OverdueAmount  float64 `json:"overdue_amount"`
-	Count          int64   `json:"count"`
-	Amount         float64 `json:"amount"`
-	PendingAmount  float64 `json:"pending_amount"`
-	RedeemedAmount float64 `json:"redeemed_amount"`
-	VoidedAmount   float64 `json:"voided_amount"`
-}
-
-type CustomerDocumentDetailRequest struct {
-	Id string `form:"id"`
-}
-
-type CustomerDocumentHistory struct {
-	Action       string `json:"action"`
-	Remark       string `json:"remark"`
-	Time         int64  `json:"time"`
-	Operator     string `json:"operator"`
-	OperatorName string `json:"operator_name"`
-}
-
-type CustomerDocumentPageRequest struct {
-	RedemptionStart int64  `form:"redemption_start,optional"`
-	RedemptionEnd   int64  `form:"redemption_end,optional"`
-	TaxRate         string `form:"tax_rate,optional"`
-	DueState        string `form:"due_state,optional"`
-	Page            int64  `form:"page,default=1"`
-	Size            int64  `form:"size,default=20"`
-	CustomerId      string `form:"customer_id,optional"`
-	Keyword         string `form:"keyword,optional"`
-	Status          string `form:"status,optional"`
-	DateStart       int64  `form:"date_start,optional"`
-	DateEnd         int64  `form:"date_end,optional"`
-	DueStart        int64  `form:"due_start,optional"`
-	DueEnd          int64  `form:"due_end,optional"`
-}
-
-type CustomerDocumentVoidRequest struct {
-	Id             string `json:"id"`
-	Version        int64  `json:"version"`
-	Reason         string `json:"reason"`
-	IdempotencyKey string `json:"idempotency_key"`
-}
-
-type CustomerInvoice struct {
-	Id                 string                    `json:"id"`
-	CustomerId         string                    `json:"customer_id"`
-	CustomerName       string                    `json:"customer_name"`
-	InvoiceNumber      string                    `json:"invoice_number"`
-	InvoiceDate        int64                     `json:"invoice_date"`
-	TaxRate            float64                   `json:"tax_rate"`
-	AmountExcludingTax float64                   `json:"amount_excluding_tax"`
-	TaxAmount          float64                   `json:"tax_amount"`
-	TotalAmount        float64                   `json:"total_amount"`
-	Annex              []string                  `json:"annex"`
-	Remark             string                    `json:"remark"`
-	Status             string                    `json:"status"`
-	Version            int64                     `json:"version"`
-	CreatedAt          int64                     `json:"created_at"`
-	UpdatedAt          int64                     `json:"updated_at"`
-	CreatorName        string                    `json:"creator_name"`
-	History            []CustomerDocumentHistory `json:"history"`
-}
-
-type CustomerInvoicePage struct {
-	Total   int64                  `json:"total"`
-	List    []CustomerInvoice      `json:"list"`
-	Summary CustomerInvoiceSummary `json:"summary"`
-}
-
-type CustomerInvoicePageResponse struct {
-	Code int                 `json:"code"`
-	Msg  string              `json:"msg"`
-	Data CustomerInvoicePage `json:"data"`
-}
-
-type CustomerInvoiceResponse struct {
-	Code int             `json:"code"`
-	Msg  string          `json:"msg"`
-	Data CustomerInvoice `json:"data"`
-}
-
-type CustomerInvoiceSaveRequest struct {
-	Id                 string   `json:"id,optional"`
-	Version            int64    `json:"version,optional"`
-	IdempotencyKey     string   `json:"idempotency_key,optional"`
-	CustomerId         string   `json:"customer_id"`
-	InvoiceNumber      string   `json:"invoice_number"`
-	InvoiceDate        int64    `json:"invoice_date"`
-	TaxRate            float64  `json:"tax_rate"`
-	AmountExcludingTax float64  `json:"amount_excluding_tax"`
-	TaxAmount          float64  `json:"tax_amount"`
-	TotalAmount        float64  `json:"total_amount"`
-	Annex              []string `json:"annex,optional"`
-	Remark             string   `json:"remark,optional"`
-}
-
-type CustomerInvoiceSummary struct {
-	Count              int64   `json:"count"`
-	AmountExcludingTax float64 `json:"amount_excluding_tax"`
-	TaxAmount          float64 `json:"tax_amount"`
-	TotalAmount        float64 `json:"total_amount"`
-	VoidedAmount       float64 `json:"voided_amount"`
 }

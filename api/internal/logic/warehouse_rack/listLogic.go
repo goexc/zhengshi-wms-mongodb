@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -42,7 +43,7 @@ func (l *ListLogic) List(req *types.WarehouseRackListRequest) (resp *types.Wareh
 	name := strings.TrimSpace(req.Name)
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter["name"] = regex
 	}
 	//1.3 查询指定编号的货架
@@ -51,7 +52,7 @@ func (l *ListLogic) List(req *types.WarehouseRackListRequest) (resp *types.Wareh
 	}
 
 	//1.4 查询指定状态的货架
-	status := code.WarehouseZoneStatusCode(strings.TrimSpace(req.Status))
+	status := code.WarehouseRackStatusCode(strings.TrimSpace(req.Status))
 	if status > 0 {
 		filter["status"] = status
 	}

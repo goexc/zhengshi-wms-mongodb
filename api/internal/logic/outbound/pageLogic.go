@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -33,17 +34,12 @@ func NewPageLogic(ctx context.Context, svcCtx *svc.ServiceContext) *PageLogic {
 
 func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.OutboundOrdersResponse, err error) {
 	resp = new(types.OutboundOrdersResponse)
-	fmt.Printf("请求参数:%#v\n", req)
-	defer func() {
-		fmt.Printf("出库单列表：:%#v\n", resp.Data.List)
-		fmt.Printf("出库单分页数量：:%d\n", len(resp.Data.List))
-	}()
 
 	//1.筛选
 	var filter = bson.M{}
 	if strings.TrimSpace(req.Code) != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + strings.TrimSpace(req.Code) + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(req.Code)), Options: "i"}}
 		filter["code"] = regex
 	}
 
@@ -71,11 +67,28 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 		filter["customer_id"] = strings.TrimSpace(req.CustomerId)
 	}
 
-	if err = applyMaterialModelFilter(l.ctx, l.svcCtx.OutboundMaterialModel, filter, req.Model); err != nil {
-		fmt.Printf("[Error]按物料型号查询出库单:%s\n", err.Error())
+	matched, err := applyOutboundMaterialFilter(l.ctx, l.svcCtx.OutboundMaterialModel, filter, req.Model, req.PriceStatus, req.Type)
+	if err != nil {
+		l.Errorf("按物料条件筛选出库单失败: %s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
+	}
+	if !matched {
+		resp.Data.List = make([]types.OutboundOrderItem, 0)
+		resp.Data.Total = 0
+		resp.Code = http.StatusOK
+		resp.Msg = "成功"
+		return resp, nil
+	}
+
+	switch {
+	case req.StartTime > 0 && req.EndTime > 0:
+		filter["receipt_time"] = bson.M{"$gte": req.StartTime, "$lte": req.EndTime}
+	case req.StartTime == 0 && req.EndTime > 0:
+		filter["receipt_time"] = bson.M{"$lte": req.EndTime}
+	case req.StartTime > 0 && req.EndTime == 0:
+		filter["receipt_time"] = bson.M{"$gte": req.StartTime}
 	}
 
 	var opt = options.Find().
@@ -86,11 +99,12 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 	//2.查询出库单分页
 	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单分页:%s\n", err.Error())
+		l.Errorf("查询出库单分页: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
+	defer cur.Close(l.ctx)
 
 	var receipts = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
@@ -118,7 +132,7 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 			CarrierCost:   one.CarrierCost,
 			OtherCost:     one.OtherCost,
 			TotalAmount:   one.TotalAmount,
-			Annex:         strings.Split(one.Annex, ","),
+			Annex:         splitNonEmptyAnnex(one.Annex),
 			Remark:        one.Remark,
 			ConfirmTime:   one.ConfirmTime,
 			PickingTime:   one.PickingTime,
@@ -146,4 +160,22 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 	resp.Code = http.StatusOK
 	resp.Msg = "成功"
 	return resp, nil
+}
+
+func splitNonEmptyAnnex(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

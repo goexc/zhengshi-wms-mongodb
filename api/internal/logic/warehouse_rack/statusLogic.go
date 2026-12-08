@@ -156,6 +156,40 @@ func (l *StatusLogic) Status(req *types.WarehouseRackStatusRequest) (resp *types
 			resp.Msg = "请先删除绑定的货位"
 			return resp, nil
 		}
+		invCount, invErr := l.svcCtx.InventoryModel.CountDocuments(l.ctx, bson.M{
+			"warehouse_rack_id": id.Hex(),
+			"$or": []bson.M{
+				{"available_quantity": bson.M{"$gt": 0}},
+				{"locked_quantity": bson.M{"$gt": 0}},
+				{"frozen_quantity": bson.M{"$gt": 0}},
+			},
+		})
+		if invErr != nil {
+			l.Errorf("查询货架[%s]库存引用: %v", req.Id, invErr)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if invCount > 0 {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "货架中仍存在在库/锁定/冻结库存，不能删除"
+			return resp, nil
+		}
+		inboundCount, inErr := l.svcCtx.InboundReceiptModel.CountDocuments(l.ctx, bson.M{
+			"status":                      bson.M{"$nin": []string{"入库完成", "作废"}},
+			"materials.warehouse_rack_id": id.Hex(),
+		})
+		if inErr != nil {
+			l.Errorf("查询货架[%s]未完结入库单引用: %v", req.Id, inErr)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if inboundCount > 0 {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "货架仍被未完结的入库单引用，不能删除"
+			return resp, nil
+		}
 	}
 
 	//5.修改货架状态

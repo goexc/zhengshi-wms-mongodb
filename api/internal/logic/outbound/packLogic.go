@@ -90,7 +90,9 @@ func (l *PackLogic) Pack(req *types.OutboundOrderPackRequest) (resp *types.BaseR
 			"status":       "已打包",
 			"is_pack":      1,
 			"packing_time": req.PackingTime,
+			"updated_at":   time.Now().Unix(),
 		},
+		"$inc": bson.M{"revision_no": int64(1)},
 	}
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {

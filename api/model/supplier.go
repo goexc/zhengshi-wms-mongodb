@@ -26,8 +26,11 @@ type Supplier struct {
 	//50.黑名单（Blacklisted）：表示供应商因违规行为或其他原因被列入黑名单，系统会限制与该供应商的交互或合作。
 	//60.合同到期（Contract Expired）：表示供应商的合同已到期，需要进行续签或重新协商合同条款。
 	//100.删除(Deleted)
-	Status      string             `json:"status" bson:"status"`                      //状态
-	Remark      string             `json:"remark,optional" bson:"remark"`             //备注
+	Status          string             `json:"status" bson:"status"`                                  //状态
+	PayableBalance  float64            `json:"payable_balance" bson:"payable_balance"`                //应付余额（正向欠供应商款项）
+	PrepaidBalance  float64            `json:"prepaid_balance" bson:"prepaid_balance"`                //预付/抵扣余额（负向净额绝对值）
+	BalanceRevision int64              `json:"balance_revision,omitempty" bson:"balance_revision"`    //余额修订号（并发乐观锁）
+	Remark          string             `json:"remark,optional" bson:"remark"`                         //备注
 	Creator     primitive.ObjectID `json:"creator" bson:"creator"`                    //创建人
 	CreatorName string             `json:"creator_name,optional" bson:"creator_name"` //创建人
 	CreatedAt   int64              `json:"created_at,optional" bson:"created_at"`

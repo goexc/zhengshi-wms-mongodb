@@ -31,14 +31,20 @@ func SyncCustomerMaterialDeliveries(ctx context.Context, svcCtx *svc.ServiceCont
 	}
 
 	now := time.Now().Unix()
+	// 同一出库单内按 material_id 去重计数，保证实时同步与全量重建的 delivery_count 口径一致
+	seenMaterials := make(map[string]struct{}, len(materials))
 	for _, material := range materials {
 		if material.MaterialId == "" {
 			return fmt.Errorf("出库单[%s]存在空物料id", order.Code)
 		}
+		if _, dup := seenMaterials[material.MaterialId]; dup {
+			continue
+		}
+		seenMaterials[material.MaterialId] = struct{}{}
 		if err := syncGlobalMaterialFirstDelivery(ctx, svcCtx, order, material, now); err != nil {
 			return err
 		}
-		if err := syncCustomerMaterialDelivery(ctx, svcCtx, order, material, now); err != nil {
+		if err := syncCustomerMaterialDelivery(ctx, svcCtx, order, material, now, 0); err != nil {
 			return err
 		}
 	}
@@ -72,7 +78,7 @@ func syncGlobalMaterialFirstDelivery(ctx context.Context, svcCtx *svc.ServiceCon
 	return nil
 }
 
-func syncCustomerMaterialDelivery(ctx context.Context, svcCtx *svc.ServiceContext, order model.OutboundOrder, material model.OutboundOrderMaterial, now int64) error {
+func syncCustomerMaterialDelivery(ctx context.Context, svcCtx *svc.ServiceContext, order model.OutboundOrder, material model.OutboundOrderMaterial, now int64, depth int) error {
 	filter := bson.M{
 		"customer_id": order.CustomerId,
 		"material_id": material.MaterialId,
@@ -113,7 +119,7 @@ func syncCustomerMaterialDelivery(ctx context.Context, svcCtx *svc.ServiceContex
 			updateSet["latest_quote_no"] = ""
 			updateSet["latest_price"] = float64(0)
 			if _, err = svcCtx.CustomerMaterialDeliveryModel.UpdateOne(ctx, filter, bson.M{"$set": updateSet}); err != nil {
-				return fmt.Errorf("鏇存柊瀹㈡埛[%s]鐗╂枡[%s]棣栨浜や粯璁板綍澶辫触:%w", order.CustomerId, material.MaterialId, err)
+				return fmt.Errorf("更新客户[%s]物料[%s]首次交付记录失败:%w", order.CustomerId, material.MaterialId, err)
 			}
 			return nil
 		}
@@ -153,8 +159,9 @@ func syncCustomerMaterialDelivery(ctx context.Context, svcCtx *svc.ServiceContex
 			UpdatedAt:              now,
 		}
 		if _, err = svcCtx.CustomerMaterialDeliveryModel.InsertOne(ctx, &record); err != nil {
-			if mongo.IsDuplicateKeyError(err) {
-				return syncCustomerMaterialDelivery(ctx, svcCtx, order, material, now)
+			// 在事务内遇到 DuplicateKey 时服务器已中止当前事务，直接向上返回交由 WithTransaction 重试
+			if _, inSession := ctx.(mongo.SessionContext); !inSession && mongo.IsDuplicateKeyError(err) && depth < 1 {
+				return syncCustomerMaterialDelivery(ctx, svcCtx, order, material, now, depth+1)
 			}
 			return fmt.Errorf("创建客户[%s]物料[%s]首次交付记录失败:%w", order.CustomerId, material.MaterialId, err)
 		}

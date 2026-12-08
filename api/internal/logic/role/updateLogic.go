@@ -1,7 +1,6 @@
 package role
 
 import (
-	"api/model"
 	"context"
 	"fmt"
 	"go.mongodb.org/mongo-driver/bson"
@@ -43,15 +42,16 @@ func (l *UpdateLogic) Update(req *types.RoleRequest) (resp *types.BaseResponse, 
 	}
 
 	var filter = bson.M{"_id": id}
-	var role = model.Role{
-		Name:      req.Name,
-		ParentId:  req.ParentId,
-		Status:    req.Status,
-		Remark:    req.Remark,
-		UpdatedAt: time.Now().Unix(),
+	// 仅更新可编辑字段，避免覆盖清零 sort_id 与 created_at
+	var update = bson.M{
+		"$set": bson.M{
+			"name":       strings.TrimSpace(req.Name),
+			"parent_id":  strings.TrimSpace(req.ParentId),
+			"status":     req.Status,
+			"remark":     req.Remark,
+			"updated_at": time.Now().Unix(),
+		},
 	}
-
-	var update = bson.M{"$set": role}
 	singleRes := l.svcCtx.RoleModel.FindOneAndUpdate(l.ctx, filter, update)
 	switch singleRes.Err() {
 	case nil:

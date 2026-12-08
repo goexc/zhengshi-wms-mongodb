@@ -64,10 +64,12 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 	}
 
 	// 2.账号是否存在
-	uid := l.ctx.Value("uid").(string)
-	userId, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
+	uid, _ := l.ctx.Value("uid").(string)
+	uname, _ := l.ctx.Value("name").(string)
+	uid = strings.TrimSpace(uid)
+	userId, err := primitive.ObjectIDFromHex(uid)
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("用户[%s]id转换: %v", uid, err)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -99,7 +101,10 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 			return resp, nil
 		}
 
-	case mongo.ErrNoDocuments: //物料分类未占用
+	case mongo.ErrNoDocuments:
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "物料分类不存在"
+		return resp, nil
 	default:
 		fmt.Printf("[Error]查询物料分类:%s\n", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
@@ -122,7 +127,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 		Unit:             strings.TrimSpace(req.Unit),
 		Remark:           strings.TrimSpace(req.Remark),
 		Creator:          userId,
-		CreatorName:      l.ctx.Value("name").(string),
+		CreatorName:      strings.TrimSpace(uname),
 		CreatedAt:        time.Now().Unix(),
 		UpdatedAt:        time.Now().Unix(),
 	}
@@ -147,7 +152,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 		Material:            oneRes.InsertedID.(primitive.ObjectID).Hex(),
 		Price:               req.Price,
 		Creator:             uid,
-		CreatorName:         l.ctx.Value("name").(string),
+		CreatorName:         strings.TrimSpace(uname),
 		SourceType:          quoteCode.MaterialPriceSourceManual,
 		SourceQuoteId:       "",
 		SourceDeliveryId:    "",

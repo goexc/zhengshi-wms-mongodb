@@ -3,7 +3,6 @@ package department
 import (
 	"api/internal/svc"
 	"api/internal/types"
-	"api/model"
 	"context"
 	"fmt"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -48,7 +47,17 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 	}
 
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ := primitive.ObjectIDFromHex(req.ParentId)
+		parentId, pErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if pErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "上级部门参数错误"
+			return resp, nil
+		}
+		if parentId == id {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "上级部门不能为自身"
+			return resp, nil
+		}
 		ids = bson.A{id, parentId}
 	} else {
 		ids = bson.A{id}
@@ -86,19 +95,17 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 		return resp, nil
 	}
 
-	//2.更新部门信息
-	filter = bson.D{{"_id", id}}
-	department := model.Department{
-		SortId:    req.SortId,
-		ParentId:  req.ParentId,
-		Name:      req.Name,
-		Code:      req.Code,
-		Remark:    req.Remark,
-		UpdatedAt: time.Now().Unix(),
-	}
-
-	update := bson.D{
-		{"$set", department},
+	//2.更新部门信息（仅更新显式字段，避免将 type 与 created_at 清零）
+	filter = bson.D{{Key: "_id", Value: id}}
+	update := bson.M{
+		"$set": bson.M{
+			"sort_id":    req.SortId,
+			"parent_id":  strings.TrimSpace(req.ParentId),
+			"name":       strings.TrimSpace(req.Name),
+			"code":       strings.TrimSpace(req.Code),
+			"remark":     req.Remark,
+			"updated_at": time.Now().Unix(),
+		},
 	}
 	_, err = l.svcCtx.DepartmentModel.UpdateOne(l.ctx, filter, update)
 	if err != nil {

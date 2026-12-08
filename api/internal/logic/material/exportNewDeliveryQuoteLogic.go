@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -270,7 +271,7 @@ func buildNewDeliveryQuoteCSV(deliveries []model.CustomerMaterialDelivery, quote
 			formatExportTime(quote.ValidTo),
 			quote.Remark,
 		)
-		if err := writer.Write(row); err != nil {
+		if err := writer.Write(sanitizeCSVRow(row)); err != nil {
 			return nil, err
 		}
 	}
@@ -279,6 +280,34 @@ func buildNewDeliveryQuoteCSV(deliveries []model.CustomerMaterialDelivery, quote
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// sanitizeCSVCell 中和可能被 Excel/WPS 解释为公式的单元格前缀，同时保留纯负数原样。
+func sanitizeCSVCell(cell string) string {
+	if cell == "" {
+		return cell
+	}
+	trimmed := strings.TrimLeft(cell, " ")
+	if trimmed == "" {
+		return cell
+	}
+	switch trimmed[0] {
+	case '=', '+', '@', '\t', '\r':
+		return "'" + cell
+	case '-':
+		if _, err := strconv.ParseFloat(strings.TrimSpace(cell), 64); err != nil {
+			return "'" + cell
+		}
+	}
+	return cell
+}
+
+func sanitizeCSVRow(row []string) []string {
+	out := make([]string, len(row))
+	for i, cell := range row {
+		out[i] = sanitizeCSVCell(cell)
+	}
+	return out
 }
 
 type quoteCostExportCategory struct {

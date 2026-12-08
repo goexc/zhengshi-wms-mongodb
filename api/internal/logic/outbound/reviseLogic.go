@@ -35,50 +35,36 @@ func NewReviseLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ReviseLogi
 }
 
 func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types.BaseResponse, err error) {
+	return runOutboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewReviseLogic(ctx, l.svcCtx).revise(req)
+	})
+}
+
+func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	session, err := l.svcCtx.DBClient.StartSession()
+	order, err := l.findOutboundOrder(l.ctx, strings.TrimSpace(req.Code))
 	if err != nil {
-		fmt.Printf("[Error]核价出库单[%s]创建事务:%s\n", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	defer session.EndSession(l.ctx)
-
-	dbCtx := mongo.NewSessionContext(l.ctx, session)
-	if err = session.StartTransaction(); err != nil {
-		fmt.Printf("[Error]核价出库单[%s]开启事务:%s\n", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-
-	order, err := l.findOutboundOrder(dbCtx, strings.TrimSpace(req.Code))
-	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
 		if err == mongo.ErrNoDocuments {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "出库单不存在"
 			return resp, nil
 		}
-		fmt.Printf("[Error]查询出库单[%s]:%s\n", req.Code, err.Error())
+		l.Errorf("查询出库单[%s]: %v", req.Code, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	if strings.TrimSpace(req.CustomerId) != order.CustomerId {
-		_ = session.AbortTransaction(dbCtx)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "出库单与客户不匹配"
 		return resp, nil
 	}
 
-	materials, err := l.outboundMaterials(dbCtx, order.Code)
+	materials, err := l.outboundMaterials(l.ctx, order.Code)
 	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		fmt.Printf("[Error]查询出库单[%s]物料列表:%s\n", order.Code, err.Error())
+		l.Errorf("查询出库单[%s]物料列表: %v", order.Code, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -92,13 +78,11 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 	pricePatch := make(map[string]float64, len(req.MaterialsPrice))
 	for _, one := range req.MaterialsPrice {
 		if _, exists := pricePatch[one.MaterialId]; exists {
-			_ = session.AbortTransaction(dbCtx)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "物料价格不允许重复提交"
 			return resp, nil
 		}
 		if _, ok := materialsMap[one.MaterialId]; !ok {
-			_ = session.AbortTransaction(dbCtx)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "缺少部分物料的价格"
 			return resp, nil
@@ -106,32 +90,28 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 		pricePatch[one.MaterialId] = one.Price
 	}
 	if len(materials) < len(req.MaterialsPrice) {
-		_ = session.AbortTransaction(dbCtx)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请勿提供多余物料"
 		return resp, nil
 	}
 
 	// 价格补丁先写入，再在同一事务内重读完整物料清单，避免并发补价时用旧快照计算应收。
-	if err = l.patchMaterialPrices(dbCtx, order.Code, req.MaterialsPrice); err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		fmt.Printf("[Error]批量更新出库单[%s]物料单价:%s\n", order.Code, err.Error())
+	if err = l.patchMaterialPrices(l.ctx, order.Code, req.MaterialsPrice); err != nil {
+		l.Errorf("批量更新出库单[%s]物料单价: %v", order.Code, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	if err = l.upsertCustomerMaterialPrices(dbCtx, req.CustomerId, order.CustomerName, materialsMap, req.MaterialsPrice); err != nil {
-		_ = session.AbortTransaction(dbCtx)
+	if err = l.upsertCustomerMaterialPrices(l.ctx, req.CustomerId, order.CustomerName, materialsMap, req.MaterialsPrice); err != nil {
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	materials, err = l.outboundMaterials(dbCtx, order.Code)
+	materials, err = l.outboundMaterials(l.ctx, order.Code)
 	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		fmt.Printf("[Error]重读出库单[%s]物料列表:%s\n", order.Code, err.Error())
+		l.Errorf("重读出库单[%s]物料列表: %v", order.Code, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -152,15 +132,14 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 
 	// 已签收出库单只能通过追加流水修正应收，保留完整审计链。
 	if order.Status == "已签收" && shouldCreateAR {
-		postedAmount, originalTransactionId, hasAdjustment, e := l.orderPostedAmount(dbCtx, order)
+		postedAmount, originalTransactionId, hasAdjustment, e := l.orderPostedAmount(l.ctx, order)
 		if e != nil {
-			_ = session.AbortTransaction(dbCtx)
 			if msg, isBusiness := customerfinance.IsBusinessError(e); isBusiness {
 				resp.Code = http.StatusBadRequest
 				resp.Msg = msg
 				return resp, nil
 			}
-			fmt.Printf("[Error]查询出库单[%s]应收流水:%s\n", order.Code, e.Error())
+			l.Errorf("查询出库单[%s]应收流水: %v", order.Code, e)
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -168,7 +147,6 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 
 		if priceStatus != financeCode.OutboundPriceStatusFullyPriced {
 			if !postedAmount.IsZero() {
-				_ = session.AbortTransaction(dbCtx)
 				resp.Code = http.StatusBadRequest
 				resp.Msg = "已入账出库单不能改为未定价或部分定价"
 				return resp, nil
@@ -195,11 +173,12 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 				}
 
 				now := time.Now().Unix()
-				if _, err = customerfinance.PostTransaction(dbCtx, l.svcCtx, customerfinance.PostTransactionRequest{
+				uid, uname := ctxActor(l.ctx)
+				if _, err = customerfinance.PostTransaction(l.ctx, l.svcCtx, customerfinance.PostTransactionRequest{
 					TransactionType:       transactionType,
 					Direction:             direction,
 					Status:                financeCode.TransactionStatusConfirmed,
-					Code:                  fmt.Sprintf("CT-%s-%d", time.Now().Format("2006-01-02-15-04-05"), time.Now().UnixMilli()%1000),
+					Code:                  financeCode.NextCustomerTransactionCode(),
 					OrderCode:             order.Code,
 					SourceType:            financeCode.SourceTypeOutboundOrder,
 					SourceId:              order.Id.Hex(),
@@ -212,17 +191,16 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 					Annex:                 order.Annex,
 					Remark:                remark,
 					Time:                  now,
-					Creator:               l.ctx.Value("uid").(string),
-					CreatorName:           l.ctx.Value("name").(string),
+					Creator:               uid,
+					CreatorName:           uname,
 					CreatedAt:             now,
 				}); err != nil {
-					_ = session.AbortTransaction(dbCtx)
 					if msg, isBusiness := customerfinance.IsBusinessError(err); isBusiness {
 						resp.Code = http.StatusBadRequest
 						resp.Msg = msg
 						return resp, nil
 					}
-					fmt.Printf("[Error]新增出库单[%s]核价调整流水:%s\n", order.Code, err.Error())
+					l.Errorf("新增出库单[%s]核价调整流水: %v", order.Code, err)
 					resp.Code = http.StatusInternalServerError
 					resp.Msg = "服务器内部错误"
 					return resp, nil
@@ -246,25 +224,17 @@ func (l *ReviseLogic) Revise(req *types.OutboundOrderReviseRequest) (resp *types
 			"updated_at":   time.Now().Unix(),
 		},
 	}
-	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(dbCtx, outboundRevisionFilter(order.Id, order.RevisionNo), update)
+	// 同时校验 status 与 revision_no，防止核价与签收/状态变更并发交叉
+	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		fmt.Printf("[Error]更新出库单[%s]财务状态:%s\n", order.Code, err.Error())
+		l.Errorf("更新出库单[%s]财务状态: %v", order.Code, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 	if updateRes.MatchedCount != 1 {
-		_ = session.AbortTransaction(dbCtx)
-		resp.Code = http.StatusBadRequest
+		resp.Code = http.StatusConflict
 		resp.Msg = "出库单已被其他操作修改，请刷新后重试"
-		return resp, nil
-	}
-
-	if err = session.CommitTransaction(dbCtx); err != nil {
-		fmt.Printf("[Error]核价出库单[%s]提交事务:%s\n", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
@@ -297,8 +267,8 @@ func (l *ReviseLogic) patchMaterialPrices(ctx context.Context, orderCode string,
 	bulkWrites := make([]mongo.WriteModel, 0, len(prices))
 	for _, one := range prices {
 		bulkWrite := mongo.NewUpdateOneModel()
-		bulkWrite.SetFilter(bson.D{{"order_code", orderCode}, {"material_id", one.MaterialId}})
-		bulkWrite.SetUpdate(bson.D{{"$set", bson.D{{"price", one.Price}}}})
+		bulkWrite.SetFilter(bson.D{{Key: "order_code", Value: orderCode}, {Key: "material_id", Value: one.MaterialId}})
+		bulkWrite.SetUpdate(bson.D{{Key: "$set", Value: bson.D{{Key: "price", Value: one.Price}}}})
 		bulkWrites = append(bulkWrites, bulkWrite)
 	}
 	if len(bulkWrites) == 0 {
@@ -315,6 +285,7 @@ func (l *ReviseLogic) patchMaterialPrices(ctx context.Context, orderCode string,
 }
 
 func (l *ReviseLogic) upsertCustomerMaterialPrices(ctx context.Context, customerId, customerName string, materialsMap map[string]model.OutboundOrderMaterial, prices []types.OutboundMaterialPrice) error {
+	uid, uname := ctxActor(ctx)
 	for _, one := range prices {
 		if one.Price <= 0 {
 			continue
@@ -325,15 +296,16 @@ func (l *ReviseLogic) upsertCustomerMaterialPrices(ctx context.Context, customer
 				"customer_id":           customerId,
 				"customer_name":         customerName,
 				"price":                 one.Price,
-				"creator":               l.ctx.Value("uid").(string),
-				"creator_name":          l.ctx.Value("name").(string),
+				"creator":               uid,
+				"creator_name":          uname,
 				"source_type":           financeCode.MaterialPriceSourceOutbound,
 				"source_quote_id":       "",
 				"source_delivery_id":    "",
 				"source_valid":          true,
 				"source_invalid_reason": "",
-				"created_at":            time.Now().Unix(),
 			},
+			// 复用已有价格时保留首次创建时间，避免旧价被重新排到最新。
+			"$setOnInsert": bson.M{"created_at": time.Now().Unix()},
 		}
 		if _, err := l.svcCtx.MaterialPriceModel.UpdateOne(
 			ctx,
@@ -342,7 +314,7 @@ func (l *ReviseLogic) upsertCustomerMaterialPrices(ctx context.Context, customer
 			options.Update().SetUpsert(true),
 		); err != nil {
 			material := materialsMap[one.MaterialId]
-			fmt.Printf("[Error]存储客户[%s]物料[%s][%s]单价:%s\n", customerId, one.MaterialId, material.Model, err.Error())
+			l.Errorf("存储客户[%s]物料[%s][%s]单价: %v", customerId, one.MaterialId, material.Model, err)
 			return err
 		}
 	}

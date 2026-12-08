@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readconcern"
+	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
 type quoteService struct {
@@ -430,7 +433,7 @@ func (l *quoteService) submit(req *types.MaterialQuoteIdRequest) (resp *types.Ma
 		}
 		quote.Status = quoteCode.MaterialQuoteStatusQuoted
 		quote.UpdatedAt = now
-		return updateDeliveryFromQuote(dbCtx, l.svcCtx, quote, quoteCode.QuoteStatusQuoted)
+		return refreshDeliveryQuoteState(dbCtx, l.svcCtx, quote.DeliveryId)
 	}); err != nil {
 		fmt.Printf("[Error]提交物料报价单[%s]失败:%s\n", req.Id, err.Error())
 		fillMutationError(resp, err)
@@ -482,7 +485,7 @@ func (l *quoteService) export(req *types.MaterialQuoteIdRequest) (fileName strin
 		{},
 	}
 	for _, row := range rows {
-		if err = writer.Write(row); err != nil {
+		if err = writer.Write(sanitizeQuoteCSVRow(row)); err != nil {
 			return "", nil, nil, err
 		}
 	}
@@ -494,14 +497,14 @@ func (l *quoteService) export(req *types.MaterialQuoteIdRequest) (fileName strin
 		costItems := append([]model.MaterialQuoteCostItem(nil), quote.CostItems...)
 		sortModelCostItems(costItems)
 		for _, item := range costItems {
-			if err = writer.Write([]string{
+			if err = writer.Write(sanitizeQuoteCSVRow([]string{
 				item.CategoryName,
 				fmt.Sprintf("%d", item.Index),
 				item.Name,
 				boolText(item.Enabled),
 				fmt.Sprintf("%.4f", item.Amount),
 				item.Remark,
-			}); err != nil {
+			})); err != nil {
 				return "", nil, nil, err
 			}
 		}
@@ -518,6 +521,33 @@ func (l *quoteService) export(req *types.MaterialQuoteIdRequest) (fileName strin
 	resp.Code = http.StatusOK
 	resp.Msg = "成功"
 	return quote.QuoteNo + ".csv", buf.Bytes(), resp, nil
+}
+
+func sanitizeQuoteCSVCell(cell string) string {
+	if cell == "" {
+		return cell
+	}
+	trimmed := strings.TrimLeft(cell, " ")
+	if trimmed == "" {
+		return cell
+	}
+	switch trimmed[0] {
+	case '=', '+', '@', '\t', '\r':
+		return "'" + cell
+	case '-':
+		if _, err := strconv.ParseFloat(strings.TrimSpace(cell), 64); err != nil {
+			return "'" + cell
+		}
+	}
+	return cell
+}
+
+func sanitizeQuoteCSVRow(row []string) []string {
+	out := make([]string, len(row))
+	for i, cell := range row {
+		out[i] = sanitizeQuoteCSVCell(cell)
+	}
+	return out
 }
 
 func (l *quoteService) price(req *types.MaterialQuotePriceRequest) (resp *types.MaterialQuoteResponse, err error) {
@@ -594,13 +624,18 @@ func (l *quoteService) price(req *types.MaterialQuotePriceRequest) (resp *types.
 	quote.TotalAmount = totalAmount
 	quote.UpdatedAt = now
 	if err := withTransaction(l.ctx, l.svcCtx, func(dbCtx mongo.SessionContext) error {
-		if _, err := l.svcCtx.MaterialPriceModel.UpdateOne(
-			dbCtx,
-			bson.M{"source_quote_id": quote.Id.Hex()},
-			priceUpdate,
-			options.Update().SetUpsert(true),
-		); err != nil {
+		// 防止同一首次交付记录被多张报价单重复转定价
+		otherPricedCount, err := l.svcCtx.MaterialQuoteModel.CountDocuments(dbCtx, bson.M{
+			"_id":         bson.M{"$ne": quote.Id},
+			"delivery_id": quote.DeliveryId,
+			"status":      quoteCode.MaterialQuoteStatusPriced,
+			"$or":         activeQuoteSourceClauses(),
+		})
+		if err != nil {
 			return err
+		}
+		if otherPricedCount > 0 {
+			return businessError{message: "该交付记录已存在有效已定价报价单，不能重复定价"}
 		}
 		result, err := l.svcCtx.MaterialQuoteModel.UpdateOne(dbCtx, bson.M{
 			"_id":    quote.Id,
@@ -612,6 +647,14 @@ func (l *quoteService) price(req *types.MaterialQuotePriceRequest) (resp *types.
 		}
 		if result.MatchedCount == 0 {
 			return businessError{message: "报价单状态已变化，不能定价"}
+		}
+		if _, err := l.svcCtx.MaterialPriceModel.UpdateOne(
+			dbCtx,
+			bson.M{"source_quote_id": quote.Id.Hex()},
+			priceUpdate,
+			options.Update().SetUpsert(true),
+		); err != nil {
+			return err
 		}
 		return updateDeliveryFromQuote(dbCtx, l.svcCtx, quote, quoteCode.QuoteStatusPriced)
 	}); err != nil {
@@ -686,19 +729,16 @@ func withTransaction(ctx context.Context, svcCtx *svc.ServiceContext, fn func(mo
 	}
 	defer session.EndSession(ctx)
 
-	dbCtx := mongo.NewSessionContext(ctx, session)
-	if err = session.StartTransaction(); err != nil {
-		return err
-	}
-	if err = fn(dbCtx); err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return err
-	}
-	if err = session.CommitTransaction(dbCtx); err != nil {
-		_ = session.AbortTransaction(dbCtx)
-		return err
-	}
-	return nil
+	txnOpts := options.Transaction().
+		SetReadConcern(readconcern.Snapshot()).
+		SetWriteConcern(writeconcern.Majority())
+	_, err = session.WithTransaction(ctx, func(dbCtx mongo.SessionContext) (interface{}, error) {
+		if e := fn(dbCtx); e != nil {
+			return nil, e
+		}
+		return nil, nil
+	}, txnOpts)
+	return err
 }
 
 func fillMutationError(resp *types.MaterialQuoteResponse, err error) {
@@ -835,6 +875,20 @@ func findQuoteById(ctx context.Context, svcCtx *svc.ServiceContext, id string, r
 
 func refreshDeliveryQuoteState(ctx context.Context, svcCtx *svc.ServiceContext, deliveryId string) error {
 	opts := options.FindOne().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "created_at", Value: -1}})
+	// 优先保留有效“已定价”报价单状态，避免新建/修改草稿或待定报价把已定价交付降级
+	var latestPriced model.MaterialQuote
+	pricedErr := svcCtx.MaterialQuoteModel.FindOne(ctx, bson.M{
+		"delivery_id": deliveryId,
+		"status":      quoteCode.MaterialQuoteStatusPriced,
+		"$or":         activeQuoteSourceClauses(),
+	}, opts).Decode(&latestPriced)
+	if pricedErr == nil {
+		return updateDeliveryFromQuote(ctx, svcCtx, latestPriced, quoteCode.QuoteStatusPriced)
+	}
+	if pricedErr != mongo.ErrNoDocuments {
+		return pricedErr
+	}
+
 	var latest model.MaterialQuote
 	err := svcCtx.MaterialQuoteModel.FindOne(ctx, bson.M{
 		"delivery_id": deliveryId,

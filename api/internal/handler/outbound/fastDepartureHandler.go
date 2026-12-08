@@ -1,10 +1,13 @@
 // Code scaffolded by goctl. Safe to edit.
-// goctl 1.9.2
+// goctl 1.10.2
 
 package outbound
 
 import (
+	"api/pkg/validatorx"
+	"github.com/go-playground/validator/v10"
 	"net/http"
+	"strings"
 
 	"api/internal/logic/outbound"
 	"api/internal/svc"
@@ -18,6 +21,25 @@ func FastDepartureHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		var req types.FastOutboundRequest
 		if err := httpx.Parse(r, &req); err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
+			return
+		}
+
+		// 参数校验
+		if err := validatorx.Validator.StructCtx(r.Context(), req); err != nil {
+			var es []string
+			if errs, ok := err.(validator.ValidationErrors); ok {
+				for _, e := range errs {
+					es = append(es, e.Translate(validatorx.Trans))
+				}
+			} else {
+				es = append(es, err.Error())
+			}
+			var resp = types.BaseResponse{
+				Code: http.StatusBadRequest,
+				Msg:  strings.Join(es, ", "),
+			}
+
+			httpx.OkJsonCtx(r.Context(), w, resp)
 			return
 		}
 

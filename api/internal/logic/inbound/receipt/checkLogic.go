@@ -1,18 +1,18 @@
 package receipt
 
 import (
+	"api/internal/svc"
+	"api/internal/types"
 	"api/model"
 	"context"
-	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
-	"net/http"
-
-	"api/internal/svc"
-	"api/internal/types"
-
-	"github.com/zeromicro/go-zero/core/logx"
 )
 
 type CheckLogic struct {
@@ -30,55 +30,65 @@ func NewCheckLogic(ctx context.Context, svcCtx *svc.ServiceContext) *CheckLogic 
 }
 
 func (l *CheckLogic) Check(req *types.InboundReceiptCheckRequest) (resp *types.BaseResponse, err error) {
+	return runInboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewCheckLogic(ctx, l.svcCtx).check(req)
+	})
+}
+
+func (l *CheckLogic) check(req *types.InboundReceiptCheckRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	//审核：只有待审核入库单可以审核，审核结果：审核不通过、审核通过
+	// 审核：只有待审核入库单可以审核，审核结果：审核不通过、审核通过
+	id, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "入库单参数错误"
+		return resp, nil
+	}
 
-	//1.入库单是否存在
-	id, _ := primitive.ObjectIDFromHex(req.Id)
-	filter := bson.M{"_id": id}
 	var receipt model.InboundReceipt
-	singleRes := l.svcCtx.InboundReceiptModel.FindOne(l.ctx, filter)
+	singleRes := l.svcCtx.InboundReceiptModel.FindOne(l.ctx, bson.M{"_id": id})
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&receipt); err != nil {
-			fmt.Printf("[Error]解析重复个人:%s\n", err.Error())
+			l.Errorf("解析入库单[%s]: %v", req.Id, err)
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
 		}
-
-		//if receipt.Status != code.InboundReceiptStatusCode("待审核") {
 		if receipt.Status != "待审核" {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "入库单不能重复审核"
 			return resp, nil
 		}
-
-	case mongo.ErrNoDocuments: //入库单不存在
+	case mongo.ErrNoDocuments:
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "入库单不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询入库单[%s]是否存在:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("查询入库单[%s]是否存在: %v", req.Id, singleRes.Err())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	//2.审核
 	update := bson.M{
 		"$set": bson.M{
-			//"status": code.InboundReceiptStatusCode(req.Status),
-			"status": req.Status,
+			"status":     req.Status,
+			"updated_at": time.Now().Unix(),
 		},
+		"$inc": bson.M{"revision_no": int64(1)},
 	}
-
-	_, err = l.svcCtx.InboundReceiptModel.UpdateByID(l.ctx, id, &update)
+	updateRes, err := l.svcCtx.InboundReceiptModel.UpdateOne(l.ctx, inboundStateFilter(id, "待审核", receipt.RevisionNo), &update)
 	if err != nil {
-		fmt.Printf("[Error]审核入库单[%s]：%s\n", req.Id, err.Error())
+		l.Errorf("审核入库单[%s]: %v", req.Id, err)
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
+		return resp, nil
+	}
+	if updateRes.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "入库单状态已变化，请刷新后重试"
 		return resp, nil
 	}
 

@@ -91,25 +91,30 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	}
 
 	//2.供应商是否存在
-	if _, ok := supplierTypes[req.Type]; ok {
+	_, isSupplierType := supplierTypes[receipt.Type]
+	if isSupplierType {
 		var supplier model.Supplier
-		supplierId, _ := primitive.ObjectIDFromHex(req.SupplierId)
+		supplierId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.SupplierId))
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "请选择供应商"
+			return resp, nil
+		}
 		singleRes := l.svcCtx.SupplierModel.FindOne(l.ctx, bson.M{"_id": supplierId})
 		switch singleRes.Err() {
 		case nil: //供应商存在
 			if e := singleRes.Decode(&supplier); e != nil {
-				fmt.Printf("[Error]解析供应商[%s]:%s\n", req.SupplierId, e.Error())
+				l.Errorf("解析供应商[%s]: %v", req.SupplierId, e)
 				resp.Code = http.StatusInternalServerError
 				resp.Msg = "服务内部错误"
 				return resp, nil
 			}
 		case mongo.ErrNoDocuments: //供应商不存在
-			fmt.Printf("[Error]供应商[%s]不存在\n", req.SupplierId)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "供应商不存在"
 			return resp, nil
 		default: //其他错误
-			fmt.Printf("[Error]查询供应商[%s]是否存在:%s\n", req.SupplierId, singleRes.Err().Error())
+			l.Errorf("查询供应商[%s]是否存在: %v", req.SupplierId, singleRes.Err())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务内部错误"
 			return resp, nil
@@ -121,24 +126,29 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 
 	//3.客户是否存在
 	var customer model.Customer
-	if _, ok := customerTypes[req.Type]; ok {
-		customerId, _ := primitive.ObjectIDFromHex(req.CustomerId)
+	_, isCustomerType := customerTypes[receipt.Type]
+	if isCustomerType {
+		customerId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.CustomerId))
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "请选择客户"
+			return resp, nil
+		}
 		singleRes := l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": customerId})
 		switch singleRes.Err() {
 		case nil: //客户存在
 			if e := singleRes.Decode(&customer); e != nil {
-				fmt.Printf("[Error]解析客户[%s]:%s\n", req.CustomerId, e.Error())
+				l.Errorf("解析客户[%s]: %v", req.CustomerId, e)
 				resp.Code = http.StatusInternalServerError
 				resp.Msg = "服务内部错误"
 				return resp, nil
 			}
 		case mongo.ErrNoDocuments: //客户不存在
-			fmt.Printf("[Error]客户[%s]不存在\n", req.CustomerId)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "客户不存在"
 			return resp, nil
 		default: //其他错误
-			fmt.Printf("[Error]查询客户[%s]是否存在:%s\n", req.CustomerId, singleRes.Err().Error())
+			l.Errorf("查询客户[%s]是否存在: %v", req.CustomerId, singleRes.Err())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务内部错误"
 			return resp, nil
@@ -148,14 +158,21 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 		receipt.CustomerName = customer.Name
 	}
 
-	//TODO:4.生产线是否存在
-
-	//4.收集仓库、库区、货架、货位id
-	var materialsId = make([]primitive.ObjectID, 0)
-
-	//4.1 收集id
+	//4.收集物料ID（去重并校验合法性）
+	var materialsId = make([]primitive.ObjectID, 0, len(req.Materials))
+	seenMaterialIds := make(map[string]struct{}, len(req.Materials))
 	for _, one := range req.Materials {
-		materialId, _ := primitive.ObjectIDFromHex(strings.TrimSpace(one.MaterialId))
+		midStr := strings.TrimSpace(one.MaterialId)
+		materialId, idErr := primitive.ObjectIDFromHex(midStr)
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "物料参数错误"
+			return resp, nil
+		}
+		if _, dup := seenMaterialIds[materialId.Hex()]; dup {
+			continue
+		}
+		seenMaterialIds[materialId.Hex()] = struct{}{}
 		materialsId = append(materialsId, materialId)
 	}
 
@@ -212,8 +229,9 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 		receipt.ArStatus = financeCode.OutboundARStatusNotApplicable
 	}
 
-	receipt.CreatorId = l.ctx.Value("uid").(string)
-	receipt.CreatorName = l.ctx.Value("name").(string)
+	uid, uname := ctxActor(l.ctx)
+	receipt.CreatorId = uid
+	receipt.CreatorName = uname
 	receipt.CreatedAt = time.Now().Unix()
 
 	_, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &receipt)
@@ -243,23 +261,24 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 		//校验仓库、库区、货架、货位
 		materials = append(materials, im)
 
-		//收集物料价格
-		if one.Price > 0 {
+		//收集物料价格（仅客户出库才写入客户历史价格，避免退货/报废等类型写入零值客户ID）
+		if isCustomerType && !customer.Id.IsZero() && one.Price > 0 {
 			var update = bson.M{
 				"$set": bson.M{
 					"material":              one.MaterialId,
 					"customer_id":           customer.Id.Hex(),
 					"customer_name":         customer.Name,
 					"price":                 one.Price,
-					"creator":               l.ctx.Value("uid").(string),
-					"creator_name":          l.ctx.Value("name").(string),
+					"creator":               uid,
+					"creator_name":          uname,
 					"source_type":           financeCode.MaterialPriceSourceOutbound,
 					"source_quote_id":       "",
 					"source_delivery_id":    "",
 					"source_valid":          true,
 					"source_invalid_reason": "",
-					"created_at":            time.Now().Unix(),
 				},
+				// 复用已有价格时保留首次创建时间，避免旧价被重新排到最新。
+				"$setOnInsert": bson.M{"created_at": time.Now().Unix()},
 			}
 
 			//记录物料单价

@@ -7,10 +7,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readconcern"
+	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
 var errOutboundMutationRejected = errors.New("outbound mutation rejected")
@@ -24,6 +28,9 @@ func runOutboundMutation(ctx context.Context, svcCtx *svc.ServiceContext, apply 
 		return &types.BaseResponse{Code: http.StatusInternalServerError, Msg: "创建出库事务失败"}, nil
 	}
 	defer session.EndSession(ctx)
+	txnOpts := options.Transaction().
+		SetReadConcern(readconcern.Snapshot()).
+		SetWriteConcern(writeconcern.Majority())
 	var response *types.BaseResponse
 	_, err = session.WithTransaction(ctx, func(sc mongo.SessionContext) (interface{}, error) {
 		var applyErr error
@@ -35,7 +42,7 @@ func runOutboundMutation(ctx context.Context, svcCtx *svc.ServiceContext, apply 
 			return nil, errOutboundMutationRejected
 		}
 		return nil, nil
-	})
+	}, txnOpts)
 	if errors.Is(err, errOutboundMutationRejected) && response != nil {
 		return response, nil
 	}
@@ -50,4 +57,35 @@ func outboundStateFilter(order model.OutboundOrder) bson.M {
 	filter := outboundRevisionFilter(order.Id, order.RevisionNo)
 	filter["status"] = order.Status
 	return filter
+}
+
+func ctxActor(ctx context.Context) (string, string) {
+	uid, _ := ctx.Value("uid").(string)
+	name, _ := ctx.Value("name").(string)
+	return strings.TrimSpace(uid), strings.TrimSpace(name)
+}
+
+// mergeNonEmptyAnnex merges incoming attachment keys with existing ones without
+// dropping previously saved attachments when the caller submits an empty slice.
+func mergeNonEmptyAnnex(existing string, incoming []string) string {
+	seen := make(map[string]struct{})
+	merged := make([]string, 0, len(incoming)+2)
+	add := func(raw string) {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			return
+		}
+		if _, exists := seen[v]; exists {
+			return
+		}
+		seen[v] = struct{}{}
+		merged = append(merged, v)
+	}
+	for _, item := range strings.Split(existing, ",") {
+		add(item)
+	}
+	for _, item := range incoming {
+		add(item)
+	}
+	return strings.Join(merged, ",")
 }

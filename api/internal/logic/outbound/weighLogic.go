@@ -96,7 +96,9 @@ func (l *WeighLogic) weigh(req *types.OutboundOrderWeighRequest) (resp *types.Ba
 			"status":        "已称重",
 			"is_weigh":      1,
 			"weighing_time": req.WeighingTime,
+			"updated_at":    time.Now().Unix(),
 		},
+		"$inc": bson.M{"revision_no": int64(1)},
 	}
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), set)
 	if err != nil {
@@ -113,10 +115,10 @@ func (l *WeighLogic) weigh(req *types.OutboundOrderWeighRequest) (resp *types.Ba
 	// 3.3.1 构建批量更新的过滤条件
 	var bulkWrites = make([]mongo.WriteModel, 0)
 	for _, one := range req.Materials {
-		filter := bson.D{{"material_id", one.MaterialId}, {"order_code", req.Code}}
+		filter := bson.D{{Key: "material_id", Value: one.MaterialId}, {Key: "order_code", Value: req.Code}}
 		update := bson.D{
 			{
-				"$set", bson.D{{"weight", one.Weight}},
+				Key: "$set", Value: bson.D{{Key: "weight", Value: one.Weight}},
 			},
 		}
 

@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"strings"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -163,7 +164,45 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 		return resp, nil
 	}
 
-	//4.修改货位状态
+	//4.货位状态修改为“删除”时，校验库存与未完结入库单引用
+	if strings.TrimSpace(req.Status) == "删除" {
+		invCount, invErr := l.svcCtx.InventoryModel.CountDocuments(l.ctx, bson.M{
+			"warehouse_bin_id": id.Hex(),
+			"$or": []bson.M{
+				{"available_quantity": bson.M{"$gt": 0}},
+				{"locked_quantity": bson.M{"$gt": 0}},
+				{"frozen_quantity": bson.M{"$gt": 0}},
+			},
+		})
+		if invErr != nil {
+			l.Errorf("查询货位[%s]库存引用: %v", req.Id, invErr)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if invCount > 0 {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "货位中仍存在在库/锁定/冻结库存，不能删除"
+			return resp, nil
+		}
+		inboundCount, inErr := l.svcCtx.InboundReceiptModel.CountDocuments(l.ctx, bson.M{
+			"status":                     bson.M{"$nin": []string{"入库完成", "作废"}},
+			"materials.warehouse_bin_id": id.Hex(),
+		})
+		if inErr != nil {
+			l.Errorf("查询货位[%s]未完结入库单引用: %v", req.Id, inErr)
+			resp.Code = http.StatusInternalServerError
+			resp.Msg = "服务器内部错误"
+			return resp, nil
+		}
+		if inboundCount > 0 {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "货位仍被未完结的入库单引用，不能删除"
+			return resp, nil
+		}
+	}
+
+	//5.修改货位状态
 	var update = bson.M{
 		"$set": bson.M{
 			"status": code.WarehouseBinStatusCode(req.Status),

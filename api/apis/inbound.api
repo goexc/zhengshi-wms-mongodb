@@ -60,7 +60,7 @@ type InboundMaterial {
 
 //入库单分页
 type InboundReceiptsRequest {
-    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
     Code string `form:"code,optional" validate:"omitempty" comment:"入库单号"`                                                                                                                           //入库单号
                                                                                                                                                                                                          //入库单状态

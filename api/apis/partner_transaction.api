@@ -1,0 +1,76 @@
+syntax = "v1"
+
+info (
+	title:   "供应商与承运商财务流水数据结构"
+	desc:    "供应商与承运商应付账款流水查询与手工记账数据结构"
+	version: "v1.0.0"
+)
+
+type SupplierTransactionPageRequest {
+	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	SupplierId string `form:"supplier_id,optional" validate:"required,mongodb" comment:"供应商"`
+}
+
+type CarrierTransactionPageRequest {
+	Page      int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size      int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	CarrierId string `form:"carrier_id,optional" validate:"required,mongodb" comment:"承运商"`
+}
+
+type PartnerTransaction {
+	Id              string  `json:"id"`
+	Code            string  `json:"code"`
+	PartnerId       string  `json:"partner_id"`
+	PartnerName     string  `json:"partner_name"`
+	Type            string  `json:"type"`
+	TransactionType string  `json:"transaction_type"`
+	Direction       string  `json:"direction"`
+	Status          string  `json:"status"`
+	SourceType      string  `json:"source_type"`
+	SourceId        string  `json:"source_id"`
+	SourceCode      string  `json:"source_code"`
+	Time            int64   `json:"time"`
+	Amount          float64 `json:"amount"`
+	Remark          string  `json:"remark"`
+	Annex           string  `json:"annex"`
+	CreatorName     string  `json:"creator_name"`
+	CreatedAt       int64   `json:"created_at"`
+}
+
+type PartnerTransactionPaginate {
+	Total          int64                `json:"total"`
+	PayableBalance float64              `json:"payable_balance"`
+	PrepaidBalance float64              `json:"prepaid_balance"`
+	List           []PartnerTransaction `json:"list"`
+}
+
+type PartnerTransactionsResponse {
+	Code int                        `json:"code"`
+	Msg  string                     `json:"msg"`
+	Data PartnerTransactionPaginate `json:"data"`
+}
+
+type SupplierTransactionAddRequest {
+	SupplierId      string   `json:"supplier_id,optional" validate:"required,mongodb" comment:"供应商"`
+	Time            int64    `json:"time,optional" validate:"required,gt=0" comment:"交易时间"`
+	TransactionType string   `json:"transaction_type,optional" validate:"required,oneof=opening_ap purchase_ap payment return_debit manual_adjustment" comment:"交易类型"`
+	Direction       string   `json:"direction,optional" validate:"omitempty,oneof=payable_increase payable_decrease" comment:"余额方向"`
+	IdempotencyKey  string   `json:"idempotency_key,optional" validate:"omitempty,lte=128" comment:"幂等键"`
+	Amount          float64  `json:"amount,optional" validate:"required,gt=0" comment:"交易金额"`
+	SourceCode      string   `json:"source_code,optional" validate:"omitempty,lte=64" comment:"关联单据号"`
+	Annex           []string `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`
+	Remark          string   `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+}
+
+type CarrierTransactionAddRequest {
+	CarrierId       string   `json:"carrier_id,optional" validate:"required,mongodb" comment:"承运商"`
+	Time            int64    `json:"time,optional" validate:"required,gt=0" comment:"交易时间"`
+	TransactionType string   `json:"transaction_type,optional" validate:"required,oneof=opening_ap freight_ap payment return_debit manual_adjustment" comment:"交易类型"`
+	Direction       string   `json:"direction,optional" validate:"omitempty,oneof=payable_increase payable_decrease" comment:"余额方向"`
+	IdempotencyKey  string   `json:"idempotency_key,optional" validate:"omitempty,lte=128" comment:"幂等键"`
+	Amount          float64  `json:"amount,optional" validate:"required,gt=0" comment:"交易金额"`
+	SourceCode      string   `json:"source_code,optional" validate:"omitempty,lte=64" comment:"关联单据号"`
+	Annex           []string `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`
+	Remark          string   `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+}

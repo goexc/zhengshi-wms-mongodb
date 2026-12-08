@@ -40,7 +40,7 @@ type PlanStatusRequest {
 
 //计划分页
 type PlansRequest {
-    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数""`
+    Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=50" comment:"条数"`
     Status string `form:"status,optional" validate:"omitempty,oneof=执行中 已完成" comment:"状态"`//状态
 }

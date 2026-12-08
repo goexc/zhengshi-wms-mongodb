@@ -110,14 +110,17 @@ func (l *PickLogic) pick(req *types.OutboundOrderPickRequest) (resp *types.BaseR
 
 	for _, material := range materials {
 		for _, inventory := range material.Inventorys {
-			inventoryId, _ := primitive.ObjectIDFromHex(inventory.InventoryId)
+			inventoryId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(inventory.InventoryId))
+			if idErr != nil {
+				return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库批次库存ID非法"}, nil
+			}
 			filter := bson.M{"_id": inventoryId, "material_id": material.MaterialId,
 				"locked_quantity":    bson.M{"$gte": inventory.ShipmentQuantity},
 				"available_quantity": bson.M{"$gte": inventory.ShipmentQuantity}}
 			update := bson.D{
-				{"$inc", bson.D{
-					{"locked_quantity", -inventory.ShipmentQuantity},
-					{"available_quantity", -inventory.ShipmentQuantity},
+				{Key: "$inc", Value: bson.D{
+					{Key: "locked_quantity", Value: -inventory.ShipmentQuantity},
+					{Key: "available_quantity", Value: -inventory.ShipmentQuantity},
 				}},
 			}
 
@@ -147,7 +150,9 @@ func (l *PickLogic) pick(req *types.OutboundOrderPickRequest) (resp *types.BaseR
 		"$set": bson.M{
 			"status":       "已拣货",
 			"picking_time": req.PickingTime,
+			"updated_at":   time.Now().Unix(),
 		},
+		"$inc": bson.M{"revision_no": int64(1)},
 	}
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {

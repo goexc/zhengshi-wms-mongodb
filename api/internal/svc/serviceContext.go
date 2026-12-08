@@ -8,6 +8,7 @@ import (
 	"github.com/aliyun/aliyun-oss-go-sdk/oss"
 	"github.com/casbin/casbin/v2"
 	redisadapter "github.com/casbin/redis-adapter/v3"
+	redigo "github.com/gomodule/redigo/redis"
 	"github.com/tencentyun/cos-go-sdk-v5"
 	"github.com/zeromicro/go-zero/core/stores/cache"
 	"github.com/zeromicro/go-zero/core/syncx"
@@ -61,6 +62,7 @@ type ServiceContext struct {
 	InventoryModel                   *mongo.Collection //库存
 	OutboundMaterialModel            *mongo.Collection //出库单批次出库记录
 	PlanModel                        *mongo.Collection //计划
+	AppVersionModel                  *mongo.Collection //移动端版本发布
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
@@ -109,6 +111,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		InventoryModel:                   db.Collection("inventory"),            //库存
 		OutboundMaterialModel:            db.Collection("outbound_material"),    //出库单物料
 		PlanModel:                        db.Collection("plan"),                 //计划
+		AppVersionModel:                  db.Collection("app_version"),          //移动端版本发布
 	}
 
 	//2.角色表添加索引
@@ -171,6 +174,18 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			Keys: bson.D{{"model", 1}, {"order_code", 1}},
 			Options: options.Index().
 				SetName("idx_outbound_material_model_order").
+				SetBackground(true),
+		},
+		{
+			Keys: bson.D{{"price", 1}, {"order_code", 1}},
+			Options: options.Index().
+				SetName("idx_outbound_material_price_order").
+				SetBackground(true),
+		},
+		{
+			Keys: bson.D{{"model", 1}, {"price", 1}, {"order_code", 1}},
+			Options: options.Index().
+				SetName("idx_outbound_material_model_price_order").
 				SetBackground(true),
 		},
 	}
@@ -382,6 +397,18 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if err = EnsureFinanceCatalog(ctx); err != nil {
 		panic(fmt.Sprintf("[Error]初始化客户财务目录:%s", err.Error()))
 	}
+	if err = EnsureAppVersionIndexes(context.Background(), ctx); err != nil {
+		panic(fmt.Sprintf("[Error]创建移动端版本索引:%s", err.Error()))
+	}
+	if err = EnsureAppVersionCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化移动端版本菜单与接口目录:%s", err.Error()))
+	}
+	if err = EnsurePartnerAndPlanCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化计划管理与伙伴财务目录:%s", err.Error()))
+	}
+	if err = EnsureCoreOperationalIndexes(context.Background(), ctx); err != nil {
+		panic(fmt.Sprintf("[Error]创建核心业务性能索引:%s", err.Error()))
+	}
 
 	return ctx
 }
@@ -399,10 +426,10 @@ func InitMongoDB(c config.Config) *mongo.Client {
 		PasswordSet:             true,
 	})
 
-	// 设置连接超时时间（默认为 30 秒）
+	// 设置连接超时时间
 	option.SetConnectTimeout(10 * time.Second)
-	// 设置 Socket 超时时间（默认为 30 秒）
-	option.SetSocketTimeout(10 * time.Second)
+	// 设置 Socket 超时时间（需不低于大集合建索引/聚合的 60s 上限，避免误断连）
+	option.SetSocketTimeout(60 * time.Second)
 
 	// 设置操作超时时间（默认为 30 秒）
 	option.SetMaxConnIdleTime(1 * time.Minute)
@@ -428,9 +455,32 @@ func InitMongoDB(c config.Config) *mongo.Client {
 func InitCasbin(c config.Config) *casbin.SyncedEnforcer {
 
 	//2.casbin初始化
-	//2.1 casbin 数据库连接
-	//adapter, err := gormadapter.NewAdapter("mysql", c.Casbin.MySQL)
-	adapter, err := redisadapter.NewAdapterWithPassword("tcp", c.Casbin.Redis, c.Casbin.Pass)
+	//2.1 casbin 数据库连接（使用连接池避免裸单连接断线后永久失效）
+	pool := &redigo.Pool{
+		MaxIdle:     5,
+		MaxActive:   32,
+		IdleTimeout: 3 * time.Minute,
+		Wait:        true,
+		Dial: func() (redigo.Conn, error) {
+			opts := []redigo.DialOption{
+				redigo.DialConnectTimeout(5 * time.Second),
+				redigo.DialReadTimeout(5 * time.Second),
+				redigo.DialWriteTimeout(5 * time.Second),
+			}
+			if c.Casbin.Pass != "" {
+				opts = append(opts, redigo.DialPassword(c.Casbin.Pass))
+			}
+			return redigo.Dial("tcp", c.Casbin.Redis, opts...)
+		},
+		TestOnBorrow: func(conn redigo.Conn, t time.Time) error {
+			if time.Since(t) < time.Minute {
+				return nil
+			}
+			_, err := conn.Do("PING")
+			return err
+		},
+	}
+	adapter, err := redisadapter.NewAdapterWithPool(pool)
 	if err != nil {
 		panic(fmt.Sprintf("casbin数据库连接：%s", err.Error()))
 	}
@@ -458,12 +508,16 @@ func InitOSS(c config.Config) *oss.Client {
 }
 
 func InitCos(c config.Config) *cos.Client {
-	u, _ := url.Parse(c.COS.EndPoint)
+	u, err := url.Parse(c.COS.EndPoint)
+	if err != nil {
+		panic("cos初始化失败:" + err.Error())
+	}
 	baseUrl := &cos.BaseURL{
 		BucketURL: u,
 	}
 
 	return cos.NewClient(baseUrl, &http.Client{
+		Timeout: 90 * time.Second,
 		Transport: &cos.AuthorizationTransport{
 			SecretID:  c.COS.SecretID,
 			SecretKey: c.COS.SecretKey,
@@ -482,7 +536,7 @@ func SystemInit(ctx *ServiceContext) {
 	switch res.Err() {
 	case nil:
 		if e := res.Decode(&sysi); e != nil {
-			panic(fmt.Sprintf("[Error]解析系统初始化数据:%s\n", res.Err().Error()))
+			panic(fmt.Sprintf("[Error]解析系统初始化数据:%s\n", e.Error()))
 		}
 	case mongo.ErrNoDocuments: //没有数据
 		_, e := ctx.SystemInitModel.InsertOne(context.Background(), bson.D{

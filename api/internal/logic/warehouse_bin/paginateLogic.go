@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -42,7 +43,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseBinsRequest) (resp *types.W
 	name := strings.TrimSpace(req.Name)
 	if name != "" {
 		//i 表示不区分大小写
-		regex := bson.M{"$regex": primitive.Regex{Pattern: ".*" + name + ".*", Options: "i"}}
+		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(name), Options: "i"}}
 		filter["name"] = regex
 	}
 	//1.3 查询指定编号的货位
@@ -202,6 +203,9 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseBinsRequest) (resp *types.W
 
 	pipeline := mongo.Pipeline{
 		matchStage,
+		sortStage,
+		skipStage,
+		limitStage,
 		lookupUserStage,
 		lookupWarehouseStage,
 		lookupWarehouseZoneStage,
@@ -211,9 +215,6 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseBinsRequest) (resp *types.W
 		unwindWarehouseZoneStage,
 		unwindWarehouseRackStage,
 		projectStage,
-		sortStage,
-		skipStage,
-		limitStage,
 	}
 
 	cur, err := l.svcCtx.WarehouseBinModel.Aggregate(l.ctx, pipeline)

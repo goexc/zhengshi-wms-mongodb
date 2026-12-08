@@ -9,8 +9,10 @@ import (
 
 	account "api/internal/handler/account"
 	api "api/internal/handler/api"
+	app_version "api/internal/handler/app_version"
 	auth "api/internal/handler/auth"
 	carrier "api/internal/handler/carrier"
+	carriertransaction "api/internal/handler/carrier/transaction"
 	company "api/internal/handler/company"
 	customer "api/internal/handler/customer"
 	customeracceptance "api/internal/handler/customer/acceptance"
@@ -28,6 +30,7 @@ import (
 	plan "api/internal/handler/plan"
 	role "api/internal/handler/role"
 	supplier "api/internal/handler/supplier"
+	suppliertransaction "api/internal/handler/supplier/transaction"
 	user "api/internal/handler/user"
 	warehouse "api/internal/handler/warehouse"
 	warehouse_bin "api/internal/handler/warehouse_bin"
@@ -110,6 +113,55 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
 		[]rest.Route{
 			{
+				// 移动端版本检测
+				Method:  http.MethodGet,
+				Path:    "/check",
+				Handler: app_version.CheckHandler(serverCtx),
+			},
+		},
+		rest.WithPrefix("/app/version"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 移动端版本分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: app_version.PaginateHandler(serverCtx),
+			},
+			{
+				// 新增移动端版本
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: app_version.AddHandler(serverCtx),
+			},
+			{
+				// 编辑移动端版本
+				Method:  http.MethodPut,
+				Path:    "/",
+				Handler: app_version.UpdateHandler(serverCtx),
+			},
+			{
+				// 删除移动端版本
+				Method:  http.MethodDelete,
+				Path:    "/",
+				Handler: app_version.RemoveHandler(serverCtx),
+			},
+			{
+				// 变更移动端版本状态
+				Method:  http.MethodPatch,
+				Path:    "/status",
+				Handler: app_version.StatusHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/app/version"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
 				// 登录
 				Method:  http.MethodPost,
 				Path:    "/login",
@@ -172,6 +224,25 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
 		[]rest.Route{
 			{
+				// 承运商财务流水分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: carriertransaction.PageHandler(serverCtx),
+			},
+			{
+				// 添加承运商财务流水
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: carriertransaction.AddHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/carrier/transaction"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
 				// 获取企业信息
 				Method:  http.MethodGet,
 				Path:    "/",
@@ -229,6 +300,98 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/customer"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 客户承兑分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: customeracceptance.PageHandler(serverCtx),
+			},
+			{
+				// 登记客户承兑
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: customeracceptance.AddHandler(serverCtx),
+			},
+			{
+				// 修改客户承兑
+				Method:  http.MethodPut,
+				Path:    "/",
+				Handler: customeracceptance.UpdateHandler(serverCtx),
+			},
+			{
+				// 客户承兑详情
+				Method:  http.MethodGet,
+				Path:    "/detail",
+				Handler: customeracceptance.DetailHandler(serverCtx),
+			},
+			{
+				// 可关联的客户回款
+				Method:  http.MethodGet,
+				Path:    "/payments",
+				Handler: customeracceptance.PaymentsHandler(serverCtx),
+			},
+			{
+				// 确认承兑兑付到账
+				Method:  http.MethodPost,
+				Path:    "/redeem",
+				Handler: customeracceptance.RedeemHandler(serverCtx),
+			},
+			{
+				// 撤销承兑兑付
+				Method:  http.MethodPost,
+				Path:    "/reverse",
+				Handler: customeracceptance.ReverseHandler(serverCtx),
+			},
+			{
+				// 作废客户承兑
+				Method:  http.MethodPost,
+				Path:    "/void",
+				Handler: customeracceptance.VoidHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/customer/acceptance"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 销售开票分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: customerinvoice.PageHandler(serverCtx),
+			},
+			{
+				// 登记销售开票
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: customerinvoice.AddHandler(serverCtx),
+			},
+			{
+				// 修改销售开票
+				Method:  http.MethodPut,
+				Path:    "/",
+				Handler: customerinvoice.UpdateHandler(serverCtx),
+			},
+			{
+				// 销售开票详情
+				Method:  http.MethodGet,
+				Path:    "/detail",
+				Handler: customerinvoice.DetailHandler(serverCtx),
+			},
+			{
+				// 作废销售开票
+				Method:  http.MethodPost,
+				Path:    "/void",
+				Handler: customerinvoice.VoidHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/customer/invoice"),
 	)
 
 	server.AddRoutes(
@@ -819,6 +982,25 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
 		[]rest.Route{
 			{
+				// 供应商财务流水分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: suppliertransaction.PageHandler(serverCtx),
+			},
+			{
+				// 添加供应商财务流水
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: suppliertransaction.AddHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/supplier/transaction"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
 				// 用户分页
 				Method:  http.MethodGet,
 				Path:    "/",
@@ -1018,96 +1200,4 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/warehouse_zone"),
 	)
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 客户承兑分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: customeracceptance.PageHandler(serverCtx),
-			},
-			{
-				// 登记客户承兑
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: customeracceptance.AddHandler(serverCtx),
-			},
-			{
-				// 修改客户承兑
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: customeracceptance.UpdateHandler(serverCtx),
-			},
-			{
-				// 客户承兑详情
-				Method:  http.MethodGet,
-				Path:    "/detail",
-				Handler: customeracceptance.DetailHandler(serverCtx),
-			},
-			{
-				// 可关联的客户回款
-				Method:  http.MethodGet,
-				Path:    "/payments",
-				Handler: customeracceptance.PaymentsHandler(serverCtx),
-			},
-			{
-				// 确认承兑兑付到账
-				Method:  http.MethodPost,
-				Path:    "/redeem",
-				Handler: customeracceptance.RedeemHandler(serverCtx),
-			},
-			{
-				// 撤销承兑兑付
-				Method:  http.MethodPost,
-				Path:    "/reverse",
-				Handler: customeracceptance.ReverseHandler(serverCtx),
-			},
-			{
-				// 作废客户承兑
-				Method:  http.MethodPost,
-				Path:    "/void",
-				Handler: customeracceptance.VoidHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/customer/acceptance"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 销售开票分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: customerinvoice.PageHandler(serverCtx),
-			},
-			{
-				// 登记销售开票
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: customerinvoice.AddHandler(serverCtx),
-			},
-			{
-				// 修改销售开票
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: customerinvoice.UpdateHandler(serverCtx),
-			},
-			{
-				// 销售开票详情
-				Method:  http.MethodGet,
-				Path:    "/detail",
-				Handler: customerinvoice.DetailHandler(serverCtx),
-			},
-			{
-				// 作废销售开票
-				Method:  http.MethodPost,
-				Path:    "/void",
-				Handler: customerinvoice.VoidHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/customer/invoice"),
-	)
-
 }
