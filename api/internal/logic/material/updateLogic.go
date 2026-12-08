@@ -36,13 +36,13 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]物料[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]物料[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
 	}
 
-	fmt.Println("物料id：", req.Id)
+	l.Info("物料id：", req.Id)
 
 	//1.物料编号是否占用，物料名称是否占用
 	var filter = bson.M{
@@ -55,7 +55,7 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 	case nil:
 		var one model.Material
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复物料:%s\n", err.Error())
+			l.Errorf("[Error]解析重复物料:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -66,17 +66,17 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 		return resp, nil
 	case mongo.ErrNoDocuments: //物料标号、名称未占用
 	default:
-		fmt.Printf("[Error]查询重复物料:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复物料:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	// 3.分类是否存在
-	fmt.Println("物料分类id:", req.CategoryId)
+	l.Info("物料分类id:", req.CategoryId)
 	categoryId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.CategoryId))
 	if err != nil {
-		fmt.Printf("[Error]物料分类[%s]id转换：%s\n", req.CategoryId, err.Error())
+		l.Errorf("[Error]物料分类[%s]id转换：%s", req.CategoryId, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择物料分类"
 		return resp, nil
@@ -87,7 +87,7 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&category); err != nil {
-			fmt.Printf("[Error]解析物料分类[%s]:%s\n", req.CategoryId, err.Error())
+			l.Errorf("[Error]解析物料分类[%s]:%s", req.CategoryId, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -104,7 +104,7 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 		resp.Msg = "物料分类不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询物料分类:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询物料分类:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -130,7 +130,7 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 	}
 	_, err = l.svcCtx.MaterialModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新物料[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新物料[%s]:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

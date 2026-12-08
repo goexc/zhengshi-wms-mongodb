@@ -67,11 +67,12 @@ func CustomerBalanceSnapshots(records []model.CustomerTransaction) (map[string]d
 
 func SplitCustomerNetBalance(net decimal.Decimal) (receivable, credit decimal.Decimal) {
 	tolerance := decimal.NewFromFloat(amountTolerance)
+	rounded := net.Round(6)
 	switch {
-	case net.GreaterThan(tolerance):
-		return net, decimal.Zero
-	case net.LessThan(tolerance.Neg()):
-		return decimal.Zero, net.Abs()
+	case rounded.GreaterThan(tolerance):
+		return rounded, decimal.Zero
+	case rounded.LessThan(tolerance.Neg()):
+		return decimal.Zero, rounded.Abs()
 	default:
 		return decimal.Zero, decimal.Zero
 	}

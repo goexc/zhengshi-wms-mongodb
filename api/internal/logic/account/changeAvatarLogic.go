@@ -2,7 +2,7 @@ package account
 
 import (
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -44,7 +44,7 @@ func (l *ChangeAvatarLogic) ChangeAvatar(req *types.ProfileAvatarRequest) (resp 
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(uid)
 	if err != nil {
-		fmt.Printf("[Error]个人[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]个人[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -62,7 +62,7 @@ func (l *ChangeAvatarLogic) ChangeAvatar(req *types.ProfileAvatarRequest) (resp 
 	switch singleRes.Err() {
 	case nil: //个人存在
 	case mongo.ErrNoDocuments: //个人不存在
-		fmt.Printf("[Error]个人[%s]不存在\n", uid)
+		l.Errorf("[Error]个人[%s]不存在", uid)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "个人不存在"
 		return resp, nil

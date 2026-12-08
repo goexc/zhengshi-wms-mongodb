@@ -3,7 +3,7 @@ package role
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -34,12 +34,17 @@ func (l *MenuDistributeLogic) MenuDistribute(req *types.RoleMenusRequest) (resp 
 	resp = new(types.BaseResponse)
 
 	//1.角色是否存在
-	role_id, _ := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	role_id, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "角色不存在"
+		return resp, nil
+	}
 	var filter bson.M
 	filter = bson.M{"_id": role_id}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询角色[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -53,20 +58,25 @@ func (l *MenuDistributeLogic) MenuDistribute(req *types.RoleMenusRequest) (resp 
 	//2.菜单是否存在
 	var menusId bson.A
 	for _, menuId := range req.MenusId {
-		mId, _ := primitive.ObjectIDFromHex(menuId)
+		mId, mErr := primitive.ObjectIDFromHex(strings.TrimSpace(menuId))
+		if mErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "菜单ID格式错误"
+			return resp, nil
+		}
 		menusId = append(menusId, mId)
 	}
-	fmt.Println("待查询菜单：", menusId)
+	l.Info("待查询菜单：", menusId)
 	filter = bson.M{"_id": bson.M{"$in": menusId}}
 	count, err = l.svcCtx.MenuModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询待绑定菜单id是否存在:%s\n", err.Error())
+		l.Errorf("[Error]查询待绑定菜单id是否存在:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 	if count != int64(len(req.MenusId)) {
-		fmt.Printf("[Error]待绑定菜单数：%d，可查询菜单数：%d\n", len(req.MenusId), count)
+		l.Errorf("[Error]待绑定菜单数：%d，可查询菜单数：%d", len(req.MenusId), count)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "部分菜单不存在"
 		return resp, nil
@@ -76,7 +86,7 @@ func (l *MenuDistributeLogic) MenuDistribute(req *types.RoleMenusRequest) (resp 
 	filter = bson.M{"role_id": role_id}
 	_, err = l.svcCtx.RoleMenuModel.DeleteMany(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]删除角色[%s]对应的菜单:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]删除角色[%s]对应的菜单:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -95,7 +105,7 @@ func (l *MenuDistributeLogic) MenuDistribute(req *types.RoleMenusRequest) (resp 
 
 	_, err = l.svcCtx.RoleMenuModel.InsertMany(l.ctx, docs)
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]绑定菜单列表:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]角色[%s]绑定菜单列表:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

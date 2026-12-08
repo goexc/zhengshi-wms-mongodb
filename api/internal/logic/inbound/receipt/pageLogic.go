@@ -3,7 +3,7 @@ package receipt
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -35,7 +35,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 	//1.筛选
 	var filter = bson.M{}
 	if strings.TrimSpace(req.Code) != "" {
-		fmt.Println("查询入库单编号：", req.Code)
+		l.Info("查询入库单编号：", req.Code)
 		filter["code"] = strings.TrimSpace(req.Code)
 	}
 
@@ -60,7 +60,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 
 	cur, err := l.svcCtx.InboundReceiptModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询入库单分页:%s\n", err.Error())
+		l.Errorf("[Error]查询入库单分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -69,7 +69,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 
 	var receipts = make([]model.InboundReceipt, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
-		fmt.Println("[Error]解析入库单分页：", err.Error())
+		l.Error("[Error]解析入库单分页：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -121,7 +121,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 
 	resp.Data.Total, err = l.svcCtx.InboundReceiptModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询入库单数量:%s\n", err.Error())
+		l.Errorf("[Error]查询入库单数量:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

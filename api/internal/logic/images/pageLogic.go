@@ -3,7 +3,7 @@ package images
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -54,7 +54,7 @@ func (l *PageLogic) Page(req *types.ImagesRequest) (resp *types.ImagesResponse, 
 	//2.查询分页
 	cur, err := l.svcCtx.ImageModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Printf("[Error]图片分页:%s\n", err.Error())
+		l.Errorf("[Error]图片分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -63,7 +63,7 @@ func (l *PageLogic) Page(req *types.ImagesRequest) (resp *types.ImagesResponse, 
 
 	var images = make([]model.Image, 0)
 	if err = cur.All(l.ctx, &images); err != nil {
-		fmt.Printf("[Error]解析图片分页:%s\n", err.Error())
+		l.Errorf("[Error]解析图片分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -79,7 +79,7 @@ func (l *PageLogic) Page(req *types.ImagesRequest) (resp *types.ImagesResponse, 
 	//3.统计总数
 	total, err := l.svcCtx.ImageModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]查询图片总数量：", err.Error())
+		l.Error("[Error]查询图片总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

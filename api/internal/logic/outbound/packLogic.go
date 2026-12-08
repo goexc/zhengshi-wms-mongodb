@@ -44,12 +44,12 @@ func (l *PackLogic) Pack(req *types.OutboundOrderPackRequest) (resp *types.BaseR
 	switch singleRes.Err() {
 	case nil: //出库单存在
 	case mongo.ErrNoDocuments: //出库单不存在
-		fmt.Printf("[Error]出库单[%s]不存在\n", req.Code)
+		l.Errorf("[Error]出库单[%s]不存在", req.Code)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "出库单不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询出库单[%s]:%s\n", req.Code, singleRes.Err().Error())
+		l.Errorf("[Error]查询出库单[%s]:%s", req.Code, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -57,7 +57,7 @@ func (l *PackLogic) Pack(req *types.OutboundOrderPackRequest) (resp *types.BaseR
 
 	var order model.OutboundOrder
 	if err = singleRes.Decode(&order); err != nil {
-		fmt.Printf("[Error]解析出库单[%s]:%s\n", req.Code, err.Error())
+		l.Errorf("[Error]解析出库单[%s]:%s", req.Code, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -96,7 +96,7 @@ func (l *PackLogic) Pack(req *types.OutboundOrderPackRequest) (resp *types.BaseR
 	}
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
-		fmt.Printf("[Error]更新出库单[%s]状态(已打包)：%s\n", req.Code, err.Error())
+		l.Errorf("[Error]更新出库单[%s]状态(已打包)：%s", req.Code, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

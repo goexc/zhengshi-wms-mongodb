@@ -121,7 +121,10 @@ func ApplyBalanceDelta(ctx context.Context, svcCtx *svc.ServiceContext, customer
 		bson.D{{"$ifNull", bson.A{"$receivable_balance", 0}}},
 		bson.D{{"$ifNull", bson.A{"$credit_balance", 0}}},
 	}}}
-	netAfter := bson.D{{"$add", bson.A{netBefore, delta}}}
+	netAfter := bson.D{{"$round", bson.A{
+		bson.D{{"$add", bson.A{netBefore, delta}}},
+		6,
+	}}}
 	update := mongo.Pipeline{
 		bson.D{{"$set", bson.D{
 			{"receivable_balance", bson.D{{"$cond", bson.A{

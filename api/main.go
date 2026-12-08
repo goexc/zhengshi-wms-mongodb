@@ -11,7 +11,7 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
+
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest"
@@ -196,7 +196,7 @@ func main() {
 		}
 	})
 
-	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)
+	logx.Infof("Starting server at %s:%d...", c.Host, c.Port)
 	server.StartWithOpts(func(svr *http.Server) {
 		svr.WriteTimeout = 10 * time.Minute
 	})

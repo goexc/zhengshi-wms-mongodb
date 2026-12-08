@@ -3,7 +3,7 @@ package material
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -47,7 +47,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 		//查询分类及其子类
 		categorys := l.getSubCategorys(req.CategoryId)
 		categorys = append(categorys, req.CategoryId)
-		fmt.Println("分类及其子类：", categorys)
+		l.Info("分类及其子类：", categorys)
 
 		filter["category_id"] = bson.M{"$in": categorys}
 	}
@@ -81,7 +81,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 	//2.查询分页
 	cur, err := l.svcCtx.MaterialModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Printf("[Error]物料分页:%s\n", err.Error())
+		l.Errorf("[Error]物料分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -90,7 +90,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 
 	var materials []model.Material
 	if err = cur.All(l.ctx, &materials); err != nil {
-		fmt.Printf("[Error]解析物料分页:%s\n", err.Error())
+		l.Errorf("[Error]解析物料分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -99,7 +99,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 	//3.统计总数
 	total, err := l.svcCtx.MaterialModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]物料总数量：", err.Error())
+		l.Error("[Error]物料总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -116,7 +116,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 		"source_valid": bson.M{"$ne": false},
 	})
 	if err != nil {
-		fmt.Printf("[Error]查询物料列表单价:%s\n", err.Error())
+		l.Errorf("[Error]查询物料列表单价:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -125,7 +125,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 
 	var prices []model.MaterialPrice
 	if err = cur.All(l.ctx, &prices); err != nil {
-		fmt.Printf("[Error]解析物料单价分页:%s\n", err.Error())
+		l.Errorf("[Error]解析物料单价分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -180,7 +180,7 @@ func (l *ListLogic) List(req *types.MaterialsRequest) (resp *types.MaterialsResp
 func (l *ListLogic) getSubCategorys(parentId string) (subIds []string) {
 	cur, err := l.svcCtx.MaterialCategoryModel.Find(l.ctx, bson.M{})
 	if err != nil {
-		fmt.Printf("[Error]查询物料分类:%s\n", err.Error())
+		l.Errorf("[Error]查询物料分类:%s", err.Error())
 		return nil
 	}
 
@@ -188,7 +188,7 @@ func (l *ListLogic) getSubCategorys(parentId string) (subIds []string) {
 
 	var categorys []model.MaterialCategory
 	if err = cur.All(l.ctx, &categorys); err != nil {
-		fmt.Println("[Error]解析物料分类列表：", err.Error())
+		l.Error("[Error]解析物料分类列表：", err.Error())
 		return nil
 	}
 

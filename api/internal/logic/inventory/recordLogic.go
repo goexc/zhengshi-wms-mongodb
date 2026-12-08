@@ -3,7 +3,7 @@ package inventory
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -90,7 +90,7 @@ func (l *RecordLogic) Record(req *types.InventorysRequest) (resp *types.Inventor
 
 	var inventorys = make([]model.Inventory, 0)
 	if err = cur.All(l.ctx, &inventorys); err != nil {
-		fmt.Printf("[Error]解析库存分页:%s\n", err.Error())
+		l.Errorf("[Error]解析库存分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -98,7 +98,7 @@ func (l *RecordLogic) Record(req *types.InventorysRequest) (resp *types.Inventor
 
 	count, err := l.svcCtx.InventoryModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询库存分页:%s\n", err.Error())
+		l.Errorf("[Error]查询库存分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

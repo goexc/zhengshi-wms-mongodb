@@ -251,19 +251,9 @@ func allocateFastStock(inventories []model.Inventory, materialId string, quantit
 	return allocations, remaining
 }
 
-// fastDeductFilter 只在扣减后仍不侵占锁定、冻结数量时命中，与出库确认的锁库口径一致。
+// fastDeductFilter 只在扣减后仍不侵占锁定、冻结数量时命中，与出库确认的锁库口径及容差一致。
 func fastDeductFilter(inventoryId primitive.ObjectID, materialId string, take float64) bson.M {
-	return bson.M{
-		"_id":         inventoryId,
-		"material_id": materialId,
-		"$expr": bson.M{"$gte": bson.A{
-			bson.M{"$subtract": bson.A{"$available_quantity", bson.M{"$add": bson.A{
-				bson.M{"$ifNull": bson.A{"$locked_quantity", 0}},
-				bson.M{"$ifNull": bson.A{"$frozen_quantity", 0}},
-			}}}},
-			take,
-		}},
-	}
+	return inventoryAllocatableFilter(inventoryId, materialId, take)
 }
 
 // fastDeparture 在事务内执行。数据库故障返回 error，由 WithTransaction 判断是否重试；
@@ -411,7 +401,7 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 			}
 			bulkWrite := mongo.NewUpdateOneModel()
 			bulkWrite.SetFilter(fastDeductFilter(inventoryId, line.MaterialId, allocation.ShipmentQuantity))
-			bulkWrite.SetUpdate(bson.M{"$inc": bson.M{"available_quantity": -allocation.ShipmentQuantity}})
+			bulkWrite.SetUpdate(inventoryFastDeductUpdate(allocation.ShipmentQuantity))
 			bulkWrites = append(bulkWrites, bulkWrite)
 		}
 

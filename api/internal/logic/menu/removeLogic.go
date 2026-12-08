@@ -2,7 +2,7 @@ package menu
 
 import (
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -35,7 +35,7 @@ func (l *RemoveLogic) Remove(req *types.MenuRemoveRequest) (resp *types.BaseResp
 	// 1.参数解析
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]解析菜单id：%s\n", err.Error())
+		l.Errorf("[Error]解析菜单id：%s", err.Error())
 		resp.Msg = "参数错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -47,7 +47,7 @@ func (l *RemoveLogic) Remove(req *types.MenuRemoveRequest) (resp *types.BaseResp
 	}
 	count, err := l.svcCtx.MenuModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]统计子菜单:%s\n", err.Error())
+		l.Errorf("[Error]统计子菜单:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -71,7 +71,7 @@ func (l *RemoveLogic) Remove(req *types.MenuRemoveRequest) (resp *types.BaseResp
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询菜单：%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询菜单：%s", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

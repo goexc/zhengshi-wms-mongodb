@@ -3,7 +3,7 @@ package role
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -47,7 +47,7 @@ func (l *ListLogic) List(req *types.RoleListRequest) (resp *types.RoleListRespon
 	var opt = options.Find().SetSort(bson.M{"created_at": 1})
 	cur, err := l.svcCtx.RoleModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询角色列表:%s\n", err.Error())
+		l.Errorf("[Error]查询角色列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -56,7 +56,7 @@ func (l *ListLogic) List(req *types.RoleListRequest) (resp *types.RoleListRespon
 
 	var roles []model.Role
 	if err = cur.All(l.ctx, &roles); err != nil {
-		fmt.Println("[Error]解析角色列表：", err.Error())
+		l.Error("[Error]解析角色列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

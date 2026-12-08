@@ -3,11 +3,12 @@ package plan
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
+	"strings"
 
 	"api/internal/svc"
 	"api/internal/types"
@@ -33,7 +34,12 @@ func (l *StatusLogic) Status(req *types.PlanStatusRequest) (resp *types.BaseResp
 	resp = new(types.BaseResponse)
 
 	//1.查询并修改计划的状态
-	planId, _ := primitive.ObjectIDFromHex(req.Id)
+	planId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "计划不存在"
+		return resp, nil
+	}
 	var update = bson.M{"$set": bson.M{
 		"status": req.Status,
 	}}
@@ -42,12 +48,12 @@ func (l *StatusLogic) Status(req *types.PlanStatusRequest) (resp *types.BaseResp
 	switch err = singleRes.Err(); {
 	case err == nil: //计划存在
 	case errors.Is(err, mongo.ErrNoDocuments): //计划不存在
-		fmt.Printf("[Error]计划[%s]不存在\n", req.Id)
+		l.Errorf("[Error]计划[%s]不存在", req.Id)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "计划不存在"
 		return resp, nil
 	default: //其他错误
-		fmt.Printf("[Error]查询并修改计划[%s]状态:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询并修改计划[%s]状态:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

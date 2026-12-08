@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -60,7 +60,7 @@ func (l *ListLogic) List(req *types.WarehouseZoneListRequest) (resp *types.Wareh
 	if strings.TrimSpace(req.WarehouseId) != "" {
 		warehouseId, e := primitive.ObjectIDFromHex(req.WarehouseId)
 		if e != nil {
-			fmt.Printf("[Error]仓库错误[%s]:%s\n", req.WarehouseId, e.Error())
+			l.Errorf("[Error]仓库错误[%s]:%s", req.WarehouseId, e.Error())
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "请选择可用仓库"
 			return resp, nil
@@ -150,7 +150,7 @@ func (l *ListLogic) List(req *types.WarehouseZoneListRequest) (resp *types.Wareh
 
 	cur, err := l.svcCtx.WarehouseZoneModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询库区列表:%s\n", err.Error())
+		l.Errorf("[Error]查询库区列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -159,7 +159,7 @@ func (l *ListLogic) List(req *types.WarehouseZoneListRequest) (resp *types.Wareh
 
 	var zones []model.WarehouseZone
 	if err = cur.All(l.ctx, &zones); err != nil {
-		fmt.Println("[Error]解析库区列表：", err.Error())
+		l.Error("[Error]解析库区列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

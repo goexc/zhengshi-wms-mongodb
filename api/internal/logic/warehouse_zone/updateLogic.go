@@ -38,7 +38,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 	//1.库区是否存在
 	zoneId, err := primitive.ObjectIDFromHex(req.Id)
 	if err != nil {
-		fmt.Printf("[Error]库区[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]库区[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择库区"
 		return resp, nil
@@ -53,7 +53,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 	switch singleRes.Err() {
 	case nil: //库区存在
 		if err = singleRes.Decode(&zone); err != nil {
-			fmt.Printf("[Error]解析重复库区:%s\n", err.Error())
+			l.Errorf("[Error]解析重复库区:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -72,7 +72,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 		resp.Msg = "库区不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询库区[%s]:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("[Error]查询库区[%s]:%s", req.Id, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -89,7 +89,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 	case nil:
 		var warehouse model.Warehouse
 		if err = warehouseRes.Decode(&warehouse); err != nil {
-			fmt.Printf("[Error]解析仓库[%s]:%s\n", zone.WarehouseId.Hex(), err.Error())
+			l.Errorf("[Error]解析仓库[%s]:%s", zone.WarehouseId.Hex(), err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -107,7 +107,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 		resp.Msg = "仓库不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询仓库[%s]：%s\n", zone.WarehouseId.Hex(), warehouseRes.Err().Error())
+		l.Errorf("[Error]查询仓库[%s]：%s", zone.WarehouseId.Hex(), warehouseRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -121,15 +121,15 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 			{"code": strings.TrimSpace(req.Code)},
 		},
 		"warehouse_id": zone.WarehouseId,
-		"_id":    bson.M{"$ne": zoneId},
-		"status": bson.M{"$ne": code.WarehouseZoneStatusCode("删除")},
+		"_id":          bson.M{"$ne": zoneId},
+		"status":       bson.M{"$ne": code.WarehouseZoneStatusCode("删除")},
 	}
 	singleRes = l.svcCtx.WarehouseZoneModel.FindOne(l.ctx, filter)
 	switch singleRes.Err() {
 	case nil:
 		var one model.WarehouseZone
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复库区:%s\n", err.Error())
+			l.Errorf("[Error]解析重复库区:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -147,7 +147,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 		return resp, nil
 	case mongo.ErrNoDocuments: //库区未占用
 	default:
-		fmt.Printf("[Error]查询重复库区:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复库区:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -170,7 +170,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseZoneRequest) (resp *types.BaseR
 
 	_, err = l.svcCtx.WarehouseZoneModel.UpdateByID(l.ctx, zoneId, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新库区[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新库区[%s]信息：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

@@ -3,7 +3,7 @@ package material
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"net/http"
 	"strings"
 
@@ -60,7 +60,7 @@ func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (r
 
 	total, err := l.svcCtx.CustomerMaterialDeliveryModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询客户新增物料数量失败:%s\n", err.Error())
+		l.Errorf("[Error]查询客户新增物料数量失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -72,7 +72,7 @@ func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (r
 		SetLimit(req.Size)
 	cur, err := l.svcCtx.CustomerMaterialDeliveryModel.Find(l.ctx, filter, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询客户新增物料失败:%s\n", err.Error())
+		l.Errorf("[Error]查询客户新增物料失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -81,7 +81,7 @@ func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (r
 
 	var deliveries []model.CustomerMaterialDelivery
 	if err = cur.All(l.ctx, &deliveries); err != nil {
-		fmt.Printf("[Error]解析客户新增物料失败:%s\n", err.Error())
+		l.Errorf("[Error]解析客户新增物料失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

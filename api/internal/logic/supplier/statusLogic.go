@@ -2,7 +2,7 @@ package supplier
 
 import (
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -34,7 +34,7 @@ func (l *StatusLogic) Status(req *types.SupplierStatusRequest) (resp *types.Base
 	//1.供应商是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]供应商[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]供应商[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "供应商参数错误"
 		return resp, nil
@@ -43,7 +43,7 @@ func (l *StatusLogic) Status(req *types.SupplierStatusRequest) (resp *types.Base
 	filter := bson.M{"_id": id, "status": bson.M{"$ne": "删除"}}
 	count, err := l.svcCtx.SupplierModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询供应商[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询供应商[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -62,7 +62,7 @@ func (l *StatusLogic) Status(req *types.SupplierStatusRequest) (resp *types.Base
 	}
 	_, err = l.svcCtx.SupplierModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]修改供应商[%s]状态：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]修改供应商[%s]状态：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

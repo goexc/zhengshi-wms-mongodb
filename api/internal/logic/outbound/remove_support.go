@@ -409,15 +409,10 @@ func applyRemovalPlan(ctx context.Context, svcCtx *svc.ServiceContext, plan *rem
 		if inventory.WarehouseId != "" {
 			filter["warehouse_id"] = inventory.WarehouseId
 		}
-		inc := bson.M{}
 		if change.Release > 0 {
-			filter["locked_quantity"] = bson.M{"$gte": change.Release}
-			inc["locked_quantity"] = -change.Release
+			filter["locked_quantity"] = bson.M{"$gte": inventoryReleaseMinThreshold(change.Release)}
 		}
-		if change.Restore > 0 {
-			inc["available_quantity"] = change.Restore
-		}
-		updated, e := svcCtx.InventoryModel.UpdateOne(ctx, filter, bson.M{"$inc": inc})
+		updated, e := svcCtx.InventoryModel.UpdateOne(ctx, filter, inventoryRemoveUpdate(change.Release, change.Restore))
 		if e != nil {
 			return e
 		}

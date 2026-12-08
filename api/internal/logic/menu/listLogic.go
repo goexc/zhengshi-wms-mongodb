@@ -5,7 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"context"
-	"fmt"
+
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -34,7 +34,7 @@ func (l *ListLogic) List() (resp *types.MenusResponse, err error) {
 	option := options.Find().SetSort(bson.M{"sort_id": 1})
 	cur, err := l.svcCtx.MenuModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Println("[Error]查询菜单列表：", err.Error())
+		l.Error("[Error]查询菜单列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -43,7 +43,7 @@ func (l *ListLogic) List() (resp *types.MenusResponse, err error) {
 
 	var menus []model.Menu
 	if err = cur.All(l.ctx, &menus); err != nil {
-		fmt.Println("[Error]解析菜单列表：", err.Error())
+		l.Error("[Error]解析菜单列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

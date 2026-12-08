@@ -8,7 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -17,7 +17,6 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 	"net/http"
 	"strings"
-	"time"
 
 	"api/internal/svc"
 	"api/internal/types"
@@ -47,7 +46,7 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 
 	customerId, err := primitive.ObjectIDFromHex(req.CustomerId)
 	if err != nil {
-		fmt.Printf("[Error]客户id[%s]格式错误：%s\n", req.CustomerId, err.Error())
+		l.Errorf("[Error]客户id[%s]格式错误：%s", req.CustomerId, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "客户不存在"
 		return resp, nil
@@ -58,14 +57,14 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&customer); err != nil {
-			fmt.Printf("[Error]解析客户信息:%s\n", err.Error())
+			l.Errorf("[Error]解析客户信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
 		}
 
 	case mongo.ErrNoDocuments: //客户不存在
-		fmt.Printf("[Error]客户[%s]不存在\n", req.CustomerId)
+		l.Errorf("[Error]客户[%s]不存在", req.CustomerId)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "客户不存在"
 		return resp, nil
@@ -94,7 +93,7 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 
 	session, err := l.svcCtx.DBClient.StartSession()
 	if err != nil {
-		fmt.Printf("[Error]添加客户[%s]交易记录：创建事务失败:%s\n", customer.Name, err.Error())
+		l.Errorf("[Error]添加客户[%s]交易记录：创建事务失败:%s", customer.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -106,10 +105,12 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 		idempotencyKey = financeCode.IdempotencyKey(financeCode.SourceTypeManualAdjustment, primitive.NewObjectID().Hex())
 	}
 
+	creatorID, _ := l.ctx.Value("uid").(string)
+	creatorName, _ := l.ctx.Value("name").(string)
 	postRequest := customerfinance.PostTransactionRequest{
 		TransactionType: transactionType,
 		Status:          financeCode.TransactionStatusConfirmed,
-		Code:            fmt.Sprintf("CT-%s-%d", time.Now().Format("20060102-15-04-05"), time.Now().UnixMilli()%1000),
+		Code:            financeCode.NextCustomerTransactionCode(),
 		SourceType:      financeCode.SourceTypeManualAdjustment,
 		SourceId:        idempotencyKey,
 		IdempotencyKey:  idempotencyKey,
@@ -120,8 +121,8 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 		Annex:           strings.Join(req.Annex, ","),
 		Remark:          strings.TrimSpace(req.Remark),
 		Time:            req.Time,
-		Creator:         l.ctx.Value("uid").(string),
-		CreatorName:     l.ctx.Value("name").(string),
+		Creator:         creatorID,
+		CreatorName:     creatorName,
 	}
 	_, err = session.WithTransaction(l.ctx, func(dbCtx mongo.SessionContext) (interface{}, error) {
 		return customerfinance.PostTransaction(dbCtx, l.svcCtx, postRequest)
@@ -136,7 +137,7 @@ func (l *AddLogic) Add(req *types.CustomerTransactionAddRequest) (resp *types.Ba
 		}
 	}
 	if err != nil {
-		fmt.Printf("[Error]添加客户[%s]交易记录:%s\n", customer.Name, err.Error())
+		l.Errorf("[Error]添加客户[%s]交易记录:%s", customer.Name, err.Error())
 		if msg, isBusiness := customerfinance.IsBusinessError(err); isBusiness {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = msg

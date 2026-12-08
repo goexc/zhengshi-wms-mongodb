@@ -52,7 +52,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 	opt := options.Find().SetSort(bson.M{"created_at": -1}).SetLimit(req.Size).SetSkip((req.Page - 1) * req.Size)
 	cur, err := l.svcCtx.UserModel.Find(l.ctx, filter, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询api列表:%s\n", err.Error())
+		l.Errorf("[Error]查询api列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -61,7 +61,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 
 	var users []model.User
 	if err = cur.All(l.ctx, &users); err != nil {
-		fmt.Printf("[Error]解析用户列表:%s\n", err.Error())
+		l.Errorf("[Error]解析用户列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -69,7 +69,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 
 	count, err := l.svcCtx.UserModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询用户列表:%s\n", err.Error())
+		l.Errorf("[Error]查询用户列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -94,7 +94,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 	for id := range rolesIdStr {
 		roleId, e := primitive.ObjectIDFromHex(strings.TrimSpace(id))
 		if e != nil {
-			fmt.Printf("[Error]解析角色id[%s]：%s\n", id, e.Error())
+			l.Errorf("[Error]解析角色id[%s]：%s", id, e.Error())
 			resp.Msg = "角色参数错误"
 			resp.Code = http.StatusBadRequest
 			return resp, nil
@@ -105,7 +105,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 	var roleFilter = bson.M{"_id": bson.M{"$in": rolesId}}
 	cur, err = l.svcCtx.RoleModel.Find(l.ctx, roleFilter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色列表:%s\n", err.Error())
+		l.Errorf("[Error]查询角色列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -116,7 +116,7 @@ func (l *PaginateLogic) Paginate(req *types.UsersRequest) (resp *types.UsersResp
 	for cur.Next(l.ctx) {
 		var one model.Role
 		if err = cur.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析角色:%s\n", err.Error())
+			l.Errorf("[Error]解析角色:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务内部错误"
 			return resp, nil

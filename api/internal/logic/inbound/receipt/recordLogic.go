@@ -3,12 +3,13 @@ package receipt
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
+	"strings"
 
 	"api/internal/svc"
 	"api/internal/types"
@@ -34,7 +35,12 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 	resp = new(types.InboundReceivedRecordsResponse)
 
 	//1.入库单是否存在
-	receiptId, _ := primitive.ObjectIDFromHex(req.InboundReceiptId)
+	receiptId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.InboundReceiptId))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "入库单不存在"
+		return resp, nil
+	}
 	var receipt model.InboundReceipt
 
 	//1.入库单号是否存在
@@ -43,7 +49,7 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&receipt); err != nil {
-			fmt.Printf("[Error]解析入库单:%s\n", err.Error())
+			l.Errorf("[Error]解析入库单:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -54,7 +60,7 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 		resp.Msg = "入库单不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询入库单:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询入库单:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -65,7 +71,7 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 	opts := options.Find().SetSort(bson.M{"receiving_date": 1})
 	cur, err := l.svcCtx.InboundReceiptReceiveModel.Find(l.ctx, filter, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询批次入库记录:%s\n", err.Error())
+		l.Errorf("[Error]查询批次入库记录:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -74,13 +80,13 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 
 	var records = make([]model.InboundReceive, 0)
 	if err = cur.All(l.ctx, &records); err != nil {
-		fmt.Println("[Error]解析批次入库记录：", err.Error())
+		l.Error("[Error]解析批次入库记录：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	fmt.Println("批次入库记录数量：", len(records))
+	l.Info("批次入库记录数量：", len(records))
 
 	var list = make([]types.InboundReceivedRecord, 0)
 	for _, record := range records {

@@ -38,7 +38,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 	//1.货架是否存在
 	id, err := primitive.ObjectIDFromHex(req.Id)
 	if err != nil {
-		fmt.Printf("[Error]货架[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]货架[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择货架"
 		return resp, nil
@@ -53,7 +53,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 	switch singleRes.Err() {
 	case nil: //货架存在
 		if err = singleRes.Decode(&rack); err != nil {
-			fmt.Printf("[Error]解析重复货架:%s\n", err.Error())
+			l.Errorf("[Error]解析重复货架:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -64,7 +64,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 		resp.Msg = "货架不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询货架[%s]:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("[Error]查询货架[%s]:%s", req.Id, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -81,7 +81,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 	switch zoneRes.Err() {
 	case nil:
 		if err = zoneRes.Decode(&zone); err != nil {
-			fmt.Printf("[Error]解析库区[%s]:%s\n", rack.WarehouseZoneId, err.Error())
+			l.Errorf("[Error]解析库区[%s]:%s", rack.WarehouseZoneId, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -99,7 +99,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 		resp.Msg = "所属库区不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询库区[%s]：%s\n", rack.WarehouseZoneId.Hex(), zoneRes.Err().Error())
+		l.Errorf("[Error]查询库区[%s]：%s", rack.WarehouseZoneId.Hex(), zoneRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -116,7 +116,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 	case nil:
 		var warehouse model.Warehouse
 		if err = warehouseRes.Decode(&warehouse); err != nil {
-			fmt.Printf("[Error]解析仓库[%s]:%s\n", zone.WarehouseId.Hex(), err.Error())
+			l.Errorf("[Error]解析仓库[%s]:%s", zone.WarehouseId.Hex(), err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -134,7 +134,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 		resp.Msg = "所属仓库不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询仓库[%s]：%s\n", zone.WarehouseId.Hex(), warehouseRes.Err().Error())
+		l.Errorf("[Error]查询仓库[%s]：%s", zone.WarehouseId.Hex(), warehouseRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -148,15 +148,15 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 			{"code": strings.TrimSpace(req.Code)},
 		},
 		"warehouse_zone_id": zone.Id,
-		"_id":    bson.M{"$ne": rack.Id},
-		"status": bson.M{"$ne": code.WarehouseRackStatusCode("删除")},
+		"_id":               bson.M{"$ne": rack.Id},
+		"status":            bson.M{"$ne": code.WarehouseRackStatusCode("删除")},
 	}
 	singleRes = l.svcCtx.WarehouseRackModel.FindOne(l.ctx, filter)
 	switch singleRes.Err() {
 	case nil:
 		var one model.WarehouseRack
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复货架:%s\n", err.Error())
+			l.Errorf("[Error]解析重复货架:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -174,7 +174,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 		return resp, nil
 	case mongo.ErrNoDocuments: //货架未占用
 	default:
-		fmt.Printf("[Error]查询重复货架[%s][%s]:%s\n", req.Name, req.Code, singleRes.Err().Error())
+		l.Errorf("[Error]查询重复货架[%s][%s]:%s", req.Name, req.Code, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -198,7 +198,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRackRequest) (resp *types.BaseR
 
 	_, err = l.svcCtx.WarehouseRackModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新货架[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新货架[%s]信息：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -65,7 +65,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseRacksRequest) (resp *types.
 	if strings.TrimSpace(req.WarehouseId) != "" {
 		warehouseId, e := primitive.ObjectIDFromHex(req.WarehouseId)
 		if e != nil {
-			fmt.Printf("[Error]仓库错误[%s]:%s\n", req.WarehouseId, e.Error())
+			l.Errorf("[Error]仓库错误[%s]:%s", req.WarehouseId, e.Error())
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "请选择可用仓库"
 			return resp, nil
@@ -76,7 +76,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseRacksRequest) (resp *types.
 	if strings.TrimSpace(req.WarehouseZoneId) != "" {
 		zoneId, e := primitive.ObjectIDFromHex(req.WarehouseZoneId)
 		if e != nil {
-			fmt.Printf("[Error]库区错误[%s]:%s\n", req.WarehouseZoneId, e.Error())
+			l.Errorf("[Error]库区错误[%s]:%s", req.WarehouseZoneId, e.Error())
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "请选择可用库区"
 			return resp, nil
@@ -193,7 +193,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseRacksRequest) (resp *types.
 
 	cur, err := l.svcCtx.WarehouseRackModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询货架列表:%s\n", err.Error())
+		l.Errorf("[Error]查询货架列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -202,7 +202,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseRacksRequest) (resp *types.
 
 	var racks []model.WarehouseRack
 	if err = cur.All(l.ctx, &racks); err != nil {
-		fmt.Println("[Error]解析货架列表：", err.Error())
+		l.Error("[Error]解析货架列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -211,7 +211,7 @@ func (l *PaginateLogic) Paginate(req *types.WarehouseRacksRequest) (resp *types.
 	//2.货架总数量
 	total, err := l.svcCtx.WarehouseRackModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]货架总数量：", err.Error())
+		l.Error("[Error]货架总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

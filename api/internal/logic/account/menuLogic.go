@@ -3,7 +3,7 @@ package account
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -44,7 +44,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 	// 1.账号是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]角色[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -53,7 +53,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 	var filter = bson.M{"_id": id}
 	count, err := l.svcCtx.UserModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询账号[%s]:%s\n", uid, err.Error())
+		l.Errorf("[Error]查询账号[%s]:%s", uid, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -97,7 +97,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 		filter = bson.M{"role_id": bson.M{"$in": rolesId}}
 		cur, err = l.svcCtx.RoleMenuModel.Find(l.ctx, filter)
 		if err != nil {
-			fmt.Println("[Error]查询角色菜单列表：", err.Error())
+			l.Error("[Error]查询角色菜单列表：", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -106,7 +106,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 
 		var rms []model.RoleMenu
 		if err = cur.All(l.ctx, &rms); err != nil {
-			fmt.Println("[Error]解析角色菜单列表：", err.Error())
+			l.Error("[Error]解析角色菜单列表：", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -132,7 +132,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 	//cur, err = l.svcCtx.MenuModel.Find(l.ctx, filter, option)
 	cur, err = l.svcCtx.MenuModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]查询菜单列表：", err.Error())
+		l.Error("[Error]查询菜单列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -141,13 +141,13 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 
 	var menus []model.Menu
 	if err = cur.All(l.ctx, &menus); err != nil {
-		fmt.Println("[Error]解析菜单列表：", err.Error())
+		l.Error("[Error]解析菜单列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	fmt.Println("菜单数量：", len(menus))
+	l.Info("菜单数量：", len(menus))
 
 	//5.菜单分组
 	var list = make([]types.Menu, 0)
@@ -181,7 +181,7 @@ func (l *MenuLogic) Menu() (resp *types.AccountPermsResponse, err error) {
 				Perms: one.Perms,
 			})
 		default:
-			fmt.Printf("未知菜单类型：%#v\n", one)
+			l.Infof("未知菜单类型：%#v", one)
 		}
 	}
 

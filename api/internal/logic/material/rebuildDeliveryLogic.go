@@ -6,7 +6,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"context"
-	"fmt"
+
 	"net/http"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -31,7 +31,7 @@ func (l *RebuildDeliveryLogic) RebuildDelivery() (resp *types.MaterialDeliveryRe
 
 	task, created, err := materialdelivery.EnqueueRebuildTask(l.ctx, l.svcCtx, contextString(l.ctx, "uid"), contextString(l.ctx, "name"))
 	if err != nil {
-		fmt.Printf("[Error]创建客户物料首次交付重建任务:%s\n", err.Error())
+		l.Errorf("[Error]创建客户物料首次交付重建任务:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "创建客户物料首次交付重建任务失败"
 		return resp, nil

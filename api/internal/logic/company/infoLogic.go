@@ -3,7 +3,7 @@ package company
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -36,7 +36,7 @@ func (l *InfoLogic) Info() (resp *types.CompanyResponse, err error) {
 	//1.获取企业信息
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(l.svcCtx.Config.Ids.Company))
 	if err != nil {
-		fmt.Printf("[Error]企业id[%s]转换：%s\n", l.svcCtx.Config.Ids.Company, err.Error())
+		l.Errorf("[Error]企业id[%s]转换：%s", l.svcCtx.Config.Ids.Company, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -59,7 +59,7 @@ func (l *InfoLogic) Info() (resp *types.CompanyResponse, err error) {
 	}
 
 	if err = res.Decode(&company); err != nil {
-		fmt.Printf("[Error]解析企业[%s]信息：%s\n", l.svcCtx.Config.Ids.Company, err.Error())
+		l.Errorf("[Error]解析企业[%s]信息：%s", l.svcCtx.Config.Ids.Company, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

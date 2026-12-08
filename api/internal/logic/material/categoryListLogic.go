@@ -3,7 +3,7 @@ package material
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -36,7 +36,7 @@ func (l *CategoryListLogic) CategoryList() (resp *types.MaterialCategoryListResp
 	option := options.Find().SetSort(bson.M{"sort_id": 1})
 	cur, err := l.svcCtx.MaterialCategoryModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Println("[Error]查询物料分类列表：", err.Error())
+		l.Error("[Error]查询物料分类列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -45,7 +45,7 @@ func (l *CategoryListLogic) CategoryList() (resp *types.MaterialCategoryListResp
 
 	var categorys []model.MaterialCategory
 	if err = cur.All(l.ctx, &categorys); err != nil {
-		fmt.Println("[Error]解析物料分类列表：", err.Error())
+		l.Error("[Error]解析物料分类列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

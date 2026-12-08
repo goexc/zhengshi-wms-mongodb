@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -49,7 +49,7 @@ func (l *ListLogic) List(req *types.WarehouseListRequest) (resp *types.Warehouse
 	}
 	//1.3 查询指定类型的仓库
 	t := code.WarehouseTypeCode(strings.TrimSpace(req.Type))
-	fmt.Println("仓库类型：", req.Type, t)
+	l.Info("仓库类型：", req.Type, t)
 	if t > 0 {
 		filter["type"] = t
 	}
@@ -128,7 +128,7 @@ func (l *ListLogic) List(req *types.WarehouseListRequest) (resp *types.Warehouse
 
 	cur, err := l.svcCtx.WarehouseModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库列表:%s\n", err.Error())
+		l.Errorf("[Error]查询仓库列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -137,7 +137,7 @@ func (l *ListLogic) List(req *types.WarehouseListRequest) (resp *types.Warehouse
 
 	var warehouses []model.Warehouse
 	if err = cur.All(l.ctx, &warehouses); err != nil {
-		fmt.Println("[Error]解析仓库列表：", err.Error())
+		l.Error("[Error]解析仓库列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

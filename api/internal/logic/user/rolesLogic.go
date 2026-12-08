@@ -94,7 +94,7 @@ func (l *RolesLogic) Roles(req *types.UserRolesRequest) (resp *types.BaseRespons
 	for _, one := range req.RolesId {
 		roleId, e := primitive.ObjectIDFromHex(strings.TrimSpace(one))
 		if e != nil {
-			fmt.Printf("[Error]解析角色id[%s]：%s\n", one, e.Error())
+			l.Errorf("[Error]解析角色id[%s]：%s", one, e.Error())
 			resp.Msg = "角色参数错误"
 			resp.Code = http.StatusBadRequest
 			return resp, nil
@@ -105,7 +105,7 @@ func (l *RolesLogic) Roles(req *types.UserRolesRequest) (resp *types.BaseRespons
 	filter = bson.M{"_id": bson.M{"$in": rolesId}}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色列表是否存在:%s\n", err.Error())
+		l.Errorf("[Error]查询角色列表是否存在:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

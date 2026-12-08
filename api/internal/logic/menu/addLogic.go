@@ -3,7 +3,7 @@ package menu
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -46,7 +46,7 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 	case nil:
 		var one model.Menu
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复菜单:%s\n", err.Error())
+			l.Errorf("[Error]解析重复菜单:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -60,7 +60,7 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 
 	case mongo.ErrNoDocuments: //菜单未占用
 	default:
-		fmt.Printf("[Error]查询重复菜单:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复菜单:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -70,7 +70,7 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 	if strings.TrimSpace(req.ParentId) != "" {
 		parentId, err := primitive.ObjectIDFromHex(req.ParentId)
 		if err != nil {
-			fmt.Printf("[Error]解析上级菜单id：%s\n", err.Error())
+			l.Errorf("[Error]解析上级菜单id：%s", err.Error())
 			resp.Msg = "服务器内部错误"
 			resp.Code = http.StatusInternalServerError
 			return resp, nil
@@ -83,7 +83,7 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 			//类型：1.菜单，2.按钮
 			var one model.Menu
 			if e := singleRes.Decode(&one); e != nil {
-				fmt.Printf("[Error]菜单解析：%s\n", e.Error())
+				l.Errorf("[Error]菜单解析：%s", e.Error())
 				resp.Msg = "服务器内部错误"
 				resp.Code = http.StatusInternalServerError
 				return resp, nil
@@ -95,12 +95,12 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 			}
 
 		case mongo.ErrNoDocuments: //上级菜单不存在
-			fmt.Printf("[Error]上级菜单[%s]不存在\n", req.ParentId)
+			l.Errorf("[Error]上级菜单[%s]不存在", req.ParentId)
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "上级菜单不存在"
 			return resp, nil
 		default:
-			fmt.Printf("[Error]查询上级菜单:%s\n", singleRes.Err().Error())
+			l.Errorf("[Error]查询上级菜单:%s", singleRes.Err().Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -111,7 +111,7 @@ func (l *AddLogic) Add(req *types.Menu) (resp *types.BaseResponse, err error) {
 	menu := newMenuRecord(req, time.Now().Unix())
 	_, err = l.svcCtx.MenuModel.InsertOne(l.ctx, &menu)
 	if err != nil {
-		fmt.Printf("[Error]新增菜单入库：%s\n", err.Error())
+		l.Errorf("[Error]新增菜单入库：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

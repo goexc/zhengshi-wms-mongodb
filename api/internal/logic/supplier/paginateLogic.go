@@ -3,7 +3,7 @@ package supplier
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -130,7 +130,7 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 
 	cur, err := l.svcCtx.SupplierModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询供应商列表:%s\n", err.Error())
+		l.Errorf("[Error]查询供应商列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -139,17 +139,17 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 
 	var suppliers []model.Supplier
 	if err = cur.All(l.ctx, &suppliers); err != nil {
-		fmt.Println("[Error]解析供应商列表：", err.Error())
+		l.Error("[Error]解析供应商列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
-	fmt.Printf("供应商数量:%d\n", len(suppliers))
+	l.Infof("供应商数量:%d", len(suppliers))
 
 	//2.供应商总数量
 	total, err := l.svcCtx.SupplierModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]供应商总数量：", err.Error())
+		l.Error("[Error]供应商总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

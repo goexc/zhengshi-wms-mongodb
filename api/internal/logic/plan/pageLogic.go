@@ -3,7 +3,7 @@ package plan
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -41,7 +41,7 @@ func (l *PageLogic) Page(req *types.PlansRequest) (resp *types.PlansResponse, er
 	//1.查询分页
 	cur, err := l.svcCtx.PlanModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Printf("[Error]计划分页:%s\n", err.Error())
+		l.Errorf("[Error]计划分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -50,7 +50,7 @@ func (l *PageLogic) Page(req *types.PlansRequest) (resp *types.PlansResponse, er
 
 	var plans = make([]model.Plan, 0)
 	if err = cur.All(l.ctx, &plans); err != nil {
-		fmt.Printf("[Error]解析计划分页:%s\n", err.Error())
+		l.Errorf("[Error]解析计划分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -78,7 +78,7 @@ func (l *PageLogic) Page(req *types.PlansRequest) (resp *types.PlansResponse, er
 	//2.统计总数
 	resp.Data.Total, err = l.svcCtx.PlanModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]查询计划总数量：", err.Error())
+		l.Error("[Error]查询计划总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

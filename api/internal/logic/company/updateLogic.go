@@ -2,7 +2,7 @@ package company
 
 import (
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -36,7 +36,7 @@ func (l *UpdateLogic) Update(req *types.CompanyRequest) (resp *types.BaseRespons
 	//1.更新企业信息
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(l.svcCtx.Config.Ids.Company))
 	if err != nil {
-		fmt.Printf("[Error]企业id[%s]转换：%s\n", l.svcCtx.Config.Ids.Company, err.Error())
+		l.Errorf("[Error]企业id[%s]转换：%s", l.svcCtx.Config.Ids.Company, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -63,7 +63,7 @@ func (l *UpdateLogic) Update(req *types.CompanyRequest) (resp *types.BaseRespons
 
 	_, err = l.svcCtx.CompanyModel.UpdateByID(l.ctx, id, &update, opts)
 	if err != nil {
-		fmt.Printf("[Error]修改企业信息:%s\n", err.Error())
+		l.Errorf("[Error]修改企业信息:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -72,7 +72,7 @@ func (l *UpdateLogic) Update(req *types.CompanyRequest) (resp *types.BaseRespons
 	//2.企业信息同步到顶级部门(企业)
 	departmentId, err := primitive.ObjectIDFromHex(strings.TrimSpace(l.svcCtx.Config.Ids.Department))
 	if err != nil {
-		fmt.Printf("[Error]顶级部门(企业)id[%s]转换：%s\n", l.svcCtx.Config.Ids.Department, err.Error())
+		l.Errorf("[Error]顶级部门(企业)id[%s]转换：%s", l.svcCtx.Config.Ids.Department, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -91,7 +91,7 @@ func (l *UpdateLogic) Update(req *types.CompanyRequest) (resp *types.BaseRespons
 
 	_, err = l.svcCtx.DepartmentModel.UpdateByID(l.ctx, departmentId, &update, opts)
 	if err != nil {
-		fmt.Printf("[Error]修改顶级部门(企业)信息:%s\n", err.Error())
+		l.Errorf("[Error]修改顶级部门(企业)信息:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

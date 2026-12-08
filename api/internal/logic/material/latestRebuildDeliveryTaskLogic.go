@@ -3,7 +3,7 @@ package material
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"net/http"
 
 	materialdelivery "api/internal/logic/material/delivery"
@@ -38,7 +38,7 @@ func (l *LatestRebuildDeliveryTaskLogic) LatestRebuildDeliveryTask() (resp *type
 			resp.Msg = "暂无重建任务"
 			return resp, nil
 		}
-		fmt.Printf("[Error]查询最近客户物料首次交付重建任务:%s\n", err.Error())
+		l.Errorf("[Error]查询最近客户物料首次交付重建任务:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "查询最近客户物料首次交付重建任务失败"
 		return resp, nil

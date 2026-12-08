@@ -35,10 +35,10 @@ func NewAddLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AddLogic {
 func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, _ := l.ctx.Value("uid").(string)
 	uObjectID, err := primitive.ObjectIDFromHex(uid)
 	if err != nil {
-		fmt.Printf("[Error]uid[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]uid[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -47,7 +47,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 	//0.仓库是否存在
 	warehouseId, err := primitive.ObjectIDFromHex(req.WarehouseId)
 	if err != nil {
-		fmt.Printf("[Error]仓库[%s]id转换：%s\n", req.WarehouseId, err.Error())
+		l.Errorf("[Error]仓库[%s]id转换：%s", req.WarehouseId, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择库区所在仓库"
 		return resp, nil
@@ -63,7 +63,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 	case nil:
 		var warehouse model.Warehouse
 		if err = warehouseRes.Decode(&warehouse); err != nil {
-			fmt.Printf("[Error]解析仓库[%s]:%s\n", req.WarehouseId, err.Error())
+			l.Errorf("[Error]解析仓库[%s]:%s", req.WarehouseId, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -81,7 +81,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 		resp.Msg = "仓库不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询仓库[%s]：%s\n", req.WarehouseId, warehouseRes.Err().Error())
+		l.Errorf("[Error]查询仓库[%s]：%s", req.WarehouseId, warehouseRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -102,7 +102,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 	case nil:
 		var one model.WarehouseZone
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复库区:%s\n", err.Error())
+			l.Errorf("[Error]解析重复库区:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -120,7 +120,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 		return resp, nil
 	case mongo.ErrNoDocuments: //库区未占用
 	default:
-		fmt.Printf("[Error]查询重复库区:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复库区:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -145,7 +145,7 @@ func (l *AddLogic) Add(req *types.WarehouseZoneRequest) (resp *types.BaseRespons
 
 	_, err = l.svcCtx.WarehouseZoneModel.InsertOne(l.ctx, &zone)
 	if err != nil {
-		fmt.Printf("[Error]新增库区[%s]:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]新增库区[%s]:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

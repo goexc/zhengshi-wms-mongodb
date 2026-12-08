@@ -56,7 +56,7 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 	case nil:
 		var api model.Api
 		if err = singleRes.Decode(&api); err != nil {
-			fmt.Printf("[Error]解析重复api:%s\n", err.Error())
+			l.Errorf("[Error]解析重复api:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -73,7 +73,7 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 		return resp, nil
 	case mongo.ErrNoDocuments: //api未占用
 	default:
-		fmt.Printf("[Error]查询Api：%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询Api：%s", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -81,7 +81,12 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 
 	//2.上级id是否存在
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		parentId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if idErr != nil {
+			resp.Msg = "上级api参数错误"
+			resp.Code = http.StatusBadRequest
+			return resp, nil
+		}
 		filter = bson.M{"_id": parentId}
 		singleRes = l.svcCtx.ApiModel.FindOne(l.ctx, filter)
 
@@ -89,7 +94,7 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 		case nil: //上级api存在
 			var parent model.Api
 			if err = singleRes.Decode(&parent); err != nil {
-				fmt.Printf("[Error]解析上级api[%s]:%s\n", req.ParentId, err.Error())
+				l.Errorf("[Error]解析上级api[%s]:%s", req.ParentId, err.Error())
 				resp.Code = http.StatusInternalServerError
 				resp.Msg = "服务器内部错误"
 				return resp, nil
@@ -106,7 +111,7 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 			resp.Code = http.StatusBadRequest
 			return resp, nil
 		default:
-			fmt.Printf("[Error]查询api上级id[%s]:%s\n", req.ParentId, singleRes.Err().Error())
+			l.Errorf("[Error]查询api上级id[%s]:%s", req.ParentId, singleRes.Err().Error())
 			resp.Msg = "服务器内部错误"
 			resp.Code = http.StatusInternalServerError
 			return resp, nil
@@ -128,7 +133,7 @@ func (l *AddLogic) Add(req *types.ApiRequest) (resp *types.BaseResponse, err err
 	}
 	_, err = l.svcCtx.ApiModel.InsertOne(l.ctx, &insert)
 	if err != nil {
-		fmt.Printf("[Error]Api入库：%s\n", err.Error())
+		l.Errorf("[Error]Api入库：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

@@ -44,7 +44,7 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]角色[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -55,7 +55,7 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 	switch singleRes.Err() {
 	case nil: //个人存在
 	case mongo.ErrNoDocuments: //个人不存在
-		fmt.Printf("[Error]个人[%s]不存在\n", uid)
+		l.Errorf("[Error]个人[%s]不存在", uid)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "个人不存在"
 		return resp, nil
@@ -68,7 +68,7 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 
 	var profile model.User
 	if err = singleRes.Decode(&profile); err != nil {
-		fmt.Printf("[Error]解析个人信息:%s\n", err.Error())
+		l.Errorf("[Error]解析个人信息:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -80,8 +80,8 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 	var casbinRoles []string
 	casbinRoles, err = l.svcCtx.Enforcer.GetRolesForUser(fmt.Sprintf("user_%s", profile.Id.Hex()))
 
-	fmt.Println("用户id：", profile.Id.Hex())
-	fmt.Println("角色：", casbinRoles)
+	l.Info("用户id：", profile.Id.Hex())
+	l.Info("角色：", casbinRoles)
 
 	//5.汇总
 	//resp.Data.Routes = rootRoute

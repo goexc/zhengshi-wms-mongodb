@@ -4,7 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -40,14 +40,19 @@ func (l *UpdateLogic) Update(req *types.Menu) (resp *types.BaseResponse, err err
 	var ids bson.A
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]菜单[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]菜单[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
 	}
 
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ := primitive.ObjectIDFromHex(req.ParentId)
+		parentId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "上级菜单参数错误"
+			return resp, nil
+		}
 		ids = bson.A{id, parentId}
 	} else {
 		ids = bson.A{id}
@@ -58,7 +63,7 @@ func (l *UpdateLogic) Update(req *types.Menu) (resp *types.BaseResponse, err err
 
 	cur, err := l.svcCtx.MenuModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]菜单id查询失败：%s\n", err.Error())
+		l.Errorf("[Error]菜单id查询失败：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -71,14 +76,14 @@ func (l *UpdateLogic) Update(req *types.Menu) (resp *types.BaseResponse, err err
 	}
 
 	if err = cur.Err(); err != nil {
-		fmt.Printf("[Error]菜单id读取失败：%s\n", err.Error())
+		l.Errorf("[Error]菜单id读取失败：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	if count != len(ids) {
-		fmt.Printf("[Error]菜单不存在：count[%d],ids[%d]\n", count, len(ids))
+		l.Errorf("[Error]菜单不存在：count[%d],ids[%d]", count, len(ids))
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "菜单不存在"
 		return resp, nil
@@ -92,7 +97,7 @@ func (l *UpdateLogic) Update(req *types.Menu) (resp *types.BaseResponse, err err
 	}
 	_, err = l.svcCtx.MenuModel.UpdateOne(l.ctx, filter, update)
 	if err != nil {
-		fmt.Printf("[Error]更新菜单：%s\n", err.Error())
+		l.Errorf("[Error]更新菜单：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

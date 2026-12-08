@@ -1,13 +1,13 @@
 package validatorx
 
 import (
-	"fmt"
 	"github.com/go-playground/locales/en"
 	"github.com/go-playground/locales/zh"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
 	enTranslations "github.com/go-playground/validator/v10/translations/en"
 	zhTranslations "github.com/go-playground/validator/v10/translations/zh"
+	"github.com/zeromicro/go-zero/core/logx"
 	"reflect"
 	"regexp"
 )
@@ -59,11 +59,11 @@ func MobileValidation(fl validator.FieldLevel) bool {
 	case reflect.String:
 		re, err := regexp.Compile(verificationRole)
 		if err != nil {
-			fmt.Println("规则校验存在错误：", err.Error())
+			logx.Error("规则校验存在错误：", err.Error())
 			return false
 		}
 
-		fmt.Println("规则校验结果：", re.MatchString(field.String()))
+		logx.Info("规则校验结果：", re.MatchString(field.String()))
 
 		return re.MatchString(field.String())
 	default:

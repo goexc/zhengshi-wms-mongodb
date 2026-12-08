@@ -31,8 +31,8 @@ func (l *ApisLogic) Apis(req *types.RoleIdRequest) (resp *types.RoleApisResponse
 	role := fmt.Sprintf("role_%s", req.Id)
 
 	perms, _ := l.svcCtx.Enforcer.GetPermissionsForUser(role)
-	fmt.Println("权限列表：", perms)
-	fmt.Println("权限列表数量：", len(perms))
+	l.Info("权限列表：", perms)
+	l.Info("权限列表数量：", len(perms))
 
 	//uri,method数组
 	var ums bson.A
@@ -50,7 +50,7 @@ func (l *ApisLogic) Apis(req *types.RoleIdRequest) (resp *types.RoleApisResponse
 	var filter = bson.M{"$or": ums}
 	cur, err := l.svcCtx.ApiModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]api列表:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询角色[%s]api列表:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -59,7 +59,7 @@ func (l *ApisLogic) Apis(req *types.RoleIdRequest) (resp *types.RoleApisResponse
 
 	var apis []model.Api
 	if err = cur.All(l.ctx, &apis); err != nil {
-		fmt.Printf("[Error]解析角色[%s]api列表:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]解析角色[%s]api列表:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

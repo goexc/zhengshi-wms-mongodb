@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -116,7 +116,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 
 	var receipts = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
-		fmt.Println("[Error]解析出库单分页：", err.Error())
+		l.Error("[Error]解析出库单分页：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -169,7 +169,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 	//3.查询出库单数量
 	resp.Data.Total, err = l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单数量:%s\n", err.Error())
+		l.Errorf("[Error]查询出库单数量:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -185,7 +185,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 	materialOpt := options.Find().SetSort(bson.D{{"order_code", 1}, {"index", 1}})
 	cur, err = l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": bson.M{"$in": codes}}, materialOpt)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单分页物料:%s\n", err.Error())
+		l.Errorf("[Error]查询出库单分页物料:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -194,7 +194,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 
 	var materials = make([]model.OutboundOrderMaterial, 0)
 	if err = cur.All(l.ctx, &materials); err != nil {
-		fmt.Printf("[Error]解析出库单分页物料：%s\n", err.Error())
+		l.Errorf("[Error]解析出库单分页物料：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

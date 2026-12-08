@@ -6,7 +6,7 @@ import (
 	"api/model"
 	financeCode "api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -38,7 +38,7 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 
 	customerId, err := primitive.ObjectIDFromHex(req.CustomerId)
 	if err != nil {
-		fmt.Printf("[Error]客户id[%s]格式错误：%s\n", req.CustomerId, err.Error())
+		l.Errorf("[Error]客户id[%s]格式错误：%s", req.CustomerId, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "客户不存在"
 		return resp, nil
@@ -49,14 +49,14 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&customer); err != nil {
-			fmt.Printf("[Error]解析客户信息:%s\n", err.Error())
+			l.Errorf("[Error]解析客户信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
 		}
 
 	case mongo.ErrNoDocuments: //客户不存在
-		fmt.Printf("[Error]客户[%s]不存在\n", req.CustomerId)
+		l.Errorf("[Error]客户[%s]不存在", req.CustomerId)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "客户不存在"
 		return resp, nil
@@ -72,7 +72,7 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 	var option = options.Find().SetSort(bson.M{"time": -1}).SetSkip((req.Page - 1) * req.Size).SetLimit(req.Size)
 	cur, err := l.svcCtx.CustomerTransactionModel.Find(l.ctx, filter, option)
 	if err != nil {
-		fmt.Printf("[Error]查询客户交易流水分页:%s\n", err.Error())
+		l.Errorf("[Error]查询客户交易流水分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -81,7 +81,7 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 
 	var transactions []model.CustomerTransaction
 	if err = cur.All(l.ctx, &transactions); err != nil {
-		fmt.Printf("[Error]解析客户交易流水分页:%s\n", err.Error())
+		l.Errorf("[Error]解析客户交易流水分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -107,7 +107,7 @@ func (l *PageLogic) Page(req *types.CustomerTransactionPageRequest) (resp *types
 	//3.查询客户交易流水条数
 	resp.Data.Total, err = l.svcCtx.CustomerTransactionModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询客户[%s]交易流水条数:%s\n", customer.Name, err.Error())
+		l.Errorf("[Error]查询客户[%s]交易流水条数:%s", customer.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

@@ -3,7 +3,7 @@ package carrier
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -34,10 +34,10 @@ func NewAddLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AddLogic {
 func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	uid := l.ctx.Value("uid").(string)
+	uid, _ := l.ctx.Value("uid").(string)
 	uObjectID, err := primitive.ObjectIDFromHex(uid)
 	if err != nil {
-		fmt.Printf("[Error]uid[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]uid[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -59,7 +59,7 @@ func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err
 	case nil:
 		var one model.Carrier
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复承运商:%s\n", err.Error())
+			l.Errorf("[Error]解析重复承运商:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -79,7 +79,7 @@ func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err
 		return resp, nil
 	case mongo.ErrNoDocuments: //承运商未占用
 	default:
-		fmt.Printf("[Error]查询重复承运商:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复承运商:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -105,7 +105,7 @@ func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err
 	}
 	_, err = l.svcCtx.CarrierModel.InsertOne(l.ctx, &carrier)
 	if err != nil {
-		fmt.Printf("[Error]承运商[%s]入库:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]承运商[%s]入库:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

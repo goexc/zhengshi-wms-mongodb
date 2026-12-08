@@ -3,7 +3,7 @@ package account
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -45,7 +45,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 	// 1.个人是否存在
 	id, err := primitive.ObjectIDFromHex(uid)
 	if err != nil {
-		fmt.Printf("[Error]个人[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("[Error]个人[%s]id转换：%s", uid, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -56,7 +56,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 	switch singleRes.Err() {
 	case nil: //个人存在
 	case mongo.ErrNoDocuments: //个人不存在
-		fmt.Printf("[Error]个人[%s]不存在\n", uid)
+		l.Errorf("[Error]个人[%s]不存在", uid)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "个人不存在"
 		return resp, nil
@@ -88,7 +88,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 	case nil:
 		var one model.User
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复个人:%s\n", err.Error())
+			l.Errorf("[Error]解析重复个人:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -107,7 +107,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 		return resp, nil
 	case mongo.ErrNoDocuments: //账号名称、手机号码、Email未占用
 	default:
-		fmt.Printf("[Error]查询重复个人:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复个人:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -127,7 +127,7 @@ func (l *EditProfileLogic) EditProfile(req *types.ProfileRequest) (resp *types.B
 
 	_, err = l.svcCtx.UserModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新个人[%s]信息：%s\n", uid, err.Error())
+		l.Errorf("[Error]更新个人[%s]信息：%s", uid, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

@@ -5,7 +5,7 @@ import (
 	"api/model"
 	financeCode "api/pkg/code"
 	"context"
-	"fmt"
+
 	"github.com/shopspring/decimal"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -67,7 +67,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	var filter = bson.M{"code": receipt.Code}
 	count, err := l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单[%s]是否冲突:%s\n", req.Code, err.Error())
+		l.Errorf("[Error]查询出库单[%s]是否冲突:%s", req.Code, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -179,7 +179,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	//4.2 查询物料
 	cur, err := l.svcCtx.MaterialModel.Find(l.ctx, bson.M{"_id": bson.M{"$in": materialsId}})
 	if err != nil {
-		fmt.Printf("[Error]查询物料列表失败：%s\n", err.Error())
+		l.Errorf("[Error]查询物料列表失败：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -188,7 +188,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 
 	var ms []model.Material
 	if err = cur.All(l.ctx, &ms); err != nil {
-		fmt.Printf("[Error]解析物料分页:%s\n", err.Error())
+		l.Errorf("[Error]解析物料分页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -236,7 +236,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 
 	_, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &receipt)
 	if err != nil {
-		fmt.Printf("[Error]新增出库单[%s]:%s\n", req.Code, err.Error())
+		l.Errorf("[Error]新增出库单[%s]:%s", req.Code, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -285,7 +285,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 			opts := options.Update().SetUpsert(true) //更新时，不存在就插入
 			_, err = l.svcCtx.MaterialPriceModel.UpdateOne(l.ctx, bson.M{"material": one.MaterialId, "customer_id": customer.Id.Hex(), "price": one.Price}, update, opts)
 			if err != nil {
-				fmt.Printf("[Error]记录物料价格:%s\n", err.Error())
+				l.Errorf("[Error]记录物料价格:%s", err.Error())
 				resp.Code = http.StatusInternalServerError
 				resp.Msg = "服务器内部错误"
 				return resp, nil
@@ -296,7 +296,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	//6.存储出库单物料
 	_, err = l.svcCtx.OutboundMaterialModel.InsertMany(l.ctx, materials)
 	if err != nil {
-		fmt.Printf("[Error]保存出库单[%s]物料:%s\n", req.Code, err.Error())
+		l.Errorf("[Error]保存出库单[%s]物料:%s", req.Code, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

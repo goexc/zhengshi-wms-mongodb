@@ -50,7 +50,7 @@ func (l *ExportNewDeliveryQuoteLogic) ExportNewDeliveryQuote(req *types.NewCusto
 
 	deliveries, err := l.findExportDeliveries(req)
 	if err != nil {
-		fmt.Printf("[Error]查询客户新增物料报价导出数据失败:%s\n", err.Error())
+		l.Errorf("[Error]查询客户新增物料报价导出数据失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "查询客户新增物料报价导出数据失败"
 		return "", nil, resp, nil
@@ -58,7 +58,7 @@ func (l *ExportNewDeliveryQuoteLogic) ExportNewDeliveryQuote(req *types.NewCusto
 
 	quoteMap, err := l.findLatestQuotes(deliveries)
 	if err != nil {
-		fmt.Printf("[Error]查询客户新增物料最新报价失败:%s\n", err.Error())
+		l.Errorf("[Error]查询客户新增物料最新报价失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "查询客户新增物料最新报价失败"
 		return "", nil, resp, nil

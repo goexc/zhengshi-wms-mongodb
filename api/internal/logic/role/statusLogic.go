@@ -62,12 +62,12 @@ func (l *StatusLogic) Status(req *types.RoleStatusRequest) (resp *types.BaseResp
 	var filter = bson.M{"_id": bson.M{"$in": ids}, "status": bson.M{"$ne": "删除"}}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]是否存在:%s\n", strings.Join(req.Id, ","), err.Error())
+		l.Errorf("[Error]查询角色[%s]是否存在:%s", strings.Join(req.Id, ","), err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
-	fmt.Println("角色数量：", count, len(req.Id))
+	l.Info("角色数量：", count, len(req.Id))
 	if count < int64(len(req.Id)) {
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "部分角色不存在"

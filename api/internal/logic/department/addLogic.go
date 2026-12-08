@@ -3,7 +3,7 @@ package department
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -37,7 +37,13 @@ func (l *AddLogic) Add(req *types.DepartmentRequest) (resp *types.BaseResponse, 
 	//1.上级部门是否存在
 	var parentId primitive.ObjectID
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ = primitive.ObjectIDFromHex(req.ParentId)
+		var idErr error
+		parentId, idErr = primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "上级部门参数错误"
+			return resp, nil
+		}
 		var filter = bson.M{"_id": parentId}
 		parentRes := l.svcCtx.DepartmentModel.FindOne(l.ctx, filter)
 		switch parentRes.Err() {
@@ -67,7 +73,7 @@ func (l *AddLogic) Add(req *types.DepartmentRequest) (resp *types.BaseResponse, 
 
 	cur, err := l.svcCtx.DepartmentModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询上级部门[%s]的下级:%s\n", req.ParentId, err.Error())
+		l.Errorf("[Error]查询上级部门[%s]的下级:%s", req.ParentId, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -75,7 +81,7 @@ func (l *AddLogic) Add(req *types.DepartmentRequest) (resp *types.BaseResponse, 
 	defer cur.Close(l.ctx)
 
 	if err = cur.All(l.ctx, &ds); err != nil {
-		fmt.Printf("[Error]解析同级部门:%s\n", err.Error())
+		l.Errorf("[Error]解析同级部门:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -107,7 +113,7 @@ func (l *AddLogic) Add(req *types.DepartmentRequest) (resp *types.BaseResponse, 
 	}
 	_, err = l.svcCtx.DepartmentModel.InsertOne(l.ctx, &department)
 	if err != nil {
-		fmt.Printf("[Error]部门[%s]入库:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]部门[%s]入库:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil

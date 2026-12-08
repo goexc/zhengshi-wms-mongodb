@@ -3,7 +3,7 @@ package outbound
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -34,7 +34,7 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 	//1.入库单号是否存在
 	count, err := l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, bson.M{"code": req.OrderCode})
 	if err != nil {
-		fmt.Printf("[Error]出库单号[%s]是否存在：%s\n", req.OrderCode, err.Error())
+		l.Errorf("[Error]出库单号[%s]是否存在：%s", req.OrderCode, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -50,7 +50,7 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 	opt := options.Find().SetSort(bson.D{{"index", 1}})
 	cur, err := l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": req.OrderCode}, opt)
 	if err != nil {
-		fmt.Printf("[Error]查询入库单[%s]物料:%s\n", req.OrderCode, err.Error())
+		l.Errorf("[Error]查询入库单[%s]物料:%s", req.OrderCode, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -59,7 +59,7 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 
 	var materials = make([]model.OutboundOrderMaterial, 0)
 	if err = cur.All(l.ctx, &materials); err != nil {
-		fmt.Printf("[Error]解析入库单[%s]物料：%s\n", req.OrderCode, err.Error())
+		l.Errorf("[Error]解析入库单[%s]物料：%s", req.OrderCode, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

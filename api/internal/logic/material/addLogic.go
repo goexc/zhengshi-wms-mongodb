@@ -46,7 +46,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 	case nil:
 		var one model.Material
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复物料:%s\n", err.Error())
+			l.Errorf("[Error]解析重复物料:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -57,7 +57,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 		return resp, nil
 	case mongo.ErrNoDocuments: //物料标号、名称未占用
 	default:
-		fmt.Printf("[Error]查询重复物料:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复物料:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -78,7 +78,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 	// 3.分类是否存在
 	categoryId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.CategoryId))
 	if err != nil {
-		fmt.Printf("[Error]物料分类[%s]id转换：%s\n", req.CategoryId, err.Error())
+		l.Errorf("[Error]物料分类[%s]id转换：%s", req.CategoryId, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择物料分类"
 		return resp, nil
@@ -89,7 +89,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&category); err != nil {
-			fmt.Printf("[Error]解析物料分类[%s]:%s\n", req.CategoryId, err.Error())
+			l.Errorf("[Error]解析物料分类[%s]:%s", req.CategoryId, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -106,7 +106,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 		resp.Msg = "物料分类不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询物料分类:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询物料分类:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -134,14 +134,14 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 
 	oneRes, err := l.svcCtx.MaterialModel.InsertOne(l.ctx, &m)
 	if err != nil {
-		fmt.Printf("[Error]物料入库:%s\n", err.Error())
+		l.Errorf("[Error]物料入库:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	//5.存储物料单价
-	fmt.Printf("[Info]物料[%s]单价:%.f\n", oneRes.InsertedID.(primitive.ObjectID).Hex(), req.Price)
+	l.Infof("[Info]物料[%s]单价:%.f", oneRes.InsertedID.(primitive.ObjectID).Hex(), req.Price)
 	if req.Price <= 0 { //忽略无效的物料单价
 		resp.Code = http.StatusOK
 		resp.Msg = "成功"
@@ -161,7 +161,7 @@ func (l *AddLogic) Add(req *types.MaterialRequest) (resp *types.BaseResponse, er
 		CreatedAt:           time.Now().Unix(),
 	})
 	if err != nil {
-		fmt.Printf("[Error]存储物料[%s][%s]单价:%s\n", oneRes.InsertedID.(primitive.ObjectID).Hex(), req.Model, err.Error())
+		l.Errorf("[Error]存储物料[%s][%s]单价:%s", oneRes.InsertedID.(primitive.ObjectID).Hex(), req.Model, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "物料单价存储失败，请另行添加"
 		return resp, nil

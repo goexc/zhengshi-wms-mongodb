@@ -3,7 +3,7 @@ package carrier
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -46,7 +46,7 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 	//1.承运商是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]承运商[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]承运商[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "承运商参数错误"
 		return resp, nil
@@ -58,7 +58,7 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 	}
 	count, err := l.svcCtx.CarrierModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询承运商[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询承运商[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -84,7 +84,7 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 	case nil:
 		var one model.Carrier
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复承运商:%s\n", err.Error())
+			l.Errorf("[Error]解析重复承运商:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -104,7 +104,7 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 		return resp, nil
 	case mongo.ErrNoDocuments: //承运商未占用
 	default:
-		fmt.Printf("[Error]查询重复承运商:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复承运商:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -130,7 +130,7 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 
 	_, err = l.svcCtx.CarrierModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新承运商[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新承运商[%s]信息：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

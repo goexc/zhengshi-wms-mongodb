@@ -36,7 +36,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	//1.货位是否存在
 	id, err := primitive.ObjectIDFromHex(req.Id)
 	if err != nil {
-		fmt.Printf("[Error]货位[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]货位[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "请选择货位"
 		return resp, nil
@@ -50,7 +50,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	switch singleRes.Err() {
 	case nil: //货位存在
 		if err = singleRes.Decode(&bin); err != nil {
-			fmt.Printf("[Error]解析重复货位:%s\n", err.Error())
+			l.Errorf("[Error]解析重复货位:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -61,7 +61,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 		resp.Msg = "货位不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询货位[%s]:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("[Error]查询货位[%s]:%s", req.Id, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -77,7 +77,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	switch singleRes.Err() {
 	case nil: //货架存在
 		if err = singleRes.Decode(&rack); err != nil {
-			fmt.Printf("[Error]解析重复货架:%s\n", err.Error())
+			l.Errorf("[Error]解析重复货架:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -88,7 +88,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 		resp.Msg = "货架不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询货架[%s]:%s\n", req.Id, singleRes.Err().Error())
+		l.Errorf("[Error]查询货架[%s]:%s", req.Id, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -105,7 +105,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	switch zoneRes.Err() {
 	case nil:
 		if err = zoneRes.Decode(&zone); err != nil {
-			fmt.Printf("[Error]解析库区[%s]:%s\n", bin.WarehouseZoneId.Hex(), err.Error())
+			l.Errorf("[Error]解析库区[%s]:%s", bin.WarehouseZoneId.Hex(), err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -123,7 +123,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 		resp.Msg = "所属库区不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询库区[%s]：%s\n", bin.WarehouseZoneId.Hex(), zoneRes.Err().Error())
+		l.Errorf("[Error]查询库区[%s]：%s", bin.WarehouseZoneId.Hex(), zoneRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -140,7 +140,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	case nil:
 		var warehouse model.Warehouse
 		if err = warehouseRes.Decode(&warehouse); err != nil {
-			fmt.Printf("[Error]解析仓库[%s]:%s\n", bin.WarehouseId.Hex(), err.Error())
+			l.Errorf("[Error]解析仓库[%s]:%s", bin.WarehouseId.Hex(), err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -158,7 +158,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 		resp.Msg = "所属仓库不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询仓库[%s]：%s\n", bin.WarehouseId.Hex(), warehouseRes.Err().Error())
+		l.Errorf("[Error]查询仓库[%s]：%s", bin.WarehouseId.Hex(), warehouseRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -210,7 +210,7 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 	}
 	_, err = l.svcCtx.WarehouseBinModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]修改货位[%s]状态：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]修改货位[%s]状态：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

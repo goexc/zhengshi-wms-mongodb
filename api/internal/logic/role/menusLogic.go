@@ -3,7 +3,7 @@ package role
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -33,12 +33,17 @@ func (l *MenusLogic) Menus(req *types.RoleIdRequest) (resp *types.RoleMenusRespo
 	resp = new(types.RoleMenusResponse)
 
 	//1.角色是否存在
-	roleId, _ := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	roleId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "角色不存在"
+		return resp, nil
+	}
 	var filter bson.M
 	filter = bson.M{"_id": roleId}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询角色[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -53,7 +58,7 @@ func (l *MenusLogic) Menus(req *types.RoleIdRequest) (resp *types.RoleMenusRespo
 	filter = bson.M{"role_id": roleId}
 	cur, err := l.svcCtx.RoleMenuModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]菜单:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询角色[%s]菜单:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -62,7 +67,7 @@ func (l *MenusLogic) Menus(req *types.RoleIdRequest) (resp *types.RoleMenusRespo
 
 	var menus []model.RoleMenu
 	if err = cur.All(l.ctx, &menus); err != nil {
-		fmt.Printf("[Error]解析角色[%s]菜单:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]解析角色[%s]菜单:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

@@ -3,7 +3,7 @@ package inventory
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -47,7 +47,7 @@ func (l *ListLogic) List(req *types.InventoryListRequest) (resp *types.Inventory
 
 	var inventorys = make([]model.Inventory, 0)
 	if err = cur.All(l.ctx, &inventorys); err != nil {
-		fmt.Printf("[Error]解析物料库存页:%s\n", err.Error())
+		l.Errorf("[Error]解析物料库存页:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

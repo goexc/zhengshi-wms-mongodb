@@ -2,7 +2,7 @@ package department
 
 import (
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -35,7 +35,7 @@ func (l *RemoveLogic) Remove(req *types.DepartmentRemoveRequest) (resp *types.Ba
 	// 1.参数解析
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]解析部门id：%s\n", err.Error())
+		l.Errorf("[Error]解析部门id：%s", err.Error())
 		resp.Msg = "参数错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -47,7 +47,7 @@ func (l *RemoveLogic) Remove(req *types.DepartmentRemoveRequest) (resp *types.Ba
 	}
 	count, err := l.svcCtx.DepartmentModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]统计子部门:%s\n", err.Error())
+		l.Errorf("[Error]统计子部门:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -62,7 +62,7 @@ func (l *RemoveLogic) Remove(req *types.DepartmentRemoveRequest) (resp *types.Ba
 	//TODO:3.部门是否分配给用户
 	count, err = l.svcCtx.UserModel.CountDocuments(l.ctx, bson.M{"department_id": strings.TrimSpace(req.Id)})
 	if err != nil {
-		fmt.Printf("[Error]统计部门[%s]是否占用:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]统计部门[%s]是否占用:%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -86,7 +86,7 @@ func (l *RemoveLogic) Remove(req *types.DepartmentRemoveRequest) (resp *types.Ba
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询部门：%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询部门：%s", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

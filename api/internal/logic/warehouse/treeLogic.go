@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
@@ -45,7 +45,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	//1.查询仓库列表
 	cur, err := l.svcCtx.WarehouseModel.Find(l.ctx, bson.M{"status": bson.M{"$ne": code.WarehouseStatusCode("删除")}}, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库树warehouse列表:%s\n", err.Error())
+		l.Errorf("[Error]查询仓库树warehouse列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -53,7 +53,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	defer cur.Close(l.ctx)
 
 	if err = cur.All(l.ctx, &warehouses); err != nil {
-		fmt.Println("[Error]解析仓库树warehouse列表：", err.Error())
+		l.Error("[Error]解析仓库树warehouse列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -68,7 +68,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	//2.查询库区列表
 	cur, err = l.svcCtx.WarehouseZoneModel.Find(l.ctx, bson.M{"status": bson.M{"$ne": code.WarehouseZoneStatusCode("删除")}}, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库树zone列表:%s\n", err.Error())
+		l.Errorf("[Error]查询仓库树zone列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -76,7 +76,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	defer cur.Close(l.ctx)
 
 	if err = cur.All(l.ctx, &zones); err != nil {
-		fmt.Println("[Error]解析仓库树zone列表：", err.Error())
+		l.Error("[Error]解析仓库树zone列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -85,7 +85,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	//3.查询货架列表
 	cur, err = l.svcCtx.WarehouseRackModel.Find(l.ctx, bson.M{"status": bson.M{"$ne": code.WarehouseRackStatusCode("删除")}}, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库树rack列表:%s\n", err.Error())
+		l.Errorf("[Error]查询仓库树rack列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -93,7 +93,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	defer cur.Close(l.ctx)
 
 	if err = cur.All(l.ctx, &racks); err != nil {
-		fmt.Println("[Error]解析仓库树rack列表：", err.Error())
+		l.Error("[Error]解析仓库树rack列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -102,7 +102,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	//4.查询货位列表
 	cur, err = l.svcCtx.WarehouseBinModel.Find(l.ctx, bson.M{"status": bson.M{"$ne": code.WarehouseBinStatusCode("删除")}}, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库树bin列表:%s\n", err.Error())
+		l.Errorf("[Error]查询仓库树bin列表:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -110,7 +110,7 @@ func (l *TreeLogic) Tree() (resp *types.WarehouseTreeResponse, err error) {
 	defer cur.Close(l.ctx)
 
 	if err = cur.All(l.ctx, &bins); err != nil {
-		fmt.Println("[Error]解析仓库树bin列表：", err.Error())
+		l.Error("[Error]解析仓库树bin列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

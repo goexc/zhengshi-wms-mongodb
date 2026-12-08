@@ -37,7 +37,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 	//1.api是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]api[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]api[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -49,7 +49,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 	case nil:
 		var one model.Api
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]Api解析：%s\n", err.Error())
+			l.Errorf("[Error]Api解析：%s", err.Error())
 			resp.Msg = "服务器内部错误"
 			resp.Code = http.StatusInternalServerError
 			return resp, nil
@@ -64,7 +64,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询Api：%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询Api：%s", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -85,7 +85,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 		case nil: //上级api存在
 			var parent model.Api
 			if err = singleRes.Decode(&parent); err != nil {
-				fmt.Printf("[Error]解析上级api[%s]:%s\n", req.ParentId, err.Error())
+				l.Errorf("[Error]解析上级api[%s]:%s", req.ParentId, err.Error())
 				resp.Code = http.StatusInternalServerError
 				resp.Msg = "服务器内部错误"
 				return resp, nil
@@ -102,7 +102,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 			resp.Code = http.StatusBadRequest
 			return resp, nil
 		default:
-			fmt.Printf("[Error]查询api上级id[%s]:%s\n", req.ParentId, singleRes.Err().Error())
+			l.Errorf("[Error]查询api上级id[%s]:%s", req.ParentId, singleRes.Err().Error())
 			resp.Msg = "服务器内部错误"
 			resp.Code = http.StatusInternalServerError
 			return resp, nil
@@ -143,7 +143,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 	case nil:
 		var one model.Api
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复api:%s\n", err.Error())
+			l.Errorf("[Error]解析重复api:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -160,7 +160,7 @@ func (l *UpdateLogic) Update(req *types.ApiRequest) (resp *types.BaseResponse, e
 		return resp, nil
 	case mongo.ErrNoDocuments: //api未占用
 	default:
-		fmt.Printf("[Error]查询Api：%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询Api：%s", singleRes.Err().Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

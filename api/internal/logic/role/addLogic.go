@@ -3,7 +3,7 @@ package role
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -33,11 +33,10 @@ func NewAddLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AddLogic {
 func (l *AddLogic) Add(req *types.RoleRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	uid := l.ctx.Value("uid").(string)
-	if err != nil {
-		fmt.Printf("[Error]用户id解析:%s\n", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
+	uid, _ := l.ctx.Value("uid").(string)
+	if strings.TrimSpace(uid) == "" {
+		resp.Code = http.StatusUnauthorized
+		resp.Msg = "登录状态无效"
 		return resp, nil
 	}
 
@@ -46,7 +45,7 @@ func (l *AddLogic) Add(req *types.RoleRequest) (resp *types.BaseResponse, err er
 	filter = bson.M{"name": strings.TrimSpace(req.Name)}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]是否占用:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]查询角色[%s]是否占用:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -59,11 +58,16 @@ func (l *AddLogic) Add(req *types.RoleRequest) (resp *types.BaseResponse, err er
 
 	//2.上级角色是否存在
 	if strings.TrimSpace(req.ParentId) != "" {
-		parentId, _ := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		parentId, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.ParentId))
+		if idErr != nil {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "上级角色参数错误"
+			return resp, nil
+		}
 		filter = bson.M{"_id": parentId}
 		count, err = l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 		if err != nil {
-			fmt.Printf("[Error]查询上级角色[%s]是否存在:%s\n", req.ParentId, err.Error())
+			l.Errorf("[Error]查询上级角色[%s]是否存在:%s", req.ParentId, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -87,7 +91,7 @@ func (l *AddLogic) Add(req *types.RoleRequest) (resp *types.BaseResponse, err er
 	}
 	_, err = l.svcCtx.RoleModel.InsertOne(l.ctx, &role)
 	if err != nil {
-		fmt.Printf("[Error]新角色[%s]入库:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]新角色[%s]入库:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

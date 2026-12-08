@@ -10,6 +10,7 @@ import (
 	redisadapter "github.com/casbin/redis-adapter/v3"
 	redigo "github.com/gomodule/redigo/redis"
 	"github.com/tencentyun/cos-go-sdk-v5"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/cache"
 	"github.com/zeromicro/go-zero/core/syncx"
 	"go.mongodb.org/mongo-driver/bson"
@@ -436,17 +437,17 @@ func InitMongoDB(c config.Config) *mongo.Client {
 
 	client, err := mongo.Connect(context.Background(), option)
 	if err != nil {
-		fmt.Println("MongoDB 连接失败：", err.Error())
+		logx.Error("MongoDB 连接失败：", err.Error())
 		panic(err)
 	}
 
 	err = client.Ping(context.Background(), readpref.Primary())
 	if err != nil {
-		fmt.Println("MongoDB Ping失败：", err.Error())
+		logx.Error("MongoDB Ping失败：", err.Error())
 		panic(err)
 	}
 
-	fmt.Println("MonogoDB连接成功")
+	logx.Info("MonogoDB连接成功")
 
 	return client
 	//return client.Database(c.MongoDB.Database)

@@ -3,7 +3,7 @@ package customer
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -124,7 +124,7 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 
 	cur, err := l.svcCtx.CustomerModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询客户列表:%s\n", err.Error())
+		l.Errorf("[Error]查询客户列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -133,7 +133,7 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 
 	var customers []model.Customer
 	if err = cur.All(l.ctx, &customers); err != nil {
-		fmt.Println("[Error]解析客户列表：", err.Error())
+		l.Error("[Error]解析客户列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -142,7 +142,7 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 	//2.客户总数量
 	total, err := l.svcCtx.CustomerModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]客户总数量：", err.Error())
+		l.Error("[Error]客户总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

@@ -3,7 +3,7 @@ package material
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -40,7 +40,7 @@ func (l *AddCategoryLogic) AddCategory(req *types.MaterialCategoryRequest) (resp
 
 	count, err := l.svcCtx.MaterialCategoryModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询物料分类[%s]是否占用:%s\n", req.Name, err.Error())
+		l.Errorf("[Error]查询物料分类[%s]是否占用:%s", req.Name, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -52,10 +52,11 @@ func (l *AddCategoryLogic) AddCategory(req *types.MaterialCategoryRequest) (resp
 	}
 
 	// 2.账号是否存在
-	uid := l.ctx.Value("uid").(string)
+	uid, _ := l.ctx.Value("uid").(string)
+	creatorName, _ := l.ctx.Value("name").(string)
 	userId, err := primitive.ObjectIDFromHex(strings.TrimSpace(uid))
 	if err != nil {
-		fmt.Printf("[Error]用户[%s]id转换：%s\n", uid, err.Error())
+		l.Errorf("用户[%s]id转换失败: %v", uid, err)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -69,14 +70,14 @@ func (l *AddCategoryLogic) AddCategory(req *types.MaterialCategoryRequest) (resp
 		Status:      req.Status,
 		Remark:      strings.TrimSpace(req.Remark),
 		Creator:     userId,
-		CreatorName: l.ctx.Value("name").(string),
+		CreatorName: creatorName,
 		CreatedAt:   time.Now().Unix(),
 		UpdatedAt:   time.Now().Unix(),
 	}
 
 	_, err = l.svcCtx.MaterialCategoryModel.InsertOne(l.ctx, &c)
 	if err != nil {
-		fmt.Printf("[Error]物料分类入库:%s\n", err.Error())
+		l.Errorf("[Error]物料分类入库:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

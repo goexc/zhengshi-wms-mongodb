@@ -34,7 +34,7 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	//1.角色是否存在
 	id, err := primitive.ObjectIDFromHex(req.Id)
 	if err != nil {
-		fmt.Printf("[Error]角色[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]角色[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -43,7 +43,7 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	var filter = bson.M{"_id": id}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色[%s]:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询角色[%s]:%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -70,7 +70,7 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	filter = bson.M{"_id": bson.M{"$in": apisId}}
 	cur, err := l.svcCtx.ApiModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询待绑定Api是否存在:%s\n", err.Error())
+		l.Errorf("[Error]查询待绑定Api是否存在:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -79,14 +79,14 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 
 	var apis []model.Api
 	if err = cur.All(l.ctx, &apis); err != nil {
-		fmt.Printf("[Error]解析待绑定Api是否存在:%s\n", err.Error())
+		l.Errorf("[Error]解析待绑定Api是否存在:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	if len(apis) != len(req.ApisId) {
-		fmt.Printf("[Error]待绑定Api数：%d，可查询Api数：%d\n", len(req.ApisId), len(apis))
+		l.Errorf("[Error]待绑定Api数：%d，可查询Api数：%d", len(req.ApisId), len(apis))
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "部分Api不存在"
 		return resp, nil
@@ -95,7 +95,7 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 	//3.删除角色绑定的api
 	_, err = l.svcCtx.Enforcer.DeletePermissionsForUser(fmt.Sprintf("role_%s", strings.TrimSpace(req.Id)))
 	if err != nil {
-		fmt.Printf("[Error]删除角色[%s]的api:%s\n", strings.TrimSpace(req.Id), err.Error())
+		l.Errorf("[Error]删除角色[%s]的api:%s", strings.TrimSpace(req.Id), err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
 		return resp, nil
@@ -112,7 +112,7 @@ func (l *ApiDistributeLogic) ApiDistribute(req *types.RoleApisRequest) (resp *ty
 		permissions = append(permissions, []string{fmt.Sprintf("role_%s", req.Id), api.Uri, api.Method})
 	}
 
-	fmt.Println("待添加权限：", permissions)
+	l.Info("待添加权限：", permissions)
 	if len(permissions) == 0 {
 		resp.Code = http.StatusOK
 		resp.Msg = "成功"

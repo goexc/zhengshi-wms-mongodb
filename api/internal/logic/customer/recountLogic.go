@@ -80,7 +80,7 @@ func (l *RecountLogic) Recount() (resp *types.BaseResponse, err error) {
 				resp.Msg = fmt.Sprintf("已处理%d个客户，客户[%s]重算失败：%s", idx, customer.Name, msg)
 				return resp, nil
 			}
-			fmt.Printf("[Error]客户[%s]应收重算:%s\n", customer.Name, e.Error())
+			l.Errorf("[Error]客户[%s]应收重算:%s", customer.Name, e.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -278,14 +278,14 @@ func (l *RecountLogic) recountCustomer(customerId primitive.ObjectID) ([]string,
 func (l *RecountLogic) activeCustomers(ctx context.Context) ([]model.Customer, []string, map[string]struct{}, error) {
 	cur, err := l.svcCtx.CustomerModel.Find(ctx, bson.M{"is_deleted": bson.M{"$ne": true}, "status": bson.M{"$ne": "删除"}})
 	if err != nil {
-		fmt.Printf("[Error]查询客户列表:%s\n", err.Error())
+		l.Errorf("[Error]查询客户列表:%s", err.Error())
 		return nil, nil, nil, err
 	}
 	defer cur.Close(ctx)
 
 	var customers []model.Customer
 	if err = cur.All(ctx, &customers); err != nil {
-		fmt.Printf("[Error]解析客户列表:%s\n", err.Error())
+		l.Errorf("[Error]解析客户列表:%s", err.Error())
 		return nil, nil, nil, err
 	}
 
@@ -327,14 +327,14 @@ func (l *RecountLogic) receivableOrdersByCustomer(ctx context.Context, customerI
 
 	cur, err := l.svcCtx.OutboundOrderModel.Find(ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询订单列表:%s\n", err.Error())
+		l.Errorf("[Error]查询订单列表:%s", err.Error())
 		return nil, err
 	}
 	defer cur.Close(ctx)
 
 	var orders []model.OutboundOrder
 	if err = cur.All(ctx, &orders); err != nil {
-		fmt.Printf("[Error]解析订单列表:%s\n", err.Error())
+		l.Errorf("[Error]解析订单列表:%s", err.Error())
 		return nil, err
 	}
 	return orders, nil
@@ -348,14 +348,14 @@ func (l *RecountLogic) outboundMaterialsByOrder(ctx context.Context, orderCodes 
 
 	cur, err := l.svcCtx.OutboundMaterialModel.Find(ctx, bson.M{"order_code": bson.M{"$in": orderCodes}})
 	if err != nil {
-		fmt.Printf("[Error]查询出库单物料:%s\n", err.Error())
+		l.Errorf("[Error]查询出库单物料:%s", err.Error())
 		return nil, err
 	}
 	defer cur.Close(ctx)
 
 	var materials []model.OutboundOrderMaterial
 	if err = cur.All(ctx, &materials); err != nil {
-		fmt.Printf("[Error]解析出库单物料:%s\n", err.Error())
+		l.Errorf("[Error]解析出库单物料:%s", err.Error())
 		return nil, err
 	}
 	for _, material := range materials {
@@ -372,14 +372,14 @@ func (l *RecountLogic) customerTransactions(ctx context.Context, activeCustomerI
 		"customer_id": bson.M{"$in": activeCustomerIds},
 	})
 	if err != nil {
-		fmt.Printf("[Error]查询客户交易流水:%s\n", err.Error())
+		l.Errorf("[Error]查询客户交易流水:%s", err.Error())
 		return nil, err
 	}
 	defer cur.Close(ctx)
 
 	var records []model.CustomerTransaction
 	if err = cur.All(ctx, &records); err != nil {
-		fmt.Printf("[Error]解析客户交易流水:%s\n", err.Error())
+		l.Errorf("[Error]解析客户交易流水:%s", err.Error())
 		return nil, err
 	}
 	return records, nil
@@ -539,7 +539,7 @@ func (l *RecountLogic) rewriteCustomerBalances(ctx context.Context, customers []
 
 	res, err := l.svcCtx.CustomerModel.BulkWrite(ctx, bulkWrites, &options.BulkWriteOptions{})
 	if err != nil {
-		fmt.Printf("[Error]批量更新客户应收账款:%s\n", err.Error())
+		l.Errorf("[Error]批量更新客户应收账款:%s", err.Error())
 		return err
 	}
 	if res.MatchedCount != int64(len(bulkWrites)) {

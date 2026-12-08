@@ -4,7 +4,7 @@ import (
 	"api/model"
 	financeCode "api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -47,7 +47,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 	//1.客户是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]客户[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]客户[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "客户参数错误"
 		return resp, nil
@@ -60,7 +60,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 	}
 	count, err := l.svcCtx.CustomerModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询客户[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询客户[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -87,7 +87,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 	case nil:
 		var one model.Customer
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析客户信息:%s\n", err.Error())
+			l.Errorf("[Error]解析客户信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -107,7 +107,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 		return resp, nil
 	case mongo.ErrNoDocuments: //客户未占用
 	default:
-		fmt.Printf("[Error]查询重复客户:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复客户:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -134,7 +134,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 
 	_, err = l.svcCtx.CustomerModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新客户[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新客户[%s]信息：%s", req.Id, err.Error())
 		if mongo.IsDuplicateKeyError(err) {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "客户编号、名称或统一社会信用代码已占用"

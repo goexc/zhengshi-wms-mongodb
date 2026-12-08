@@ -124,7 +124,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 	case nil:
 		var one model.User
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复用户:%s\n", err.Error())
+			l.Errorf("[Error]解析重复用户:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -143,7 +143,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 		return resp, nil
 	case mongo.ErrNoDocuments: //账号名称、手机号码、Email未占用
 	default:
-		fmt.Printf("[Error]查询重复用户:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复用户:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -152,19 +152,19 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 	//3.部门是否存在
 	departmentId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.DepartmentId))
 	if err != nil {
-		fmt.Printf("[Error]解析部门id[%s]：%s\n", req.DepartmentId, err.Error())
+		l.Errorf("[Error]解析部门id[%s]：%s", req.DepartmentId, err.Error())
 		resp.Msg = "部门参数错误"
 		resp.Code = http.StatusBadRequest
 		return resp, nil
 	}
 
 	filter = bson.M{"_id": departmentId}
-	fmt.Println("部门过滤器：", filter)
+	l.Info("部门过滤器：", filter)
 	singleRes = l.svcCtx.DepartmentModel.FindOne(l.ctx, filter)
 	switch singleRes.Err() {
 	case nil: //存在
 	case mongo.ErrNoDocuments: //部门不存在
-		fmt.Printf("[Error]部门[%s]不存在\n", req.DepartmentId)
+		l.Errorf("[Error]部门[%s]不存在", req.DepartmentId)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "部门不存在"
 		return resp, nil
@@ -177,7 +177,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 
 	var department model.Department
 	if err = singleRes.Decode(&department); err != nil {
-		fmt.Printf("[Error]部门[%s]数据解析\n", req.DepartmentId)
+		l.Errorf("[Error]部门[%s]数据解析", req.DepartmentId)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -188,7 +188,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 	for _, one := range req.RolesId {
 		roleId, e := primitive.ObjectIDFromHex(strings.TrimSpace(one))
 		if e != nil {
-			fmt.Printf("[Error]解析角色id[%s]：%s\n", one, e.Error())
+			l.Errorf("[Error]解析角色id[%s]：%s", one, e.Error())
 			resp.Msg = "角色参数错误"
 			resp.Code = http.StatusBadRequest
 			return resp, nil
@@ -199,7 +199,7 @@ func (l *UpdateLogic) Update(req *types.UserUpdateRequest) (resp *types.BaseResp
 	filter = bson.M{"_id": bson.M{"$in": rolesId}}
 	count, err := l.svcCtx.RoleModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询角色列表是否存在:%s\n", err.Error())
+		l.Errorf("[Error]查询角色列表是否存在:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

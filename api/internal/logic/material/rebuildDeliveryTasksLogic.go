@@ -2,7 +2,7 @@ package material
 
 import (
 	"context"
-	"fmt"
+
 	"net/http"
 
 	materialdelivery "api/internal/logic/material/delivery"
@@ -38,7 +38,7 @@ func (l *RebuildDeliveryTasksLogic) RebuildDeliveryTasks(req *types.MaterialDeli
 
 	tasks, total, err := materialdelivery.ListRebuildTasks(l.ctx, l.svcCtx, req.Status, req.Page, req.Size)
 	if err != nil {
-		fmt.Printf("[Error]查询客户物料首次交付重建任务:%s\n", err.Error())
+		l.Errorf("[Error]查询客户物料首次交付重建任务:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "查询客户物料首次交付重建任务失败"
 		return resp, nil

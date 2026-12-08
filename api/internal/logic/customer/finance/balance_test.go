@@ -44,3 +44,25 @@ func TestLedgerRejectsInvalidActiveAmountsDirectionsAndTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitCustomerNetBalanceEliminatesSubToleranceDrift(t *testing.T) {
+	// 0.1 + 0.2 - 0.3 == 0 even after repeated float64 inputs.
+	records := []model.CustomerTransaction{
+		{CustomerId: "c1", TransactionType: code.TransactionTypeOutboundAR, Amount: 0.1},
+		{CustomerId: "c1", TransactionType: code.TransactionTypeOutboundAR, Amount: 0.2},
+		{CustomerId: "c1", TransactionType: code.TransactionTypePayment, Amount: 0.3},
+	}
+	balances, err := CustomerBalanceSnapshots(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ar, credit := SplitCustomerNetBalance(balances["c1"])
+	if !ar.IsZero() || !credit.IsZero() {
+		t.Fatalf("expected zero balance for 0.1+0.2-0.3, got ar=%s credit=%s", ar, credit)
+	}
+
+	ar2, credit2 := SplitCustomerNetBalance(decimal.RequireFromString("12.3456784"))
+	if !ar2.Equal(decimal.RequireFromString("12.345678")) || !credit2.IsZero() {
+		t.Fatalf("expected 6-decimal rounding, got ar=%s credit=%s", ar2, credit2)
+	}
+}

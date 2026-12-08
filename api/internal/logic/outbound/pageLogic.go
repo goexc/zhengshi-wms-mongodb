@@ -4,7 +4,7 @@ import (
 	"api/model"
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -108,7 +108,7 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 
 	var receipts = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
-		fmt.Println("[Error]解析出库单分页：", err.Error())
+		l.Error("[Error]解析出库单分页：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -151,7 +151,7 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 	//3.查询出库单数量
 	resp.Data.Total, err = l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询出库单数量:%s\n", err.Error())
+		l.Errorf("[Error]查询出库单数量:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

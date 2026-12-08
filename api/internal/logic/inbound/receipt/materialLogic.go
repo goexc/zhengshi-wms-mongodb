@@ -2,7 +2,7 @@ package receipt
 
 import (
 	"api/pkg/code"
-	"fmt"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 /*
@@ -23,8 +23,8 @@ func NewMaterialLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Material
 func (l *MaterialLogic) Material(req *types.InboundReceiptMaterialRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
-	id, _ := primitive.ObjectIDFromHex(req.Id)
-	if id.IsZero() {
+	id, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
+	if idErr != nil || id.IsZero() {
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "入库单不存在"
 		return resp, nil
@@ -135,12 +135,12 @@ func getReceiptStatus(statuses map[int]int) (status int) {
 	//2 先选择最大的物料状态值
 	for key := range statuses {
 		if len(statuses) == 1 {
-			fmt.Println("只有状态：", key)
+			logx.Info("只有状态：", key)
 			return key
 		}
 
 		if key == code.InboundReceiptStatusCode("部分入库") {
-			fmt.Println("部分入库")
+			logx.Info("部分入库")
 			return key
 		}
 
@@ -150,10 +150,10 @@ func getReceiptStatus(statuses map[int]int) (status int) {
 		case status > key:
 			status = key
 		default:
-			fmt.Printf("当前状态：%d，给定状态：%d\n", status, key)
+			logx.Infof("当前状态：%d，给定状态：%d", status, key)
 		}
 	}
 
-	fmt.Println("状态：", status)
+	logx.Info("状态：", status)
 	return status
 }

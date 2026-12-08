@@ -38,7 +38,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 	//1.仓库是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]仓库[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]仓库[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "仓库参数错误"
 		return resp, nil
@@ -53,7 +53,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 	case nil:
 		var warehouse model.Warehouse
 		if err = warehouseRes.Decode(&warehouse); err != nil {
-			fmt.Printf("[Error]解析仓库[%s]:%s\n", req.Id, err.Error())
+			l.Errorf("[Error]解析仓库[%s]:%s", req.Id, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -71,7 +71,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 		resp.Msg = "仓库不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询仓库[%s]：%s\n", req.Id, warehouseRes.Err().Error())
+		l.Errorf("[Error]查询仓库[%s]：%s", req.Id, warehouseRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -91,7 +91,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 	case nil:
 		var one model.Warehouse
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析重复仓库:%s\n", err.Error())
+			l.Errorf("[Error]解析重复仓库:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -109,7 +109,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 		return resp, nil
 	case mongo.ErrNoDocuments: //仓库未占用
 	default:
-		fmt.Printf("[Error]查询重复仓库:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询重复仓库:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -134,7 +134,7 @@ func (l *UpdateLogic) Update(req *types.WarehouseRequest) (resp *types.BaseRespo
 
 	_, err = l.svcCtx.WarehouseModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]更新仓库[%s]信息：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]更新仓库[%s]信息：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

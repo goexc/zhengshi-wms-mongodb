@@ -3,7 +3,7 @@ package warehouse
 import (
 	"api/pkg/code"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
@@ -35,7 +35,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 	//1.仓库是否存在
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]仓库[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]仓库[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "仓库参数错误"
 		return resp, nil
@@ -44,7 +44,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 	filter := bson.M{"_id": id, "status": bson.M{"$ne": 100}}
 	count, err := l.svcCtx.WarehouseModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]查询仓库[%s]是否存在:%s\n", req.Id, err.Error())
+		l.Errorf("[Error]查询仓库[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -62,7 +62,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 			"status":       bson.M{"$ne": code.WarehouseZoneStatusCode("删除")},
 		})
 		if err != nil {
-			fmt.Printf("[Error]查询仓库[%s]是否存在下级库区:%s\n", req.Id, err.Error())
+			l.Errorf("[Error]查询仓库[%s]是否存在下级库区:%s", req.Id, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -77,7 +77,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 			"status":       bson.M{"$ne": code.WarehouseRackStatusCode("删除")},
 		})
 		if err != nil {
-			fmt.Printf("[Error]查询仓库[%s]是否存在下级货架:%s\n", req.Id, err.Error())
+			l.Errorf("[Error]查询仓库[%s]是否存在下级货架:%s", req.Id, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -92,7 +92,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 			"status":       bson.M{"$ne": code.WarehouseBinStatusCode("删除")},
 		})
 		if err != nil {
-			fmt.Printf("[Error]查询仓库[%s]是否存在下级货位:%s\n", req.Id, err.Error())
+			l.Errorf("[Error]查询仓库[%s]是否存在下级货位:%s", req.Id, err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -147,7 +147,7 @@ func (l *StatusLogic) Status(req *types.WarehouseStatusRequest) (resp *types.Bas
 	}
 	_, err = l.svcCtx.WarehouseModel.UpdateByID(l.ctx, id, &update)
 	if err != nil {
-		fmt.Printf("[Error]修改仓库[%s]状态：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]修改仓库[%s]状态：%s", req.Id, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

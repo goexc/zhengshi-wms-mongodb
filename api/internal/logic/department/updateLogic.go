@@ -4,7 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"context"
-	"fmt"
+
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -40,7 +40,7 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 	var ids bson.A
 	id, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
 	if err != nil {
-		fmt.Printf("[Error]部门[%s]id转换：%s\n", req.Id, err.Error())
+		l.Errorf("[Error]部门[%s]id转换：%s", req.Id, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "参数错误"
 		return resp, nil
@@ -69,7 +69,7 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 
 	cur, err := l.svcCtx.DepartmentModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]部门id查询失败：%s\n", err.Error())
+		l.Errorf("[Error]部门id查询失败：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -82,14 +82,14 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 	}
 
 	if err = cur.Err(); err != nil {
-		fmt.Printf("[Error]部门id读取失败：%s\n", err.Error())
+		l.Errorf("[Error]部门id读取失败：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
 	if count != len(ids) {
-		fmt.Printf("[Error]部门不存在：count[%d],ids[%d]\n", count, len(ids))
+		l.Errorf("[Error]部门不存在：count[%d],ids[%d]", count, len(ids))
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "部门不存在"
 		return resp, nil
@@ -109,7 +109,7 @@ func (l *UpdateLogic) Update(req *types.DepartmentRequest) (resp *types.BaseResp
 	}
 	_, err = l.svcCtx.DepartmentModel.UpdateOne(l.ctx, filter, update)
 	if err != nil {
-		fmt.Printf("[Error]更新部门：%s\n", err.Error())
+		l.Errorf("[Error]更新部门：%s", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

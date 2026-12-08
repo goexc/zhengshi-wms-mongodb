@@ -3,7 +3,7 @@ package price
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -34,7 +34,12 @@ func NewListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListLogic {
 func (l *ListLogic) List(req *types.MaterialPricesRequest) (resp *types.MaterialPricesResponse, err error) {
 	resp = new(types.MaterialPricesResponse)
 
-	id, _ := primitive.ObjectIDFromHex(req.MaterialId)
+	id, idErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.MaterialId))
+	if idErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "物料不存在"
+		return resp, nil
+	}
 
 	//1.物料是否存在
 	filter := bson.M{"_id": id}
@@ -43,7 +48,7 @@ func (l *ListLogic) List(req *types.MaterialPricesRequest) (resp *types.Material
 	switch singleRes.Err() {
 	case nil:
 		if err = singleRes.Decode(&material); err != nil {
-			fmt.Printf("[Error]解析物料:%s\n", err.Error())
+			l.Errorf("[Error]解析物料:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -54,7 +59,7 @@ func (l *ListLogic) List(req *types.MaterialPricesRequest) (resp *types.Material
 		resp.Msg = "物料不存在"
 		return resp, nil
 	default:
-		fmt.Printf("[Error]查询物料:%s\n", singleRes.Err().Error())
+		l.Errorf("[Error]查询物料:%s", singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -72,7 +77,7 @@ func (l *ListLogic) List(req *types.MaterialPricesRequest) (resp *types.Material
 
 	cur, err := l.svcCtx.MaterialPriceModel.Find(l.ctx, filter, opts)
 	if err != nil {
-		fmt.Printf("[Error]查询物料[%s]价格:%s\n", req.MaterialId, err.Error())
+		l.Errorf("[Error]查询物料[%s]价格:%s", req.MaterialId, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -81,7 +86,7 @@ func (l *ListLogic) List(req *types.MaterialPricesRequest) (resp *types.Material
 
 	var prices []model.MaterialPrice
 	if err = cur.All(l.ctx, &prices); err != nil {
-		fmt.Printf("[Error]解析物料[%s]价格列表：%s\n", req.MaterialId, err.Error())
+		l.Errorf("[Error]解析物料[%s]价格列表：%s", req.MaterialId, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

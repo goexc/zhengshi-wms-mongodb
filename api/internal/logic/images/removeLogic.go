@@ -55,7 +55,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	switch singleRes.Err() {
 	case nil: //图片存在
 		if err = singleRes.Decode(&one); err != nil {
-			fmt.Printf("[Error]解析图片信息:%s\n", err.Error())
+			l.Errorf("[Error]解析图片信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -67,7 +67,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 		return resp, nil
 
 	default:
-		fmt.Printf("[Error]查询图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -89,7 +89,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	filter = bson.M{"annex": regex}
 	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]查询出库单：", err.Error())
+		l.Error("[Error]查询出库单：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -98,7 +98,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 
 	var orders []model.OutboundOrder
 	if err = cur.All(l.ctx, &orders); err != nil {
-		fmt.Println("[Error]解析出库单：", err.Error())
+		l.Error("[Error]解析出库单：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -121,7 +121,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	case nil: //图片被物料占用
 		var material model.Material
 		if err = singleRes.Decode(&material); err != nil {
-			fmt.Printf("[Error]解析物料信息:%s\n", err.Error())
+			l.Errorf("[Error]解析物料信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -133,7 +133,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 
 	case mongo.ErrNoDocuments: //图片未被物料占用
 	default:
-		fmt.Printf("[Error]查询物料图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询物料图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -146,7 +146,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	case nil: //图片被用户占用
 		var user model.User
 		if err = singleRes.Decode(&user); err != nil {
-			fmt.Printf("[Error]解析用户信息:%s\n", err.Error())
+			l.Errorf("[Error]解析用户信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -158,7 +158,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 
 	case mongo.ErrNoDocuments: //图片未被用户占用
 	default:
-		fmt.Printf("[Error]查询用户图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询用户图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -171,7 +171,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	case nil: //图片被供应商占用
 		var supplier model.Supplier
 		if err = singleRes.Decode(&supplier); err != nil {
-			fmt.Printf("[Error]解析供应商信息:%s\n", err.Error())
+			l.Errorf("[Error]解析供应商信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -183,7 +183,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 
 	case mongo.ErrNoDocuments: //图片未被供应商占用
 	default:
-		fmt.Printf("[Error]查询供应商图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询供应商图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -196,7 +196,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	case err == nil: //图片被客户占用
 		var customer model.Customer
 		if err = singleRes.Decode(&customer); err != nil {
-			fmt.Printf("[Error]解析客户信息:%s\n", err.Error())
+			l.Errorf("[Error]解析客户信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -207,7 +207,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 		return resp, nil
 	case errors.Is(err, mongo.ErrNoDocuments): //图片未被客户占用
 	default:
-		fmt.Printf("[Error]查询客户图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询客户图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -220,7 +220,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	case err == nil: //图片被承运商占用
 		var carrier model.Carrier
 		if err = singleRes.Decode(&carrier); err != nil {
-			fmt.Printf("[Error]解析承运商信息:%s\n", err.Error())
+			l.Errorf("[Error]解析承运商信息:%s", err.Error())
 			resp.Code = http.StatusInternalServerError
 			resp.Msg = "服务器内部错误"
 			return resp, nil
@@ -231,7 +231,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 		return resp, nil
 	case errors.Is(err, mongo.ErrNoDocuments): //图片未被承运商占用
 	default:
-		fmt.Printf("[Error]查询承运商图片[%s]:%s\n", key, singleRes.Err().Error())
+		l.Errorf("[Error]查询承运商图片[%s]:%s", key, singleRes.Err().Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
@@ -247,7 +247,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	objectPath := "images/" + key
 	_, err = l.svcCtx.Cos.Object.Delete(l.ctx, objectPath)
 	if err != nil {
-		fmt.Printf("[Error]删除图片[%s]：%s\n", objectPath, err.Error())
+		l.Errorf("[Error]删除图片[%s]：%s", objectPath, err.Error())
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "失败"
 		return resp, nil
@@ -257,7 +257,7 @@ func (l *RemoveLogic) Remove(req *types.ImageRemoveRequest) (resp *types.BaseRes
 	filter = bson.M{"object_key": key}
 	_, err = l.svcCtx.ImageModel.DeleteOne(l.ctx, filter)
 	if err != nil {
-		fmt.Printf("[Error]删除数据库图片[%s]:%s\n", key, err.Error())
+		l.Errorf("[Error]删除数据库图片[%s]:%s", key, err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil

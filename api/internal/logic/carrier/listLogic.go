@@ -3,7 +3,7 @@ package carrier
 import (
 	"api/model"
 	"context"
-	"fmt"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -127,7 +127,7 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 
 	cur, err := l.svcCtx.CarrierModel.Aggregate(l.ctx, pipeline)
 	if err != nil {
-		fmt.Printf("[Error]查询承运商列表:%s\n", err.Error())
+		l.Errorf("[Error]查询承运商列表:%s", err.Error())
 		resp.Msg = "服务器内部错误"
 		resp.Code = http.StatusInternalServerError
 		return resp, nil
@@ -136,17 +136,17 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 
 	var carriers []model.Carrier
 	if err = cur.All(l.ctx, &carriers); err != nil {
-		fmt.Println("[Error]解析承运商列表：", err.Error())
+		l.Error("[Error]解析承运商列表：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
-	fmt.Printf("承运商数量:%d\n", len(carriers))
+	l.Infof("承运商数量:%d", len(carriers))
 
 	//2.承运商总数量
 	total, err := l.svcCtx.CarrierModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		fmt.Println("[Error]承运商总数量：", err.Error())
+		l.Error("[Error]承运商总数量：", err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
