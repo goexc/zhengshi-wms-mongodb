@@ -30,7 +30,6 @@ enum API {
 export const reqCarrierList = () =>
   request.get<any, CarriersResponse>(API.CARRIER_LIST_URL, { params: {} });
 
-
 //获取承运商分页接口
 export const reqCarriers = (req:CarriersRequest) => {
   return request.get<any, CarriersResponse>(API.CARRIER_URL, {
@@ -62,5 +61,4 @@ export const reqCarrierTransactions = (req: CarrierTransactionPageRequest) =>
 //承运商财务流水记账
 export const reqAddCarrierTransaction = (data: CarrierTransactionAddRequest) =>
   request.post<any, baseResponse>(API.CARRIER_TRANSACTION_URL, data);
-
 

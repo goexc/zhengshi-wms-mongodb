@@ -9,7 +9,7 @@ defineOptions({
   name: 'BinPageItem'
 })
 
-let props = defineProps(['form'])
+const props = defineProps(['form'])
 
 //货位列表
 const initBinsForm = () => {
@@ -21,16 +21,16 @@ const initBinsForm = () => {
     warehouse_rack_id: '',
   }
 }
-let bins = ref<WarehouseBin[]>([])
-let binsForm = ref<WarehouseBinsRequest>(initBinsForm())
-let binsTotal = ref<number>(0)
+const bins = ref<WarehouseBin[]>([])
+const binsForm = ref<WarehouseBinsRequest>(initBinsForm())
+const binsTotal = ref<number>(0)
 
 //查询货位列表
 const getBins = async () => {
   binsForm.value.warehouse_id = props.form.warehouse_id
   binsForm.value.warehouse_zone_id = props.form.warehouse_zone_id
   binsForm.value.warehouse_rack_id = props.form.warehouse_rack_id
-  let res = await reqWarehouseBins(binsForm.value)
+  const res = await reqWarehouseBins(binsForm.value)
   if (res.code === 200) {
     bins.value = res.data.list
     binsTotal.value = res.data.total

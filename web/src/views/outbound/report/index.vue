@@ -12,11 +12,11 @@ import type {Workbook, Worksheet} from "exceljs";
 
 import type {Customer} from "@/api/customer/types.ts";
 
-let form = ref<OutboundOrderSummaryRequest>({customer_id: '', start_date: dayjs().subtract(1, 'month').unix(), end_date: dayjs().unix()})
-let customerName = ref<string>('')
-let searchedForm = ref<OutboundOrderSummaryRequest>({...form.value})
-let searchedCustomerName = ref<string>('')
-let customerNameMap = ref<Map<string, string>>(new Map<string, string>())
+const form = ref<OutboundOrderSummaryRequest>({customer_id: '', start_date: dayjs().subtract(1, 'month').unix(), end_date: dayjs().unix()})
+const customerName = ref<string>('')
+const searchedForm = ref<OutboundOrderSummaryRequest>({...form.value})
+const searchedCustomerName = ref<string>('')
+const customerNameMap = ref<Map<string, string>>(new Map<string, string>())
 
 const disabledDate = (time: Date) => {
   return time.getTime() > Date.now()
@@ -52,15 +52,15 @@ const shortcuts = [
 ]
 
 //出库列表
-let list = ref<OutboundOrderRecord[]>([])
+const list = ref<OutboundOrderRecord[]>([])
 const reportTotalAmount = computed(() => NP.strip(list.value.reduce((total, item) => NP.plus(total, NP.times(item.quantity, item.price)), 0)))
 const sumMaterialQuantity = (rows: OutboundOrderRecord[]) => rows.reduce((total, one) => NP.plus(total, one.quantity), 0)
 const formatLineAmount = (row: OutboundOrderRecord) => NP.times(row.quantity, row.price).toFixed(4)
 const formatMaterialTotalAmount = (rows: OutboundOrderRecord[]) => rows.reduce((total, one) => NP.plus(total, NP.times(one.price, one.quantity)), 0).toFixed(4)
 //出库物料map数组
-let materialMap = ref<Map<string, OutboundOrderRecord[]>>(new Map<string, OutboundOrderRecord[]>())
+const materialMap = ref<Map<string, OutboundOrderRecord[]>>(new Map<string, OutboundOrderRecord[]>())
 //出库物料二维数组
-let materials = ref<OutboundOrderRecord[][]>([])
+const materials = ref<OutboundOrderRecord[][]>([])
 
 type ExportColumn = {
   header: string;
@@ -311,15 +311,14 @@ const exportByMaterial = async () => {
   await saveWorkbook(workbook, buildFileName('按物料'))
 }
 
-
 //查询
-let handleSearch = async () => {
+const handleSearch = async () => {
   const queryForm = {...form.value}
   list.value = []
   materialMap.value = new Map<string, OutboundOrderRecord[]>()
   materials.value = []
 
-  let res = await reqOutboundOrderSummary(queryForm)
+  const res = await reqOutboundOrderSummary(queryForm)
   if (res.code === 200) {
     searchedForm.value = queryForm
     searchedCustomerName.value = await resolveCustomerName(queryForm.customer_id)
@@ -328,7 +327,7 @@ let handleSearch = async () => {
       if (!materialMap.value.has(item.material_id)) {
         materialMap.value.set(item.material_id, [item])
       }else{
-        let material = [...materialMap.value.get(item.material_id)! as OutboundOrderRecord[], item].sort((x: OutboundOrderRecord, y: OutboundOrderRecord) => x.receipt_date - y.receipt_date)
+        const material = [...materialMap.value.get(item.material_id)! as OutboundOrderRecord[], item].sort((x: OutboundOrderRecord, y: OutboundOrderRecord) => x.receipt_date - y.receipt_date)
         materialMap.value.set(item.material_id, material)
       }
     })
@@ -450,7 +449,6 @@ let handleSearch = async () => {
         </tbody>
       </table>
     </div>
-
 
 <!--    </el-card>-->
   </div>

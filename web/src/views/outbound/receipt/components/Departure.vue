@@ -12,10 +12,10 @@ import dayjs from "dayjs";
 defineOptions({
   name: 'Departure'
 })
-let props = defineProps(['code'])
+const props = defineProps(['code'])
 
-let emit = defineEmits(['success'])
-let rules = reactive<FormRules>({
+const emit = defineEmits(['success'])
+const rules = reactive<FormRules>({
   departure_time: [
   {
     required: true,
@@ -54,8 +54,8 @@ let rules = reactive<FormRules>({
     {type: 'number', min: 0, message: '其他费用必须≥0', trigger: ['blur', 'change']},
   ],
 })
-let formRef = ref<FormInstance>()
-let form = ref<OutboundOrderDepartureRequest>({
+const formRef = ref<FormInstance>()
+const form = ref<OutboundOrderDepartureRequest>({
   code: props.code,
   departure_time: 0,
   has_carrier: true,
@@ -64,12 +64,12 @@ let form = ref<OutboundOrderDepartureRequest>({
   other_cost: 0
 })
 
-let materials = ref<OutboundOrderMaterial[]>([])
+const materials = ref<OutboundOrderMaterial[]>([])
 const submitting = ref(false)
 
 //查询发货单物料列表
-let getMaterials = async (order_code: string) => {
-  let res = await reqOutboundOrderMaterials({order_code: order_code})
+const getMaterials = async (order_code: string) => {
+  const res = await reqOutboundOrderMaterials({order_code: order_code})
   if (res.code === 200) {
     materials.value = res.data || []
     materials.value.forEach((item) => {
@@ -81,7 +81,7 @@ let getMaterials = async (order_code: string) => {
 }
 
 //是否承运
-let handleChange = () => {
+const handleChange = () => {
   if(!form.value.has_carrier){
     form.value.carrier_id = ''
     form.value.carrier_cost = 0
@@ -89,7 +89,7 @@ let handleChange = () => {
 }
 
 //提交
-let handleSubmit = async () => {
+const handleSubmit = async () => {
   if (submitting.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -98,7 +98,7 @@ let handleSubmit = async () => {
 
   submitting.value = true
   try {
-    let res = await reqDepartureOutboundOrder(form.value)
+    const res = await reqDepartureOutboundOrder(form.value)
     if (res.code === 200) {
       emit('success')
     } else {

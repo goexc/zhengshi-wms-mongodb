@@ -29,10 +29,8 @@ const rules = reactive<FormRules>({
 
 //修改承运商状态
 const handleSubmit = async () => {
-  let valid = await formRef.value?.validate((isValid, fields)=>{
-    if (isValid) {
-
-    } else {
+  const valid = await formRef.value?.validate((isValid, fields)=>{
+    if (!isValid) {
       console.log('fields:', fields)
     }
     return
@@ -42,7 +40,7 @@ const handleSubmit = async () => {
     return
   }
 
-  let res = await reqChangeCarrierStatus(form.value)
+  const res = await reqChangeCarrierStatus(form.value)
   if(res.code === 200){
     await nextTick(() => {
       formRef.value?.clearValidate()

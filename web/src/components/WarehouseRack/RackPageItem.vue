@@ -9,7 +9,7 @@ defineOptions({
   name: 'RackPageItem'
 })
 
-let props = defineProps(['form'])
+const props = defineProps(['form'])
 
 //货架列表
 const initRacksForm = () => {
@@ -20,15 +20,15 @@ const initRacksForm = () => {
     warehouse_zone_id: '',
   }
 }
-let racks = ref<Rack[]>([])
-let racksForm = ref<RacksRequest>(initRacksForm())
-let racksTotal = ref<number>(0)
+const racks = ref<Rack[]>([])
+const racksForm = ref<RacksRequest>(initRacksForm())
+const racksTotal = ref<number>(0)
 
 //查询货架列表
 const getRacks = async () => {
   racksForm.value.warehouse_id = props.form.warehouse_id
   racksForm.value.warehouse_zone_id = props.form.warehouse_zone_id
-  let res = await reqRacks(racksForm.value)
+  const res = await reqRacks(racksForm.value)
   if (res.code === 200) {
     racks.value = res.data.list
     racksTotal.value = res.data.total

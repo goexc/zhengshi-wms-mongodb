@@ -11,7 +11,6 @@ import {ElMessage, FormInstance} from "element-plus";
 import {rules} from "./rules";
 import {getNavigationTitle} from "@/utils/menu";
 
-
 //表格展开属性
 const expand = ref<boolean>(true)
 const tableVisible = ref<boolean>(true)
@@ -27,7 +26,7 @@ const switchExpand = (val: boolean) => {
 
 const menus = ref<Menu[]>([])
 const getMenus = async () => {
-  let res: MenuListResponse = await reqMenuList()
+  const res: MenuListResponse = await reqMenuList()
   if (res.code === 200) {
     menus.value = res.data
   }
@@ -86,7 +85,6 @@ const selectIcon = (name: string) => {
   menuForm.meta.icon = name
 }
 
-
 //添加子菜单
 const addMenu = (parent: Menu) => {
   title.value = '新增菜单'
@@ -109,9 +107,8 @@ const editMenu = (menu: Menu) => {
 //提交表单
 const handleSubmit = async () => {
   //表单校验
-  let valid = await formRef.value?.validate((isValid) => {
-    if (!isValid) {
-    }
+  const valid = await formRef.value?.validate((isValid) => {
+    if (!isValid) { return; }
     return
   })
 
@@ -119,8 +116,7 @@ const handleSubmit = async () => {
     return
   }
 
-
-  let res = await reqAddOrUpdateMenu(menuForm)
+  const res = await reqAddOrUpdateMenu(menuForm)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     handleClose()
@@ -130,11 +126,10 @@ const handleSubmit = async () => {
   }
 }
 
-
 //删除菜单
 const deleteMenu = async (id: string) => {
-  let req = <MenuRemoveRequest>({id: id})
-  let res = await reqRemoveMenu(req)
+  const req = <MenuRemoveRequest>({id: id})
+  const res = await reqRemoveMenu(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getMenus()
@@ -155,36 +150,27 @@ const handleClose = () => {
 <script lang="ts">
 //菜单类型
 const menuText = (t: number) => {
-  let text = ''
   switch (t) {
     case 1:
-      text = '菜单'
-      break
+      return '菜单'
     case 2:
-      text = '按钮'
-      break
+      return '按钮'
     default:
-      text = '未知'
+      return '未知'
   }
-  return text
 }
 
 //菜单样式
 const menuType = (t: number) => {
-  let text = ''
   switch (t) {
     case 1:
-      text = ''
-      break
+      return ''
     case 2:
-      text = 'warning'
-      break
+      return 'warning'
     default:
-      text = 'danger'
+      return 'danger'
   }
-  return text
 }
-
 
 //隐藏类型
 const hiddenText = (t: boolean) => {
@@ -241,7 +227,6 @@ const fixedType = (t: boolean) => {
   }
   return text
 }
-
 
 //全屏类型
 const screenText = (t: boolean) => {

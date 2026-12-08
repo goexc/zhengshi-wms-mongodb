@@ -16,11 +16,11 @@ defineOptions({
 })
 const emit = defineEmits(['success', 'cancel'])
 
-let props = defineProps(['form'])
+const props = defineProps(['form'])
 
 onMounted(async () => {
   //1.获取仓库树
-  let res = await reqWarehouseTree()
+  const res = await reqWarehouseTree()
   if (res.code === 200) {
     warehouses.value = res.data
   } else {
@@ -45,11 +45,11 @@ onMounted(async () => {
 })
 
 //入库单
-let receipt = ref(JSON.parse(JSON.stringify(props.form)))
+const receipt = ref(JSON.parse(JSON.stringify(props.form)))
 //采购物料列表
-let materials = ref<InboundMaterial[]>([])
+const materials = ref<InboundMaterial[]>([])
 //批次入库
-let receive = ref<InboundReceiptReceiveRequest>({
+const receive = ref<InboundReceiptReceiveRequest>({
   id: receipt.value.id,
   code: 'BI-' + dayjs().format('YYYY-MM-DD-HH-mm-ss-SSS'),
   // receiving_date: dayjs().startOf('day').unix(),
@@ -62,12 +62,12 @@ let receive = ref<InboundReceiptReceiveRequest>({
 })
 
 //仓库树
-let warehouses = ref<WarehouseTree[]>()
+const warehouses = ref<WarehouseTree[]>()
 
 //计算总金额
-let total_amount = ref<number>(0)
+const total_amount = ref<number>(0)
 const submitting = ref(false)
-let computeTotalAmount = (index: number=-1) => {
+const computeTotalAmount = (index: number=-1) => {
   total_amount.value = materials.value.reduce((total, current) => {
     return NP.plus(total, NP.times(current.price, current.actual_quantity));
   }, 0)
@@ -95,8 +95,8 @@ const cancel = () => {
   emit('cancel')
 }
 
-let formRef = ref<FormInstance>()
-let rules = reactive<FormRules>({
+const formRef = ref<FormInstance>()
+const rules = reactive<FormRules>({
   code: [
     {
       required: true,
@@ -116,16 +116,16 @@ let rules = reactive<FormRules>({
 })
 
 //保存物料状态
-let submit = async () => {
+const submit = async () => {
   if (submitting.value) return
   //1.表单校验
-  let valid = await formRef.value?.validate().catch(() => false)
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
   //2.入库物料不能全部为0
-  let actual_quantity = materials.value.reduce((total, current) => {
+  const actual_quantity = materials.value.reduce((total, current) => {
     return NP.plus(total, current.actual_quantity);
   }, 0)
 
@@ -157,7 +157,7 @@ let submit = async () => {
 
   submitting.value = true
   try {
-    let res = await reqInboundReceiptReceive(receive.value)
+    const res = await reqInboundReceiptReceive(receive.value)
     if (res.code === 200) {
       ElMessage.success(res.msg)
       emit('success')

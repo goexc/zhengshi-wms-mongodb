@@ -11,11 +11,11 @@ defineOptions({
 
 defineProps(['form'])
 
-let customers = ref<Customer[]>([])
+const customers = ref<Customer[]>([])
 
 //查询客户列表
 const getCustomers = async () => {
-  let res = await reqCustomerList()
+  const res = await reqCustomerList()
   if (res.code === 200) {
     customers.value = res.data.list
   } else {

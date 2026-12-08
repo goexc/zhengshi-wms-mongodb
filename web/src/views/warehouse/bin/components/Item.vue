@@ -18,7 +18,6 @@ const emit = defineEmits(['success', 'cancel'])
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
-
 //更换货架图片
 const handleSelect = (image: string) => {
   form.value.image = image
@@ -27,7 +26,6 @@ const handleSelect = (image: string) => {
 const handleRemove = (image: string) => {
   console.log('handleRemove:', image)
 }
-
 
 const rules = reactive<FormRules>({
   warehouse_id: [
@@ -130,10 +128,8 @@ const cancel = () => {
 //提交表单
 const submit = async () => {
   //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await formRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -143,7 +139,7 @@ const submit = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateWarehouseBin(<WarehouseBinRequest>{
+  const res = await reqAddOrUpdateWarehouseBin(<WarehouseBinRequest>{
     id: form.value.id,
     warehouse_id: form.value.warehouse_id,
     warehouse_zone_id: form.value.warehouse_zone_id, //库区

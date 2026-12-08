@@ -10,13 +10,13 @@ defineOptions({
   name: 'Receipt'
 })
 
-let props = defineProps(['code'])
-let emit = defineEmits(['success'])
+const props = defineProps(['code'])
+const emit = defineEmits(['success'])
 
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
-let rules = reactive<FormRules>({
+const rules = reactive<FormRules>({
   annex: [
     {type: 'array', min: 1, message: '请上传收据', trigger: ['blur', 'change']},
     {type: 'array', max: 10, message: '最多上传10张收据', trigger: ['blur', 'change']},
@@ -45,8 +45,8 @@ let rules = reactive<FormRules>({
     }
   ]
 })
-let formRef = ref<FormInstance>()
-let form = ref<OutboundOrderReceiptRequest>({code:props.code, annex: [],receipt_time: 0})
+const formRef = ref<FormInstance>()
+const form = ref<OutboundOrderReceiptRequest>({code:props.code, annex: [],receipt_time: 0})
 const submitting = ref(false)
 
 //更换物料收据
@@ -61,9 +61,8 @@ const handleRemove = (image: string) => {
   form.value.annex = form.value.annex.filter(item => item !== image)
 }
 
-
 //提交
-let handleSubmit = async () => {
+const handleSubmit = async () => {
   if (submitting.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -72,7 +71,7 @@ let handleSubmit = async () => {
 
   submitting.value = true
   try {
-    let res = await reqReceiptOutboundOrder(form.value)
+    const res = await reqReceiptOutboundOrder(form.value)
     if (res.code === 200) {
       emit('success')
     } else {
@@ -105,6 +104,7 @@ let handleSubmit = async () => {
     <el-form-item>
         <div
             v-for="($image, $index) in form.annex"
+            :key="$index"
         >
           <el-image
               v-if="$image&&$image.endsWith('.svg')"

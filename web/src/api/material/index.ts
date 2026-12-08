@@ -30,7 +30,6 @@ enum API {
   //获取物料分页接口
   MATERIAL_LIST_URL = "/material/list",
 
-
   //添加物料分类、修改物料分类、删除物料分类、获取物料分类列表接口
   MATERIAL_CATEGORY_URL = '/material/category',
 
@@ -68,7 +67,6 @@ export const reqAddOrUpdateMaterial = (data: MaterialRequest) => {
 //删除物料
 export const reqRemoveMaterial = (data: MaterialIdRequest) =>
   request.delete<any, baseResponse>(API.MATERIAL_URL, {params:data});
-
 
 /*物料分类相关接口*/
 

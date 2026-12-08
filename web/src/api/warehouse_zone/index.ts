@@ -21,7 +21,6 @@ export const reqZoneList = (req: ZonesRequest) =>
     params: req,
   });
 
-
 //获取库区分页接口
 export const reqZones = (req: ZonesRequest) =>
   request.get<any, ZonesResponse>(API.ZONE_URL, {

@@ -31,7 +31,6 @@ enum API {
 export const reqInboundReceiptList = () =>
   request.get<any, InboundReceiptsResponse>(API.INBOUND_LIST_URL, { params: {} });
 
-
 //获取入库单分页接口
 export const reqInboundReceipts = (req:InboundReceiptsRequest) => {
   return request.get<any, InboundReceiptsResponse>(API.INBOUND_URL, {

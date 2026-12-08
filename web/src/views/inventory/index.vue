@@ -28,17 +28,16 @@ const initForm = () => {
 }
 const form = ref<InventorysRequest>(initForm());
 
-let total = ref<number>(0)//入库记录数量
-let quantity = ref<number>(0)//物料库存总数量
-let list = ref<Inventory[]>([])
-let loading = ref<boolean>(false)
-
+const total = ref<number>(0)//入库记录数量
+const quantity = ref<number>(0)//物料库存总数量
+const list = ref<Inventory[]>([])
+const loading = ref<boolean>(false)
 
 //查询库存
-let getInventorys = async () => {
+const getInventorys = async () => {
   loading.value = true
   try {
-    let res = await reqInventory(form.value);
+    const res = await reqInventory(form.value);
     if (res.code === 200) {
       total.value = res.data.total
       quantity.value = res.data.quantity
@@ -54,13 +53,13 @@ let getInventorys = async () => {
   }
 }
 
-let handleSearch = async () => {
+const handleSearch = async () => {
   form.value.page = 1
   await getInventorys()
 }
 
 //重置表单
-let reset = async () => {
+const reset = async () => {
   form.value = await initForm()
   await getInventorys()
 }
@@ -72,7 +71,7 @@ onMounted(async () => {
 const {toClipboard} = useClipboard()
 
 //复制到剪贴板
-let copyText = (text: string) => {
+const copyText = (text: string) => {
   toClipboard(text)
   ElMessage({
     message: '复制成功',
@@ -82,7 +81,7 @@ let copyText = (text: string) => {
 }
 
 //入库类型
-let inboundType = (text: string) => {
+const inboundType = (text: string) => {
   switch (text) {
     case '采购入库':
       return 'success'
@@ -255,6 +254,5 @@ let inboundType = (text: string) => {
 </template>
 
 <style scoped lang="scss">
-
 
 </style>

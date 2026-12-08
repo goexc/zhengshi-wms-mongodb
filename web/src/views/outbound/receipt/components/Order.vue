@@ -20,9 +20,9 @@ defineOptions({
 })
 const emit = defineEmits(['success', 'cancel'])
 
-let props = defineProps(['form', 'action'])
+const props = defineProps(['form', 'action'])
 //接收属性中的数据
-let receipt = ref<OutboundOrder>({
+const receipt = ref<OutboundOrder>({
   id: '',
   code: '',
   type: '',
@@ -45,21 +45,19 @@ let receipt = ref<OutboundOrder>({
   // receipt: [],
   remark: '',
 })
-let receiptRef = ref<FormInstance>()
-
+const receiptRef = ref<FormInstance>()
 
 //出库单物料列表
-let outboundMaterials = ref<OutboundOrderMaterial[]>([])
+const outboundMaterials = ref<OutboundOrderMaterial[]>([])
 
 //删除物料
-let removeMaterial = (idx: number) => {
+const removeMaterial = (idx: number) => {
   console.log('删除物料：', idx)
   outboundMaterials.value.splice(idx, 1)
   outboundMaterials.value.forEach((item, idx) => {
     item.index = idx + 1
   })
 }
-
 
 //物料列表
 const initMaterialsForm = () => {
@@ -80,19 +78,19 @@ const initMaterialsForm = () => {
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string)
 
-let visible = ref<boolean>(false)
-let materialsForm = ref<MaterialsRequest>(initMaterialsForm())
+const visible = ref<boolean>(false)
+const materialsForm = ref<MaterialsRequest>(initMaterialsForm())
 const materials = ref<Material[]>([])
 const total = ref<number>(0)
 const loading = ref<boolean>(false)
 const submitting = ref<boolean>(false)
 
 //获取物料分页
-let getMaterials = async () => {
+const getMaterials = async () => {
   //查询物料分页
   loading.value = true
   try {
-    let res = await reqMaterials(materialsForm.value)
+    const res = await reqMaterials(materialsForm.value)
     if (res.code === 200) {
       materials.value = res.data.list
       total.value = res.data.total
@@ -106,34 +104,33 @@ let getMaterials = async () => {
   }
 }
 
-let handleMaterialSearch = async () => {
+const handleMaterialSearch = async () => {
   materialsForm.value.page = 1
   await getMaterials()
 }
 
 //重置物料查询表单
-let reset = async () => {
+const reset = async () => {
   materialsForm.value = initMaterialsForm()
   await getMaterials()
 }
 
-
 //添加物料
-let addMaterial = async () => {
+const addMaterial = async () => {
   await getMaterials()
 
   visible.value = true
 }
 
 //出库单物料列表重新排序
-let resortMaterialId = async () => {
+const resortMaterialId = async () => {
   outboundMaterials.value.forEach((item, idx) => {
     item.index = idx + 1
   })
 }
 
 //向入库单添加物料
-let pushMaterial = async (row: Material) => {
+const pushMaterial = async (row: Material) => {
   let index: number = 0
   if (!!outboundMaterials.value && outboundMaterials.value.length > 0) {
     index = outboundMaterials.value[outboundMaterials.value.length - 1].index
@@ -147,7 +144,7 @@ let pushMaterial = async (row: Material) => {
   }
 
   outboundMaterials.value.push({
-    index: ++index,
+    index: index + 1,
     id: '',
     material_id: row.id,
     name: row.name,
@@ -170,7 +167,7 @@ let pushMaterial = async (row: Material) => {
 }
 
 //从入库单删除物料
-let popMaterial = async (row: Material) => {
+const popMaterial = async (row: Material) => {
   //从入库单中删除未选择的物料
   outboundMaterials.value = outboundMaterials.value.filter(item => item.material_id !== row.id)
 
@@ -179,15 +176,15 @@ let popMaterial = async (row: Material) => {
 }
 
 //查询物料价格列表
-let prices = ref<MaterialPrice[]>([])
-let getPrices = async (material_id: string) => {
+const prices = ref<MaterialPrice[]>([])
+const getPrices = async (material_id: string) => {
   if(receipt.value.customer_id===''){
     ElMessage.warning('请选择客户')
     return
   }
 
   prices.value = []
-  let res = await reqMaterialPrices(material_id,receipt.value.customer_id)
+  const res = await reqMaterialPrices(material_id,receipt.value.customer_id)
   if (res.code === 200) {
     prices.value = res.data?.sort((a:MaterialPrice, b:MaterialPrice) => {
       // 根据需要的排序逻辑进行比较
@@ -199,14 +196,14 @@ let getPrices = async (material_id: string) => {
 }
 
 //计算总金额
-let computeTotalAmount = () => {
+const computeTotalAmount = () => {
   receipt.value.total_amount = outboundMaterials.value.reduce((total, current) => {
     return NP.plus(total, NP.times(current.price, current.quantity));
   }, 0)
 }
 
 //删除物料价格
-let removeMaterialPrice = async (id:string, customer_id:string, price:number) => {
+const removeMaterialPrice = async (id:string, customer_id:string, price:number) => {
   try {
     await ElMessageBox.confirm(`确认永久删除该物料历史单价 ${price}？`, '删除价格确认', {
       type: 'warning',
@@ -216,7 +213,7 @@ let removeMaterialPrice = async (id:string, customer_id:string, price:number) =>
   } catch {
     return
   }
-  let res = await reqRemoveMaterialPrice(id, customer_id, price)
+  const res = await reqRemoveMaterialPrice(id, customer_id, price)
   if (res.code === 200){
     ElMessage.success(res.msg)
     await getPrices(id)
@@ -230,7 +227,7 @@ const cancel = () => {
   emit('cancel')
 }
 
-let validTotalAmount = (rule:any, value:any, callback:any) => {
+const validTotalAmount = (rule:any, value:any, callback:any) => {
   console.log('rule:', rule)
   if (value >= 0) {
     callback(); //通过验证
@@ -239,7 +236,7 @@ let validTotalAmount = (rule:any, value:any, callback:any) => {
   }
 }
 
-let rules = reactive<FormRules>({
+const rules = reactive<FormRules>({
   code: [
     {required: true, message: '出库单号不能为空'}
   ],
@@ -274,7 +271,7 @@ const handleTypeChange = (nextType: string | number | boolean | undefined) => {
 //提交表单
 const submit = async () => {
   if (submitting.value) return
-  let valid = await receiptRef.value?.validate().catch(() => false)
+  const valid = await receiptRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
@@ -282,7 +279,7 @@ const submit = async () => {
   submitting.value = true
   try {
     receipt.value!.materials = outboundMaterials.value
-    let res = await reqAddOutboundOrder(receipt.value!)
+    const res = await reqAddOutboundOrder(receipt.value!)
     if (res.code === 200) {
       ElMessage.success(res.msg)
       emit('success')
@@ -419,18 +416,19 @@ onMounted(async () => {
                 size="default"
                 @change="computeTotalAmount"/>
           </template>
-          <el-tag
-              v-if="prices?.length>0"
-              v-for="(one, idx) in prices"
-              :key="idx"
-              class="m-x-1"
-              size="default"
-              closable
-              @click="()=>{row.price=one.price;computeTotalAmount()}"
-              @close="removeMaterialPrice(row.material_id, receipt.customer_id, one.price)"
-          >
-            {{ one.price }} ({{ nameEncrypt(one.customer_name) }}) [{{DateFormat(one.since)}}]
-          </el-tag>
+          <template v-if="prices?.length>0">
+            <el-tag
+                v-for="(one, idx) in prices"
+                :key="idx"
+                class="m-x-1"
+                size="default"
+                closable
+                @click="()=>{row.price=one.price;computeTotalAmount()}"
+                @close="removeMaterialPrice(row.material_id, receipt.customer_id, one.price)"
+            >
+              {{ one.price }} ({{ nameEncrypt(one.customer_name) }}) [{{DateFormat(one.since)}}]
+            </el-tag>
+          </template>
           <el-text
             v-else
             size="small"

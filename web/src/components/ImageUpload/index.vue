@@ -17,7 +17,7 @@ const props = defineProps({
   },
   urls: {// 默认图片链接
     type: Array,
-    default: [],
+    default: () => [],
   },
   url: {// 默认图片链接
     type: String,
@@ -105,7 +105,6 @@ const form = ref<ImagesRequest>({
 //素材列表
 const images = ref<ImageItem[]>([])
 
-
 const loadImages = async () => {
   const generation = ++imageGeneration
   loading.value = true
@@ -122,7 +121,6 @@ const loadImages = async () => {
     total.value = 0
   } finally { if (generation === imageGeneration) loading.value = false }
 }
-
 
 const handleSizeChange = () => {
   loadImages()
@@ -159,7 +157,6 @@ const handleUpload = (res: any, file?: UploadFile) => {
     ElMessage.error(res.msg)
   }
 }
-
 
 // 文件超出个数限制时的钩子
 const handleExceed = (files: FileList, fileList: FileList) => {
@@ -206,7 +203,6 @@ const handleTabChange = async () => {
     await loadImages()
   }
 }
-
 
 </script>
 

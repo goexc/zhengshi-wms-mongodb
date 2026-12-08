@@ -35,7 +35,7 @@ const loading = ref<boolean>(false)
 const getMaterials = async () => {
   loading.value = true
   try {
-    let res = await reqMaterials(form.value)
+    const res = await reqMaterials(form.value)
     if (res.code === 200) {
       materials.value = res.data.list
       total.value = res.data.total
@@ -112,8 +112,8 @@ const edit = (item: Material) => {
 
 //删除物料
 const remove = async (id: string) => {
-  let req = <MaterialIdRequest>{id: id}
-  let res = await reqRemoveMaterial(req)
+  const req = <MaterialIdRequest>{id: id}
+  const res = await reqRemoveMaterial(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getMaterials()
@@ -123,8 +123,8 @@ const remove = async (id: string) => {
 }
 
 //删除物料价格
-let removeMaterialPrice= async (item:Material, customer_id:string, price:number) =>{
-  let result = await ElMessageBox.confirm(
+const removeMaterialPrice= async (item:Material, customer_id:string, price:number) =>{
+  const result = await ElMessageBox.confirm(
       `确认删除 [${item.model}] 单价：${price}？`,
       '提示',
       {
@@ -141,7 +141,7 @@ let removeMaterialPrice= async (item:Material, customer_id:string, price:number)
     return
   }
 
-  let res = await reqRemoveMaterialPrice(item.id,customer_id, price)
+  const res = await reqRemoveMaterialPrice(item.id,customer_id, price)
   if (res.code === 200){
     ElMessage.success(res.msg)
     item.prices = item.prices.filter(item=>item.price!==price)

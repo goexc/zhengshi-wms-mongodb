@@ -23,7 +23,7 @@ const switchExpand = (val: boolean) => {
 
 const categorys = ref<MaterialCategory[]>([])
 const getMaterialCategorys = async () => {
-  let res: MaterialCategorysResponse = await reqMaterialCategoryList()
+  const res: MaterialCategorysResponse = await reqMaterialCategoryList()
   if (res.code === 200) {
     console.log('分类列表：', res.data)
     categorys.value = res.data
@@ -32,7 +32,7 @@ const getMaterialCategorys = async () => {
   }
 }
 
-let StatusType = (status:string) => {
+const StatusType = (status:string) => {
   switch (status) {
     case '启用':
       return 'success'
@@ -69,7 +69,6 @@ const initMaterialCategory = () => {
   })
 }
 
-
 const category = ref<MaterialCategory>(initMaterialCategory())
 
 //添加物料分类
@@ -87,11 +86,10 @@ const edit = (item: MaterialCategory) => {
   visible.value = true
 }
 
-
 //删除物料分类
 const remove = async (id: string) => {
-  let req = <MaterialCategoryIdRequest>({id: id})
-  let res = await reqRemoveMaterialCategory(req)
+  const req = <MaterialCategoryIdRequest>({id: id})
+  const res = await reqRemoveMaterialCategory(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getMaterialCategorys()
@@ -99,7 +97,6 @@ const remove = async (id: string) => {
     ElMessage.error(res.msg)
   }
 }
-
 
 </script>
 

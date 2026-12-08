@@ -13,7 +13,7 @@ defineOptions({
   name:"Layout"
 })
 
-let authStore = useAuthStore()
+const authStore = useAuthStore()
 const route = useRoute()
 const layoutSettingStore = useLayoutSettingStore()
 // const menus = computed(() => authStore.showMenuListGet);

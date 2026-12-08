@@ -17,13 +17,13 @@ const initWarehousesForm = () => {
     size: 10,
   }
 }
-let warehouses = ref<Warehouse[]>([])
-let warehousesForm = ref<WarehousesRequest>(initWarehousesForm())
-let warehousesTotal = ref<number>(0)
+const warehouses = ref<Warehouse[]>([])
+const warehousesForm = ref<WarehousesRequest>(initWarehousesForm())
+const warehousesTotal = ref<number>(0)
 
 //查询仓库列表
 const getWarehouses = async () => {
-  let res = await reqWarehouses(warehousesForm.value)
+  const res = await reqWarehouses(warehousesForm.value)
   if (res.code === 200) {
     warehouses.value = res.data.list
     warehousesTotal.value = res.data.total

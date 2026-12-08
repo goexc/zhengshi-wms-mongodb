@@ -21,6 +21,4 @@ export interface ImageItem {
   alt: string;
 }
 
-export interface ImageRequest{
-
-}
+export type ImageRequest = Record<string, unknown>;

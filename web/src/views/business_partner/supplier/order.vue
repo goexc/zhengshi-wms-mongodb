@@ -15,9 +15,8 @@ import {onMounted} from "vue";
 //表单
 // let form = ref<SupplierOrdersRequest>(initSupplierOrdersRequest())
 
-
 //查询供应商订单
-let getOrders = async ()=>{
+const getOrders = async ()=>{
 
 }
 

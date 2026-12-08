@@ -52,7 +52,6 @@ export interface ZoneRequest {
   remark: string; //备注
 }
 
-
 //修改库区状态[包括删除]
 export interface ZoneStatusRequest {
   id: string;

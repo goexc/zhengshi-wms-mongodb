@@ -17,8 +17,7 @@ const authStore = useAuthStore();
 const canViewDocuments = (kind: 'acceptance' | 'invoice') => authStore.authButtonListGet.some(item => item.perms === `finance:${kind}:list`);
 const openDocuments = (kind: 'acceptance' | 'invoice', item: Customer) => router.push({ path: `/finance/${kind}`, query: { customer_id: item.id, customer_name: item.name } });
 
-
-let initCustomersForm = () => {
+const initCustomersForm = () => {
   return <CustomersRequest>{
     page: 1,
     size: 10,
@@ -30,8 +29,7 @@ let initCustomersForm = () => {
   }
 }
 
-
-let statusType = (status: string) => {
+const statusType = (status: string) => {
   switch (status) {
     case '潜在':
       return ''
@@ -53,16 +51,16 @@ let statusType = (status: string) => {
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
-let loading = ref<boolean>(false)
-let recounting = ref<boolean>(false)
-let customersForm = ref<CustomersRequest>(initCustomersForm())
-let customers = ref<Customer[]>([])
-let total = ref<number>(0)
+const loading = ref<boolean>(false)
+const recounting = ref<boolean>(false)
+const customersForm = ref<CustomersRequest>(initCustomersForm())
+const customers = ref<Customer[]>([])
+const total = ref<number>(0)
 
-let getCustomers = async () => {
+const getCustomers = async () => {
   loading.value = true
   try {
-    let res = await reqCustomers(customersForm.value)
+    const res = await reqCustomers(customersForm.value)
     if (res.code === 200) {
       customers.value = res.data.list
       total.value = res.data.total
@@ -76,20 +74,20 @@ let getCustomers = async () => {
   }
 }
 
-let handleSearch = async () => {
+const handleSearch = async () => {
   customersForm.value.page = 1
   await getCustomers()
 }
 
-let reset = async () => {
+const reset = async () => {
   customersForm.value = initCustomersForm()
   await getCustomers()
 }
 
-let handleSizeChange = () => {
+const handleSizeChange = () => {
   getCustomers()
 }
-let handleCurrentChange = () => {
+const handleCurrentChange = () => {
   getCustomers()
 }
 
@@ -111,7 +109,7 @@ const handleRecount = async () => {
 
   recounting.value = true
   try {
-    let res = await reqRecountReceivableBalance()
+    const res = await reqRecountReceivableBalance()
     if (res.code === 200) {
       ElMessage.success(res.msg)
       await getCustomers()
@@ -123,11 +121,10 @@ const handleRecount = async () => {
   }
 }
 
-
 //删除客户
 const remove = async (id: string) => {
-  let req = <CustomerStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeCustomerStatus(req)
+  const req = <CustomerStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeCustomerStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getCustomers()
@@ -141,7 +138,7 @@ const visible = ref<boolean>(false)
 const action = ref<string>('')
 const dialogWidth = ref<number>(800)
 
-let initCustomer = () => {
+const initCustomer = () => {
   return <Customer>{
     id: '',
     type: '企业',
@@ -160,10 +157,10 @@ let initCustomer = () => {
   }
 }
 
-let customer = ref<Customer>(initCustomer())
+const customer = ref<Customer>(initCustomer())
 
 //添加客户
-let add = async () => {
+const add = async () => {
   action.value = 'add'
   dialogWidth.value = 800
   customer.value = initCustomer()

@@ -25,7 +25,6 @@ const emit = defineEmits(['success', 'cancel'])
 //   console.log('handleRemove:', image)
 // }
 
-
 const rules = reactive<FormRules>({
   sort_id: [
     {
@@ -79,10 +78,8 @@ const cancel = () => {
 //提交表单
 const submit = async () => {
   //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await formRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -92,7 +89,7 @@ const submit = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateMaterialCategory(<MaterialCategoryRequest>{
+  const res = await reqAddOrUpdateMaterialCategory(<MaterialCategoryRequest>{
     id: form.value.id,
     parent_id: form.value.parent_id,
     sort_id: form.value.sort_id,

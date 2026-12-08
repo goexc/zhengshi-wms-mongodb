@@ -32,14 +32,14 @@ const initWarehousesForm = () => {
 }
 
 //仓库列表
-let warehouses = ref<Warehouse[]>([])
-let warehousesForm = ref<WarehousesRequest>(initWarehousesForm())
+const warehouses = ref<Warehouse[]>([])
+const warehousesForm = ref<WarehousesRequest>(initWarehousesForm())
 
 //获取仓库列表
 const getWarehouses = async () => {
   loading.value = true
   try {
-    let res = await reqWarehouses(warehousesForm.value)
+    const res = await reqWarehouses(warehousesForm.value)
     if (res.code === 200) {
       warehouses.value = res.data.list
       total.value = res.data.total
@@ -63,7 +63,6 @@ const reset = () => {
   warehousesForm.value = initWarehousesForm()
   getWarehouses()
 }
-
 
 //仓库数据
 const initWarehouse = () => {
@@ -119,8 +118,8 @@ const changeStatus = (item: Warehouse) => {
 //删除仓库
 const remove = async (id: string) => {
   console.log('删除仓库：', id)
-  let req = <WarehouseStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeWarehouseStatus(req)
+  const req = <WarehouseStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeWarehouseStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getWarehouses()

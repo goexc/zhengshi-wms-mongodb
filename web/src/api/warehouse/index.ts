@@ -24,8 +24,6 @@ enum API {
 export const reqWarehouseTree = () =>
   request.get<any, WarehouseTreeResponse>(API.WAREHOUSE_TREE_URL, { params: {} });
 
-
-
 //获取仓库列表接口
 export const reqWarehouseList = () =>
   request.get<any, WarehousesResponse>(API.WAREHOUSE_LIST_URL, { params: {} });

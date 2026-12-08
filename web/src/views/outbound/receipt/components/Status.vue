@@ -33,10 +33,8 @@ const rules = reactive<FormRules>({
 
 //审核出库单
 const handleSubmit = async ()=>{
-  let valid = await formRef.value?.validate((isValid, fields)=>{
-    if (isValid) {
-
-    } else {
+  const valid = await formRef.value?.validate((isValid, fields)=>{
+    if (!isValid) {
       console.log('fields:', fields)
     }
     return
@@ -46,8 +44,7 @@ const handleSubmit = async ()=>{
     return
   }
 
-
-  let res = await reqCheckOutboundOrder(form.value)
+  const res = await reqCheckOutboundOrder(form.value)
   if(res.code === 200){
     await nextTick(() => {
       formRef.value?.clearValidate()

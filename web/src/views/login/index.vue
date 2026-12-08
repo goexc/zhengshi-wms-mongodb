@@ -8,17 +8,17 @@ import {initDynamicRouter} from "@/router/modules/dynamicRouter.ts";
 import {HOME_URL, LOGIN_URL} from "@/config";
 import {clearLocalSession} from "@/utils/authSession.ts";
 
-let loading = ref<boolean>(false)
+const loading = ref<boolean>(false)
 
 //表单数据
-let loginForm = reactive({mobile: '', password: ''})
+const loginForm = reactive({mobile: '', password: ''})
 
 //引入用户相关的小仓库
-let userStore = useUserStore()
+const userStore = useUserStore()
 
 //获取路由器
-let router = useRouter()
-let route = useRoute()
+const router = useRouter()
+const route = useRoute()
 
 //表单校验
 const formRef = ref<FormInstance>()
@@ -37,10 +37,8 @@ const rules = reactive<FormRules>({
 //登录请求
 const login = async () => {
   //表单校验
-  let validate = await formRef.value?.validate((valid, fields) => {
-    if(valid){
-
-    }else{
+  const validate = await formRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return

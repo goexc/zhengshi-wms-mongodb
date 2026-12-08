@@ -3,7 +3,6 @@
 import { PropType, ref} from "vue";
 import {Types} from "@/utils/enum";
 
-
 defineProps({
   type: {//按钮类型
     type: String as PropType<Types>,
@@ -45,7 +44,6 @@ const hasPerms = (perms:string) => {
 }
 */
 
-
 </script>
 
 <template>
@@ -68,8 +66,6 @@ const hasPerms = (perms:string) => {
     {{ label }}
   </el-link>-->
 </template>
-
-
 
 <style scoped lang="scss">
 .link{

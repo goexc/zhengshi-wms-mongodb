@@ -1,5 +1,4 @@
 
-
 export const BinStatus = [
   '激活',
   '禁用',

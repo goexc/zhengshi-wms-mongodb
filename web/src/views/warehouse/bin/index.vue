@@ -28,7 +28,6 @@ const initBinsForm = () => {
   }
 }
 
-
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string)
 
@@ -39,7 +38,7 @@ const loading = ref<boolean>(false)
 const getBins = async () => {
   loading.value = true
   try {
-    let res = await reqWarehouseBins(form.value)
+    const res = await reqWarehouseBins(form.value)
     if (res.code === 200) {
       bins.value = res.data.list
       total.value = res.data.total
@@ -126,8 +125,8 @@ const changeStatus = (item: WarehouseBin) => {
 
 //删除货位
 const remove = async (id: string) => {
-  let req = <WarehouseBinStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeWarehouseBinStatus(req)
+  const req = <WarehouseBinStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeWarehouseBinStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getBins()

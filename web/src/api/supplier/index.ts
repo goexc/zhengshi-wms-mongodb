@@ -34,7 +34,6 @@ enum API {
 export const reqSupplierList = () =>
   request.get<any, SuppliersResponse>(API.SUPPLIER_LIST_URL, { params: {} });
 
-
 //获取供应商分页接口
 export const reqSuppliers = (req:SuppliersRequest) => {
   return request.get<any, SuppliersResponse>(API.SUPPLIER_URL, {

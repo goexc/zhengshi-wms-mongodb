@@ -23,13 +23,13 @@ const initSuppliersForm = () => {
     level: 0,
   }
 }
-let suppliers = ref<Supplier[]>([])
-let suppliersForm = ref<SuppliersRequest>(initSuppliersForm())
+const suppliers = ref<Supplier[]>([])
+const suppliersForm = ref<SuppliersRequest>(initSuppliersForm())
 
 //查询供应商列表
 const getSuppliers = async () => {
   // let res = await reqSupplierList(suppliersForm.value)
-  let res = await reqSupplierList()
+  const res = await reqSupplierList()
   if (res.code === 200) {
     suppliers.value = res.data.list
   } else {

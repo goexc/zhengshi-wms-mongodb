@@ -31,7 +31,6 @@ enum API {
 export const reqCustomerList = () =>
   request.get<any, CustomersResponse>(API.CUSTOMER_LIST_URL, { params: {} });
 
-
 //获取客户分页接口
 export const reqCustomers = (req:CustomersRequest) => {
   return request.get<any, CustomersResponse>(API.CUSTOMER_URL, {

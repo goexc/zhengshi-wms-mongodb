@@ -69,7 +69,6 @@ export interface RoleMenusResponse {
   data: string[]; //menu_id数组
 }
 
-
 //分配角色API
 export interface RoleApisRequest {
   id: string;

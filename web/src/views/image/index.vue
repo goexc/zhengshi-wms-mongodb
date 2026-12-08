@@ -30,7 +30,7 @@ const total = ref<number>(0)
 const getImages = async () => {
   loading.value = true
   try {
-    let res = await reqImages(form.value)
+    const res = await reqImages(form.value)
     if (res.code === 200) {
       images.value = res.data.list
       total.value = res.data.total
@@ -69,7 +69,7 @@ const handleCopy = async (url:string)=>{
 
 //删除图片
 const handleRemove = async (url:string)=>{
-  let res = await reqRemoveImage(url)
+  const res = await reqRemoveImage(url)
   if (res.code === 200) {
     ElMessage.success('删除成功')
     await getImages()

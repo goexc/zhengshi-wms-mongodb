@@ -52,7 +52,6 @@ enum API {
   OUTBOUND_FAST_DEPARTURE_URL = '/outbound/fast_departure',
 }
 
-
 //获取出库单分页接口(不携带物料列表)
 export const reqOutboundOrders = (req: OutboundOrdersRequest) => {
   return request.get<any, OutboundOrdersResponse>(API.OUTBOUND_PAGE_URL, {
@@ -111,7 +110,6 @@ export const reqWeighOutboundOrder = (req: OutboundOrderWeighRequest) =>
 //确认出库
 export const reqDepartureOutboundOrder = (req: OutboundOrderDepartureRequest) =>
   request.patch<any, baseResponse>(API.OUTBOUND_DEPARTURE_URL, req);
-
 
 //签收
 export const reqReceiptOutboundOrder = (req: OutboundOrderReceiptRequest) =>

@@ -29,7 +29,7 @@ const initInboundReceiptsRequest = () => {
 }
 
 //初始化入库单
-let initReceipt = () => {
+const initReceipt = () => {
   return <InboundReceipt>{
     id: '',
     code: '',
@@ -45,14 +45,13 @@ let initReceipt = () => {
   }
 }
 
-
 const form = ref<InboundReceiptsRequest>(initInboundReceiptsRequest())
 const total = ref<number>(0)
 const loading = ref<boolean>(false)
-let receipts = ref<InboundReceipt[]>([])
-let receipt = ref<InboundReceipt>()
-let getReceipts = async () => {
-  let res = await reqInboundReceipts(form.value)
+const receipts = ref<InboundReceipt[]>([])
+const receipt = ref<InboundReceipt>()
+const getReceipts = async () => {
+  const res = await reqInboundReceipts(form.value)
   if (res.code === 200) {
     receipts.value = res.data.list
     total.value = res.data.total
@@ -63,18 +62,18 @@ let getReceipts = async () => {
   }
 }
 
-let reset = async () => {
+const reset = async () => {
   form.value = initInboundReceiptsRequest()
   await getReceipts()
 }
 
 //dialog
-let visible = ref<boolean>(false)
-let title = ref<string>('')
+const visible = ref<boolean>(false)
+const title = ref<string>('')
 const action = ref<string>('')
 
 //创建入库单
-let add = async () => {
+const add = async () => {
   title.value = '创建入库单'
   visible.value = true
   action.value = 'add'
@@ -82,7 +81,7 @@ let add = async () => {
 }
 
 //修改入库单
-let edit = async (item: InboundReceipt) => {
+const edit = async (item: InboundReceipt) => {
   title.value = `编辑入库单[${item.code}]`
   visible.value = true
   action.value = 'edit'
@@ -90,7 +89,7 @@ let edit = async (item: InboundReceipt) => {
 }
 
 //审核入库单
-let check = async (item: InboundReceipt) => {
+const check = async (item: InboundReceipt) => {
   title.value = `审核入库单`
   visible.value = true
   action.value = 'check'
@@ -98,7 +97,7 @@ let check = async (item: InboundReceipt) => {
 }
 
 //入库
-let inbound = async (item: InboundReceipt) => {
+const inbound = async (item: InboundReceipt) => {
   title.value = `批次入库`
   visible.value = true
   action.value = 'inbound'
@@ -106,7 +105,7 @@ let inbound = async (item: InboundReceipt) => {
 }
 
 //入库记录
-let record = async (item: InboundReceipt)=>{
+const record = async (item: InboundReceipt)=>{
   title.value = `入库记录`
   visible.value = true
   action.value = 'record'
@@ -120,8 +119,8 @@ const handleSuccess = async () => {
 }
 
 //删除入库单
-let remove = async (item: InboundReceipt) => {
-  let res = await reqRemoveInboundReceipt(item.id)
+const remove = async (item: InboundReceipt) => {
+  const res = await reqRemoveInboundReceipt(item.id)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getReceipts()
@@ -131,7 +130,7 @@ let remove = async (item: InboundReceipt) => {
 }
 
 //入库类型样式
-let typeType = (t:string)=>{
+const typeType = (t:string)=>{
   switch (t) {
     case '采购入库':
       return 'primary'
@@ -147,7 +146,7 @@ let typeType = (t:string)=>{
 }
 
 //入库状态样式
-let statusType = (status:string)=>{
+const statusType = (status:string)=>{
   switch (status) {
     case '未发货':
       return 'info'

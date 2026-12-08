@@ -43,7 +43,7 @@ request.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    let msg = "";
+    let msg: string;
     switch (status) {
       case 400: {
         const data = error.response?.data;

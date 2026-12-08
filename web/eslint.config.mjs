@@ -1,7 +1,7 @@
 import js from '@eslint/js'
 import { tsPlugin, tsParser } from '@zhengshi/vue-typescript/eslint'
 import { defineConfig } from 'eslint/config'
-import prettierRecommended from 'eslint-plugin-prettier/recommended'
+import eslintConfigPrettier from 'eslint-config-prettier'
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
 
@@ -21,7 +21,7 @@ export default defineConfig([
             js.configs.recommended,
             typescriptRecommended,
             vue.configs['flat/essential'],
-            prettierRecommended,
+            eslintConfigPrettier,
         ],
         languageOptions: {
             ecmaVersion: 'latest',

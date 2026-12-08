@@ -12,8 +12,7 @@ import Item from "./components/Item.vue";
 import PartnerTransaction from "../components/PartnerTransaction.vue";
 import {SupplierLevels} from "@/enums/supplier.ts";
 
-
-let initSuppliersForm = () => {
+const initSuppliersForm = () => {
   return <SuppliersRequest>{
     page: 1,
     size: 10,
@@ -26,7 +25,7 @@ let initSuppliersForm = () => {
   }
 }
 
-let levelText = (level: number) => {
+const levelText = (level: number) => {
   switch (level) {
     case 1:
       return '一级'
@@ -39,7 +38,7 @@ let levelText = (level: number) => {
   }
 }
 
-let levelType = (level: number) => {
+const levelType = (level: number) => {
   switch (level) {
     case 1:
       return 'success'
@@ -52,7 +51,7 @@ let levelType = (level: number) => {
   }
 }
 
-let statusType = (status:string) => {
+const statusType = (status:string) => {
   switch (status) {
     case '审核中':
       return ''
@@ -74,15 +73,15 @@ let statusType = (status:string) => {
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
-let loading = ref<boolean>(false)
-let suppliersForm = ref<SuppliersRequest>(initSuppliersForm())
-let suppliers = ref<Supplier[]>([])
-let total = ref<number>(0)
+const loading = ref<boolean>(false)
+const suppliersForm = ref<SuppliersRequest>(initSuppliersForm())
+const suppliers = ref<Supplier[]>([])
+const total = ref<number>(0)
 
-let getSuppliers = async () => {
+const getSuppliers = async () => {
   loading.value = true
   try {
-    let res = await reqSuppliers(suppliersForm.value)
+    const res = await reqSuppliers(suppliersForm.value)
     if (res.code === 200) {
       suppliers.value = res.data.list
       total.value = res.data.total
@@ -96,28 +95,27 @@ let getSuppliers = async () => {
   }
 }
 
-let handleSearch = async () => {
+const handleSearch = async () => {
   suppliersForm.value.page = 1
   await getSuppliers()
 }
 
-let reset = async () => {
+const reset = async () => {
   suppliersForm.value = initSuppliersForm()
   await getSuppliers()
 }
 
-let handleSizeChange = () => {
+const handleSizeChange = () => {
   getSuppliers()
 }
-let handleCurrentChange = () => {
+const handleCurrentChange = () => {
   getSuppliers()
 }
-
 
 //删除供应商
 const remove = async (id: string) => {
-  let req = <SupplierStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeSupplierStatus(req)
+  const req = <SupplierStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeSupplierStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getSuppliers()
@@ -136,7 +134,7 @@ const action = ref<string>('')
 const dialogWidth = ref<number>(800)
 const txPreset = ref<'increase' | 'payment' | ''>('')
 
-let initSupplier = () => {
+const initSupplier = () => {
   return <Supplier>{
     id: '',
     type: '企业',
@@ -154,10 +152,10 @@ let initSupplier = () => {
   }
 }
 
-let supplier = ref<Supplier>(initSupplier())
+const supplier = ref<Supplier>(initSupplier())
 
 //添加供应商
-let add = async () => {
+const add = async () => {
 
   action.value = 'add'
   dialogWidth.value = 800

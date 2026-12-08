@@ -9,14 +9,13 @@ import dayjs from "dayjs";
 defineOptions({
   'name': 'Weigh'
 })
-let props = defineProps(['code'])
-let emit = defineEmits(['success'])
+const props = defineProps(['code'])
+const emit = defineEmits(['success'])
 
-
-let materials = ref<OutboundOrderMaterial[]>([])
+const materials = ref<OutboundOrderMaterial[]>([])
 //查询发货单物料列表
-let getMaterials = async (order_code: string) => {
-  let res = await reqOutboundOrderMaterials({order_code: order_code})
+const getMaterials = async (order_code: string) => {
+  const res = await reqOutboundOrderMaterials({order_code: order_code})
   if (res.code === 200) {
     materials.value = res.data || []
     form.value.materials = materials.value.map((item) => ({
@@ -28,12 +27,12 @@ let getMaterials = async (order_code: string) => {
   }
 }
 
-let form = ref<OutboundOrderWeighRequest>({code: props.code, weighing_time: 0, materials: []})
+const form = ref<OutboundOrderWeighRequest>({code: props.code, weighing_time: 0, materials: []})
 const submitting = ref(false)
 
-let formRef = ref<FormInstance>()
+const formRef = ref<FormInstance>()
 
-let rules = ref<FormRules>({
+const rules = ref<FormRules>({
   weighing_time: [
     {
       required: true,
@@ -63,7 +62,7 @@ let rules = ref<FormRules>({
 })
 
 //提交
-let handleSubmit = async () => {
+const handleSubmit = async () => {
   if (submitting.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -78,7 +77,7 @@ let handleSubmit = async () => {
 
   submitting.value = true
   try {
-    let res = await reqWeighOutboundOrder(form.value)
+    const res = await reqWeighOutboundOrder(form.value)
     if (res.code === 200) {
       emit('success')
     } else {
@@ -88,7 +87,6 @@ let handleSubmit = async () => {
     submitting.value = false
   }
 }
-
 
 onMounted(async ()=>{
   await getMaterials(props.code)

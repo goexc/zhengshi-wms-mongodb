@@ -74,8 +74,6 @@ export interface MaterialCategorysResponse {
   data: MaterialCategory[];
 }
 
-
-
 // export interface MaterialCategoryPaginate {
 //   total: number;
 //   list: MaterialCategory[];

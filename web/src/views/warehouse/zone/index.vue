@@ -9,8 +9,6 @@ import {TimeFormat} from "@/utils/time.ts";
 import Item from "./components/Item.vue";
 import Status from "@/views/warehouse/zone/components/Status.vue";
 
-
-
 //库区列表
 const initZonesForm = () => {
   return <ZonesRequest>{
@@ -24,7 +22,6 @@ const initZonesForm = () => {
   }
 }
 
-
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
@@ -35,7 +32,7 @@ const loading = ref<boolean>(false)
 const getZones = async () => {
   loading.value = true
   try {
-    let res = await reqZones(form.value)
+    const res = await reqZones(form.value)
     if (res.code === 200) {
       zones.value = res.data.list
       total.value = res.data.total
@@ -57,7 +54,6 @@ const reset = async () => {
   form.value = initZonesForm()
   await getZones()
 }
-
 
 const handleSizeChange = () =>{
   getZones()
@@ -115,8 +111,8 @@ const changeStatus = (item: Zone) => {
 
 //删除库区
 const remove = async (id: string) => {
-  let req = <ZoneStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeZoneStatus(req)
+  const req = <ZoneStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeZoneStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getZones()
@@ -124,7 +120,6 @@ const remove = async (id: string) => {
     ElMessage.error(res.msg)
   }
 }
-
 
 //表单提交成功
 const handleSuccess = () => {

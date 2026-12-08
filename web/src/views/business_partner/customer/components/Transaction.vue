@@ -58,11 +58,10 @@ const getTransactions = async () => {
   } finally { if (generation === loadGeneration) loading.value = false }
 }
 
-
-let handleSizeChange = () => {
+const handleSizeChange = () => {
   getTransactions()
 }
-let handleCurrentChange = () => {
+const handleCurrentChange = () => {
   getTransactions()
 }
 
@@ -258,10 +257,9 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
     <el-table-column label="附件">
       <template #default="{row}">
         <DocumentAttachments v-if="row.source_type === 'customer_acceptance'" :model-value="transactionAnnex(row.annex)" />
-        <template v-else>
+        <template v-else-if="!!row.annex&&row.annex.length>0">
         <el-image
             class="m-t-1 m-x-1"
-            v-if="!!row.annex&&row.annex.length>0"
             v-for="($annex,$idx) in row.annex.split(',')"
             :key="$idx"
             :src="`${ oss_domain }${$annex}_296x148`"
@@ -356,7 +354,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
           @remove="handleRemove"
           :multiple="true"
           :limit="10"
-          :urls.sync="recordForm.annex"
+          :urls="recordForm.annex"
           :disabled="submitting || !!pendingRecord"
           @uploading="uploading = $event"
       />
@@ -364,6 +362,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
       <el-form-item>
         <div
             v-for="($image, $index) in recordForm.annex"
+            :key="$index"
         >
           <el-image
               :key="$index"

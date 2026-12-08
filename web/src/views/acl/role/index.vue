@@ -42,12 +42,12 @@ const roleForm = ref<RoleRequest>(initRole())
 const roleRef = ref<FormInstance>()
 
 const getRoles = async () => {
-  let req = <RolesRequest>({
+  const req = <RolesRequest>({
     page: page.value,
     size: size.value,
     name: roleForm.value.name,
   })
-  let res: RolesResponse = await reqRoles(req)
+  const res: RolesResponse = await reqRoles(req)
   if (res.code === 200) {
     total.value = res.data.total
     roles.value = res.data.list
@@ -56,7 +56,7 @@ const getRoles = async () => {
 
 //查询菜单列表
 const getMenus = async () => {
-  let res: MenuListResponse = await reqMenuList()
+  const res: MenuListResponse = await reqMenuList()
   menus.value = []
   if (res.code === 200) {
     menus.value = res.data
@@ -67,19 +67,18 @@ const getMenus = async () => {
 
 //查询角色的菜单列表
 const getRoleMenus = async (id: string) => {
-  let res: RoleMenusResponse = await reqRoleMenus({id: id})
+  const res: RoleMenusResponse = await reqRoleMenus({id: id})
   menusId.value = []
   if (res.code === 200) {
     //计算叶子节点
-    let allNodes  = menuTreeRef.value!.store._getAllNodes()
-    let allLeaf = allNodes.filter((item:any)=>item.isLeaf).map((item:any)=>item.data.id)
+    const allNodes  = menuTreeRef.value!.store._getAllNodes()
+    const allLeaf = allNodes.filter((item:any)=>item.isLeaf).map((item:any)=>item.data.id)
     //只筛选叶子节点
     menusId.value = res.data.filter(menuId=>allLeaf.includes(menuId))
   } else {
     ElMessage.error(res.msg)
   }
 }
-
 
 //重置角色分页
 const resetMenus = () => {
@@ -127,10 +126,8 @@ const close = () => {
 //提交
 const confirm = async () => {
   //1.表单校验
-  let valid = await roleRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await roleRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -140,7 +137,7 @@ const confirm = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateRole(roleForm.value)
+  const res = await reqAddOrUpdateRole(roleForm.value)
   if (res.code === 200) {
     ElMessage({
       type: "success",
@@ -160,21 +157,16 @@ const confirm = async () => {
 
 //角色状态样式
 const statusType = (status: string) => {
-  let t = ''
   switch (status) {
     case '启用':
-      t = 'success'
-      break
+      return 'success'
     case '禁用':
-      t = 'warning'
-      break
+      return 'warning'
     case '删除':
-      t = 'danger'
-      break
+      return 'danger'
     default:
-      t = ''
+      return ''
   }
-  return t
 }
 
 //分配菜单
@@ -220,9 +212,9 @@ const menusConfirm = async () => {
   //(leafOnly) 接收一个布尔类型参数，默认为 false.
   // 如果参数是 true, 它只返回当前选择的子节点数组。
   //  menusId.value =  menuTreeRef.value.getCheckedKeys(true)
-  let leafKeys = menuTreeRef.value!.getCheckedKeys() as string[]
-  let halfKeys = menuTreeRef.value!.getHalfCheckedKeys() as string[]
-  let msId = []
+  const leafKeys = menuTreeRef.value!.getCheckedKeys() as string[]
+  const halfKeys = menuTreeRef.value!.getHalfCheckedKeys() as string[]
+  const msId = []
   msId.push(...leafKeys)
   msId.push(...halfKeys)
   // return
@@ -236,8 +228,8 @@ const menusConfirm = async () => {
     })
     return
   }
-  let req = <RoleMenusRequest>({id: rolesForm.value.id, menus_id: msId})
-  let res: baseResponse = await reqChangeRoleMenus(req)
+  const req = <RoleMenusRequest>({id: rolesForm.value.id, menus_id: msId})
+  const res: baseResponse = await reqChangeRoleMenus(req)
   if (res.code === 200) {
     menusClose()
     ElMessage({
@@ -254,8 +246,8 @@ const menusConfirm = async () => {
 
 //删除角色
 const removeRole = async (row: Role) => {
-  let req = <RoleStatusRequest>({id: [row.id], status: '删除'})
-  let res = await reqChangeRoleStatus(req)
+  const req = <RoleStatusRequest>({id: [row.id], status: '删除'})
+  const res = await reqChangeRoleStatus(req)
   if (res.code === 200) {
     ElMessage({
       type: "success",
@@ -287,8 +279,8 @@ const batchRemoveRole = async () => {
     return
   }
 
-  let req = <RoleStatusRequest>({id: selectRoles.value, status: '删除'})
-  let res = await reqChangeRoleStatus(req)
+  const req = <RoleStatusRequest>({id: selectRoles.value, status: '删除'})
+  const res = await reqChangeRoleStatus(req)
   if (res.code === 200) {
     ElMessage({
       type: "success",
@@ -309,11 +301,9 @@ const apisVisible = ref<boolean>(false)
 // const apiTreeRef = ref<FormInstance>()
 const apiTreeRef = ref()
 
-
-
 //查询API列表
 const getApis = async () => {
-  let res: ApiListResponse = await reqApiList()
+  const res: ApiListResponse = await reqApiList()
   apis.value = []
   if (res.code === 200) {
     apis.value = res.data
@@ -324,20 +314,18 @@ const getApis = async () => {
 
 //查询角色的API列表
 const getRoleApis = async (id: string) => {
-  let res: RoleApisResponse = await reqRoleApis({id: id})
+  const res: RoleApisResponse = await reqRoleApis({id: id})
   apisId.value = []
   if (res.code === 200) {
     //计算叶子节点
-    let allNodes  = apiTreeRef.value!.store._getAllNodes()
-    let allLeaf = allNodes.filter((item:any)=>item.isLeaf).map((item:any)=>item.data.id)
+    const allNodes  = apiTreeRef.value!.store._getAllNodes()
+    const allLeaf = allNodes.filter((item:any)=>item.isLeaf).map((item:any)=>item.data.id)
     //只筛选叶子节点
     apisId.value = res.data.filter(apiId=>allLeaf.includes(apiId))
   } else {
     ElMessage.error(res.msg)
   }
 }
-
-
 
 //给角色分配api
 const setApis = async (row: Role) => {
@@ -363,15 +351,14 @@ const apisClose = () => {
   apisVisible.value = false
 }
 
-
 //保存角色API
 const apisConfirm = async () => {
   //(leafOnly) 接收一个布尔类型参数，默认为 false.
   // 如果参数是 true, 它只返回当前选择的子节点数组。
   //  apisId.value =  apiTreeRef.value.getCheckedKeys(true)
-  let leafKeys = apiTreeRef.value!.getCheckedKeys() as string[]
-  let halfKeys = apiTreeRef.value!.getHalfCheckedKeys() as string[]
-  let asId = []
+  const leafKeys = apiTreeRef.value!.getCheckedKeys() as string[]
+  const halfKeys = apiTreeRef.value!.getHalfCheckedKeys() as string[]
+  const asId = []
   asId.push(...leafKeys)
   asId.push(...halfKeys)
   console.log('叶子节点：', leafKeys)
@@ -386,11 +373,11 @@ const apisConfirm = async () => {
     return
   }
   // let req = <RoleMenusRequest>({
-  let req = <RoleApisRequest>({
+  const req = <RoleApisRequest>({
     id: rolesForm.value.id,
     apis_id: asId
   })
-  let res: baseResponse = await reqChangeRoleApis(req)
+  const res: baseResponse = await reqChangeRoleApis(req)
   if (res.code === 200) {
     apisClose()
     ElMessage({
@@ -404,8 +391,6 @@ const apisConfirm = async () => {
     })
   }
 }
-
-
 
 </script>
 

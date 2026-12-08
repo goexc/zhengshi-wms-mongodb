@@ -1,5 +1,4 @@
 
-
 export const ImageTypes = [
   '物料',
   '合作伙伴',

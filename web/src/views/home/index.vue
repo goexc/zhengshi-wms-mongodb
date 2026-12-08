@@ -23,7 +23,6 @@ const title = ref<string>(import.meta.env.VITE_TITLE)
     </div>
   </div>
 
-
 </template>
 
 <style scoped lang="scss">

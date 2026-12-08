@@ -60,11 +60,9 @@ export const reqChangeRoleMenus = (data: RoleMenusRequest) =>
 export const reqRoleMenus = (req: RoleIdRequest) =>
   request.get<any, RoleMenusResponse>(API.ROLE_MENUS_URL, { params: req });
 
-
 //分配角色API
 export const reqChangeRoleApis = (data: RoleApisRequest) =>
   request.post<any, baseResponse>(API.ROLE_APIS_URL, data);
-
 
 //查询角色API列表
 export const reqRoleApis = (req: RoleIdRequest) =>

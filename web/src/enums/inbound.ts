@@ -21,7 +21,6 @@ export const InboundReceiptTypes = [
   '退货入库',
 ]
 
-
 export const InboundReceiptMaterialStatus = [
  ' ',
  '未发货',

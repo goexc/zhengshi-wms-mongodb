@@ -10,7 +10,6 @@ import {rules} from "@/views/acl/api/rules.ts";
 import {Methods} from "@/enums/http.ts";
 import {sortTree} from "@/utils/sortTree.ts";
 
-
 //表格展开属性
 const expand = ref<boolean>(true)
 const tableVisible = ref<boolean>(true)
@@ -26,7 +25,7 @@ const switchExpand = (val: boolean) => {
 
 const apis = ref<Api[]>([])
 const getApis = async () => {
-  let res: ApiListResponse = await reqApiList()
+  const res: ApiListResponse = await reqApiList()
   if (res.code === 200) {
     apis.value = sortTree(res.data)
   }
@@ -35,7 +34,6 @@ const getApis = async () => {
 onMounted(() => {
   getApis()
 })
-
 
 const initApiForm = () => {
   return <Api>({
@@ -80,7 +78,7 @@ const editApi = (api: Api) => {
 //删除Api
 const deleteApi = async (id: string) => {
 
-  let res = await reqDeleteApi({id:id})
+  const res = await reqDeleteApi({id:id})
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getApis()
@@ -89,13 +87,11 @@ const deleteApi = async (id: string) => {
   }
 }
 
-
 //提交表单
 const handleSubmit = async () => {
   //表单校验
-  let valid = await formRef.value?.validate((isValid) => {
-    if (!isValid) {
-    }
+  const valid = await formRef.value?.validate((isValid) => {
+    if (!isValid) { return; }
     return
   })
 
@@ -104,8 +100,7 @@ const handleSubmit = async () => {
   }
   console.log('表单校验:', valid)
 
-
-  let res = await reqAddOrUpdateApi(apiForm)
+  const res = await reqAddOrUpdateApi(apiForm)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     handleClose()

@@ -17,7 +17,6 @@ enum API {
   INVENTORY_LIST_URL = "/inventory/list",
 }
 
-
 //获取库存分页接口
 export const reqInventory = (req:InventorysRequest) =>{
   return request.get<any, InventorysResponse>(API.INVENTORY_URL, { params: req });

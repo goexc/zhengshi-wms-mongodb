@@ -11,8 +11,7 @@ import Status from "./components/Status.vue";
 import Item from "./components/Item.vue";
 import PartnerTransaction from "../components/PartnerTransaction.vue";
 
-
-let initCarriersForm = () => {
+const initCarriersForm = () => {
   return <CarriersRequest>{
     page: 1,
     size: 10,
@@ -24,8 +23,7 @@ let initCarriersForm = () => {
   }
 }
 
-
-let statusType = (status:string) => {
+const statusType = (status:string) => {
   switch (status) {
     case '待审核':
       return ''
@@ -53,15 +51,15 @@ let statusType = (status:string) => {
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
-let loading = ref<boolean>(false)
-let carriersForm = ref<CarriersRequest>(initCarriersForm())
-let carriers = ref<Carrier[]>([])
-let total = ref<number>(0)
+const loading = ref<boolean>(false)
+const carriersForm = ref<CarriersRequest>(initCarriersForm())
+const carriers = ref<Carrier[]>([])
+const total = ref<number>(0)
 
-let getCarriers = async () => {
+const getCarriers = async () => {
   loading.value = true
   try {
-    let res = await reqCarriers(carriersForm.value)
+    const res = await reqCarriers(carriersForm.value)
     if (res.code === 200) {
       carriers.value = res.data.list
       total.value = res.data.total
@@ -75,28 +73,27 @@ let getCarriers = async () => {
   }
 }
 
-let handleSearch = async () => {
+const handleSearch = async () => {
   carriersForm.value.page = 1
   await getCarriers()
 }
 
-let reset = async () => {
+const reset = async () => {
   carriersForm.value = initCarriersForm()
   await getCarriers()
 }
 
-let handleSizeChange = () => {
+const handleSizeChange = () => {
   getCarriers()
 }
-let handleCurrentChange = () => {
+const handleCurrentChange = () => {
   getCarriers()
 }
-
 
 //删除承运商
 const remove = async (id: string) => {
-  let req = <CarrierStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeCarrierStatus(req)
+  const req = <CarrierStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeCarrierStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getCarriers()
@@ -115,7 +112,7 @@ const action = ref<string>('')
 const dialogWidth = ref<number>(800)
 const txPreset = ref<'increase' | 'payment' | ''>('')
 
-let initCarrier = () => {
+const initCarrier = () => {
   return <Carrier>{
     id: '',
     type: '企业',
@@ -132,10 +129,10 @@ let initCarrier = () => {
   }
 }
 
-let carrier = ref<Carrier>(initCarrier())
+const carrier = ref<Carrier>(initCarrier())
 
 //添加承运商
-let add = async () => {
+const add = async () => {
 
   action.value = 'add'
   dialogWidth.value = 800

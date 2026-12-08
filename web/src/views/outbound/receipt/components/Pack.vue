@@ -40,13 +40,11 @@ const rules = reactive<FormRules>({
   ]
 })
 
-
 //确认打包
-let pack = async () => {
+const pack = async () => {
   //参数校验
-  let valid = await formRef.value?.validate((isValid:boolean) => {
-    if (!isValid) {
-    }
+  const valid = await formRef.value?.validate((isValid:boolean) => {
+    if (!isValid) { return; }
     return
   })
 
@@ -55,7 +53,7 @@ let pack = async () => {
   }
 
   //确认打包,发送请求确认
-  let res = await reqPackOutboundOrder({code:form.value.code,packing_time: form.value.packing_time})
+  const res = await reqPackOutboundOrder({code:form.value.code,packing_time: form.value.packing_time})
   if (res.code === 200) {
     ElMessage.success(res.msg)
     emit('success')

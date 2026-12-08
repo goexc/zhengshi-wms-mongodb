@@ -9,14 +9,13 @@ defineOptions({
   name: 'WarehouseListItem'
 })
 
-
 defineProps(['form'])
 
-let warehouses = ref<Warehouse[]>([])
+const warehouses = ref<Warehouse[]>([])
 
 //查询仓库列表
 const getWarehouses = async () => {
-  let res = await reqWarehouseList()
+  const res = await reqWarehouseList()
   if (res.code === 200) {
     warehouses.value = res.data.list
   } else {

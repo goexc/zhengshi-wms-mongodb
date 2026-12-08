@@ -25,11 +25,10 @@ import Revise from "@/views/outbound/receipt/components/Revise.vue";
 import MaterialModelRemoteSelect from "@/components/Material/MaterialModelRemoteSelect.vue";
 import FastOutbound from "@/components/Outbound/FastOutbound.vue";
 
-
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 //当前Tab页状态
-let globalStatus = ref<string>('')
+const globalStatus = ref<string>('')
 
 const priceStatusOptions = OutboundPriceStatusOptions ?? [
   {label: '全部', value: ''},
@@ -57,7 +56,7 @@ const initOutboundOrdersRequest = () => {
 }
 
 //初始化发货单
-let initReceipt = () => {
+const initReceipt = () => {
   return <OutboundOrder>{
     id: '',
     code: '',
@@ -82,16 +81,15 @@ let initReceipt = () => {
   }
 }
 
-
 const form = ref<OutboundOrdersRequest>(initOutboundOrdersRequest())
 const total = ref<number>(0)
 const loading = ref<boolean>(false)
-let receipts = ref<OutboundOrder[]>([])
-let receipt = ref<OutboundOrder>(initReceipt())
-let expand = ref<boolean>(false) //展开表格
+const receipts = ref<OutboundOrder[]>([])
+const receipt = ref<OutboundOrder>(initReceipt())
+const expand = ref<boolean>(false) //展开表格
 let listRequest = 0
 onBeforeUnmount(() => { listRequest++ })
-let getReceipts = async () => {
+const getReceipts = async () => {
   const request = ++listRequest
   loading.value = true
   expand.value = false
@@ -111,7 +109,7 @@ let getReceipts = async () => {
   }
 }
 
-let reset = async () => {
+const reset = async () => {
   form.value = initOutboundOrdersRequest()
   await getReceipts()
 }
@@ -128,14 +126,14 @@ const hasUnpricedMaterial = (item: OutboundOrder) =>
   isReceivableOrder(item) && Array.isArray(item.materials) && item.materials.some((one) => one.price <= 0)
 
 //dialog
-let visible = ref<boolean>(false)
-let title = ref<string>('')
+const visible = ref<boolean>(false)
+const title = ref<string>('')
 const action = ref<string>('')
-let dialogWidth = ref<string | number>('')
+const dialogWidth = ref<string | number>('')
 const removeSubmitting = ref(false)
 
 //创建发货单
-let add = () => {
+const add = () => {
   title.value = '创建发货单'
   visible.value = true
   action.value = 'add'
@@ -154,9 +152,8 @@ let check = (item: OutboundOrder) => {
 }
 */
 
-
 //确认发货单
-let confirm = (item: OutboundOrder) => {
+const confirm = (item: OutboundOrder) => {
   title.value = `确认发货单`
   dialogWidth.value = '1880px'
   visible.value = true
@@ -165,7 +162,7 @@ let confirm = (item: OutboundOrder) => {
 }
 
 //确认拣货
-let pick = async (item: OutboundOrder) => {
+const pick = async (item: OutboundOrder) => {
   title.value = `确认拣货`
   dialogWidth.value = '680px'
   visible.value = true
@@ -174,7 +171,7 @@ let pick = async (item: OutboundOrder) => {
 }
 
 //打包
-let pack = async (item: OutboundOrder) => {
+const pack = async (item: OutboundOrder) => {
   title.value = `确认打包`
   dialogWidth.value = '680px'
   visible.value = true
@@ -182,9 +179,8 @@ let pack = async (item: OutboundOrder) => {
   receipt.value = item
 }
 
-
 //称重，更新物料重量
-let weigh = async (item: OutboundOrder) => {
+const weigh = async (item: OutboundOrder) => {
   receipt.value = item
   action.value = 'weigh'
   title.value = `称重`
@@ -193,7 +189,7 @@ let weigh = async (item: OutboundOrder) => {
 }
 
 //出库
-let handleDeparture = async (item: OutboundOrder) => {
+const handleDeparture = async (item: OutboundOrder) => {
   receipt.value = item
   action.value = 'departure'
   title.value = `出库`
@@ -218,7 +214,6 @@ let handleDeparture = async (item: OutboundOrder) => {
     return
   }
 
-
   let res = await reqDepartureOutboundOrder(item.code)
   if (res.code === 200) {
     ElMessage.success(res.msg)
@@ -230,7 +225,7 @@ let handleDeparture = async (item: OutboundOrder) => {
 }
 
 //签收
-let handleReceipt = async (item: OutboundOrder) => {
+const handleReceipt = async (item: OutboundOrder) => {
   receipt.value = item
   action.value = 'receipt'
   title.value = `签收`
@@ -300,7 +295,7 @@ onMounted(async () => {
   await getReceipts()
 })
 
-let tabs = [
+const tabs = [
   {label: '发货单', status: '', props: {is_pack: -1, is_weigh: -1,}, icon: 'List'},
   {label: '预发货', status: '预发货', props: {is_pack: -1, is_weigh: -1,}, icon: 'List'},
   {label: '待拣货', status: '待拣货', props: {is_pack: -1, is_weigh: -1,}, icon: 'ShoppingCart'},
@@ -314,7 +309,7 @@ let tabs = [
   {label: '已签收', status: '已签收', props: {is_pack: -1, is_weigh: -1,}, icon: 'SuccessFilled'},
 ]
 //查询发货单
-let handleOutboundList = async (status: string, props: { is_pack: number, is_weigh: number }) => {
+const handleOutboundList = async (status: string, props: { is_pack: number, is_weigh: number }) => {
   globalStatus.value = status
   form.value.page = 1
   form.value.status = status
@@ -351,7 +346,6 @@ let orderStatus = (status:string) => {
 */
 
 </script>
-
 
 <template>
   <div>
@@ -639,18 +633,19 @@ let orderStatus = (status:string) => {
           <el-form
           >
             <el-form-item :label="`单据(${!!item.annex?item.annex.length:0})`">
-              <el-image
-                  class="m-t-1 m-x-1"
-                  v-if="!!item.annex"
-                  v-for="($annex,$idx) in item.annex"
-                  :key="$idx"
-                  :src="`${ oss_domain }${$annex}_296x148`"
-                  :infinite="false"
-                  :hide-on-click-modal="true"
-                  :preview-teleported="true"
-                  :preview-src-list="item.annex.map(item=>oss_domain+item+'_1024x1024')"
-                  style="width: 296px;height: 148px;"
-              ></el-image>
+              <template v-if="!!item.annex">
+                <el-image
+                    class="m-t-1 m-x-1"
+                    v-for="($annex,$idx) in item.annex"
+                    :key="$idx"
+                    :src="`${ oss_domain }${$annex}_296x148`"
+                    :infinite="false"
+                    :hide-on-click-modal="true"
+                    :preview-teleported="true"
+                    :preview-src-list="item.annex.map(item=>oss_domain+item+'_1024x1024')"
+                    style="width: 296px;height: 148px;"
+                ></el-image>
+              </template>
             </el-form-item>
           </el-form>
 
@@ -788,7 +783,6 @@ let orderStatus = (status:string) => {
   margin: 20px 0;
 }
 
-
 .receipt {
   padding-bottom: 40px;
   margin-bottom: 40px;
@@ -811,7 +805,6 @@ table th, table td {
   border: 1px solid #1e80ff;
   padding: 5px;
 }
-
 
 .el-tabs {
   --el-tabs-header-height: auto !important;

@@ -51,13 +51,13 @@ const userForm = ref<UserRequest>(initUser())
 const userRef = ref<FormInstance>()
 
 const getUsers = async () => {
-  let req = <UsersRequest>({
+  const req = <UsersRequest>({
     page: page.value,
     size: size.value,
     name: searchForm.value.name,
     mobile: searchForm.value.mobile
   })
-  let res: UsersResponse = await reqUsers(req)
+  const res: UsersResponse = await reqUsers(req)
   if (res.code === 200) {
     total.value = res.data.total
     users.value = res.data.list
@@ -113,7 +113,6 @@ const editUser = (row: User) => {
   isIndeterminate.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length < roles.value.length
   checkAllRoles.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length === roles.value.length
 
-
   visible.value = true
 }
 
@@ -126,10 +125,8 @@ const close = () => {
 //提交
 const confirm = async () => {
   //1.表单校验
-  let valid = await userRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await userRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -139,7 +136,7 @@ const confirm = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateUser(userForm.value)
+  const res = await reqAddOrUpdateUser(userForm.value)
   if (res.code === 200) {
     ElMessage({
       type: "success",
@@ -170,21 +167,20 @@ const changeDepartment = (value: CascaderValue) => {
 }
 
 const getDepartments = async () => {
-  let res: DepartmentListResponse = await reqDepartmentList()
+  const res: DepartmentListResponse = await reqDepartmentList()
   if (res.code === 200) {
     // departments.value = res.data?.sort((a, b) => a.sort_id - b.sort_id)
     departments.value = res.data
   }
 }
 
-
 //角色列表
 const roles = ref<Role[]>([])
 
 //查询角色列表
 const getRoles = async () => {
-  let req = <RoleListRequest>({name: ''})
-  let res = await reqRoleList(req)
+  const req = <RoleListRequest>({name: ''})
+  const res = await reqRoleList(req)
   if (res.code === 200) {
     roles.value = res.data.list
   }
@@ -229,8 +225,8 @@ const rolesConfirm = async () => {
     })
     return
   }
-  let req = <UserRolesRequest>({id: userForm.value.id, roles_id: userForm.value.roles_id})
-  let res: baseResponse = await reqChangeUserRoles(req)
+  const req = <UserRolesRequest>({id: userForm.value.id, roles_id: userForm.value.roles_id})
+  const res: baseResponse = await reqChangeUserRoles(req)
   if (res.code === 200) {
     await getUsers()
     rolesClose()
@@ -248,8 +244,8 @@ const rolesConfirm = async () => {
 
 //删除用户
 const removeUser = async (row: User) => {
-  let req = <UserStatusRequest>({id: [row.id], status: '删除'})
-  let res = await reqChangeUserStatus(req)
+  const req = <UserStatusRequest>({id: [row.id], status: '删除'})
+  const res = await reqChangeUserStatus(req)
   if (res.code === 200) {
     ElMessage({
       type: "success",
@@ -280,8 +276,8 @@ const batchRemoveUser = async () => {
     return
   }
 
-  let req = <UserStatusRequest>({id: selectUsers.value, status: '删除'})
-  let res = await reqChangeUserStatus(req)
+  const req = <UserStatusRequest>({id: selectUsers.value, status: '删除'})
+  const res = await reqChangeUserStatus(req)
   if (res.code === 200) {
     ElMessage({
       type: "success",

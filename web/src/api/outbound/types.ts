@@ -258,7 +258,6 @@ export interface OutboundOrderReceiptRequest {
   receipt_time: number; //签收时间
 }
 
-
 //出库汇总
 export interface OutboundOrderSummaryRequest {
   customer_id: string; //客户

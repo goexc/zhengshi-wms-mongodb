@@ -3,7 +3,6 @@ export interface InventoryListRequest {
   material_id: string; //物料id
 }
 
-
 export interface InventoryListResponse {
   code: number;
   msg: string;
@@ -28,7 +27,6 @@ export interface InventorysResponse {
   msg: string;
   data: InventorysPaginate;
 }
-
 
 export interface InventorysPaginate {
   total: number;//入库记录数量

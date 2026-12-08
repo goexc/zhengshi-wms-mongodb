@@ -12,13 +12,13 @@ defineOptions({
   name: 'Record'
 })
 
-let props = defineProps(['form'])
-let receipt = ref(JSON.parse(JSON.stringify(props.form)))
-let records = ref<InboundReceivedRecord[]>([])
+const props = defineProps(['form'])
+const receipt = ref(JSON.parse(JSON.stringify(props.form)))
+const records = ref<InboundReceivedRecord[]>([])
 
-let getRecords = async () => {
-  let req = {inbound_receipt_id: receipt.value.id}
-  let res = await reqInboundReceiptRecords(req)
+const getRecords = async () => {
+  const req = {inbound_receipt_id: receipt.value.id}
+  const res = await reqInboundReceiptRecords(req)
   if (res.code === 200) {
     records.value = res.data
   } else {
@@ -98,6 +98,7 @@ onMounted(async () => {
   </el-form>
   <div
       v-for="(record, idx) in records"
+      :key="record.code || idx"
       class="record"
   >
     <div class="title">

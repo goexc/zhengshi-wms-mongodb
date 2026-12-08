@@ -458,18 +458,19 @@ const submit = async () => {
                   size="default"
               />
             </template>
-            <el-tag
-                v-if="prices?.length > 0"
-                v-for="(one, idx) in prices"
-                :key="idx"
-                class="m-x-1 price-tag"
-                size="default"
-                closable
-                @click="row.price = one.price"
-                @close="removeMaterialPrice(row.material_id, fastForm.customer_id, one.price)"
-            >
-              {{ one.price }} ({{ nameEncrypt(one.customer_name) }}) [{{ DateFormat(one.since) }}]
-            </el-tag>
+            <template v-if="prices?.length > 0">
+              <el-tag
+                  v-for="(one, idx) in prices"
+                  :key="idx"
+                  class="m-x-1 price-tag"
+                  size="default"
+                  closable
+                  @click="row.price = one.price"
+                  @close="removeMaterialPrice(row.material_id, fastForm.customer_id, one.price)"
+              >
+                {{ one.price }} ({{ nameEncrypt(one.customer_name) }}) [{{ DateFormat(one.since) }}]
+              </el-tag>
+            </template>
             <el-text v-else size="small">暂无</el-text>
           </el-popover>
         </template>

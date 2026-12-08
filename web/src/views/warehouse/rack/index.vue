@@ -24,7 +24,6 @@ const initRacksForm = () => {
   }
 }
 
-
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
@@ -35,7 +34,7 @@ const loading = ref<boolean>(false)
 const getRacks = async () => {
   loading.value = true
   try {
-    let res = await reqRacks(form.value)
+    const res = await reqRacks(form.value)
     if (res.code === 200) {
       racks.value = res.data.list
       total.value = res.data.total
@@ -114,8 +113,8 @@ const changeStatus = (item: Rack) => {
 
 //删除货架
 const remove = async (id: string) => {
-  let req = <RackStatusRequest>{id: id, status: '删除'}
-  let res = await reqChangeRackStatus(req)
+  const req = <RackStatusRequest>{id: id, status: '删除'}
+  const res = await reqChangeRackStatus(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getRacks()

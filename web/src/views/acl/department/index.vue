@@ -93,8 +93,8 @@ const editDepartment = (department: Department) => {
 
 //删除部门
 const deleteDepartment = async (id: string) => {
-  let req = <DepartmentRemoveRequest>({id: id})
-  let res = await reqRemoveDepartment(req)
+  const req = <DepartmentRemoveRequest>({id: id})
+  const res = await reqRemoveDepartment(req)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     await getDepartments()
@@ -115,9 +115,8 @@ const handleClose = () => {
 //提交表单
 const handleSubmit = async () => {
   //表单校验
-  let valid = await formRef.value?.validate((isValid) => {
-    if (!isValid) {
-    }
+  const valid = await formRef.value?.validate((isValid) => {
+    if (!isValid) { return; }
     return
   })
 
@@ -125,7 +124,7 @@ const handleSubmit = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateDepartment(departmentForm.value)
+  const res = await reqAddOrUpdateDepartment(departmentForm.value)
   if (res.code === 200) {
     ElMessage.success(res.msg)
     handleClose()
@@ -136,7 +135,7 @@ const handleSubmit = async () => {
 }
 
 const getDepartments = async () => {
-  let res: DepartmentListResponse = await reqDepartmentList()
+  const res: DepartmentListResponse = await reqDepartmentList()
   if (res.code === 200) {
     // departments.value = res.data?.sort((a, b) => a.sort_id - b.sort_id)
     departments.value = res.data

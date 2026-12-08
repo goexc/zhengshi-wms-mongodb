@@ -146,10 +146,8 @@ const cancel = () => {
 //提交表单
 const submit = async () => {
   //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await formRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -159,7 +157,7 @@ const submit = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateMaterial(<MaterialRequest>{
+  const res = await reqAddOrUpdateMaterial(<MaterialRequest>{
     id: form.value.id,
     category_id: form.value.category_id,
     name: form.value.name,

@@ -5,7 +5,7 @@ import {nextTick, ref, watch} from "vue";
 defineOptions({
   name:"LayoutMain"
 })
-let layoutSettingStore = useLayoutSettingStore()
+const layoutSettingStore = useLayoutSettingStore()
 
 //控制当前组件是否销毁、重建
 const flag = ref<boolean>(true)

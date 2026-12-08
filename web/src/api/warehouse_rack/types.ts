@@ -38,7 +38,6 @@ export interface Rack {
   updated_at: number; //
 }
 
-
 //添加、修改货架
 export interface RackRequest {
   id: string; //货架id
@@ -93,7 +92,6 @@ export interface Rack {
   created_at: number; //
   updated_at: number; //
 }
-
 
 //修改货架状态[包括删除]
 export interface RackStatusRequest {

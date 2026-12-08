@@ -13,8 +13,8 @@ defineOptions({
   name: "LayoutTabBar"
 })
 
-let userStore = useUserStore()
-let layoutSettingStore = useLayoutSettingStore()
+const userStore = useUserStore()
+const layoutSettingStore = useLayoutSettingStore()
 
 const route = useRoute()
 const router = useRouter()
@@ -32,7 +32,7 @@ const refresh = () => {
 //切换全屏
 const fullscreen = () => {
   //DOM对象的一个属性，用来判断是不是全屏模式。全屏：true，不是全屏：false
-  let full = document.fullscreenElement
+  const full = document.fullscreenElement
   if (!full) {
     //requestFullscreen:实现全屏模式
     document.documentElement.requestFullscreen()
@@ -78,7 +78,6 @@ const predefineColors = ref<string[]>([
   'hsla(209, 100%, 56%, 0.73)',
   '#c7158577',
 ])
-
 
 //夜间模式
 const night = ref<boolean>(settingStore.theme === 'dark')

@@ -40,13 +40,11 @@ const rules = reactive<FormRules>({
   ]
 })
 
-
 //确认拣货
-let pick = async () => {
+const pick = async () => {
   //参数校验
-  let valid = await formRef.value?.validate((isValid:boolean) => {
-    if (!isValid) {
-    }
+  const valid = await formRef.value?.validate((isValid:boolean) => {
+    if (!isValid) { return; }
     return
   })
 
@@ -55,7 +53,7 @@ let pick = async () => {
   }
 
   //确认拣货,发送请求确认
-  let res = await reqPickOutboundOrder({code:form.value.code,picking_time: form.value.picking_time})
+  const res = await reqPickOutboundOrder({code:form.value.code,picking_time: form.value.picking_time})
   if (res.code === 200) {
     ElMessage.success(res.msg)
     emit('success')

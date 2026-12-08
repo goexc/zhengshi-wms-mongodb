@@ -12,11 +12,11 @@ defineOptions({
 
 defineProps(['form'])
 
-let categorys = ref<MaterialCategory[]>([])
+const categorys = ref<MaterialCategory[]>([])
 
 //查询物料分类列表
 const getMaterialCategorys = async () => {
-  let res = await reqMaterialCategoryList()
+  const res = await reqMaterialCategoryList()
   if (res.code === 200) {
     categorys.value = res.data
   } else {

@@ -18,14 +18,14 @@ defineOptions({
   name: 'Confirm'
 })
 
-let props = defineProps(['code'])
+const props = defineProps(['code'])
 const emit = defineEmits(['success', 'cancel'])
-let loading = ref<boolean>(false)
+const loading = ref<boolean>(false)
 
-let materials = ref<OutboundOrderMaterial[]>([])
+const materials = ref<OutboundOrderMaterial[]>([])
 //查询出库单物料列表
-let getMaterials = async (order_code: string) => {
-  let res = await reqOutboundOrderMaterials({order_code: order_code})
+const getMaterials = async (order_code: string) => {
+  const res = await reqOutboundOrderMaterials({order_code: order_code})
   if (res.code === 200) {
     materials.value = res.data
   } else {
@@ -36,13 +36,13 @@ onMounted(async () => {
   await getMaterials(props.code)
 })
 
-let initInventoryListForm = () => {
+const initInventoryListForm = () => {
   return <InventoryListRequest>{
     material_id: ''
   }
 }
 //物料库存参数
-let form = ref<InventoryListRequest>(initInventoryListForm())
+const form = ref<InventoryListRequest>(initInventoryListForm())
 //物料库存列表（使用 reactive 确保同物料刷新触发视图更新）
 const materialsInventorys = reactive(new Map<string, Inventory[]>())
 
@@ -54,13 +54,13 @@ const allocatableQuantity = (row: Inventory): number => {
 }
 
 //查询物料库存
-let getInventorys = async () => {
-  let res: InventoryListResponse = await reqInventoryList(form.value)
+const getInventorys = async () => {
+  const res: InventoryListResponse = await reqInventoryList(form.value)
   materialId.value = form.value.material_id
   if (res.code === 200) {
     // 已经设置发货数量的库存记录，更新inventorys时必须修改发货数量
-    let inventorys: Inventory[] = materialsInventorys.get(form.value.material_id) || []
-    let inventorys_id = inventorys.map(one => one.id)
+    const inventorys: Inventory[] = materialsInventorys.get(form.value.material_id) || []
+    const inventorys_id = inventorys.map(one => one.id)
     res.data.forEach(one => {
       if (inventorys_id.includes(one.id)) {
         one.shipment_quantity = inventorys.find(item => item.id === one.id)?.shipment_quantity || 0
@@ -75,16 +75,16 @@ let getInventorys = async () => {
 }
 
 //当前选中的物料id
-let materialId = ref<string>('')
+const materialId = ref<string>('')
 
 //勾选的物料列表
-let selectedMaterials = ref<{ id: string, index: number }[]>([])
+const selectedMaterials = ref<{ id: string, index: number }[]>([])
 
 //当前选中物料的发货数量
-let currentMaterialShipmentQuantity=ref(0)
+const currentMaterialShipmentQuantity=ref(0)
 
 //切换物料
-let handleMaterialChange = async (item: OutboundOrderMaterial | null) => {
+const handleMaterialChange = async (item: OutboundOrderMaterial | null) => {
   if (!item) return
 
   //1.请求物料列表
@@ -95,7 +95,7 @@ let handleMaterialChange = async (item: OutboundOrderMaterial | null) => {
 }
 
 //勾选出库物料列表
-let handleSelectedMaterials = (materials: OutboundOrderMaterial[]) => {
+const handleSelectedMaterials = (materials: OutboundOrderMaterial[]) => {
   //收集物料id、序号
   selectedMaterials.value = materials.map(material => ({
     id: material.material_id,
@@ -129,21 +129,20 @@ const rules = reactive<FormRules>({
   ],
 });
 
-let reqRef = ref<FormInstance>()
+const reqRef = ref<FormInstance>()
 
 //拣货单请求参数
-let req = reactive<OutboundOrderConfirmRequest>({
+const req = reactive<OutboundOrderConfirmRequest>({
   code: props.code,
   confirm_time: 0,
   materials: []
 })
 
 //提交出库单
-let submit = async () => {
+const submit = async () => {
   //0.批次出库编号校验
-  let valid = await reqRef.value?.validate((isValid) => {
-    if (!isValid) {
-    }
+  const valid = await reqRef.value?.validate((isValid) => {
+    if (!isValid) { return; }
     return
   })
   if (!valid) {
@@ -157,7 +156,7 @@ let submit = async () => {
   }
 
   //2.清除发货数量为0的库存单
-  let inventorys = <Inventory[]>[] // 所有入库单
+  const inventorys = <Inventory[]>[] // 所有入库单
   materialsInventorys.forEach((value, key) => {
     console.log('物料所有库存:', [...value])
     //1.过滤未选择的物料
@@ -176,7 +175,7 @@ let submit = async () => {
   }
 
   //3.勾选的物料出货数量>0
-  let exist = selectedMaterials.value.every(one => inventorys.map(item => item.material_id).includes(one.id))
+  const exist = selectedMaterials.value.every(one => inventorys.map(item => item.material_id).includes(one.id))
   if (!exist) {
     ElMessage.error('部分勾选的物料没有填写发货数量')
     return
@@ -196,7 +195,7 @@ let submit = async () => {
   //4.2 确保拣货都是所需物料
   let tag = true
   inventorys.forEach(one => {
-    let material = req.materials.find((item: OutboundPickingMaterial) => item.material_id === one.material_id)
+    const material = req.materials.find((item: OutboundPickingMaterial) => item.material_id === one.material_id)
     if (!material) {
       tag = false
       ElMessage.error('没有找到对应的物料:' + one.name)
@@ -215,7 +214,7 @@ let submit = async () => {
 
   loading.value = true
   try {
-    let res = await reqConfirmOutboundOrder(req)
+    const res = await reqConfirmOutboundOrder(req)
     if (res.code === 200) {
       ElMessage.success(res.msg)
       emit('success')

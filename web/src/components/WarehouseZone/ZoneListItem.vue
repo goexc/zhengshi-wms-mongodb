@@ -9,7 +9,7 @@ defineOptions({
   name: 'ZonePageItem'
 })
 
-let props = defineProps(['form'])
+const props = defineProps(['form'])
 
 //库区列表
 const initZonesForm = () => {
@@ -19,13 +19,13 @@ const initZonesForm = () => {
     warehouse_id: '',
   }
 }
-let zones = ref<Zone[]>([])
-let zonesForm = ref<ZonesRequest>(initZonesForm())
+const zones = ref<Zone[]>([])
+const zonesForm = ref<ZonesRequest>(initZonesForm())
 
 //查询库区列表
 const getZones = async () => {
   zonesForm.value.warehouse_id = props.form.warehouse_id
-  let res = await reqZoneList(zonesForm.value)
+  const res = await reqZoneList(zonesForm.value)
   if (res.code === 200) {
     zones.value = res.data.list
   } else {

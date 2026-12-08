@@ -16,7 +16,6 @@ const form = ref<Carrier>(JSON.parse(JSON.stringify(props.carrier)))
 const formRef = ref<FormInstance>()
 const emit = defineEmits(['success', 'cancel'])
 
-
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
 
@@ -28,7 +27,6 @@ const handleSelect = (image: string) => {
 const handleRemove = (image: string) => {
   console.log('handleRemove:', image)
 }
-
 
 const rules = reactive<FormRules>({
   name: [
@@ -123,10 +121,8 @@ const cancel = () => {
 const submit = async () => {
 
   //1.表单校验
-  let valid = await formRef.value?.validate((valid, fields) => {
-    if (valid) {
-
-    } else {
+  const valid = await formRef.value?.validate((valid, fields) => {
+    if (!valid) {
       console.log('fields:', fields)
     }
     return
@@ -136,7 +132,7 @@ const submit = async () => {
     return
   }
 
-  let res = await reqAddOrUpdateCarrier(<CarrierRequest>{
+  const res = await reqAddOrUpdateCarrier(<CarrierRequest>{
     id: form.value.id,
     type: form.value.type,
     level: form.value.level,

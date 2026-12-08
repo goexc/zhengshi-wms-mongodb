@@ -29,10 +29,8 @@ const rules = reactive<FormRules>({
 
 //修改供应商状态
 const handleSubmit = async () => {
-  let valid = await formRef.value?.validate((isValid, fields)=>{
-    if (isValid) {
-
-    } else {
+  const valid = await formRef.value?.validate((isValid, fields)=>{
+    if (!isValid) {
       console.log('fields:', fields)
     }
     return
@@ -42,7 +40,7 @@ const handleSubmit = async () => {
     return
   }
 
-  let res = await reqChangeSupplierStatus(form.value)
+  const res = await reqChangeSupplierStatus(form.value)
   if(res.code === 200){
     await nextTick(() => {
       formRef.value?.clearValidate()

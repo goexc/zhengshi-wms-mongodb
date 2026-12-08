@@ -17,51 +17,23 @@ import {
   reqSubmitMaterialQuote,
   reqVoidMaterialQuote,
 } from "@/api/material";
-
-const quoteStatusMap: Record<string, string> = {
-  draft: "草稿",
-  submitted: "已提交",
-  quoted: "已报价",
-  priced: "已定价",
-  void: "已作废",
-};
-
-const costSections = [
-  {
-    code: "material",
-    name: "材料成本",
-    defaults: ["原材料", "辅料", "材料损耗"],
-  },
-  {
-    code: "process",
-    name: "加工工序成本",
-    defaults: ["下料", "折弯", "焊接", "机加工", "表面处理"],
-  },
-  {
-    code: "labor_equipment",
-    name: "人工/设备成本",
-    defaults: ["人工工时", "设备工时", "调机费"],
-  },
-  { code: "quality", name: "质量成本", defaults: ["检验", "返工预估"] },
-  {
-    code: "packing_logistics",
-    name: "包装/物流成本",
-    defaults: ["清点", "标签", "打包", "纸箱", "运费", "装卸费"],
-  },
-  { code: "management", name: "管理成本", defaults: ["管理费", "财务成本"] },
-  {
-    code: "tooling",
-    name: "模具/治具摊销",
-    defaults: ["模具摊销", "治具摊销"],
-  },
-  { code: "loss", name: "损耗成本", defaults: ["生产损耗", "异常损耗"] },
-  { code: "other", name: "其他成本", defaults: ["其他"] },
-];
-
-const MONEY_DECIMALS = 3;
-const RATE_DECIMALS = 3;
-const MONEY_STEP = 0.001;
-const RATE_STEP = 0.001;
+import QuoteCostBreakdown from "./QuoteCostBreakdown.vue";
+import QuoteSummaryBar from "./QuoteSummaryBar.vue";
+import {
+  MONEY_DECIMALS,
+  MONEY_STEP,
+  RATE_DECIMALS,
+  buildNormalizedCostItems,
+  computeTotalCost,
+  costAmount,
+  getSectionCostItems,
+  initQuoteForm,
+  quoteStatusLabel,
+  roundDecimal,
+  roundMoney,
+  roundRateFraction,
+  toQuoteForm,
+} from "./quoteCalculator.ts";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -82,22 +54,6 @@ const selectedDelivery = computed(() => props.delivery);
 const quoteLoading = ref(false);
 const currentQuote = ref<MaterialQuote | null>(null);
 const quoteValidRange = ref<string[]>([]);
-
-const initQuoteForm = (): MaterialQuoteSaveRequest => ({
-  id: "",
-  delivery_id: "",
-  quote_mode: "detailed",
-  currency: "CNY",
-  cost_items: createDefaultCostItems(),
-  simple_price: 0,
-  profit_amount: 0,
-  tax_rate: 0,
-  final_price: 0,
-  valid_from: 0,
-  valid_to: 0,
-  remark: "",
-});
-
 const quoteForm = ref<MaterialQuoteSaveRequest>(initQuoteForm());
 let quoteLoadSeq = 0;
 
@@ -141,24 +97,132 @@ watch(
   { immediate: true },
 );
 
-const toQuoteForm = (quote: MaterialQuote): MaterialQuoteSaveRequest => ({
-  id: quote.id,
-  delivery_id: quote.delivery_id,
-  quote_mode: quote.quote_mode,
-  currency: quote.currency || "CNY",
-  cost_items: quote.cost_items?.length
-    ? normalizeCostItemIndexes(quote.cost_items)
-    : createDefaultCostItems(),
-  simple_price: roundMoney(quote.simple_price),
-  profit_amount:
-    quote.profit_amount ||
-    profitAmountFromRate(quote.total_cost, quote.profit_rate),
-  tax_rate: roundRateFraction(quote.tax_rate),
-  final_price: roundMoney(quote.final_price),
-  valid_from: quote.valid_from,
-  valid_to: quote.valid_to,
-  remark: quote.remark,
+const totalCost = computed(() => computeTotalCost(quoteForm.value.cost_items));
+const profitAmount = computed(() =>
+  roundMoney(Number(quoteForm.value.profit_amount || 0)),
+);
+const quoteBaseWithoutTax = computed(() =>
+  roundMoney(NP.plus(totalCost.value, profitAmount.value)),
+);
+const profitRate = computed(() =>
+  quoteBaseWithoutTax.value > 0
+    ? roundRateFraction(NP.divide(profitAmount.value, quoteBaseWithoutTax.value))
+    : 0,
+);
+const simpleQuotePrice = computed({
+  get: () =>
+    roundMoney(
+      Number(
+        quoteForm.value.simple_price ||
+          (quoteForm.value.quote_mode === "simple"
+            ? quoteForm.value.final_price
+            : 0) ||
+          0,
+      ),
+    ),
+  set: (value: number | undefined) => {
+    quoteForm.value.simple_price = roundMoney(Number(value || 0));
+  },
 });
+const quoteBaseAmount = computed(() =>
+  quoteForm.value.quote_mode === "simple"
+    ? simpleQuotePrice.value
+    : quoteBaseWithoutTax.value,
+);
+const taxAmount = computed(() =>
+  roundMoney(
+    NP.times(quoteBaseAmount.value, Number(quoteForm.value.tax_rate || 0)),
+  ),
+);
+const computedFinalPrice = computed(() =>
+  roundMoney(NP.plus(quoteBaseAmount.value, taxAmount.value)),
+);
+const taxRatePercent = computed({
+  get: () =>
+    roundDecimal(
+      NP.times(Number(quoteForm.value.tax_rate || 0), 100),
+      RATE_DECIMALS,
+    ),
+  set: (value: number | undefined) => {
+    quoteForm.value.tax_rate = roundRateFraction(
+      NP.divide(Number(value || 0), 100),
+    );
+  },
+});
+
+const renumberCostSection = (code: string) => {
+  getSectionCostItems(quoteForm.value.cost_items, code).forEach(
+    (item, index) => {
+      item.index = index + 1;
+    },
+  );
+};
+
+const addCostItem = (section: { code: string; name: string }) => {
+  quoteForm.value.cost_items.push({
+    index: getSectionCostItems(quoteForm.value.cost_items, section.code).length + 1,
+    category_code: section.code,
+    category_name: section.name,
+    name: "",
+    enabled: true,
+    custom: true,
+    amount: 0,
+    remark: "",
+  });
+  renumberCostSection(section.code);
+};
+
+const removeCostItem = (item: MaterialQuoteCostItem) => {
+  const categoryCode = item.category_code;
+  quoteForm.value.cost_items = quoteForm.value.cost_items.filter(
+    (one) => one !== item,
+  );
+  renumberCostSection(categoryCode);
+};
+
+const buildQuotePayload = (): MaterialQuoteSaveRequest | null => {
+  if (!selectedDelivery.value) {
+    ElMessage.warning("请选择需要报价的新增物料");
+    return null;
+  }
+  if (quoteValidRange.value?.length === 2) {
+    quoteForm.value.valid_from = Number(quoteValidRange.value[0]);
+    quoteForm.value.valid_to = Number(quoteValidRange.value[1]);
+  } else {
+    quoteForm.value.valid_from = 0;
+    quoteForm.value.valid_to = 0;
+  }
+  const payload: MaterialQuoteSaveRequest = {
+    ...quoteForm.value,
+    cost_items: buildNormalizedCostItems(quoteForm.value.cost_items),
+  };
+  if (payload.quote_mode === "simple") {
+    const price = simpleQuotePrice.value;
+    if (price <= 0) {
+      ElMessage.warning("简单报价必须填写非税报价");
+      return null;
+    }
+    payload.simple_price = price;
+    payload.profit_amount = 0;
+    payload.tax_rate = roundRateFraction(payload.tax_rate);
+    payload.final_price = roundMoney(payload.final_price);
+    payload.cost_items = [];
+  }
+  if (payload.quote_mode === "detailed") {
+    payload.simple_price = 0;
+    payload.profit_amount = roundMoney(payload.profit_amount);
+    payload.tax_rate = roundRateFraction(payload.tax_rate);
+    payload.final_price = roundMoney(payload.final_price);
+    const hasEnabledCost = payload.cost_items.some(
+      (item) => item.enabled && costAmount(item) > 0,
+    );
+    if (!hasEnabledCost && payload.final_price <= 0) {
+      ElMessage.warning("详细报价需要启用成本项，或填写最终报价单价");
+      return null;
+    }
+  }
+  return payload;
+};
 
 const saveQuote = async (silent = false): Promise<MaterialQuote | null> => {
   if (quoteLoading.value) return null;
@@ -296,216 +360,6 @@ const voidQuote = async () => {
     ElMessage.error(res.msg);
   }
 };
-
-const buildQuotePayload = (): MaterialQuoteSaveRequest | null => {
-  if (!selectedDelivery.value) {
-    ElMessage.warning("请选择需要报价的新增物料");
-    return null;
-  }
-  if (quoteValidRange.value?.length === 2) {
-    quoteForm.value.valid_from = Number(quoteValidRange.value[0]);
-    quoteForm.value.valid_to = Number(quoteValidRange.value[1]);
-  } else {
-    quoteForm.value.valid_from = 0;
-    quoteForm.value.valid_to = 0;
-  }
-  const payload: MaterialQuoteSaveRequest = {
-    ...quoteForm.value,
-    cost_items: normalizedCostItems(),
-  };
-  if (payload.quote_mode === "simple") {
-    const price = simpleQuotePrice.value;
-    if (price <= 0) {
-      ElMessage.warning("简单报价必须填写非税报价");
-      return null;
-    }
-    payload.simple_price = price;
-    payload.profit_amount = 0;
-    payload.tax_rate = roundRateFraction(payload.tax_rate);
-    payload.final_price = roundMoney(payload.final_price);
-    payload.cost_items = [];
-  }
-  if (payload.quote_mode === "detailed") {
-    payload.simple_price = 0;
-    payload.profit_amount = roundMoney(payload.profit_amount);
-    payload.tax_rate = roundRateFraction(payload.tax_rate);
-    payload.final_price = roundMoney(payload.final_price);
-    const hasEnabledCost = payload.cost_items.some(
-      (item) => item.enabled && costAmount(item) > 0,
-    );
-    if (!hasEnabledCost && payload.final_price <= 0) {
-      ElMessage.warning("详细报价需要启用成本项，或填写最终报价单价");
-      return null;
-    }
-  }
-  return payload;
-};
-
-function createDefaultCostItems(): MaterialQuoteCostItem[] {
-  const items: MaterialQuoteCostItem[] = [];
-  costSections.forEach((section) => {
-    section.defaults.forEach((name, idx) => {
-      items.push({
-        index: idx + 1,
-        category_code: section.code,
-        category_name: section.name,
-        name,
-        enabled: section.code === "material" && idx === 0,
-        custom: false,
-        amount: 0,
-        remark: "",
-      });
-    });
-  });
-  return items;
-}
-
-const sectionCostItems = (code: string) =>
-  quoteForm.value.cost_items
-    .filter((item) => item.category_code === code)
-    .sort((a, b) => a.index - b.index);
-
-const renumberCostSection = (code: string) => {
-  sectionCostItems(code).forEach((item, index) => {
-    item.index = index + 1;
-  });
-};
-
-const normalizeCostItemIndexes = (items: MaterialQuoteCostItem[]) => {
-  const clonedItems = items.map((item) => ({
-    ...item,
-    amount: roundMoney(Number(item.amount || 0)),
-  }));
-  costSections.forEach((section) => {
-    clonedItems
-      .filter((item) => item.category_code === section.code)
-      .sort((a, b) => a.index - b.index)
-      .forEach((item, index) => {
-        item.index = index + 1;
-      });
-  });
-  return clonedItems;
-};
-
-const costGroups = computed(() =>
-  costSections.map((section) => ({
-    ...section,
-    items: sectionCostItems(section.code),
-  })),
-);
-
-const normalizedCostItems = () =>
-  costSections.flatMap((section) =>
-    sectionCostItems(section.code).map((item, index) => ({
-      ...item,
-      index: index + 1,
-      amount: costAmount(item),
-    })),
-  );
-
-const costAmount = (item: MaterialQuoteCostItem) =>
-  roundMoney(Number(item.amount || 0));
-
-const sectionTotal = (code: string) =>
-  roundMoney(
-    quoteForm.value.cost_items
-      .filter((item) => item.category_code === code && item.enabled)
-      .reduce((sum, item) => NP.plus(sum, costAmount(item)), 0),
-  );
-
-const totalCost = computed(() =>
-  roundMoney(
-    quoteForm.value.cost_items
-      .filter((item) => item.enabled)
-      .reduce((sum, item) => NP.plus(sum, costAmount(item)), 0),
-  ),
-);
-
-const profitAmount = computed(() =>
-  roundMoney(Number(quoteForm.value.profit_amount || 0)),
-);
-const quoteBaseWithoutTax = computed(() =>
-  roundMoney(NP.plus(totalCost.value, profitAmount.value)),
-);
-const profitRate = computed(() =>
-  quoteBaseWithoutTax.value > 0
-    ? roundRateFraction(NP.divide(profitAmount.value, quoteBaseWithoutTax.value))
-    : 0,
-);
-const simpleQuotePrice = computed({
-  get: () =>
-    roundMoney(
-      Number(
-        quoteForm.value.simple_price ||
-          (quoteForm.value.quote_mode === "simple"
-            ? quoteForm.value.final_price
-            : 0) ||
-          0,
-      ),
-    ),
-  set: (value: number | undefined) => {
-    const price = roundMoney(Number(value || 0));
-    quoteForm.value.simple_price = price;
-  },
-});
-const quoteBaseAmount = computed(() =>
-  quoteForm.value.quote_mode === "simple"
-    ? simpleQuotePrice.value
-    : quoteBaseWithoutTax.value,
-);
-const taxAmount = computed(() =>
-  roundMoney(NP.times(quoteBaseAmount.value, Number(quoteForm.value.tax_rate || 0))),
-);
-const computedFinalPrice = computed(() =>
-  roundMoney(NP.plus(quoteBaseAmount.value, taxAmount.value)),
-);
-const taxRatePercent = computed({
-  get: () =>
-    roundDecimal(NP.times(Number(quoteForm.value.tax_rate || 0), 100), RATE_DECIMALS),
-  set: (value: number | undefined) => {
-    quoteForm.value.tax_rate = roundRateFraction(NP.divide(Number(value || 0), 100));
-  },
-});
-
-const addCostItem = (section: { code: string; name: string }) => {
-  quoteForm.value.cost_items.push({
-    index: sectionCostItems(section.code).length + 1,
-    category_code: section.code,
-    category_name: section.name,
-    name: "",
-    enabled: true,
-    custom: true,
-    amount: 0,
-    remark: "",
-  });
-  renumberCostSection(section.code);
-};
-
-const removeCostItem = (item: MaterialQuoteCostItem) => {
-  const categoryCode = item.category_code;
-  quoteForm.value.cost_items = quoteForm.value.cost_items.filter(
-    (one) => one !== item,
-  );
-  renumberCostSection(categoryCode);
-};
-
-const roundDecimal = (value: number, decimals = MONEY_DECIMALS) =>
-  NP.round(Number(value || 0), decimals);
-const roundMoney = (value: number) => roundDecimal(value, MONEY_DECIMALS);
-const roundRateFraction = (value: number) =>
-  roundDecimal(value, RATE_DECIMALS + 2);
-function profitAmountFromRate(totalCost?: number, profitRate?: number) {
-  const cost = Number(totalCost || 0);
-  const rate = Number(profitRate || 0);
-  if (cost <= 0 || rate <= 0 || rate >= 1) return 0;
-  return roundMoney(NP.divide(NP.times(cost, rate), NP.minus(1, rate)));
-}
-const priceText = (value: number) =>
-  value > 0 ? roundMoney(value).toFixed(MONEY_DECIMALS) : "-";
-const percentText = (value: number) =>
-  roundDecimal(value * 100, RATE_DECIMALS).toFixed(RATE_DECIMALS);
-const quoteStatusLabel = (status: string) =>
-  quoteStatusMap[status] || status || "-";
 </script>
 
 <template>
@@ -595,82 +449,12 @@ const quoteStatusLabel = (status: string) =>
           </div>
         </template>
 
-        <template v-else>
-          <div class="cost-sections">
-            <section
-              v-for="section in costGroups"
-              :key="section.code"
-              class="cost-section"
-            >
-              <div class="section-head">
-                <h3>{{ section.name }}</h3>
-                <div>
-                  <span>小计 {{ priceText(sectionTotal(section.code)) }}</span>
-                  <el-button
-                    link
-                    type="primary"
-                    icon="Plus"
-                    @click="addCostItem(section)"
-                    >增加</el-button
-                  >
-                </div>
-              </div>
-              <el-table
-                :data="section.items"
-                border
-                class="cost-table"
-                empty-text="暂无成本项"
-              >
-                <el-table-column label="启用" width="58" align="center">
-                  <template #default="{ row }">
-                    <el-switch v-model="row.enabled" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="序号" width="58" align="center">
-                  <template #default="{ $index }">
-                    <span class="cost-index">{{ $index + 1 }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column label="成本项" min-width="120">
-                  <template #default="{ row }">
-                    <el-input
-                      v-model.trim="row.name"
-                      placeholder="成本项名称"
-                    />
-                  </template>
-                </el-table-column>
-                <el-table-column label="金额" width="120">
-                  <template #default="{ row }">
-                    <el-input-number
-                      v-model="row.amount"
-                      :min="0"
-                      :precision="MONEY_DECIMALS"
-                      :step="MONEY_STEP"
-                      :controls="false"
-                      class="decimal-input"
-                    />
-                  </template>
-                </el-table-column>
-                <el-table-column label="备注" min-width="120">
-                  <template #default="{ row }">
-                    <el-input v-model.trim="row.remark" placeholder="备注" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="64" align="center">
-                  <template #default="{ row }">
-                    <el-button
-                      link
-                      type="danger"
-                      icon="Delete"
-                      @click="removeCostItem(row)"
-                      >删除</el-button
-                    >
-                  </template>
-                </el-table-column>
-              </el-table>
-            </section>
-          </div>
-        </template>
+        <QuoteCostBreakdown
+          v-else
+          :cost-items="quoteForm.cost_items"
+          @add="addCostItem"
+          @remove="removeCostItem"
+        />
 
         <el-form-item label="备注" class="remark-item">
           <el-input
@@ -681,117 +465,17 @@ const quoteStatusLabel = (status: string) =>
           />
         </el-form-item>
 
-        <section
-          class="quote-summary"
-          :class="{ 'is-simple': quoteForm.quote_mode === 'simple' }"
-        >
-          <template v-if="quoteForm.quote_mode === 'simple'">
-            <div class="summary-panel summary-total">
-              <span class="summary-title">非税报价</span>
-              <strong class="summary-value">{{
-                priceText(simpleQuotePrice)
-              }}</strong>
-            </div>
-            <div class="summary-panel">
-              <span class="summary-title">税率/税额</span>
-              <div class="summary-row has-suffix">
-                <span>税率</span>
-                <el-input-number
-                  v-model="taxRatePercent"
-                  :min="0"
-                  :precision="RATE_DECIMALS"
-                  :step="RATE_STEP"
-                  :controls="false"
-                  class="decimal-input"
-                />
-                <span class="summary-suffix">%</span>
-              </div>
-              <div class="summary-row">
-                <span>税额</span>
-                <strong>{{ priceText(taxAmount) }}</strong>
-              </div>
-            </div>
-            <div class="summary-panel summary-price summary-price-wide">
-              <span class="summary-title">定价结果</span>
-              <div class="summary-row">
-                <span>测算单价</span>
-                <strong>{{ priceText(computedFinalPrice) }}</strong>
-              </div>
-              <div class="summary-row final-price-row">
-                <span>最终定价</span>
-                <el-input-number
-                  v-model="quoteForm.final_price"
-                  :min="0"
-                  :precision="MONEY_DECIMALS"
-                  :step="MONEY_STEP"
-                  :controls="false"
-                  class="decimal-input"
-                />
-              </div>
-            </div>
-          </template>
-          <template v-else>
-            <div class="summary-panel summary-total">
-              <span class="summary-title">成本合计</span>
-              <strong class="summary-value">{{ priceText(totalCost) }}</strong>
-            </div>
-            <div class="summary-panel">
-              <span class="summary-title">利润/利润率</span>
-              <div class="summary-row">
-                <span>利润</span>
-                <el-input-number
-                  v-model="quoteForm.profit_amount"
-                  :min="0"
-                  :precision="MONEY_DECIMALS"
-                  :step="MONEY_STEP"
-                  :controls="false"
-                  class="decimal-input"
-                />
-              </div>
-              <div class="summary-row">
-                <span>利润率</span>
-                <strong>{{ percentText(profitRate) }}%</strong>
-              </div>
-            </div>
-            <div class="summary-panel">
-              <span class="summary-title">税率/税额</span>
-              <div class="summary-row has-suffix">
-                <span>税率</span>
-                <el-input-number
-                  v-model="taxRatePercent"
-                  :min="0"
-                  :precision="RATE_DECIMALS"
-                  :step="RATE_STEP"
-                  :controls="false"
-                  class="decimal-input"
-                />
-                <span class="summary-suffix">%</span>
-              </div>
-              <div class="summary-row">
-                <span>税额</span>
-                <strong>{{ priceText(taxAmount) }}</strong>
-              </div>
-            </div>
-            <div class="summary-panel summary-price">
-              <span class="summary-title">定价结果</span>
-              <div class="summary-row">
-                <span>测算单价</span>
-                <strong>{{ priceText(computedFinalPrice) }}</strong>
-              </div>
-              <div class="summary-row final-price-row">
-                <span>最终定价</span>
-                <el-input-number
-                  v-model="quoteForm.final_price"
-                  :min="0"
-                  :precision="MONEY_DECIMALS"
-                  :step="MONEY_STEP"
-                  :controls="false"
-                  class="decimal-input"
-                />
-              </div>
-            </div>
-          </template>
-        </section>
+        <QuoteSummaryBar
+          :quote-mode="quoteForm.quote_mode"
+          :simple-quote-price="simpleQuotePrice"
+          :total-cost="totalCost"
+          :profit-rate="profitRate"
+          :tax-amount="taxAmount"
+          :computed-final-price="computedFinalPrice"
+          v-model:profit-amount="quoteForm.profit_amount"
+          v-model:tax-rate-percent="taxRatePercent"
+          v-model:final-price="quoteForm.final_price"
+        />
       </el-form>
     </div>
 
@@ -864,6 +548,19 @@ const quoteStatusLabel = (status: string) =>
   max-height: 76vh;
   padding-right: 4px;
   overflow: auto;
+
+  :deep(.el-textarea__inner) {
+    resize: vertical;
+  }
+
+  :deep(.el-input__wrapper),
+  :deep(.el-textarea__inner) {
+    box-sizing: border-box;
+  }
+
+  :deep(.el-form-item__label) {
+    line-height: 32px;
+  }
 }
 
 .quote-meta {
@@ -880,6 +577,7 @@ const quoteStatusLabel = (status: string) =>
 
   strong {
     display: block;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -911,6 +609,14 @@ const quoteStatusLabel = (status: string) =>
   grid-template-columns: minmax(250px, 1fr) 180px minmax(360px, 1.4fr);
   gap: 8px 12px;
   align-items: start;
+
+  :deep(.el-form-item__content) {
+    min-width: 0;
+  }
+
+  :deep(.el-date-editor.el-input__wrapper) {
+    width: 100%;
+  }
 }
 
 .simple-quote {
@@ -918,6 +624,10 @@ const quoteStatusLabel = (status: string) =>
   grid-template-columns: minmax(260px, 360px);
   gap: 8px 12px;
   max-width: 760px;
+
+  :deep(.el-form-item__content) {
+    min-width: 0;
+  }
 }
 
 .simple-price-item {
@@ -932,260 +642,8 @@ const quoteStatusLabel = (status: string) =>
   width: 100%;
 }
 
-.cost-sections {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-.cost-section {
-  min-width: 0;
-  padding: 10px;
-  background: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-}
-
-.section-head {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-
-  h3 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  div {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    color: var(--el-text-color-secondary);
-    white-space: nowrap;
-  }
-}
-
-.cost-table {
-  width: 100%;
-
-  :deep(.cell) {
-    padding: 0 6px;
-  }
-
-  :deep(.el-table__cell) {
-    padding: 6px 0;
-  }
-
-  :deep(.el-input__inner[type="number"]) {
-    text-align: right;
-  }
-}
-
-.cost-index {
-  display: inline-block;
-  min-width: 24px;
-  font-variant-numeric: tabular-nums;
-  color: var(--el-text-color-regular);
-}
-
-.quote-summary {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns:
-    minmax(150px, 0.9fr) repeat(2, minmax(220px, 1.2fr))
-    minmax(280px, 1.6fr);
-  gap: 10px;
-  padding: 10px;
-  margin-top: 12px;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 96%),
-    var(--el-bg-color)
-  );
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  box-shadow: 0 -4px 14px rgb(0 0 0 / 5%);
-
-  &.is-simple {
-    grid-template-columns:
-      minmax(170px, 0.8fr) minmax(220px, 1.2fr)
-      minmax(280px, 1.6fr);
-  }
-}
-
-.summary-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 10px;
-  background: var(--el-fill-color-lighter);
-  border-left: 3px solid var(--el-border-color);
-  border-radius: 4px;
-}
-
-.summary-total {
-  background: var(--el-color-primary-light-9);
-  border-left-color: var(--el-color-primary);
-}
-
-.summary-price {
-  background: var(--el-color-success-light-9);
-  border-left-color: var(--el-color-success);
-}
-
-.summary-price-wide {
-  min-width: 0;
-}
-
-.summary-title {
-  font-size: 12px;
-  line-height: 1;
-  color: var(--el-text-color-secondary);
-}
-
-.summary-value {
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-  line-height: 32px;
-  color: var(--el-color-primary);
-}
-
-.summary-row {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  min-height: 32px;
-
-  span {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  strong {
-    overflow: hidden;
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &.has-suffix {
-    grid-template-columns: 72px minmax(0, 1fr) 16px;
-    gap: 6px;
-  }
-
-  :deep(.el-input),
-  :deep(.el-input-number) {
-    width: 100%;
-  }
-
-  :deep(.el-input__inner) {
-    text-align: right;
-  }
-}
-
-.summary-suffix {
-  text-align: right;
-}
-
-.final-price-row {
-  :deep(.el-input__wrapper) {
-    box-shadow: 0 0 0 1px var(--el-color-success) inset;
-  }
-}
-
 .remark-item {
   margin-top: 12px;
-}
-
-@media (width <= 1200px) {
-  .quote-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .cost-sections {
-    grid-template-columns: 1fr;
-  }
-
-  .quote-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (width <= 768px) {
-  .quote-meta,
-  .quote-toolbar,
-  .simple-quote,
-  .quote-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .summary-panel {
-    min-width: 0;
-  }
-}
-
-.summary-panel,
-.cost-section {
-  box-sizing: border-box;
-}
-
-.section-head span,
-.summary-row span,
-.summary-title {
-  word-break: keep-all;
-}
-
-.quote-summary,
-.cost-sections {
-  min-width: 0;
-}
-
-.summary-price .summary-row strong {
-  color: var(--el-color-success);
-}
-
-.summary-total .summary-value,
-.summary-price .summary-row strong {
-  font-weight: 700;
-}
-
-.summary-panel:not(.summary-total, .summary-price) strong {
-  color: var(--el-text-color-primary);
-}
-
-.cost-section :deep(.el-table__header-wrapper th) {
-  background: var(--el-fill-color-light);
-}
-
-.cost-section :deep(.el-button.is-link) {
-  padding: 0;
-}
-
-.cost-section :deep(.el-table__empty-block) {
-  min-height: 42px;
-}
-
-.quote-toolbar :deep(.el-form-item__content),
-.simple-quote :deep(.el-form-item__content) {
-  min-width: 0;
-}
-
-.quote-toolbar :deep(.el-date-editor.el-input__wrapper) {
-  width: 100%;
-}
-
-.quote-summary :deep(.el-input__wrapper) {
-  background: var(--el-bg-color);
 }
 
 .decimal-input {
@@ -1196,46 +654,17 @@ const quoteStatusLabel = (status: string) =>
   }
 }
 
-.quote-summary :deep(input[type="number"]::-webkit-outer-spin-button),
-.quote-summary :deep(input[type="number"]::-webkit-inner-spin-button),
-.cost-table :deep(input[type="number"]::-webkit-outer-spin-button),
-.cost-table :deep(input[type="number"]::-webkit-inner-spin-button) {
-  margin: 0;
+@media (width <= 1200px) {
+  .quote-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.quote-summary :deep(input[type="number"]),
-.cost-table :deep(input[type="number"]) {
-  font-variant-numeric: tabular-nums;
-}
-
-.quote-summary :deep(.el-input__suffix) {
-  color: var(--el-text-color-secondary);
-}
-
-.cost-section :deep(.el-switch) {
-  vertical-align: middle;
-}
-
-.cost-section :deep(.el-table__body-wrapper) {
-  overflow-x: auto;
-}
-
-.quote-layout :deep(.el-textarea__inner) {
-  resize: vertical;
-}
-
-.quote-layout :deep(.el-input__wrapper),
-.quote-layout :deep(.el-textarea__inner) {
-  box-sizing: border-box;
-}
-
-.quote-layout :deep(.el-form-item__label) {
-  line-height: 32px;
-}
-
-.quote-meta strong,
-.summary-row strong,
-.summary-value {
-  min-width: 0;
+@media (width <= 768px) {
+  .quote-meta,
+  .quote-toolbar,
+  .simple-quote {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
