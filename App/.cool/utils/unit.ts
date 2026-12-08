@@ -34,8 +34,15 @@ export const px2rpx = (px: number): number => {
 export const getUnit = (val: string | number | null): string | null => {
 	if (val != null) {
 		if (typeof val == "string") {
-			const num = parseFloat(val);
-			const unit = val.replace(`${num}`, "");
+			const trimmed = val.trim();
+			if (trimmed == "") {
+				return null;
+			}
+			const num = parseFloat(trimmed);
+			if (isNaN(num)) {
+				return trimmed;
+			}
+			const unit = trimmed.replace(`${num}`, "");
 
 			if (unit == "rpx") {
 				return `${rpx2px(num)}px`;

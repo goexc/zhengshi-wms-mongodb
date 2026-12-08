@@ -7,7 +7,6 @@
 	>
 		<template #header>
 			<view class="order-filters">
-				<text class="wms-label">出库单号</text>
 				<view class="order-search-row">
 					<view class="order-search-input">
 						<cl-input
@@ -17,6 +16,7 @@
 							prefix-icon="search-line"
 							confirm-type="search"
 							@confirm="searchNow"
+							@clear="clearCode"
 						/>
 					</view>
 					<view class="order-search-action">
@@ -34,11 +34,6 @@
 							>重置</cl-button
 						>
 					</view>
-				</view>
-				<view class="order-total">
-					<text class="wms-muted">{{
-						loading && orders.length == 0 ? "正在查询…" : `共 ${total} 张单据`
-					}}</text>
 				</view>
 			</view>
 		</template>
@@ -164,6 +159,7 @@ let sequence = 0,
 	timer = 0,
 	initialized = false,
 	alive = true;
+let ignoredWatchCode: string | null = null;
 function stopTimer(): void {
 	if (timer > 0) {
 		clearTimeout(timer);
@@ -171,10 +167,13 @@ function stopTimer(): void {
 	}
 }
 async function load(targetPage: number = 1): Promise<void> {
-	if (!alive || !user.hasCredential() || !user.canAccess("outbound")) return;
+	if (!alive || !user.hasCredential() || !user.canAccess("outbound")) {
+		refreshing.value = false;
+		return;
+	}
 	const ticket = ++sequence;
 	currentPage.value = targetPage;
-	orders.value = [];
+	if (!refreshing.value) orders.value = [];
 	const query = outboundQuery(targetPage);
 	query.code = code.value.trim();
 	query.customer_id = customerID.value;
@@ -214,8 +213,12 @@ function invalidate(): void {
 function searchNow(): void {
 	stopTimer();
 	invalidate();
-	refreshing.value = true;
 	load();
+}
+function clearCode(): void {
+	ignoredWatchCode = "";
+	code.value = "";
+	searchNow();
 }
 function refresh(): void {
 	stopTimer();
@@ -231,10 +234,22 @@ function retry(): void {
 }
 function scheduleSearch(): void {
 	stopTimer();
-	invalidate();
+	sequence += 1;
+	loading.value = false;
+	refreshing.value = false;
+	error.value = "";
 	timer = setTimeout(() => {
+		timer = 0;
 		load();
 	}, 350);
+}
+function onCodeChange(value: string): void {
+	if (ignoredWatchCode != null) {
+		const ignored = ignoredWatchCode;
+		ignoredWatchCode = null;
+		if (value == ignored) return;
+	}
+	scheduleSearch();
 }
 function selectCustomer(item: CustomerChoice): void {
 	customerID.value = item.id;
@@ -242,6 +257,7 @@ function selectCustomer(item: CustomerChoice): void {
 	searchNow();
 }
 function reset(): void {
+	if (code.value != "") ignoredWatchCode = "";
 	code.value = "";
 	customerID.value = "";
 	customerName.value = "";
@@ -262,6 +278,7 @@ function clearSession(): void {
 	stopTimer();
 	invalidate();
 	initialized = false;
+	if (code.value != "") ignoredWatchCode = "";
 	code.value = "";
 	customerID.value = "";
 	customerName.value = "";
@@ -271,7 +288,7 @@ function clearSession(): void {
 function ensureLoaded(): void {
 	if (!initialized && !loading.value) load();
 }
-watch(code, scheduleSearch);
+watch(code, onCodeChange);
 uni.$on("wms.session.changed", clearSession);
 uni.$on("wms.permissions.ready", ensureLoaded);
 onShow(ensureLoaded);
@@ -286,7 +303,7 @@ onUnload(() => {
 
 <style scoped lang="scss">
 .order-filters {
-	padding: 8px 16px;
+	padding: 12px 16px;
 }
 .order-search-row {
 	flex-direction: row;
@@ -300,9 +317,6 @@ onUnload(() => {
 	width: 64px;
 	flex-shrink: 0;
 	margin-left: 8px;
-}
-.order-total {
-	margin-top: 8px;
 }
 .filter-row {
 	flex-direction: row;

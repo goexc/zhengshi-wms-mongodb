@@ -114,3 +114,8 @@ test("ledger preserves distinct records with equal amount and time; plan uses Un
 		assert.equal(evaluate(plan.context, "overdue({status:'已完成',deadline:1})"), false);
 	} finally { ledger.cleanup(); plan.cleanup(); }
 });
+
+test("partner header omits redundant name label above search input", () => {
+	const template = fs.readFileSync(new URL("pages/business/components/PartnerList.uvue", root), "utf8").split("<script")[0];
+	assert.doesNotMatch(template, /\{\{\s*title\s*\}\}名称/);
+});

@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 5.1
 <#
 .SYNOPSIS
 Compile WMS Web or Android resources with an installed HBuilderX toolchain.
@@ -28,7 +28,7 @@ function Get-CompilerDiagnostics {
     param([Parameter(Mandatory = $true)][string]$LogPath)
 
     $ansiPattern = '\x1B\[[0-?]*[ -/]*[@-~]'
-    $errorPattern = '(?i)(?:\berror\s+(?:TS|UTS|KOTLIN)\d*\b|(?:^|[\s\]])(?:error|fatal error)\s*[:：]|\[(?:error|fatal)\]|\b(?:compilation|compile|build)\s+failed\b|\bFAILURE:\s*Build failed\b|\bBUILD FAILED\b|(?:^|\s)e:\s+(?:file://|.*\.kt(?:[:\s]|$)|.*(?:Unresolved reference|Type mismatch|Cannot infer|Expecting))|(?:UTS|Kotlin|原生|资源|项目|源码|代码)[^\r\n]{0,24}(?:编译失败|编译错误)|(?:^|\s)编译失败)'
+    $errorPattern = '(?i)(?:\berror\s+(?:TS|UTS|KOTLIN)\d*\b|(?:^|[\s\]])(?:error|fatal error)\s*[:\uFF1A]|\[(?:error|fatal)\]|\b(?:compilation|compile|build)\s+failed\b|\bFAILURE:\s*Build failed\b|\bBUILD FAILED\b|(?:^|\s)e:\s+(?:file://|.*\.kt(?:[:\s]|$)|.*(?:Unresolved reference|Type mismatch|Cannot infer|Expecting))|(?:UTS|Kotlin|\u539F\u751F|\u8D44\u6E90|\u9879\u76EE|\u6E90\u7801|\u4EE3\u7801)[^\r\n]{0,24}(?:\u7F16\u8BD1\u5931\u8D25|\u7F16\u8BD1\u9519\u8BEF)|(?:^|\s)\u7F16\u8BD1\u5931\u8D25)'
     Get-Content -LiteralPath $LogPath | ForEach-Object {
         $plain = [regex]::Replace([string]$_, $ansiPattern, '')
         if ($plain -match $errorPattern) { $plain }
@@ -87,10 +87,16 @@ try {
         'Android mode compiles resources; complete Kotlin/APK/device validation is separate.'
     ) | Tee-Object -FilePath $logPath
 
-    & $nodePath $uniCliPath build -p $Platform 2>&1 |
-        ForEach-Object { [string]$_ } |
-        Tee-Object -FilePath $logPath -Append
-    $nativeExitCode = $LASTEXITCODE
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $nodePath $uniCliPath build -p $Platform 2>&1 |
+            ForEach-Object { [string]$_ } |
+            Tee-Object -FilePath $logPath -Append
+        $nativeExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
 } catch {
     "Build invocation failed: $($_.Exception.Message)" | Tee-Object -FilePath $logPath -Append
     $nativeExitCode = 1

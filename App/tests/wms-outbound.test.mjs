@@ -89,7 +89,7 @@ function orderPage(getOutboundPage) {
     uni: { $on: (name, callback) => events.set(name, callback), $off: name => events.delete(name) },
     onShow: () => {}, onUnload: () => {},
   };
-  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, orders, total, error, currentPage, loading, load, scheduleSearch, stopTimer, clearSession, events: null };`);
+  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, orders, total, error, currentPage, loading, refreshing, load, searchNow, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, events: null };`);
   return factory(dependencies);
 }
 
@@ -123,4 +123,94 @@ test('failed page switching retries the same page and logout invalidates in-flig
   assert.deepEqual(calls, [1, 2, 2]); assert.deepEqual(page.orders.value.map(row => row.id), ['a', 'b']);
   const pending = page.load(3); page.clearSession(); late.resolve({ total: 60, list: [{ id: 'secret' }] }); await pending;
   assert.deepEqual(page.orders.value, []); assert.equal(page.total.value, 0);
+});
+
+test('debounced typing preserves existing list without empty flash and reset suppresses duplicate watch search', async () => {
+  let calls = 0;
+  const page = orderPage(async () => {
+    calls += 1;
+    return { total: 1, list: [{ id: `row-${calls}`, code: 'CK-1' }] };
+  });
+  await page.load(1);
+  assert.equal(page.orders.value.length, 1);
+
+  // scheduleSearch cancels old in-flight state but keeps existing rows visible during debounce
+  page.code.value = 'CK';
+  page.scheduleSearch();
+  assert.equal(page.orders.value.length, 1);
+  page.stopTimer();
+
+  // searchNow does not misuse pull-down refreshing flag
+  page.searchNow();
+  assert.equal(page.refreshing.value, false);
+  await Promise.resolve();
+  await Promise.resolve();
+  const callsBeforeReset = calls;
+
+  // reset sets code="" and ignores the matching watch callback so only one search runs
+  page.code.value = 'CK';
+  page.reset();
+  page.onCodeChange('');
+  page.stopTimer();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(calls, callsBeforeReset + 1);
+});
+
+test('outbound order header omits redundant label and count while date utilities parse local dates cleanly', () => {
+  const orderTemplate = read('pages/outbound/order.uvue').split('<script')[0];
+  assert.doesNotMatch(orderTemplate, /出库单号/);
+  assert.doesNotMatch(orderTemplate, /张单据/);
+
+  const dayApi = new Function(`${strip(read('.cool/utils/day.ts'))}\nreturn { dayUts };`)();
+  assert.deepEqual(dayApi.dayUts('2000-01-01 00:00:00').toArray(), [2000, 1, 1, 0, 0, 0]);
+  assert.deepEqual(dayApi.dayUts('2050-12-31 23:59:59').toArray(), [2050, 12, 31, 23, 59, 59]);
+  assert.equal(dayApi.dayUts('2026-09-01').format('YYYY-MM-DD'), '2026-09-01');
+  assert.equal(dayApi.dayUts('2026-9-1').format('YYYY-MM-DD'), '2026-09-01');
+  assert.equal(dayApi.dayUts('2026-01-31').endOf('month').format('YYYY-MM-DD'), '2026-01-31');
+  assert.equal(dayApi.dayUts('2024-02-15').endOf('month').format('YYYY-MM-DD'), '2024-02-29');
+  assert.equal(dayApi.dayUts('2000-01-01').isLeapYear(), true);
+  assert.equal(dayApi.dayUts('1900-01-01').isLeapYear(), false);
+
+  const unitSource = read('.cool/utils/unit.ts').replace(/\/\/ #ifdef MP[\s\S]*?\/\/ #endif/g, '').replace(/\/\/ #(ifndef|endif).*/g, '');
+  const unitApi = new Function('uni', `${strip(unitSource)}\nreturn { getUnit };`)({ rpx2px: v => v / 2 });
+  assert.equal(unitApi.getUnit(''), null);
+  assert.equal(unitApi.getUnit('   '), null);
+  assert.equal(unitApi.getUnit('80%'), '80%');
+  assert.equal(unitApi.getUnit(300), '300px');
+
+  const selectDateScript = read('uni_modules/cool-ui/components/cl-select-date/cl-select-date.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
+  const emitted = [];
+  const props = {
+    pt: {}, modelValue: '2026-09-01', values: [], headers: ['年', '月', '日', '时', '分', '秒'],
+    title: '签收起始日期', placeholder: '请选择', showTrigger: true, disabled: false,
+    confirmText: '确定', showConfirm: true, cancelText: '取消', showCancel: true,
+    labelFormat: 'YYYY-MM-DD', valueFormat: 'YYYY-MM-DD', start: '2000-01-01 00:00:00',
+    end: '2050-12-31 23:59:59', type: 'date', rangeable: false,
+    startPlaceholder: '开始日期', endPlaceholder: '结束日期', rangeSeparator: ' 至 ',
+    showShortcuts: true, shortcuts: []
+  };
+  const datePicker = new Function(
+    'ref', 'computed', 'watch', 'defineOptions', 'defineProps', 'defineEmits', 'defineExpose',
+    'dayUts', 'isDark', 'isEmpty', 'isNull', 'parsePt', 'parseToObject', 't', 'useUi', 'config',
+    `${strip(selectDateScript)}\nreturn { columns, indexes, text, visible, open, onChange, confirm, clear };`
+  )(
+    value => ({ value }), fn => ({ get value() { return fn(); } }),
+    (src, cb, opts) => { if (opts?.immediate) cb(src.value); },
+    () => {}, () => props, () => (event, payload) => emitted.push([event, payload]), () => {},
+    dayApi.dayUts, { value: false }, v => v == null || v === '' || (Array.isArray(v) && v.length === 0),
+    v => v == null, v => v ?? {}, parseToObject, v => v, () => ({ showToast: () => {} }),
+    { startDate: '2000-01-01 00:00:00', endDate: '2050-12-31 23:59:59' }
+  );
+  assert.equal(datePicker.text.value, '2026-09-01');
+  assert.equal(datePicker.columns.value.length, 3);
+  assert.equal(datePicker.indexes.value.length, 3);
+  datePicker.open();
+  assert.equal(datePicker.visible.value, true);
+  datePicker.onChange([2026, 2, 31]);
+  assert.deepEqual(datePicker.indexes.value, [26, 1, 27]);
+  datePicker.confirm();
+  assert.deepEqual(emitted.slice(0, 2), [['update:modelValue', '2026-02-28'], ['change', '2026-02-28']]);
+  assert.equal(datePicker.text.value, '2026-02-28');
+  assert.equal(datePicker.visible.value, false);
 });

@@ -1,4 +1,4 @@
-# 正时 WMS 移动端
+# 双喜 WMS 移动端
 
 `App/` 是本仓库 WMS 移动客户端的开发与发布工程。它使用迁入的 uni-app x、Vue 3、Cool Unix / Cool UI、TypeScript、TailwindCSS 和 SCSS 工具链，业务接口与本仓库 `api/` 对齐。
 

@@ -11,15 +11,17 @@
 					@select="selectCustomer"
 				/>
 				<view class="report-dates">
-					<view class="report-date"
+					<view class="report-date report-date-start"
 						><text class="wms-label">签收起始日期</text
 						><cl-select-date
 							v-model="startDate"
 							type="date"
 							value-format="YYYY-MM-DD"
 							label-format="YYYY-MM-DD"
+							placeholder="请选择起始日期"
 							title="签收起始日期"
-					/></view>
+						></cl-select-date
+					></view>
 					<view class="report-date"
 						><text class="wms-label">签收截止日期</text
 						><cl-select-date
@@ -27,8 +29,10 @@
 							type="date"
 							value-format="YYYY-MM-DD"
 							label-format="YYYY-MM-DD"
+							placeholder="请选择截止日期"
 							title="签收截止日期"
-					/></view>
+						></cl-select-date
+					></view>
 				</view>
 				<text class="wms-muted">包含起止当天已签收的单据。</text>
 				<cl-button fluid :loading="loading" @tap="queryReport">查询报表</cl-button>
@@ -255,7 +259,10 @@ onUnload(() => {
 }
 .report-date {
 	flex: 1;
-	padding-right: 8px;
+	min-width: 0;
+}
+.report-date-start {
+	margin-right: 12px;
 }
 .report-summary {
 	padding: 4px 4px 20px;

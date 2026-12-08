@@ -15,7 +15,7 @@
 	>
 		<slot name="prepend"> </slot>
 
-		<view class="cl-input__icon !pl-0 pr-[6px]" v-if="prefixIcon">
+		<view class="cl-input__icon cl-input__icon--prefix" v-if="prefixIcon">
 			<cl-icon
 				:name="prefixIcon"
 				:size="pt.prefixIcon?.size ?? 16"
@@ -56,15 +56,15 @@
 			@keyboardheightchange="onKeyboardheightchange"
 		/>
 
-		<view class="cl-input__icon" v-if="suffixIcon">
+		<view class="cl-input__icon cl-input__icon--suffix" v-if="suffixIcon">
 			<cl-icon
 				:name="suffixIcon"
 				:size="pt.suffixIcon?.size ?? 16"
-				:pt="{ className: parseClass([pt.prefixIcon?.className]) }"
+				:pt="{ className: parseClass([pt.suffixIcon?.className]) }"
 			></cl-icon>
 		</view>
 
-		<view class="cl-input__icon" @tap="clear" v-if="showClear">
+		<view class="cl-input__icon cl-input__icon--action" @tap="clear" v-if="showClear">
 			<cl-icon
 				name="close-circle-fill"
 				:size="16"
@@ -72,7 +72,7 @@
 			></cl-icon>
 		</view>
 
-		<view class="cl-input__icon" @tap="showPassword" v-if="password">
+		<view class="cl-input__icon cl-input__icon--action" @tap="showPassword" v-if="password">
 			<cl-icon
 				:name="isPassword ? 'eye-line' : 'eye-off-line'"
 				:size="16"
@@ -400,6 +400,7 @@ defineExpose({
 	&__inner {
 		@apply h-full text-surface-700;
 		flex: 1;
+		min-width: 0;
 
 		&.is-dark {
 			@apply text-white;
@@ -415,9 +416,27 @@ defineExpose({
 	}
 
 	&__icon {
-		@apply flex items-center justify-center h-full;
-		min-width: 48px;
-		padding-left: 10px;
+		@apply flex flex-row items-center justify-center h-full;
+		flex-shrink: 0;
+
+		&--prefix {
+			justify-content: flex-start;
+			padding-left: 0;
+			padding-right: 6px;
+		}
+
+		&--suffix {
+			justify-content: flex-end;
+			padding-left: 6px;
+			padding-right: 0;
+		}
+
+		&--action {
+			justify-content: flex-end;
+			min-width: 28px;
+			padding-left: 8px;
+			padding-right: 0;
+		}
 	}
 
 	&--border {

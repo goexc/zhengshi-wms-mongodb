@@ -1,22 +1,72 @@
 <template>
-	<WmsPage title="关于正时 WMS"
-		><view class="wms-content"
-			><view class="wms-card"
-				><text class="wms-title">正时 WMS</text
-				><text class="wms-muted" style="margin-top: 8px">版本 {{ config.version }}</text
-				><text class="wms-text" style="margin-top: 20px"
+	<WmsPage title="关于双喜 WMS">
+		<view class="wms-content">
+			<view class="wms-card">
+				<text class="wms-title">双喜 WMS</text>
+				<text class="wms-muted" style="margin-top: 8px">当前版本 {{ versionLabel }}</text>
+				<text class="wms-text" style="margin-top: 20px"
 					>面向企业仓储工作的移动查询工具。物料、出库单、客户和供应商资料在一个工作空间中查看。</text
-				></view
-			><view class="wms-card"
-				><text class="wms-value">账号与支持</text
-				><text class="wms-text" style="margin-top: 12px"
+				>
+			</view>
+
+			<view class="wms-card">
+				<view class="wms-between">
+					<view style="flex: 1">
+						<text class="wms-value">版本更新</text>
+						<text class="wms-muted" style="margin-top: 4px">{{ updateHint }}</text>
+					</view>
+					<text v-if="updateState.hasUpdate" class="about-new-tag">新版本</text>
+				</view>
+				<view style="margin-top: 16px">
+					<cl-button
+						type="primary"
+						:loading="updateState.checking"
+						@tap="handleCheckUpdate"
+						>{{ updateState.hasUpdate ? "立即更新" : "检查更新" }}</cl-button
+					>
+				</view>
+			</view>
+
+			<view class="wms-card">
+				<text class="wms-value">账号与支持</text>
+				<text class="wms-text" style="margin-top: 12px"
 					>账号开通、业务权限和数据问题，请联系企业系统管理员。</text
-				></view
-			></view
-		></WmsPage
-	>
+				>
+			</view>
+		</view>
+	</WmsPage>
 </template>
 <script setup lang="ts">
+import { computed } from "vue";
 import WmsPage from "@/components/wms/Page.uvue";
-import { config } from "@/config";
+import { formatAppVersionLabel, getLocalAppVersion } from "@/utils/app-version";
+import { checkForAppUpdate, updateState } from "@/services/update";
+
+const localVersion = getLocalAppVersion();
+const versionLabel = formatAppVersionLabel(localVersion);
+
+const updateHint = computed((): string => {
+	if (updateState.checking) return "正在检查最新版本…";
+	if (updateState.hasUpdate && updateState.info != null) {
+		return `发现新版本 v${updateState.info.latest_version_name} (${updateState.info.latest_version_code})`;
+	}
+	if (localVersion.platform != "android") {
+		return "当前为 Web 端，已自动同步最新资源";
+	}
+	return "点击检查是否有可用的 Android 新版本";
+});
+
+function handleCheckUpdate() {
+	checkForAppUpdate(true);
+}
 </script>
+<style scoped>
+.about-new-tag {
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 700;
+	color: #ffffff;
+	background-color: #b42318;
+}
+</style>

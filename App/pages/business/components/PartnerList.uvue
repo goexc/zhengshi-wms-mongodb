@@ -7,15 +7,16 @@
 	>
 		<template #header>
 			<view v-if="allowed" class="partner-filters">
-				<text class="wms-label">{{ title }}名称</text>
 				<cl-input
 					v-model="name"
 					:placeholder="'搜索' + title + '名称'"
+					prefix-icon="search-line"
 					clearable
 					confirm-type="search"
 					@confirm="searchNow"
+					@clear="searchNow"
 				/>
-				<view class="wms-row wms-between">
+				<view class="wms-row wms-between partner-summary-row">
 					<text class="wms-muted">共 {{ total }} 家 · 已加载 {{ items.length }} 家</text>
 					<cl-button type="light" :text="true" @tap="showFilters = !showFilters">{{
 						showFilters ? "收起筛选" : "更多筛选"
@@ -446,7 +447,10 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .partner-filters {
-	padding: 8px 16px;
+	padding: 12px 16px 8px;
+}
+.partner-summary-row {
+	margin-top: 8px;
 }
 .partner-field {
 	margin-top: 12px;

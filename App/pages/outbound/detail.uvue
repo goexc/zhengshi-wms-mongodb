@@ -187,11 +187,13 @@ async function load(): Promise<void> {
 	loading.value = true;
 	error.value = "";
 	try {
-		const rows = await getOutboundMaterials(code.value);
+		const materialsTask = getOutboundMaterials(code.value);
+		const orderTask = getExactOutboundOrder(code.value);
+		const rows = await materialsTask;
 		if (!alive || ticket != sequence) return;
 		materials.value = rows;
 		loaded = true;
-		const current = await getExactOutboundOrder(code.value);
+		const current = await orderTask;
 		if (!alive || ticket != sequence) return;
 		order.value = current;
 		if (current == null) error.value = "未找到此单号的单据概览，请确认权限或返回列表重试";

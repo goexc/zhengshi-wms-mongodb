@@ -53,16 +53,18 @@ export async function getOutboundPage(query: OutboundQuery): Promise<OutboundPag
 }
 
 export async function getExactOutboundOrder(code: string): Promise<OutboundOrder | null> {
+	const MAX_LOOKUP_PAGES = 20;
 	const query = outboundQuery();
 	query.code = code; query.size = 50;
 	// The endpoint searches partial codes. Never use its first item as the selected order.
-	while (true) {
+	while (query.page <= MAX_LOOKUP_PAGES) {
 		const result = await getOutboundPage(query);
 		const found = result.list.find((row: OutboundOrder): boolean => row.code == code);
 		if (found != null) return found;
 		if (result.list.length == 0 || query.page * query.size >= result.total) return null;
 		query.page += 1;
 	}
+	return null;
 }
 
 function materialRows(data: any | null): OutboundMaterial[] {

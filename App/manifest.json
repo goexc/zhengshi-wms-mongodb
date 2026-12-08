@@ -1,9 +1,9 @@
 {
-	"name": "正时 WMS",
-	"appid": "__UNI__2B8E41C",
-	"description": "正时 WMS 企业仓储移动端",
-	"versionName": "2.0.2",
-	"versionCode": "202",
+	"name": "双喜 WMS",
+	"appid": "__UNI__F188260",
+	"description": "双喜 WMS 企业仓储移动端",
+	"versionName": "2.0.3",
+	"versionCode": "203",
 	"uni-app-x": {
 		"styleIsolationVersion": "2"
 	},
@@ -85,9 +85,10 @@
 		}
 	},
 	"web": {
-		"title": "正时 WMS",
+		"title": "双喜 WMS",
 		"router": {
-			"base": "./"
+			"base": "./",
+			"mode": ""
 		}
 	}
 }

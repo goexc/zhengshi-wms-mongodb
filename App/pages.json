@@ -112,7 +112,19 @@
         "isAuth": true
       }
     },
-    { "path": "pages/business/customer-documents", "style": { "navigationStyle": "custom", "navigationBarTitleText": "客户票据台账" }, "meta": { "isAuth": true } },
+    {
+      "path": "pages/business/customer-documents",
+      "style": {
+        // #ifndef APP
+        "enablePullDownRefresh": true,
+        // #endif
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "客户票据台账"
+      },
+      "meta": {
+        "isAuth": true
+      }
+    },
     { "path": "pages/business/customer-document-detail", "style": { "navigationStyle": "custom", "navigationBarTitleText": "票据详情" }, "meta": { "isAuth": true } },
     {
       "path": "pages/business/customer-transactions",
@@ -159,10 +171,21 @@
       "meta": {
         "isAuth": false
       }
+    },
+    {
+      "path": "pages/update/dialog",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "版本更新"
+      },
+      "meta": {
+        "isAuth": false,
+        "isDialog": true
+      }
     }
   ],
   "globalStyle": {
-    "navigationBarTitleText": "正时 WMS",
+    "navigationBarTitleText": "双喜 WMS",
     "navigationBarTextStyle": "white",
     "navigationBarBackgroundColor": "#166534",
     "backgroundColor": "#dfe8e1",

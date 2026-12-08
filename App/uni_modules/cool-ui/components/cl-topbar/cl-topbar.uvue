@@ -88,6 +88,11 @@ const props = defineProps({
 		type: Boolean,
 		default: true
 	},
+	// 是否由页面自行接管返回按钮事件
+	customBack: {
+		type: Boolean,
+		default: false
+	},
 	// 返回按钮的跳转路径
 	backPath: {
 		type: String,
@@ -114,6 +119,8 @@ const props = defineProps({
 		default: null
 	}
 });
+
+const emit = defineEmits(["back"]);
 
 // 定义样式透传的类型接口
 type PassThrough = {
@@ -202,6 +209,10 @@ const topbarStyle = computed(() => {
 // 返回按钮点击事件
 function back() {
 	if (props.backable) {
+		if (props.customBack) {
+			emit("back");
+			return;
+		}
 		if (props.backPath != "") {
 			router.to(props.backPath);
 		} else {

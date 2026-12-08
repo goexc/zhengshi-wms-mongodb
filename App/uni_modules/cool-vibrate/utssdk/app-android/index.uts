@@ -13,12 +13,14 @@ export function vibrate(duration: number) {
 		const context = UTSAndroid.getAppContext() as Context;
 		let vb: Vibrator | null = null;
 
-		// Android 12 (API 31) 及以上使用 VibratorManager
+		// Android 12 (API 31) 及以上使用 VibratorManager，以下使用 VIBRATOR_SERVICE
 		if (Build.VERSION.SDK_INT >= 31) {
 			const vibratorManager = context.getSystemService(
 				Context.VIBRATOR_MANAGER_SERVICE
 			) as VibratorManager;
 			vb = vibratorManager.getDefaultVibrator();
+		} else {
+			vb = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator;
 		}
 
 		if (vb != null && vb.hasVibrator()) {
@@ -29,6 +31,8 @@ export function vibrate(duration: number) {
 					VibrationEffect.DEFAULT_AMPLITUDE
 				);
 				vb.vibrate(effect);
+			} else {
+				vb.vibrate(duration.toLong());
 			}
 		}
 	} catch (e) {

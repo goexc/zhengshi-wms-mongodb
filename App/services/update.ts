@@ -1,0 +1,593 @@
+import { reactive } from "vue";
+import { parseToObject } from "@/.cool";
+import { appId, config } from "@/config";
+import type {
+	AppUpdateInfo,
+	CachedApkRecord,
+	DismissedUpdateRecord,
+	UpdateStateSnapshot
+} from "@/types/update";
+import { getLocalAppVersion, resolveUpdateDownloadUrl } from "@/utils/app-version";
+import { openWeb } from "@/uni_modules/cool-open-web";
+
+export const UPDATE_CHECK_THROTTLE_MS = 30 * 60 * 1000;
+export const UPDATE_CHECK_FAILURE_BACKOFF_MS = 30 * 1000;
+export const UPDATE_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+export const STORAGE_KEY_DISMISSED = "wms.update.dismissed";
+export const STORAGE_KEY_CACHED_APK = "wms.update.cachedApk";
+const UPDATE_DIALOG_ROUTE = "/pages/update/dialog";
+
+export const updateState = reactive<UpdateStateSnapshot>({
+	stage: "idle",
+	checking: false,
+	dialogOpen: false,
+	hasUpdate: false,
+	isForce: false,
+	progress: 0,
+	downloadedBytes: 0,
+	totalBytes: 0,
+	error: "",
+	info: null
+});
+
+let lastAutoCheckAt = 0;
+let lastAutoCheckFailedAt = 0;
+let activeDialogPage: UniPage | null = null;
+// #ifdef APP-ANDROID
+let activeDownloadTask: DownloadTask | null = null;
+// #endif
+
+function stringField(row: UTSJSONObject, key: string): string {
+	const value = row[key];
+	return typeof value == "string" ? (value as string) : "";
+}
+
+function numberField(row: UTSJSONObject, key: string): number {
+	const value = row[key];
+	return typeof value == "number" && Number.isFinite(value as number) ? (value as number) : 0;
+}
+
+function boolField(row: UTSJSONObject, key: string): boolean {
+	const value = row[key];
+	return typeof value == "boolean" ? (value as boolean) : false;
+}
+
+export function isValidSha256(value: string): boolean {
+	return /^[0-9a-f]{64}$/.test(value.trim().toLowerCase());
+}
+
+export function normalizeAppUpdateInfo(raw: any, baseUrl: string): AppUpdateInfo {
+	const row = parseToObject(raw);
+	const rawMode = stringField(row, "update_mode").trim().toLowerCase();
+	const mode = rawMode == "force" || rawMode == "optional" ? rawMode : "none";
+	const resolvedUrl = resolveUpdateDownloadUrl(stringField(row, "download_url"), baseUrl);
+	const sha256 = stringField(row, "sha256").trim().toLowerCase();
+	const validPackage = resolvedUrl != "" && isValidSha256(sha256);
+	return {
+		has_update: boolField(row, "has_update") && mode != "none" && validPackage,
+		update_mode: validPackage ? mode : "none",
+		latest_version_name: stringField(row, "latest_version_name").trim(),
+		latest_version_code: Math.floor(numberField(row, "latest_version_code")),
+		min_supported_version_code: Math.floor(numberField(row, "min_supported_version_code")),
+		title: stringField(row, "title").trim(),
+		release_notes: stringField(row, "release_notes").trim(),
+		download_url: validPackage ? resolvedUrl : "",
+		file_size: Math.floor(numberField(row, "file_size")),
+		sha256: isValidSha256(sha256) ? sha256 : "",
+		published_at: Math.floor(numberField(row, "published_at"))
+	};
+}
+
+function readDismissedRecord(): DismissedUpdateRecord | null {
+	try {
+		const raw = uni.getStorageSync(STORAGE_KEY_DISMISSED);
+		if (raw == null || typeof raw != "string" || (raw as string).trim() == "") return null;
+		const parsed = parseToObject(JSON.parse(raw as string));
+		const versionCode = Math.floor(numberField(parsed, "version_code"));
+		const dismissedAt = Math.floor(numberField(parsed, "dismissed_at"));
+		if (versionCode <= 0 || dismissedAt <= 0) return null;
+		return { version_code: versionCode, dismissed_at: dismissedAt };
+	} catch (_) {
+		return null;
+	}
+}
+
+export function shouldSuppressOptionalPrompt(versionCode: number, nowMs: number): boolean {
+	const record = readDismissedRecord();
+	if (record == null) return false;
+	if (record.version_code != versionCode) return false;
+	return nowMs - record.dismissed_at >= 0 && nowMs - record.dismissed_at < UPDATE_DISMISS_COOLDOWN_MS;
+}
+
+function writeDismissedRecord(versionCode: number, nowMs: number): void {
+	try {
+		const payload: DismissedUpdateRecord = {
+			version_code: versionCode,
+			dismissed_at: nowMs
+		};
+		uni.setStorageSync(STORAGE_KEY_DISMISSED, JSON.stringify(payload));
+	} catch (_) {
+		// Ignore storage failure
+	}
+}
+
+function readCachedApkRecord(): CachedApkRecord | null {
+	try {
+		const raw = uni.getStorageSync(STORAGE_KEY_CACHED_APK);
+		if (raw == null || typeof raw != "string" || (raw as string).trim() == "") return null;
+		const parsed = parseToObject(JSON.parse(raw as string));
+		const versionCode = Math.floor(numberField(parsed, "version_code"));
+		const sha256 = stringField(parsed, "sha256").trim().toLowerCase();
+		const filePath = stringField(parsed, "file_path").trim();
+		const fileSize = Math.floor(numberField(parsed, "file_size"));
+		if (versionCode <= 0 || filePath == "") return null;
+		return {
+			version_code: versionCode,
+			sha256,
+			file_path: filePath,
+			file_size: fileSize
+		};
+	} catch (_) {
+		return null;
+	}
+}
+
+function writeCachedApkRecord(record: CachedApkRecord): void {
+	try {
+		uni.setStorageSync(STORAGE_KEY_CACHED_APK, JSON.stringify(record));
+	} catch (_) {
+		// Ignore storage failure
+	}
+}
+
+function clearCachedApkRecord(): void {
+	try {
+		uni.removeStorageSync(STORAGE_KEY_CACHED_APK);
+	} catch (_) {
+		// Ignore storage failure
+	}
+}
+
+function removeLocalFileQuietly(filePath: string): void {
+	if (filePath.trim() == "") return;
+	// #ifdef APP-ANDROID
+	try {
+		const fs = uni.getFileSystemManager();
+		fs.unlink({
+			filePath,
+			success: () => {},
+			fail: () => {}
+		});
+	} catch (_) {
+		// Ignore cleanup errors
+	}
+	// #endif
+}
+
+export function cleanupStaleCachedApk(): void {
+	// #ifdef APP-ANDROID
+	const cached = readCachedApkRecord();
+	if (cached == null) return;
+	const local = getLocalAppVersion();
+	if (cached.version_code <= local.versionCode) {
+		removeLocalFileQuietly(cached.file_path);
+		clearCachedApkRecord();
+	}
+	// #endif
+}
+
+export function isDigestAndSizeValid(
+	actualDigest: string,
+	actualSize: number,
+	expectedSha256: string,
+	expectedSize: number
+): boolean {
+	const expectedHash = expectedSha256.trim().toLowerCase();
+	const actualHash = actualDigest.trim().toLowerCase();
+	if (!isValidSha256(expectedHash) || actualHash != expectedHash) {
+		return false;
+	}
+	if (expectedSize > 0 && actualSize != expectedSize) {
+		return false;
+	}
+	return true;
+}
+
+function verifyLocalApk(filePath: string, expectedSha256: string, expectedSize: number): Promise<boolean> {
+	// #ifdef APP-ANDROID
+	return new Promise<boolean>((resolve) => {
+		if (filePath.trim() == "") {
+			resolve(false);
+			return;
+		}
+		try {
+			const fs = uni.getFileSystemManager();
+			fs.getFileInfo({
+				filePath,
+				digestAlgorithm: "sha256",
+				success: (res) => {
+					const digest = (res.digest ?? "").trim();
+					const size = res.size;
+					resolve(isDigestAndSizeValid(digest, size, expectedSha256, expectedSize));
+				},
+				fail: () => resolve(false)
+			});
+		} catch (_) {
+			resolve(false);
+		}
+	});
+	// #endif
+	// #ifndef APP-ANDROID
+	return Promise.resolve(false);
+	// #endif
+}
+
+function installLocalApk(filePath: string): Promise<string> {
+	// #ifdef APP-ANDROID
+	return new Promise<string>((resolve) => {
+		try {
+			uni.installApk({
+				filePath,
+				success: () => resolve(""),
+				fail: (err) => {
+					const msg = (err.errMsg ?? "").trim();
+					if (msg != "") {
+						resolve(`调起安装器失败（${msg}）。请允许安装未知来源应用后重试，或改用浏览器下载安装。`);
+					} else {
+						resolve("调起系统安装器失败，请允许安装未知来源应用后重试，或点击下方用浏览器下载安装。");
+					}
+				}
+			});
+		} catch (_) {
+			resolve("当前设备环境不支持应用内安装，请点击下方用浏览器下载安装。");
+		}
+	});
+	// #endif
+	// #ifndef APP-ANDROID
+	return Promise.resolve("仅支持 Android 设备安装 APK");
+	// #endif
+}
+
+export function openUpdateDialog(): void {
+	if (updateState.info == null || !updateState.hasUpdate) return;
+	if (updateState.dialogOpen) return;
+	if (updateState.stage == "idle" || updateState.stage == "checking") {
+		updateState.stage = "prompt";
+	}
+	updateState.dialogOpen = true;
+	const opened = uni.openDialogPage({
+		url: UPDATE_DIALOG_ROUTE,
+		fail: () => {
+			updateState.dialogOpen = false;
+			activeDialogPage = null;
+		}
+	});
+	if (opened != null) {
+		activeDialogPage = opened;
+	}
+}
+
+export function ensureForceUpdateGuard(): void {
+	if (updateState.isForce && updateState.hasUpdate && updateState.info != null && !updateState.dialogOpen) {
+		openUpdateDialog();
+	}
+}
+
+export function markUpdateDialogClosed(): void {
+	updateState.dialogOpen = false;
+	activeDialogPage = null;
+	// 宿主页因未登录重定向/reLaunch 卸载而销毁强更弹窗时，自动在新栈顶页重新拉起强更弹窗
+	if (updateState.isForce && updateState.hasUpdate && updateState.info != null) {
+		setTimeout(() => {
+			ensureForceUpdateGuard();
+		}, 180);
+	}
+}
+
+export function closeUpdateDialog(forceClose: boolean = false): boolean {
+	if (updateState.isForce && !forceClose) return false;
+	if (updateState.stage == "downloading" && !forceClose) return false;
+	const target = activeDialogPage;
+	updateState.dialogOpen = false;
+	activeDialogPage = null;
+	try {
+		if (target != null) {
+			uni.closeDialogPage({ dialogPage: target });
+		} else {
+			uni.closeDialogPage({});
+		}
+	} catch (_) {
+		// Ignore close failure when already dismissed
+	}
+	return true;
+}
+
+export function dismissOptionalUpdate(): void {
+	if (updateState.isForce) return;
+	if (updateState.info != null && updateState.info.latest_version_code > 0) {
+		writeDismissedRecord(updateState.info.latest_version_code, Date.now());
+	}
+	updateState.error = "";
+	updateState.stage = "idle";
+	closeUpdateDialog(false);
+}
+
+export function cancelApkDownload(): void {
+	if (updateState.isForce) return;
+	// #ifdef APP-ANDROID
+	const task = activeDownloadTask;
+	if (task != null) {
+		activeDownloadTask = null;
+		try {
+			task.abort();
+		} catch (_) {
+			// Ignore abort failure
+		}
+	}
+	// #endif
+	updateState.progress = 0;
+	updateState.downloadedBytes = 0;
+	updateState.error = "";
+	updateState.stage = "prompt";
+}
+
+export function openBrowserDownloadFallback(): void {
+	const info = updateState.info;
+	if (info == null || info.download_url == "") {
+		uni.showToast({ title: "暂无可用的下载地址", icon: "none" });
+		return;
+	}
+	if (!openWeb(info.download_url)) {
+		uni.showToast({ title: "无法唤起系统浏览器，请检查系统设置", icon: "none" });
+	}
+}
+
+export async function startApkDownloadAndInstall(): Promise<void> {
+	const info = updateState.info;
+	if (info == null || info.download_url == "" || !isValidSha256(info.sha256)) {
+		updateState.error = "版本校验信息无效，请重新检查更新";
+		updateState.stage = "failed";
+		return;
+	}
+	if (updateState.stage == "downloading" || updateState.stage == "verifying" || updateState.stage == "installing") {
+		return;
+	}
+
+	updateState.error = "";
+
+	// 1. Reuse already downloaded & verified APK cache for the same version_code; remove superseded cache
+	const cached = readCachedApkRecord();
+	if (
+		cached != null &&
+		cached.version_code == info.latest_version_code &&
+		cached.sha256 == info.sha256
+	) {
+		updateState.stage = "verifying";
+		const ok = await verifyLocalApk(cached.file_path, info.sha256, info.file_size);
+		if (ok) {
+			updateState.progress = 100;
+			updateState.stage = "installing";
+			const installErr = await installLocalApk(cached.file_path);
+			if (installErr != "") {
+				updateState.error = installErr;
+				updateState.stage = "failed";
+			} else {
+				updateState.stage = "prompt";
+			}
+			return;
+		}
+		removeLocalFileQuietly(cached.file_path);
+		clearCachedApkRecord();
+	} else if (cached != null) {
+		removeLocalFileQuietly(cached.file_path);
+		clearCachedApkRecord();
+	}
+
+	// 2. Download APK from dedicated backend streaming endpoint
+	// #ifdef APP-ANDROID
+	updateState.stage = "downloading";
+	updateState.progress = 0;
+	updateState.downloadedBytes = 0;
+	updateState.totalBytes = info.file_size;
+
+	const downloadResult = await new Promise<string>((resolve) => {
+		let settled = false;
+		const finish = (path: string) => {
+			if (settled) return;
+			settled = true;
+			activeDownloadTask = null;
+			resolve(path);
+		};
+
+		const task = uni.downloadFile({
+			url: info.download_url,
+			timeout: 600000,
+			success: (res) => {
+				if (res.statusCode == 200 && (res.tempFilePath ?? "") != "") {
+					finish(res.tempFilePath);
+				} else {
+					finish("");
+				}
+			},
+			fail: () => finish("")
+		});
+		activeDownloadTask = task;
+		task.onProgressUpdate((evt) => {
+			if (updateState.stage != "downloading") return;
+			const pct = evt.progress;
+			if (pct >= 0 && pct <= 100) {
+				updateState.progress = pct;
+			}
+			if (evt.totalBytesWritten >= 0) {
+				updateState.downloadedBytes = evt.totalBytesWritten;
+			}
+			if (evt.totalBytesExpectedToWrite > 0) {
+				updateState.totalBytes = evt.totalBytesExpectedToWrite;
+			}
+		});
+	});
+
+	// If user cancelled download while in progress, do not treat as failure
+	if (updateState.stage != "downloading") {
+		if (downloadResult != "") removeLocalFileQuietly(downloadResult);
+		return;
+	}
+
+	if (downloadResult == "") {
+		updateState.error = "安装包下载失败，请检查网络与剩余存储空间后重试，或点击下方用浏览器下载。";
+		updateState.stage = "failed";
+		return;
+	}
+
+	// 3. Mandatory SHA-256 + file size verification before invoking system installer
+	updateState.stage = "verifying";
+	updateState.progress = 100;
+	const valid = await verifyLocalApk(downloadResult, info.sha256, info.file_size);
+	if (!valid) {
+		removeLocalFileQuietly(downloadResult);
+		clearCachedApkRecord();
+		updateState.error = "安装包完整性校验（SHA-256）未通过，已自动删除异常文件。请重试或使用浏览器下载。";
+		updateState.stage = "failed";
+		return;
+	}
+
+	writeCachedApkRecord({
+		version_code: info.latest_version_code,
+		sha256: info.sha256,
+		file_path: downloadResult,
+		file_size: info.file_size
+	});
+
+	// 4. Invoke Android system installer
+	updateState.stage = "installing";
+	const installErr = await installLocalApk(downloadResult);
+	if (installErr != "") {
+		updateState.error = installErr;
+		updateState.stage = "failed";
+		return;
+	}
+	updateState.stage = "prompt";
+	// #endif
+	// #ifndef APP-ANDROID
+	openBrowserDownloadFallback();
+	// #endif
+}
+
+function requestCheckEndpoint(versionCode: number, versionName: string): Promise<AppUpdateInfo> {
+	const baseUrl = config.baseUrl.replace(/\/+$/, "");
+	return new Promise<AppUpdateInfo>((resolve, reject) => {
+		uni.request({
+			url: `${baseUrl}/app/version/check`,
+			method: "GET",
+			timeout: 8000,
+			data: {
+				platform: "android",
+				version_code: versionCode,
+				version_name: versionName,
+				app_id: appId
+			},
+			success: (res) => {
+				if (res.statusCode != 200 || res.data == null || typeof res.data != "object" || Array.isArray(res.data)) {
+					reject(new Error("版本检测响应异常"));
+					return;
+				}
+				const envelope = parseToObject(res.data);
+				const respCode = numberField(envelope, "code");
+				if (respCode != 200) {
+					const msg = stringField(envelope, "msg").trim();
+					reject(new Error(msg != "" ? msg : "版本检测失败"));
+					return;
+				}
+				const dataRaw = envelope["data"];
+				if (dataRaw == null || typeof dataRaw != "object" || Array.isArray(dataRaw)) {
+					reject(new Error("版本信息为空"));
+					return;
+				}
+				resolve(normalizeAppUpdateInfo(dataRaw, baseUrl));
+			},
+			fail: () => reject(new Error("网络异常，检查更新失败"))
+		});
+	});
+}
+
+export async function checkForAppUpdate(manual: boolean = false): Promise<AppUpdateInfo | null> {
+	const local = getLocalAppVersion();
+	if (local.platform != "android") {
+		if (manual) {
+			uni.showToast({ title: "当前为 Web 端，已自动保持最新版本", icon: "none" });
+		}
+		return null;
+	}
+
+	// Keep force-update modal alive whenever user returns to foreground
+	if (!manual && updateState.isForce && updateState.hasUpdate && updateState.info != null) {
+		if (!updateState.dialogOpen) {
+			openUpdateDialog();
+		}
+		return updateState.info;
+	}
+
+	if (updateState.stage == "downloading" || updateState.stage == "verifying" || updateState.stage == "installing") {
+		if (manual && !updateState.dialogOpen) {
+			openUpdateDialog();
+		}
+		return updateState.info;
+	}
+
+	if (updateState.checking) return updateState.info;
+
+	const now = Date.now();
+	if (!manual && lastAutoCheckAt > 0 && now - lastAutoCheckAt < UPDATE_CHECK_THROTTLE_MS) {
+		return updateState.info;
+	}
+	if (!manual && lastAutoCheckFailedAt > 0 && now - lastAutoCheckFailedAt < UPDATE_CHECK_FAILURE_BACKOFF_MS) {
+		return updateState.info;
+	}
+
+	updateState.checking = true;
+
+	try {
+		const info = await requestCheckEndpoint(local.versionCode, local.versionName);
+		if (!manual) {
+			lastAutoCheckAt = Date.now();
+			lastAutoCheckFailedAt = 0;
+		}
+		const newer = info.has_update && info.latest_version_code > local.versionCode;
+		if (!newer) {
+			updateState.hasUpdate = false;
+			updateState.isForce = false;
+			updateState.info = info;
+			updateState.error = "";
+			if (updateState.dialogOpen) {
+				closeUpdateDialog(true);
+			}
+			if (manual) {
+				uni.showToast({ title: "当前已是最新版本", icon: "none" });
+			}
+			return info;
+		}
+
+		updateState.hasUpdate = true;
+		updateState.isForce = info.update_mode == "force";
+		updateState.info = info;
+		updateState.error = "";
+		updateState.stage = "prompt";
+
+		const suppressed = !manual && !updateState.isForce && shouldSuppressOptionalPrompt(info.latest_version_code, now);
+		if (!suppressed) {
+			openUpdateDialog();
+		}
+		return info;
+	} catch (err) {
+		if (!manual) {
+			lastAutoCheckFailedAt = Date.now();
+		}
+		if (manual) {
+			const message = err instanceof Error && err.message != "" ? err.message : "检查更新失败，请稍后重试";
+			uni.showToast({ title: message, icon: "none" });
+		}
+		return null;
+	} finally {
+		updateState.checking = false;
+	}
+}

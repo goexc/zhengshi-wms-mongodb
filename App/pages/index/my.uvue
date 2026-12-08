@@ -35,8 +35,11 @@
 					><switch :checked="largeText" color="#166534" @change="changeText" /></view
 			></view>
 			<view class="settings-link" hover-class="settings-pressed" @tap="openAbout"
-				><text class="wms-text">关于正时 WMS</text
-				><text class="wms-muted">{{ config.version }} ›</text></view
+				><text class="wms-text">关于双喜 WMS</text
+				><view class="settings-right"
+					><text v-if="updateState.hasUpdate" class="update-dot-badge">有新版本</text
+					><text class="wms-muted">{{ versionLabel }} ›</text></view
+				></view
 			>
 			<view class="settings-link" hover-class="settings-pressed" @tap="openPrivacy"
 				><text class="wms-text">使用与数据说明</text
@@ -53,9 +56,12 @@
 import { computed, ref, watch } from "vue";
 import { useStore, request, router } from "@/.cool";
 import { config } from "@/config";
+import { formatAppVersionLabel, getLocalAppVersion } from "@/utils/app-version";
+import { updateState } from "@/services/update";
 import { largeText, setLargeText } from "@/utils/wms-display";
 import WmsPage from "@/components/wms/Page.uvue";
 const { user } = useStore();
+const versionLabel = formatAppVersionLabel(getLocalAppVersion());
 const leaving = ref(false);
 const error = ref("");
 const avatarFailed = ref(false);
@@ -137,5 +143,18 @@ function confirmLogout() {
 }
 .settings-pressed {
 	background-color: #eaf5ee;
+}
+.settings-right {
+	flex-direction: row;
+	align-items: center;
+}
+.update-dot-badge {
+	margin-right: 8px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #ffffff;
+	background-color: #b42318;
 }
 </style>

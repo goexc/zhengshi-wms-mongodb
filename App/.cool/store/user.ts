@@ -152,7 +152,7 @@ export class User {
   this.revision.value++;
   uni.$emit("wms.session.changed");
  }
- logout() { this.clear(); router.login(); }
+ logout() { storage.remove("wms.returnTo"); this.clear(); router.login(); }
 }
 export const user = new User();
 export const userInfo = computed<UserInfo | null>(() => user.info.value);

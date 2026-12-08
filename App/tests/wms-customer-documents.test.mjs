@@ -18,16 +18,40 @@ function domain(context) { run(context, source("types/customer-documents.ts")); 
 
 test("document service preserves scoped filters, attachment arrays and invoice rounding", async () => {
  const calls = []; let response = { total: 0, list: null, summary: null };
- const c = vm.createContext({ parse: v => v, request: async options => { calls.push(plain(options)); return response; } }); domain(c); run(c, source("services/customer-documents.ts"));
+ const parseToObject = v => JSON.parse(JSON.stringify(v ?? {}));
+ const c = vm.createContext({ parseToObject, request: async options => { calls.push(plain(options)); return response; } }); domain(c); run(c, source("services/customer-documents.ts"));
  const result = await run(c, "fetchCustomerDocuments('acceptance','0123456789abcdef01234567',' 票号 ','pending',2)");
  assert.equal(result.total, 0); assert.deepEqual(plain(result.list), []); assert.equal(result.summary.overdue_amount, 0);
  assert.deepEqual(calls[0], { url: "/customer/acceptance", method: "GET", data: { customer_id: "0123456789abcdef01234567", keyword: "票号", status: "pending", page: 2, size: 20 } });
- response = { id: "0123456789abcdef01234567", tax_rate: 13, tax_amount: 12.99, total_amount: 112.99, annex: ["invoice/2026/10/1.pdf", "invoice/2026/10/2.png"] };
+ // Real backend acceptance payload omits invoice-only fields; Android must still normalize cleanly.
+ response = {
+  total: 1,
+  list: [{ id: "0123456789abcdef01234567", customer_id: "0123456789abcdef01234567", customer_name: "华东精密", bill_number: "CD-001", amount: 500, received_date: 1760716800, issue_date: 1760630400, due_date: 1763308800, redemption_date: 0, status: "pending", annex: null, redemption_annex: null, remark: "", version: 1, transaction_id: "", creator_name: "管理员", created_at: 1760716800, updated_at: 1760716800, history: null }],
+  summary: { count: 1, amount: 500, pending_amount: 500, redeemed_amount: 0, voided_amount: 0, overdue_amount: 0 }
+ };
+ const acceptancePage = await run(c, "fetchCustomerDocuments('acceptance','','CD-001','',1)");
+ assert.equal(acceptancePage.total, 1);
+ assert.equal(acceptancePage.list[0].bill_number, "CD-001");
+ assert.equal(acceptancePage.list[0].invoice_number, "");
+ assert.deepEqual(plain(acceptancePage.list[0].annex), []);
+ assert.equal(acceptancePage.summary.pending_amount, 500);
+ assert.equal(acceptancePage.summary.tax_amount, 0);
+ // Real backend invoice payload omits acceptance-only fields.
+ response = { id: "0123456789abcdef01234567", invoice_number: "FP-001", tax_rate: 13, tax_amount: 12.99, total_amount: 112.99, annex: ["invoice/2026/10/1.pdf", "invoice/2026/10/2.png"] };
  const detail = await run(c, "fetchCustomerDocument('invoice','0123456789abcdef01234567')");
- assert.equal(detail.tax_amount, 12.99); assert.equal(detail.annex.length, 2); assert.equal(calls[1].url, "/customer/invoice/detail");
+ assert.equal(detail.invoice_number, "FP-001"); assert.equal(detail.bill_number, ""); assert.equal(detail.tax_amount, 12.99); assert.equal(detail.annex.length, 2); assert.equal(calls[2].url, "/customer/invoice/detail");
  await assert.rejects(run(c, "fetchCustomerDocument('acceptance','invalid')"), /标识无效/);
  await assert.rejects(run(c, "fetchCustomerDocuments('payment','','','',1)"), /台账类型无效/);
- assert.equal(calls.length, 2);
+ assert.equal(calls.length, 3);
+});
+
+test("finance ledger separates search controls from status filters and targets document numbers", () => {
+ const template = fs.readFileSync(new URL("../pages/business/customer-documents.uvue", import.meta.url), "utf8");
+ assert.match(template, /class="document-search-row"/);
+ assert.match(template, /class="document-status-row"/);
+ assert.match(template, /输入票据号码搜索/);
+ assert.match(template, /输入发票号码搜索/);
+ assert.doesNotMatch(template, /票据号码或客户关键词/);
 });
 
 test("image attachments preview while PDF and office files open in the system browser", () => {

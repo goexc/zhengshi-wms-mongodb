@@ -167,7 +167,10 @@ function profilePage(h) {
   const source = read('pages/index/my.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
   const deps = {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {}, useStore: () => ({ user: h.user }), request: options => h.api.request(options),
-    router: { login: () => actions.push('login') }, config: {}, largeText: { value: false }, setLargeText: () => {},
+    router: { login: () => actions.push('login') }, config: { version: '2.0.3' }, largeText: { value: false }, setLargeText: () => {},
+    getLocalAppVersion: () => ({ versionName: '2.0.3', versionCode: 203, platform: 'android' }),
+    formatAppVersionLabel: v => `v${v.versionName} (${v.versionCode})`,
+    updateState: { hasUpdate: false },
     onUnload: () => {}, uni: { $on: () => {}, $off: () => {}, removeStorageSync: key => h.storage.remove(key), showToast: value => actions.push(value.title) },
   };
   const page = new Function('deps', `const { ${Object.keys(deps).join(',')} } = deps;\n${compile(source)}\nreturn { leave, leaving };`)(deps);

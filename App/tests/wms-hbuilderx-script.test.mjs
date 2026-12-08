@@ -47,8 +47,12 @@ $restored = $env:HX_APP_ROOT -eq 'original-hx' -and $env:NODE_PATH -eq 'original
 Write-Output "RESTORED=$restored"
 exit $code
 `);
+		const shell = ["pwsh", "powershell.exe"].find((candidate) => {
+			const probe = spawnSync(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], { encoding: "utf8" });
+			return !probe.error && probe.status === 0;
+		}) ?? "pwsh";
 		for (const [mode, expected] of [["success", 0], ["ts", 1], ["uts", 1], ["kotlin", 1], ["exit", 7]]) {
-			const run = spawnSync("pwsh", ["-NoProfile", "-File", wrapper, "-AppPath", app, "-HxPath", hx], { encoding: "utf8", env: { ...process.env, WMS_WRAPPER_TEST_MODE: mode } });
+			const run = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper, "-AppPath", app, "-HxPath", hx], { encoding: "utf8", env: { ...process.env, WMS_WRAPPER_TEST_MODE: mode } });
 			assert.equal(run.error, undefined);
 			assert.equal(run.status, expected, `${mode}: ${run.stdout}\n${run.stderr}`);
 			assert.match(run.stdout, /RESTORED=True/);

@@ -52,7 +52,8 @@
 						class="cl-popup__inner"
 						:class="[
 							{
-								'is-dark': isDark
+								'is-dark': isDark,
+								'is-sized': hasSize
 							},
 							pt.inner?.className
 						]"
@@ -104,7 +105,12 @@
 
 						<view
 							class="cl-popup__container"
-							:class="[pt.container?.className]"
+							:class="[
+								{
+									'is-sized': hasSize
+								},
+								pt.container?.className
+							]"
 							@touchmove.stop
 						>
 							<slot></slot>
@@ -247,12 +253,23 @@ const isOpened = ref(false);
 // 弹出层z-index值
 const zIndex = ref(config.zIndex);
 
+// 是否有显式尺寸
+const hasSize = computed(() => {
+	if (props.direction == "left" || props.direction == "right") {
+		return true;
+	}
+	if (typeof props.size == "number") {
+		return true;
+	}
+	return (props.size as string).trim() != "";
+});
+
 // 计算弹出层高度
 const height = computed(() => {
 	switch (props.direction) {
 		case "top":
 		case "bottom":
-			return getUnit(props.size); // 顶部和底部弹出时使用传入的size
+			return hasSize.value ? getUnit(props.size) : ""; // 顶部和底部弹出时使用传入的size
 		case "left":
 		case "right":
 			return "100%"; // 左右弹出时占满全高
@@ -270,7 +287,7 @@ const width = computed(() => {
 		case "left":
 		case "right":
 		case "center":
-			return getUnit(props.size); // 其他方向使用传入的size
+			return hasSize.value ? getUnit(props.size) : ""; // 其他方向使用传入的size
 		default:
 			return "";
 	}
@@ -301,6 +318,10 @@ function open() {
 	zIndex.value = config.zIndex++;
 
 	if (!visible.value) {
+		if (timer != 0) {
+			clearTimeout(timer);
+			timer = 0;
+		}
 		// 显示弹出层
 		visible.value = true;
 
@@ -309,7 +330,8 @@ function open() {
 		emit("open");
 
 		// 等待DOM更新后开始动画
-		setTimeout(
+		// @ts-ignore
+		timer = setTimeout(
 			() => {
 				// 设置打开状态
 				status.value = 1;
@@ -328,35 +350,46 @@ function open() {
 
 // 关闭弹出层
 function close() {
-	if (status.value == 1) {
-		// 重置打开状态
-		isOpened.value = false;
+	if (!visible.value || status.value == 2) {
+		return;
+	}
 
-		// 设置关闭状态
-		status.value = 2;
+	// 清除未完成的定时器
+	if (timer != 0) {
+		clearTimeout(timer);
+		timer = 0;
+	}
+
+	// 重置打开状态
+	isOpened.value = false;
+
+	if (status.value == 0) {
+		visible.value = false;
+		emit("close");
+		emit("update:modelValue", false);
+		emit("closed");
+		return;
+	}
+
+	// 设置关闭状态
+	status.value = 2;
+
+	// 触发事件
+	emit("close");
+
+	// 动画结束后隐藏弹出层
+	// @ts-ignore
+	timer = setTimeout(() => {
+		// 隐藏弹出层
+		visible.value = false;
+
+		// 重置状态
+		status.value = 0;
 
 		// 触发事件
-		emit("close");
-
-		// 清除未完成的定时器
-		if (timer != 0) {
-			clearTimeout(timer);
-		}
-
-		// 动画结束后隐藏弹出层
-		// @ts-ignore
-		timer = setTimeout(() => {
-			// 隐藏弹出层
-			visible.value = false;
-
-			// 重置状态
-			status.value = 0;
-
-			// 触发事件
-			emit("update:modelValue", false);
-			emit("closed");
-		}, 350);
-	}
+		emit("update:modelValue", false);
+		emit("closed");
+	}, 350);
 }
 
 // 点击遮罩层关闭
@@ -449,8 +482,12 @@ const popupStyle = computed(() => {
 	const style = {};
 
 	// 基础样式
-	style["height"] = height.value;
-	style["width"] = width.value;
+	if (height.value != null && height.value != "") {
+		style["height"] = height.value;
+	}
+	if (width.value != null && width.value != "") {
+		style["width"] = width.value;
+	}
 
 	// 处于触摸状态时添加位移效果
 	if (swipe.isTouch) {
@@ -515,7 +552,11 @@ defineExpose({
 		transition-property: transform;
 
 		&__inner {
-			@apply bg-white h-full w-full flex flex-col;
+			@apply bg-white w-full flex flex-col;
+
+			&.is-sized {
+				@apply h-full;
+			}
 
 			&.is-dark {
 				@apply bg-surface-700;
@@ -539,7 +580,9 @@ defineExpose({
 		}
 
 		&__container {
-			flex: 1;
+			&.is-sized {
+				flex: 1;
+			}
 		}
 
 		&.stop-transition {

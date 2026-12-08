@@ -1,17 +1,25 @@
 <template>
-	<cl-select-trigger
-		v-if="showTrigger"
-		:pt="ptTrigger"
-		:placeholder="placeholder"
-		:disabled="disabled"
-		:focus="popupRef?.isOpen"
-		:text="text"
-		arrow-icon="calendar-line"
-		@open="open()"
-		@clear="clear"
-	></cl-select-trigger>
+	<view class="cl-select-date">
+		<cl-select-trigger
+			v-if="showTrigger"
+			:pt="ptTrigger"
+			:placeholder="placeholder"
+			:disabled="disabled"
+			:focus="popupRef?.isOpen"
+			:text="text"
+			arrow-icon="calendar-line"
+			@open="open()"
+			@clear="clear"
+		></cl-select-trigger>
 
-	<cl-popup ref="popupRef" v-model="visible" :title="title" :pt="ptPopup" @closed="onClosed">
+		<cl-popup
+			ref="popupRef"
+			v-model="visible"
+			:title="title"
+			:swipe-close="false"
+			:pt="ptPopup"
+			@closed="onClosed"
+		>
 		<view class="cl-select-popup" @touchmove.stop>
 			<view class="cl-select-popup__range" v-if="rangeable">
 				<view class="cl-select-popup__range-shortcuts" v-if="showShortcuts">
@@ -99,6 +107,7 @@
 					border
 					type="light"
 					fluid
+					:pt="{ className: showConfirm ? 'mr-3' : '' }"
 					@tap="close"
 					>{{ cancelText }}</cl-button
 				>
@@ -108,10 +117,11 @@
 			</view>
 		</view>
 	</cl-popup>
+	</view>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, type PropType, watch, nextTick } from "vue";
+import { ref, computed, type PropType, watch } from "vue";
 import type { ClSelectDateShortcut, ClSelectOption } from "../../types";
 import { dayUts, isDark, isEmpty, isNull, parsePt, parseToObject, t } from "@/.cool";
 import type { ClSelectTriggerPassThrough } from "../cl-select-trigger/props";
@@ -495,11 +505,11 @@ const columns = computed(() => {
 const indexes = computed(() => {
 	// 如果当前值为空，返回空数组
 	if (isEmpty(value.value)) {
-		return [];
+		return [] as number[];
 	}
 
-	// 遍历每一列，查找当前值在选项中的下标
-	return value.value.map((e, i) => {
+	// 仅映射当前显示的列，保证索引数组长度与 picker-view-column 列数一致
+	return value.value.slice(0, columnNum.value).map((e, i) => {
 		let index = list.value[i].findIndex((a) => a.value == e) as number;
 
 		// 如果未找到，返回最后一个
@@ -518,6 +528,9 @@ const indexes = computed(() => {
 
 // 将当前选中的年月日时分秒拼接为字符串
 function toDate() {
+	if (value.value.length < 6) {
+		return "";
+	}
 	// 使用数组存储日期时间各部分,避免重复字符串拼接
 	const parts: string[] = [];
 	// 月日时分秒需要补0对齐
@@ -600,12 +613,13 @@ function updateText() {
 			.map((e) => dayUts(e).format(labelFormat.value))
 			.join(` ${props.rangeSeparator} `);
 	} else {
-		text.value = dayUts(toDate()).format(labelFormat.value);
+		const formatted = toDate();
+		text.value = formatted == "" ? "" : dayUts(formatted).format(labelFormat.value);
 	}
 }
 
 // 选择器值改变事件，更新value
-async function onChange(data: number[]) {
+function onChange(data: number[]) {
 	// 更新value
 	value.value = checkDate(data);
 
@@ -683,26 +697,24 @@ function open(cb: ((value: string | string[]) => void) | null = null) {
 		return;
 	}
 
-	// 显示选择器弹窗
-	visible.value = true;
+	if (props.rangeable) {
+		// 如果是范围选择，初始化为选择开始时间
+		rangeIndex.value = 0;
+
+		// 设置范围值
+		setValues(props.values);
+
+		// 设置当前选中的值为范围的开始值
+		setValue(values.value[0]);
+	} else {
+		// 非范围选择，设置当前选中的值为modelValue
+		setValue(props.modelValue);
+	}
+
 	// 保存回调函数
 	callback = cb;
-
-	nextTick(() => {
-		if (props.rangeable) {
-			// 如果是范围选择，初始化为选择开始时间
-			rangeIndex.value = 0;
-
-			// 设置范围值
-			setValues(props.values);
-
-			// 设置当前选中的值为范围的开始值
-			setValue(values.value[0]);
-		} else {
-			// 非范围选择，设置当前选中的值为modelValue
-			setValue(props.modelValue);
-		}
-	});
+	// 在列数据和索引就绪后再显示选择器弹窗
+	visible.value = true;
 }
 
 // 关闭选择器，设置visible为false
@@ -827,6 +839,9 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
+.cl-select-date {
+	width: 100%;
+}
 .cl-select {
 	&-popup {
 		&__op {

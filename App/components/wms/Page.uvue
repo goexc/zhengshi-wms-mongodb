@@ -12,10 +12,12 @@
 					<cl-topbar
 						:title="title"
 						:show-back="back && active == ''"
+						:custom-back="customBack"
 						safe-area-top
 						:height="56"
 						background-color="#166534"
 						color="#ffffff"
+						@back="emit('back')"
 					>
 						<view class="shell-heading"
 							><text class="shell-title">{{ title }}</text></view
@@ -72,16 +74,17 @@ import { router, useStore } from "@/.cool";
 import { largeText } from "@/utils/wms-display";
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
-	title: { type: String, default: "正时 WMS" },
+	title: { type: String, default: "双喜 WMS" },
 	active: { type: String, default: "" },
 	back: { type: Boolean, default: true },
+	customBack: { type: Boolean, default: false },
 	publicPage: { type: Boolean, default: false },
 	refresherEnabled: { type: Boolean, default: false },
 	refresherTriggered: { type: Boolean, default: false },
 	lowerThreshold: { type: Number, default: 180 },
  requiredPermission: { type: String, default: "" }
 });
-const emit = defineEmits(["refresherrefresh", "scrolltolower"]);
+const emit = defineEmits(["refresherrefresh", "scrolltolower", "back"]);
 const { user } = useStore();
 const stickyRef = ref<ClStickyComponentPublicInstance | null>(null);
 const tick = ref(0);

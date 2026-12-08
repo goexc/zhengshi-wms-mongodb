@@ -4,6 +4,53 @@
  * 参考 dayjs 设计理念
  */
 
+function parseLocalDate(raw: string): Date {
+	const trimmed = raw.trim();
+	if (trimmed == "") {
+		return new Date();
+	}
+	const normalized = trimmed.replace("T", " ");
+	const sections = normalized.split(" ");
+	if (sections.length >= 1 && sections.length <= 2) {
+		const dateParts = sections[0].replace(/\//g, "-").split("-");
+		if (dateParts.length == 3) {
+			const year = parseInt(dateParts[0], 10);
+			const month = parseInt(dateParts[1], 10);
+			const day = parseInt(dateParts[2], 10);
+			let hour = 0;
+			let minute = 0;
+			let second = 0;
+			let timeOk = true;
+			if (sections.length == 2 && sections[1] != "") {
+				const timeText = sections[1].split(".")[0];
+				if (timeText.includes("Z") || timeText.includes("+")) {
+					return new Date(trimmed);
+				}
+				const timeParts = timeText.split(":");
+				if (timeParts.length >= 2 && timeParts.length <= 3) {
+					hour = parseInt(timeParts[0], 10);
+					minute = parseInt(timeParts[1], 10);
+					second = timeParts.length == 3 ? parseInt(timeParts[2], 10) : 0;
+				} else {
+					timeOk = false;
+				}
+			}
+			if (
+				timeOk &&
+				!isNaN(year) &&
+				!isNaN(month) &&
+				!isNaN(day) &&
+				!isNaN(hour) &&
+				!isNaN(minute) &&
+				!isNaN(second)
+			) {
+				return new Date(year, month - 1, day, hour, minute, second);
+			}
+		}
+	}
+	return new Date(trimmed);
+}
+
 export class DayUts {
 	private _date: Date;
 
@@ -11,7 +58,7 @@ export class DayUts {
 		if (date == null || date == "") {
 			this._date = new Date();
 		} else if (typeof date == "string") {
-			this._date = new Date(date);
+			this._date = parseLocalDate(date);
 		} else if (typeof date == "number") {
 			this._date = new Date(date);
 		} else if (date instanceof Date) {
@@ -82,7 +129,8 @@ export class DayUts {
 	 * 是否为闰年
 	 */
 	isLeapYear(): boolean {
-		return this._date.getFullYear() % 4 == 0 && this._date.getFullYear() % 100 != 0;
+		const year = this._date.getFullYear();
+		return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 	}
 
 	/**
@@ -148,6 +196,7 @@ export class DayUts {
 				newDate.setMilliseconds(999);
 				break;
 			case "month":
+				newDate.setDate(1);
 				newDate.setMonth(newDate.getMonth() + 1);
 				newDate.setDate(0);
 				newDate.setHours(23);
@@ -306,7 +355,7 @@ export class DayUts {
 		} else if (date instanceof Date) {
 			return date;
 		} else if (typeof date == "string") {
-			return new Date(date);
+			return parseLocalDate(date);
 		} else if (typeof date == "number") {
 			return new Date(date);
 		} else {

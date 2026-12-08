@@ -106,6 +106,11 @@ test("all routes allow Web document scrolling and keep the main scroll owner in 
 	assert.match(frame, /<cl-topbar\b/);
 	assert.doesNotMatch(frame, /<scroll-view\b|shell-body|height \+ 'px'/);
 	for (const route of config.pages) {
+		if (route.meta?.isDialog === true) {
+			const dialogSource = read(route.path + ".uvue");
+			assert.match(dialogSource, /\bonBackPress\s*\(/, route.path);
+			continue;
+		}
 		assert.notEqual(route.style.disableScroll, true, route.path);
 		const template = read(route.path + ".uvue").split("<script")[0];
 		assert.match(template, /<(WmsPage|PartnerList)\b/, route.path);

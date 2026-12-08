@@ -1,0 +1,317 @@
+<template>
+	<view class="update-mask" :class="{ 'wms-large': largeText }">
+		<view class="update-card">
+			<view class="update-header">
+				<view class="update-header-row">
+					<text class="update-badge" :class="updateState.isForce ? 'update-badge-force' : 'update-badge-opt'">{{
+						updateState.isForce ? "强制更新" : "新版本可用"
+					}}</text>
+					<text v-if="sizeLabel != ''" class="update-size">{{ sizeLabel }}</text>
+				</view>
+				<text class="update-title">{{ dialogTitle }}</text>
+				<text class="update-version">{{ versionSummary }}</text>
+			</view>
+
+			<view class="update-body">
+				<text class="update-section-title">更新内容</text>
+				<scroll-view class="update-notes-scroll" direction="vertical">
+					<view v-for="(line, index) in noteLines" :key="index" class="update-note-row">
+						<text class="update-note-dot">•</text>
+						<text class="update-note-text">{{ line }}</text>
+					</view>
+					<text v-if="noteLines.length == 0" class="wms-muted">性能优化与稳定性修复。</text>
+				</scroll-view>
+
+				<view v-if="isWorking" class="update-progress-box">
+					<view class="wms-between">
+						<text class="update-status-text">{{ statusText }}</text>
+						<text class="update-percent-text">{{ updateState.progress }}%</text>
+					</view>
+					<view class="update-bar-track">
+						<view class="update-bar-fill" :style="{ width: `${updateState.progress}%` }"></view>
+					</view>
+					<text v-if="bytesProgressText != ''" class="wms-muted" style="margin-top: 6px">{{
+						bytesProgressText
+					}}</text>
+				</view>
+
+				<view v-if="updateState.error != ''" class="update-error-box">
+					<text class="wms-error">{{ updateState.error }}</text>
+				</view>
+
+				<view class="update-actions">
+					<cl-button
+						type="primary"
+						size="large"
+						:loading="isWorking"
+						:disabled="isWorking"
+						@tap="handlePrimaryAction"
+						>{{ primaryButtonLabel }}</cl-button
+					>
+					<cl-button
+						v-if="!updateState.isForce && updateState.stage == 'downloading'"
+						type="info"
+						plain
+						size="large"
+						style="margin-top: 10px"
+						@tap="handleCancelDownload"
+						>取消下载</cl-button
+					>
+					<cl-button
+						v-else-if="!updateState.isForce"
+						type="info"
+						plain
+						size="large"
+						style="margin-top: 10px"
+						@tap="handleDismissUpdate"
+						>暂不更新</cl-button
+					>
+				</view>
+
+				<view
+					class="update-fallback"
+					:class="{ 'update-fallback-highlight': updateState.stage == 'failed' }"
+					@tap="handleBrowserFallback"
+				>
+					<text class="update-fallback-text">无法安装？点击使用系统浏览器下载安装</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { largeText } from "@/utils/wms-display";
+import { formatUpdateBytes, getLocalAppVersion, splitReleaseNotes } from "@/utils/app-version";
+import {
+	cancelApkDownload,
+	dismissOptionalUpdate,
+	markUpdateDialogClosed,
+	openBrowserDownloadFallback,
+	startApkDownloadAndInstall,
+	updateState
+} from "@/services/update";
+
+const localVersion = getLocalAppVersion();
+
+const dialogTitle = computed((): string => {
+	const t = updateState.info?.title ?? "";
+	return t != "" ? t : "发现新版本";
+});
+
+const versionSummary = computed((): string => {
+	const info = updateState.info;
+	if (info == null) return "";
+	return `v${localVersion.versionName} (${localVersion.versionCode}) → v${info.latest_version_name} (${info.latest_version_code})`;
+});
+
+const sizeLabel = computed((): string => {
+	const size = updateState.info?.file_size ?? 0;
+	return size > 0 ? formatUpdateBytes(size) : "";
+});
+
+const noteLines = computed((): string[] => {
+	return splitReleaseNotes(updateState.info?.release_notes ?? "");
+});
+
+const isWorking = computed((): boolean => {
+	return (
+		updateState.stage == "downloading" ||
+		updateState.stage == "verifying" ||
+		updateState.stage == "installing"
+	);
+});
+
+const statusText = computed((): string => {
+	if (updateState.stage == "downloading") return "正在下载安装包…";
+	if (updateState.stage == "verifying") return "正在校验安装包完整性（SHA-256）…";
+	if (updateState.stage == "installing") return "正在调起系统安装器…";
+	return "";
+});
+
+const bytesProgressText = computed((): string => {
+	if (updateState.stage != "downloading") return "";
+	if (updateState.totalBytes <= 0) return "";
+	return `${formatUpdateBytes(updateState.downloadedBytes)} / ${formatUpdateBytes(updateState.totalBytes)}`;
+});
+
+const primaryButtonLabel = computed((): string => {
+	if (updateState.stage == "downloading") return `下载中 ${updateState.progress}%`;
+	if (updateState.stage == "verifying") return "正在校验安装包…";
+	if (updateState.stage == "installing") return "正在打开安装器…";
+	if (updateState.stage == "failed") return "重试更新";
+	return "立即更新";
+});
+
+function handlePrimaryAction() {
+	startApkDownloadAndInstall();
+}
+
+function handleCancelDownload() {
+	cancelApkDownload();
+}
+
+function handleDismissUpdate() {
+	dismissOptionalUpdate();
+}
+
+function handleBrowserFallback() {
+	openBrowserDownloadFallback();
+}
+
+onBackPress((): boolean => {
+	if (updateState.isForce || isWorking.value) {
+		return true;
+	}
+	dismissOptionalUpdate();
+	return true;
+});
+
+onUnload(() => {
+	markUpdateDialogClosed();
+});
+</script>
+<style scoped>
+.update-mask {
+	flex: 1;
+	background-color: rgba(15, 23, 42, 0.58);
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+}
+.update-card {
+	width: 100%;
+	max-width: 380px;
+	background-color: #ffffff;
+	border-radius: 16px;
+	overflow: hidden;
+	border: 1px solid #9bb3a3;
+}
+.update-header {
+	padding: 20px 20px 16px;
+	background-color: #166534;
+}
+.update-header-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+.update-badge {
+	padding: 4px 10px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 700;
+}
+.update-badge-opt {
+	color: #14532d;
+	background-color: #dcfce7;
+}
+.update-badge-force {
+	color: #ffffff;
+	background-color: #b42318;
+}
+.update-size {
+	font-size: 13px;
+	color: #dcfce7;
+}
+.update-title {
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.update-version {
+	margin-top: 6px;
+	font-size: 14px;
+	line-height: 20px;
+	color: #dcfce7;
+}
+.update-body {
+	padding: 18px 20px 20px;
+}
+.update-section-title {
+	font-size: 15px;
+	font-weight: 700;
+	color: #17212b;
+	margin-bottom: 8px;
+}
+.update-notes-scroll {
+	max-height: 170px;
+	padding: 10px 12px;
+	background-color: #f3f7f4;
+	border-radius: 10px;
+}
+.update-note-row {
+	flex-direction: row;
+	align-items: flex-start;
+	margin-bottom: 6px;
+}
+.update-note-dot {
+	font-size: 15px;
+	line-height: 23px;
+	color: #166534;
+	margin-right: 6px;
+}
+.update-note-text {
+	flex: 1;
+	font-size: 15px;
+	line-height: 23px;
+	color: #17212b;
+}
+.update-progress-box {
+	margin-top: 14px;
+	padding: 12px;
+	background-color: #eaf5ee;
+	border-radius: 10px;
+}
+.update-status-text {
+	font-size: 14px;
+	font-weight: 600;
+	color: #14532d;
+}
+.update-percent-text {
+	font-size: 14px;
+	font-weight: 700;
+	color: #166534;
+}
+.update-bar-track {
+	margin-top: 8px;
+	height: 8px;
+	width: 100%;
+	background-color: #cbd5e1;
+	border-radius: 999px;
+	overflow: hidden;
+}
+.update-bar-fill {
+	height: 8px;
+	background-color: #166534;
+	border-radius: 999px;
+}
+.update-error-box {
+	margin-top: 12px;
+	padding: 10px 12px;
+	background-color: #fef2f2;
+	border: 1px solid #fecaca;
+	border-radius: 8px;
+}
+.update-actions {
+	margin-top: 16px;
+}
+.update-fallback {
+	margin-top: 14px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	align-items: center;
+}
+.update-fallback-highlight {
+	background-color: #eaf5ee;
+	border: 1px solid #86efac;
+}
+.update-fallback-text {
+	font-size: 14px;
+	line-height: 20px;
+	color: #166534;
+	text-decoration-line: underline;
+}
+</style>

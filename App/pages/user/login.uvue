@@ -1,5 +1,5 @@
 <template>
-	<WmsPage title="正时 WMS" :back="false" :public-page="true">
+	<WmsPage title="双喜 WMS" :back="false" :public-page="true">
 		<view class="login-content">
 			<view class="login-mark"><cl-icon name="box-3-line" :size="42" color="#166534" /></view>
 			<text class="login-title">欢迎回来</text
@@ -47,7 +47,34 @@ import { ref } from "vue";
 import { request, errorMessage, parse, useStore, router } from "@/.cool";
 import type { LoginData } from "@/.cool/store/user";
 import WmsPage from "@/components/wms/Page.uvue";
+// #ifdef APP-ANDROID
+import { ensureForceUpdateGuard } from "@/services/update";
+// #endif
 const { user } = useStore();
+const SAFE_RETURN_ROUTES: string[] = [
+	"/pages/index/home",
+	"/pages/index/my",
+	"/pages/material/index",
+	"/pages/outbound/order",
+	"/pages/outbound/report",
+	"/pages/business/customer",
+	"/pages/business/supplier",
+	"/pages/business/customer-transactions",
+	"/pages/plan/index",
+	"/pages/set/about"
+];
+function canAccessReturnTarget(path: string): boolean {
+	if (path == "/pages/material/index") return user.canAccess("material");
+	if (path == "/pages/outbound/order" || path == "/pages/outbound/report") {
+		return user.canAccess("outbound");
+	}
+	if (path == "/pages/business/customer" || path == "/pages/business/customer-transactions") {
+		return user.canAccess("customer");
+	}
+	if (path == "/pages/business/supplier") return user.canAccess("supplier");
+	if (path == "/pages/plan/index") return user.canAccess("plan");
+	return true;
+}
 const mobile = ref("");
 const password = ref("");
 const loading = ref(false);
@@ -81,13 +108,15 @@ async function signIn() {
 		password.value = "";
 		const saved = uni.getStorageSync("wms.returnTo");
 		uni.removeStorageSync("wms.returnTo");
+		const candidate = typeof saved == "string" ? (saved as string).split("?")[0] : "";
 		const target =
-			typeof saved == "string" &&
-			saved.startsWith("/pages/") &&
-			!saved.startsWith("/pages/user/login")
-				? saved
+			SAFE_RETURN_ROUTES.includes(candidate) && canAccessReturnTarget(candidate)
+				? candidate
 				: "/pages/index/home";
 		router.push({ path: target, mode: "reLaunch" });
+		// #ifdef APP-ANDROID
+		setTimeout(() => { ensureForceUpdateGuard(); }, 200);
+		// #endif
 	} catch (err) {
 		error.value = errorMessage(err, "登录失败，请重试");
 	} finally {

@@ -1,9 +1,21 @@
 <script lang="ts">
 import { useStore, setTheme } from "./.cool";
+import { checkForAppUpdate, cleanupStaleCachedApk } from "./services/update";
 let lastBack = 0;
 export default {
- onLaunch() { setTheme("light"); },
- onShow() { const { user } = useStore(); if (user.hasCredential()) user.get(); },
+ onLaunch() {
+  setTheme("light");
+  // #ifdef APP-ANDROID
+  cleanupStaleCachedApk();
+  // #endif
+ },
+ onShow() {
+  const { user } = useStore();
+  if (user.hasCredential()) user.get();
+  // #ifdef APP-ANDROID
+  checkForAppUpdate(false);
+  // #endif
+ },
  // #ifdef APP-ANDROID
  onLastPageBackPress() {
   if (Date.now() - lastBack < 2000) { uni.exit(); return; }

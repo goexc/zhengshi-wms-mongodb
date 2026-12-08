@@ -1,5 +1,5 @@
 <template>
-	<WmsPage title="编辑物料">
+	<WmsPage title="编辑物料" :custom-back="true" @back="handleTopbarBack">
 		<view class="wms-content">
 			<view v-if="!canEdit" class="wms-empty"
 				><text class="wms-title">没有物料编辑权限</text
@@ -319,7 +319,7 @@ onLoad((query: UTSJSONObject) => {
 onShow(() => {
 	if (form.value == null) load();
 });
-onBackPress((): boolean => {
+function interceptLeave(): boolean {
 	if (allowLeave || form.value == null) return false;
 	if (saving.value) {
 		uni.showToast({ title: "正在保存，请稍候", icon: "none" });
@@ -345,6 +345,14 @@ onBackPress((): boolean => {
 		}
 	});
 	return true;
+}
+function handleTopbarBack(): void {
+	if (!interceptLeave()) {
+		router.back();
+	}
+}
+onBackPress((): boolean => {
+	return interceptLeave();
 });
 onUnload(() => {
 	sequence++;
