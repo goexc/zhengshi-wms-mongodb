@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -229,5 +230,52 @@ func TestRemovalAdjustmentOriginalChainValidation(t *testing.T) {
 	snapshot.Transactions[0].OriginalTransactionId = "historical-unused"
 	if _, err := prepareRemovalPlan(snapshot, true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRemovalAllowsEmptyMaterialAndInventoryUnit(t *testing.T) {
+	snapshot := removalUnitSnapshot()
+	snapshot.Materials[0].Unit = ""
+	snapshot.Inventories[0].Unit = ""
+
+	plan, err := prepareRemovalPlan(snapshot, true)
+	if err != nil {
+		t.Fatalf("empty unit should be allowed when material and inventory match: %v", err)
+	}
+	if !plan.Preview.Allowed || len(plan.Changes) != 1 || plan.Changes[0].Restore != 2 {
+		t.Fatalf("unexpected removal plan: preview=%+v changes=%+v", plan.Preview, plan.Changes)
+	}
+
+	emptyFilter := removalInventoryUpdateFilter(plan.Changes[0])
+	unitCond, ok := emptyFilter["unit"].(bson.M)
+	if !ok {
+		t.Fatalf("expected bson.M $in condition for empty unit, got %#v", emptyFilter["unit"])
+	}
+	inVals, ok := unitCond["$in"].(bson.A)
+	if !ok || len(inVals) != 2 || inVals[0] != "" || inVals[1] != nil {
+		t.Fatalf("unexpected empty unit $in filter: %#v", unitCond)
+	}
+
+	nonEmpty := removalInventoryChange{Inventory: model.Inventory{Id: snapshot.Inventories[0].Id, MaterialId: snapshot.Inventories[0].MaterialId, Unit: "件"}, Restore: 2}
+	nonEmptyFilter := removalInventoryUpdateFilter(nonEmpty)
+	if nonEmptyFilter["unit"] != "件" {
+		t.Fatalf("expected exact unit filter for non-empty unit, got %#v", nonEmptyFilter["unit"])
+	}
+
+	for _, test := range []struct {
+		name   string
+		mutate func(*removalSnapshot)
+	}{
+		{"material-empty-inventory-nonempty", func(s *removalSnapshot) { s.Materials[0].Unit = ""; s.Inventories[0].Unit = "件" }},
+		{"material-nonempty-inventory-empty", func(s *removalSnapshot) { s.Materials[0].Unit = "件"; s.Inventories[0].Unit = "" }},
+		{"blank-material-id", func(s *removalSnapshot) { s.Materials[0].MaterialId = "   " }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := removalUnitSnapshot()
+			test.mutate(&s)
+			if _, err := removalInventoryChanges(s.Order, s.Materials, s.Inventories); err == nil {
+				t.Fatal("expected error for mismatched unit or blank material id")
+			}
+		})
 	}
 }

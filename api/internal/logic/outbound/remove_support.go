@@ -185,8 +185,8 @@ func removalInventoryChanges(order model.OutboundOrder, materials []model.Outbou
 			}
 			continue
 		}
-		if !finitePositive(material.Quantity) || material.MaterialId == "" || strings.TrimSpace(material.Unit) == "" {
-			return nil, removalError("出库物料数量、物料ID或单位异常")
+		if !finitePositive(material.Quantity) || strings.TrimSpace(material.MaterialId) == "" {
+			return nil, removalError("出库物料数量或物料ID异常")
 		}
 		if len(material.Inventorys) == 0 {
 			return nil, removalError(fmt.Sprintf("物料[%s]缺少原库存分配记录，无法恢复", material.Name))
@@ -201,7 +201,7 @@ func removalInventoryChanges(order model.OutboundOrder, materials []model.Outbou
 			if !ok {
 				return nil, removalError(fmt.Sprintf("物料[%s]的原库存批次不存在，无法恢复", material.Name))
 			}
-			if inventory.MaterialId != material.MaterialId || inventory.Unit != material.Unit {
+			if inventory.MaterialId != material.MaterialId || strings.TrimSpace(inventory.Unit) != strings.TrimSpace(material.Unit) {
 				return nil, removalError(fmt.Sprintf("物料[%s]的原库存批次物料或单位不匹配", material.Name))
 			}
 			if !finiteNonnegative(inventory.LockedQuantity) || !finiteNonnegative(inventory.AvailableQuantity) {
@@ -392,6 +392,23 @@ func removalOrderFilter(order model.OutboundOrder) bson.M {
 	return filter
 }
 
+func removalInventoryUpdateFilter(change removalInventoryChange) bson.M {
+	inventory := change.Inventory
+	filter := bson.M{"_id": inventory.Id, "material_id": inventory.MaterialId}
+	if inventory.Unit == "" {
+		filter["unit"] = bson.M{"$in": bson.A{"", nil}}
+	} else {
+		filter["unit"] = inventory.Unit
+	}
+	if inventory.WarehouseId != "" {
+		filter["warehouse_id"] = inventory.WarehouseId
+	}
+	if change.Release > 0 {
+		filter["locked_quantity"] = bson.M{"$gte": inventoryReleaseMinThreshold(change.Release)}
+	}
+	return filter
+}
+
 // The conditional order delete is the first write and gates every side effect.
 // All callers must pass the same MongoDB transaction context through this chain.
 func applyRemovalPlan(ctx context.Context, svcCtx *svc.ServiceContext, plan *removalPlan) error {
@@ -404,14 +421,7 @@ func applyRemovalPlan(ctx context.Context, svcCtx *svc.ServiceContext, plan *rem
 		return removalError("出库单状态已变化，请刷新删除预览")
 	}
 	for _, change := range plan.Changes {
-		inventory := change.Inventory
-		filter := bson.M{"_id": inventory.Id, "material_id": inventory.MaterialId, "unit": inventory.Unit}
-		if inventory.WarehouseId != "" {
-			filter["warehouse_id"] = inventory.WarehouseId
-		}
-		if change.Release > 0 {
-			filter["locked_quantity"] = bson.M{"$gte": inventoryReleaseMinThreshold(change.Release)}
-		}
+		filter := removalInventoryUpdateFilter(change)
 		updated, e := svcCtx.InventoryModel.UpdateOne(ctx, filter, inventoryRemoveUpdate(change.Release, change.Restore))
 		if e != nil {
 			return e
