@@ -59,9 +59,9 @@ func FormatDownloadFileNameForPlatform(platform, versionName string, versionCode
 			ext = ".apk"
 		}
 	}
-	prefix := "zhengshi-wms"
+	prefix := "ShuangxiWMS-Android"
 	if platform == code.AppPlatformWindows {
-		prefix = "zhengshi-wms-win"
+		prefix = "ShuangxiWMS-Windows"
 	}
 	cleanVersion := downloadNameSanitze.ReplaceAllString(strings.TrimSpace(versionName), "-")
 	cleanVersion = strings.Trim(cleanVersion, "-.")
@@ -202,6 +202,7 @@ func ToAppVersionItem(doc model.AppVersion, publicBaseURL string) types.AppVersi
 		Sha256:                  doc.Sha256,
 		FilePruned:              doc.FilePruned,
 		FilePrunedAt:            doc.FilePrunedAt,
+		DownloadCount:           doc.DownloadCount,
 		Status:                  doc.Status,
 		StatusLabel:             code.AppVersionStatusLabel(doc.Status),
 		PublishedAt:             doc.PublishedAt,

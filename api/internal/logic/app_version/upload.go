@@ -71,7 +71,7 @@ func UploadHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 				continue
 			}
 
-			info, saveErr := SaveUploadedPackage(dir, part, part.FileName(), platform, maxBytes)
+			info, saveErr := SaveUploadedPackageWithExpectedPkg(dir, part, part.FileName(), platform, ExpectedAndroidPackageName(svcCtx), maxBytes)
 			_ = part.Close()
 			if saveErr != nil {
 				resp.Msg = saveErr.Error()
@@ -91,10 +91,13 @@ func UploadHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		resp.Code = http.StatusOK
 		resp.Msg = "上传成功"
 		resp.Data = types.AppVersionUploadData{
-			FileName:         uploaded.FileName,
-			OriginalFileName: uploaded.OriginalFileName,
-			FileSize:         uploaded.FileSize,
-			Sha256:           uploaded.Sha256,
+			FileName:          uploaded.FileName,
+			OriginalFileName:  uploaded.OriginalFileName,
+			FileSize:          uploaded.FileSize,
+			Sha256:            uploaded.Sha256,
+			ParsedPackageName: uploaded.ParsedPackageName,
+			ParsedVersionName: uploaded.ParsedVersionName,
+			ParsedVersionCode: uploaded.ParsedVersionCode,
 		}
 		httpx.OkJsonCtx(r.Context(), w, resp)
 	}

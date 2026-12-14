@@ -66,9 +66,10 @@ COS:
   Bucket: ''
   Domain: ''
 
-# 移动端安装包本地存储配置（目录应独立于程序和证书目录）
+# 客户端安装包本地存储配置（目录应独立于程序和证书目录）
 AppRelease:
-  Dir: '/var/www/wmsx_releases/app/android'
+  Dir: '/var/www/wmsx_releases/packages'
   MaxUploadMB: 150
   KeepLatestFiles: 3
   PublicBaseUrl: 'https://wmsx.api.goexc.cn:1443'
+  AndroidPackageName: 'uni.app.UNIF188260'

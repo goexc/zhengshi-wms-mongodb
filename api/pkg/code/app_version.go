@@ -1,8 +1,9 @@
 package code
 
 const (
-	DefaultAppID        = "__UNI__F188260"
-	DefaultWindowsAppID = "zhengshi-wms-windows"
+	DefaultAppID              = "__UNI__F188260"
+	DefaultAndroidPackageName = "uni.app.UNIF188260"
+	DefaultWindowsAppID       = "zhengshi-wms-windows"
 
 	AppPlatformAndroid = "android"
 	AppPlatformWindows = "windows"

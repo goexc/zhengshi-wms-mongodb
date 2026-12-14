@@ -15,6 +15,7 @@ import (
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -23,7 +24,69 @@ const (
 	maxConcurrentDownloads = 16
 )
 
-var downloadSemaphore = make(chan struct{}, maxConcurrentDownloads)
+var (
+	downloadSemaphore = make(chan struct{}, maxConcurrentDownloads)
+	onDownloadCounted = defaultIncrementDownloadCount
+)
+
+type downloadStatusRecorder struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+}
+
+func (r *downloadStatusRecorder) WriteHeader(code int) {
+	if !r.wroteHeader {
+		r.status = code
+		r.wroteHeader = true
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *downloadStatusRecorder) Write(p []byte) (int, error) {
+	if !r.wroteHeader {
+		r.status = http.StatusOK
+		r.wroteHeader = true
+	}
+	return r.ResponseWriter.Write(p)
+}
+
+func (r *downloadStatusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+func isInitialRangeRequest(rangeHeader string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(rangeHeader))
+	return strings.HasPrefix(trimmed, "bytes=0-")
+}
+
+func shouldCountDownload(method, rangeHeader string, statusCode int) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	if statusCode == http.StatusOK {
+		return true
+	}
+	if statusCode == http.StatusPartialContent && isInitialRangeRequest(rangeHeader) {
+		return true
+	}
+	return false
+}
+
+func defaultIncrementDownloadCount(svcCtx *svc.ServiceContext, id primitive.ObjectID) {
+	if svcCtx == nil || svcCtx.AppVersionModel == nil || id.IsZero() {
+		return
+	}
+	incCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := svcCtx.AppVersionModel.UpdateOne(
+		incCtx,
+		bson.M{"_id": id, "deleted_at": 0},
+		bson.M{"$inc": bson.M{"download_count": 1}},
+	); err != nil {
+		logx.Errorf("increment app version download_count (%s) failed: %v", id.Hex(), err)
+	}
+}
 
 func downloadContentType(fileName string) string {
 	switch strings.ToLower(filepath.Ext(fileName)) {
@@ -122,6 +185,10 @@ func DownloadHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			w.Header().Set("ETag", fmt.Sprintf(`"%s"`, doc.Sha256))
 		}
 
-		http.ServeContent(w, r, downloadName, stat.ModTime(), file)
+		rec := &downloadStatusRecorder{ResponseWriter: w, status: http.StatusOK}
+		http.ServeContent(rec, r, downloadName, stat.ModTime(), file)
+		if shouldCountDownload(r.Method, r.Header.Get("Range"), rec.status) && onDownloadCounted != nil {
+			onDownloadCounted(svcCtx, doc.Id)
+		}
 	}
 }

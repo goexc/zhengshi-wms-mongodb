@@ -85,6 +85,12 @@ func (l *AddLogic) Add(req *types.AppVersionSaveRequest) (*types.AppVersionSaveR
 		resp.Msg = err.Error()
 		return resp, nil
 	}
+	if platform == code.AppPlatformAndroid {
+		if _, apkErr := VerifyAndroidApkOnDisk(dir, fileName, ExpectedAndroidPackageName(l.svcCtx), req.VersionCode, versionName); apkErr != nil {
+			resp.Msg = apkErr.Error()
+			return resp, nil
+		}
+	}
 
 	appID := code.DefaultAppIDForPlatform(platform)
 	existingCount, err := l.svcCtx.AppVersionModel.CountDocuments(l.ctx, bson.M{

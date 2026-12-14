@@ -62,10 +62,11 @@ type Config struct {
 		Domain    string
 	}
 	AppRelease struct {
-		Dir             string `json:",optional"`
-		MaxUploadMB     int64  `json:",default=150"`
-		KeepLatestFiles int    `json:",default=3"`
-		PublicBaseUrl   string `json:",optional"`
+		Dir                string `json:",optional"`
+		MaxUploadMB        int64  `json:",default=150"`
+		KeepLatestFiles    int    `json:",default=3"`
+		PublicBaseUrl      string `json:",optional"`
+		AndroidPackageName string `json:",optional"`
 	} `json:",optional"`
 }
 

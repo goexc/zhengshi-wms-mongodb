@@ -122,6 +122,12 @@ func (l *UpdateLogic) Update(req *types.AppVersionSaveRequest) (*types.AppVersio
 			resp.Msg = inspectErr.Error()
 			return resp, nil
 		}
+		if existing.Platform == code.AppPlatformAndroid {
+			if _, apkErr := VerifyAndroidApkOnDisk(dir, nextFileName, ExpectedAndroidPackageName(l.svcCtx), existing.VersionCode, versionName); apkErr != nil {
+				resp.Msg = apkErr.Error()
+				return resp, nil
+			}
+		}
 		originalName := strings.TrimSpace(req.OriginalFileName)
 		if originalName == "" {
 			originalName = nextFileName
@@ -140,6 +146,13 @@ func (l *UpdateLogic) Update(req *types.AppVersionSaveRequest) (*types.AppVersio
 		existing.Sha256 = shaDigest
 		existing.FilePruned = false
 		existing.FilePrunedAt = 0
+	} else if existing.Platform == code.AppPlatformAndroid && versionName != existing.VersionName && !existing.FilePruned && strings.TrimSpace(existing.FileName) != "" {
+		if dir, dirErr := ReleaseDir(l.svcCtx); dirErr == nil && FileExistsOnDisk(dir, existing.FileName) {
+			if _, apkErr := VerifyAndroidApkOnDisk(dir, existing.FileName, ExpectedAndroidPackageName(l.svcCtx), existing.VersionCode, versionName); apkErr != nil {
+				resp.Msg = apkErr.Error()
+				return resp, nil
+			}
+		}
 	}
 
 	_, err = l.svcCtx.AppVersionModel.UpdateOne(l.ctx, bson.M{"_id": oid, "deleted_at": 0}, bson.M{"$set": updateFields})

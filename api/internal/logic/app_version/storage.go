@@ -41,10 +41,22 @@ var (
 )
 
 type UploadedApkInfo struct {
-	FileName         string
-	OriginalFileName string
-	FileSize         int64
-	Sha256           string
+	FileName          string
+	OriginalFileName  string
+	FileSize          int64
+	Sha256            string
+	ParsedPackageName string
+	ParsedVersionName string
+	ParsedVersionCode int64
+}
+
+func ExpectedAndroidPackageName(svcCtx *svc.ServiceContext) string {
+	if svcCtx != nil {
+		if pkg := strings.TrimSpace(svcCtx.Config.AppRelease.AndroidPackageName); pkg != "" {
+			return pkg
+		}
+	}
+	return code.DefaultAndroidPackageName
 }
 
 func MaxUploadBytes(svcCtx *svc.ServiceContext) int64 {
@@ -140,10 +152,14 @@ func FileExistsOnDisk(dir, fileName string) bool {
 }
 
 func SaveUploadedApk(dir string, src io.Reader, originalName string, maxBytes int64) (*UploadedApkInfo, error) {
-	return SaveUploadedPackage(dir, src, originalName, code.AppPlatformAndroid, maxBytes)
+	return SaveUploadedPackageWithExpectedPkg(dir, src, originalName, code.AppPlatformAndroid, code.DefaultAndroidPackageName, maxBytes)
 }
 
 func SaveUploadedPackage(dir string, src io.Reader, originalName string, platform string, maxBytes int64) (*UploadedApkInfo, error) {
+	return SaveUploadedPackageWithExpectedPkg(dir, src, originalName, platform, code.DefaultAndroidPackageName, maxBytes)
+}
+
+func SaveUploadedPackageWithExpectedPkg(dir string, src io.Reader, originalName string, platform string, expectedAndroidPkg string, maxBytes int64) (*UploadedApkInfo, error) {
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxUploadMB << 20
 	}
@@ -235,6 +251,18 @@ func SaveUploadedPackage(dir string, src io.Reader, originalName string, platfor
 		return nil, fmt.Errorf("关闭临时文件失败: %w", err)
 	}
 
+	var parsedMeta *AndroidApkMeta
+	if normalizedPlatform == code.AppPlatformAndroid {
+		meta, parseErr := ParseAndroidApkMeta(tmpPath)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		if err = ValidateAndroidApkConsistency(meta, expectedAndroidPkg, 0, ""); err != nil {
+			return nil, err
+		}
+		parsedMeta = meta
+	}
+
 	digest := hex.EncodeToString(hasher.Sum(nil))
 	prefix := "apk"
 	if normalizedPlatform == code.AppPlatformWindows {
@@ -250,12 +278,33 @@ func SaveUploadedPackage(dir string, src io.Reader, originalName string, platfor
 	}
 	cleanupTmp = false
 
-	return &UploadedApkInfo{
+	result := &UploadedApkInfo{
 		FileName:         finalName,
 		OriginalFileName: cleanOriginal,
 		FileSize:         totalSize,
 		Sha256:           digest,
-	}, nil
+	}
+	if parsedMeta != nil {
+		result.ParsedPackageName = parsedMeta.PackageName
+		result.ParsedVersionName = parsedMeta.VersionName
+		result.ParsedVersionCode = parsedMeta.VersionCode
+	}
+	return result, nil
+}
+
+func VerifyAndroidApkOnDisk(dir, fileName, expectedPackage string, expectedVersionCode int64, expectedVersionName string) (*AndroidApkMeta, error) {
+	target, err := ResolveApkPath(dir, fileName)
+	if err != nil {
+		return nil, err
+	}
+	meta, err := ParseAndroidApkMeta(target)
+	if err != nil {
+		return nil, err
+	}
+	if err = ValidateAndroidApkConsistency(meta, expectedPackage, expectedVersionCode, expectedVersionName); err != nil {
+		return nil, err
+	}
+	return meta, nil
 }
 
 func InspectApkFile(dir, fileName string) (size int64, digest string, err error) {

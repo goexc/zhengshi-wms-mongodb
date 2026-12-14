@@ -23,6 +23,7 @@ import {
 import { Sizes, Types } from "@/utils/enum.ts";
 import { TimeFormat } from "@/utils/time.ts";
 import Item from "./components/Item.vue";
+import QrDownloadDialog from "./components/QrDownloadDialog.vue";
 
 const initQuery = (): AppVersionPageRequest => ({
   page: 1,
@@ -49,6 +50,7 @@ const initEmptyItem = (): AppVersionItem => ({
   sha256: "",
   file_pruned: false,
   file_pruned_at: 0,
+  download_count: 0,
   status: "draft",
   status_label: "草稿",
   published_at: 0,
@@ -67,6 +69,9 @@ const keepLatestFiles = ref(3);
 const visible = ref(false);
 const dialogTitle = ref("");
 const currentItem = ref<AppVersionItem>(initEmptyItem());
+
+const qrVisible = ref(false);
+const qrItem = ref<AppVersionItem | null>(null);
 
 const getList = async () => {
   loading.value = true;
@@ -131,9 +136,24 @@ const copyText = async (value: string, label: string) => {
   }
 };
 
+const openQrDownload = (row: AppVersionItem) => {
+  if (!row.download_url || row.file_pruned || row.status !== "published") return;
+  qrItem.value = row;
+  qrVisible.value = true;
+};
+
 const openDownload = (row: AppVersionItem) => {
   if (!row.download_url || row.file_pruned) return;
-  const url = row.download_url.trim();
+  const raw = row.download_url.trim();
+  let url = raw;
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    const serverBase = String(import.meta.env.VITE_SERVER || "")
+      .trim()
+      .replace(/\/+$/, "");
+    if (/^https?:\/\//i.test(serverBase)) {
+      url = `${serverBase}${raw}`;
+    }
+  }
   const isSafeUrl =
     /^https?:\/\//i.test(url) || (url.startsWith("/") && !url.startsWith("//"));
   if (!isSafeUrl) {
@@ -347,7 +367,7 @@ onMounted(getList);
           </template>
         </el-table-column>
 
-        <el-table-column label="安装包与校验" width="230">
+        <el-table-column label="安装包与校验" width="250">
           <template #default="{ row }">
             <div class="pkg-cell">
               <div class="pkg-row">
@@ -366,6 +386,20 @@ onMounted(getList);
                 >
                   下载校验
                 </el-button>
+                <el-button
+                  v-if="
+                    row.platform === 'android' &&
+                    !row.file_pruned &&
+                    row.status === 'published' &&
+                    row.download_url
+                  "
+                  link
+                  type="success"
+                  size="small"
+                  @click="openQrDownload(row)"
+                >
+                  扫码下载
+                </el-button>
               </div>
               <div v-if="row.sha256" class="sha-row">
                 <span class="mono-text">{{ formatShortSha256(row.sha256) }}</span>
@@ -379,6 +413,12 @@ onMounted(getList);
                 </el-button>
               </div>
             </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="下载次数" width="95" align="center">
+          <template #default="{ row }">
+            <span class="download-count-text">{{ row.download_count ?? 0 }}</span>
           </template>
         </el-table-column>
 
@@ -475,6 +515,8 @@ onMounted(getList);
         @cancel="visible = false"
       />
     </el-dialog>
+
+    <QrDownloadDialog v-model="qrVisible" :item="qrItem" />
   </div>
 </template>
 
@@ -543,6 +585,12 @@ onMounted(getList);
   font-size: 12px;
   font-family: Consolas, Menlo, monospace;
   color: #606266;
+}
+
+.download-count-text {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #303133;
 }
 
 .pager-wrap {

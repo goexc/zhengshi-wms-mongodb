@@ -88,6 +88,7 @@ type AppVersionItem struct {
 	Sha256                  string `json:"sha256"`
 	FilePruned              bool   `json:"file_pruned"`
 	FilePrunedAt            int64  `json:"file_pruned_at"`
+	DownloadCount           int64  `json:"download_count"`
 	Status                  string `json:"status"`
 	StatusLabel             string `json:"status_label"`
 	PublishedAt             int64  `json:"published_at"`
@@ -130,7 +131,7 @@ type AppVersionSaveRequest struct {
 	ForceUpdate             bool   `json:"force_update,optional" comment:"是否强制更新"`
 	Title                   string `json:"title,optional" validate:"required,lte=100" comment:"更新标题"`
 	ReleaseNotes            string `json:"release_notes,optional" validate:"required,lte=4000" comment:"更新说明"`
-	FileName                string `json:"file_name,optional" validate:"required,lte=255" comment:"安装包文件名"`
+	FileName                string `json:"file_name,optional" validate:"omitempty,lte=255" comment:"安装包文件名"`
 	OriginalFileName        string `json:"original_file_name,optional" validate:"omitempty,lte=255" comment:"原始文件名"`
 }
 
@@ -146,10 +147,13 @@ type AppVersionStatusRequest struct {
 }
 
 type AppVersionUploadData struct {
-	FileName         string `json:"file_name"`
-	OriginalFileName string `json:"original_file_name"`
-	FileSize         int64  `json:"file_size"`
-	Sha256           string `json:"sha256"`
+	FileName          string `json:"file_name"`
+	OriginalFileName  string `json:"original_file_name"`
+	FileSize          int64  `json:"file_size"`
+	Sha256            string `json:"sha256"`
+	ParsedPackageName string `json:"parsed_package_name,optional"`
+	ParsedVersionName string `json:"parsed_version_name,optional"`
+	ParsedVersionCode int64  `json:"parsed_version_code,optional"`
 }
 
 type AppVersionUploadResponse struct {

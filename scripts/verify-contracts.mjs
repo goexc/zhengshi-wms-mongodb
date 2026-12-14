@@ -117,7 +117,7 @@ function parseBackendRoutes() {
 
   // 补充在 api/main.go 与 app_version/router.go 中手工注册的非 goctl 端点
   routes.add("POST /app/version/upload");
-  routes.add("GET /app/version/download/:id");
+  routes.add("GET /app/version/download");
 
   return routes;
 }
@@ -313,7 +313,13 @@ function auditWebDtosAndEnums(backendStructs) {
       file: "web/src/api/app_version/types.ts",
       tsType: "AppVersionItem",
       backendType: "AppVersionItem",
-      fields: ["id", "platform", "app_id", "version_name", "version_code", "force_update", "status", "download_url", "sha256"],
+      fields: ["id", "platform", "app_id", "version_name", "version_code", "force_update", "status", "download_url", "download_count", "sha256"],
+    },
+    {
+      file: "web/src/api/app_version/types.ts",
+      tsType: "AppVersionUploadData",
+      backendType: "AppVersionUploadData",
+      fields: ["file_name", "original_file_name", "file_size", "sha256", "parsed_package_name", "parsed_version_name", "parsed_version_code"],
     },
   ];
 

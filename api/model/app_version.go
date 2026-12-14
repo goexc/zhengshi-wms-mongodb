@@ -19,6 +19,7 @@ type AppVersion struct {
 	Sha256                  string             `json:"sha256" bson:"sha256"`
 	FilePruned              bool               `json:"file_pruned" bson:"file_pruned"`
 	FilePrunedAt            int64              `json:"file_pruned_at" bson:"file_pruned_at"`
+	DownloadCount           int64              `json:"download_count" bson:"download_count"`
 	Status                  string             `json:"status" bson:"status"`
 	PublishedAt             int64              `json:"published_at" bson:"published_at"`
 	CreatorId               string             `json:"creator_id" bson:"creator_id"`

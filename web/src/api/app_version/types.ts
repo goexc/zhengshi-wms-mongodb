@@ -25,6 +25,7 @@ export interface AppVersionItem {
   sha256: string;
   file_pruned: boolean;
   file_pruned_at: number;
+  download_count: number;
   status: AppVersionStatus;
   status_label: string;
   published_at: number;
@@ -75,6 +76,9 @@ export interface AppVersionUploadData {
   original_file_name: string;
   file_size: number;
   sha256: string;
+  parsed_package_name?: string;
+  parsed_version_name?: string;
+  parsed_version_code?: number;
 }
 
 export interface AppVersionUploadResponse {

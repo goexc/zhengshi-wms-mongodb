@@ -6,9 +6,11 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"mime/multipart"
@@ -18,6 +20,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -163,9 +166,136 @@ func TestSelectProtectedVersionIDsProtectsLivePublished(t *testing.T) {
 	}
 }
 
+func buildSyntheticAXML(pkg, versionName string, versionCode uint32, useUTF8 bool) []byte {
+	stringsList := []string{
+		"http://schemas.android.com/apk/res/android", // 0
+		"versionCode", // 1
+		"versionName", // 2
+		"package",     // 3
+		"manifest",    // 4
+		pkg,           // 5
+		versionName,   // 6
+	}
+
+	// Build string pool data
+	var strData bytes.Buffer
+	offsets := make([]uint32, len(stringsList))
+	for i, s := range stringsList {
+		offsets[i] = uint32(strData.Len())
+		if useUTF8 {
+			utf16Len := len(utf16.Encode([]rune(s)))
+			strData.WriteByte(byte(utf16Len))
+			strData.WriteByte(byte(len(s)))
+			strData.WriteString(s)
+			strData.WriteByte(0)
+		} else {
+			units := utf16.Encode([]rune(s))
+			_ = binary.Write(&strData, binary.LittleEndian, uint16(len(units)))
+			for _, u := range units {
+				_ = binary.Write(&strData, binary.LittleEndian, u)
+			}
+			_ = binary.Write(&strData, binary.LittleEndian, uint16(0))
+		}
+	}
+	for strData.Len()%4 != 0 {
+		strData.WriteByte(0)
+	}
+
+	var spChunk bytes.Buffer
+	spHeaderSize := uint16(28)
+	stringsStart := uint32(spHeaderSize) + uint32(len(stringsList)*4)
+	spSize := stringsStart + uint32(strData.Len())
+	var spFlags uint32
+	if useUTF8 {
+		spFlags = stringPoolFlagUTF8
+	}
+	_ = binary.Write(&spChunk, binary.LittleEndian, resStringPoolType)
+	_ = binary.Write(&spChunk, binary.LittleEndian, spHeaderSize)
+	_ = binary.Write(&spChunk, binary.LittleEndian, spSize)
+	_ = binary.Write(&spChunk, binary.LittleEndian, uint32(len(stringsList)))
+	_ = binary.Write(&spChunk, binary.LittleEndian, uint32(0)) // styleCount
+	_ = binary.Write(&spChunk, binary.LittleEndian, spFlags)
+	_ = binary.Write(&spChunk, binary.LittleEndian, stringsStart)
+	_ = binary.Write(&spChunk, binary.LittleEndian, uint32(0)) // stylesStart
+	for _, off := range offsets {
+		_ = binary.Write(&spChunk, binary.LittleEndian, off)
+	}
+	spChunk.Write(strData.Bytes())
+
+	// Resource map chunk (indices 0..2)
+	var resMapChunk bytes.Buffer
+	resIDs := []uint32{0, androidAttrVersionCode, androidAttrVersionName}
+	rmSize := uint32(8 + len(resIDs)*4)
+	_ = binary.Write(&resMapChunk, binary.LittleEndian, resXMLResourceMapType)
+	_ = binary.Write(&resMapChunk, binary.LittleEndian, uint16(8))
+	_ = binary.Write(&resMapChunk, binary.LittleEndian, rmSize)
+	for _, id := range resIDs {
+		_ = binary.Write(&resMapChunk, binary.LittleEndian, id)
+	}
+
+	// Start element <manifest package=... android:versionCode=... android:versionName=...>
+	var elemChunk bytes.Buffer
+	elemHeaderSize := uint16(16)
+	attrCount := uint16(3)
+	elemSize := uint32(elemHeaderSize) + 20 + uint32(attrCount)*20
+	_ = binary.Write(&elemChunk, binary.LittleEndian, resXMLStartElementType)
+	_ = binary.Write(&elemChunk, binary.LittleEndian, elemHeaderSize)
+	_ = binary.Write(&elemChunk, binary.LittleEndian, elemSize)
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint32(1))          // lineNumber
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint32(0xffffffff)) // comment
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint32(0xffffffff)) // ns
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint32(4))          // name = "manifest"
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(20))         // attrStart
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(20))         // attrSize
+	_ = binary.Write(&elemChunk, binary.LittleEndian, attrCount)
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(0)) // idIndex
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(0)) // classIndex
+	_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(0)) // styleIndex
+
+	writeAttr := func(ns, name, rawVal uint32, dataType uint8, data uint32) {
+		_ = binary.Write(&elemChunk, binary.LittleEndian, ns)
+		_ = binary.Write(&elemChunk, binary.LittleEndian, name)
+		_ = binary.Write(&elemChunk, binary.LittleEndian, rawVal)
+		_ = binary.Write(&elemChunk, binary.LittleEndian, uint16(8)) // typedValue size
+		_ = binary.Write(&elemChunk, binary.LittleEndian, uint8(0))  // res0
+		_ = binary.Write(&elemChunk, binary.LittleEndian, dataType)
+		_ = binary.Write(&elemChunk, binary.LittleEndian, data)
+	}
+	writeAttr(0xffffffff, 3, 5, attrTypeString, 5)
+	writeAttr(0, 1, 0xffffffff, attrTypeIntDec, versionCode)
+	writeAttr(0, 2, 6, attrTypeString, 6)
+
+	var root bytes.Buffer
+	totalSize := uint32(8 + spChunk.Len() + resMapChunk.Len() + elemChunk.Len())
+	_ = binary.Write(&root, binary.LittleEndian, resXMLType)
+	_ = binary.Write(&root, binary.LittleEndian, uint16(8))
+	_ = binary.Write(&root, binary.LittleEndian, totalSize)
+	root.Write(spChunk.Bytes())
+	root.Write(resMapChunk.Bytes())
+	root.Write(elemChunk.Bytes())
+	return root.Bytes()
+}
+
+func buildTestApkBytes(t *testing.T, pkg, versionName string, versionCode uint32, useUTF8 bool) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	f, err := zw.Create("AndroidManifest.xml")
+	if err != nil {
+		t.Fatalf("create manifest entry failed: %v", err)
+	}
+	if _, err = f.Write(buildSyntheticAXML(pkg, versionName, versionCode, useUTF8)); err != nil {
+		t.Fatalf("write manifest entry failed: %v", err)
+	}
+	if err = zw.Close(); err != nil {
+		t.Fatalf("close zip failed: %v", err)
+	}
+	return buf.Bytes()
+}
+
 func TestSaveUploadedApkAndInspect(t *testing.T) {
 	dir := t.TempDir()
-	payload := append([]byte{0x50, 0x4B, 0x03, 0x04}, []byte("mock-android-apk-content-1234567890")...)
+	payload := buildTestApkBytes(t, code.DefaultAndroidPackageName, "2.0.4", 204, true)
 	sum := sha256.Sum256(payload)
 	expectedHash := hex.EncodeToString(sum[:])
 
@@ -176,6 +306,9 @@ func TestSaveUploadedApkAndInspect(t *testing.T) {
 	if info.FileSize != int64(len(payload)) || info.Sha256 != expectedHash {
 		t.Fatalf("unexpected upload metadata: %+v", info)
 	}
+	if info.ParsedPackageName != code.DefaultAndroidPackageName || info.ParsedVersionName != "2.0.4" || info.ParsedVersionCode != 204 {
+		t.Fatalf("unexpected parsed apk metadata: %+v", info)
+	}
 
 	size, digest, err := InspectApkFile(dir, info.FileName)
 	if err != nil {
@@ -185,6 +318,27 @@ func TestSaveUploadedApkAndInspect(t *testing.T) {
 		t.Fatalf("inspect mismatch: size=%d digest=%s", size, digest)
 	}
 
+	// VerifyAndroidApkOnDisk succeeds on matching metadata and blocks version mismatch
+	if _, err = VerifyAndroidApkOnDisk(dir, info.FileName, code.DefaultAndroidPackageName, 204, "2.0.4"); err != nil {
+		t.Fatalf("VerifyAndroidApkOnDisk expected success, got %v", err)
+	}
+	if _, err = VerifyAndroidApkOnDisk(dir, info.FileName, code.DefaultAndroidPackageName, 205, "2.0.5"); err == nil {
+		t.Fatal("expected VerifyAndroidApkOnDisk to reject mismatched versionCode")
+	}
+	if _, err = VerifyAndroidApkOnDisk(dir, info.FileName, code.DefaultAndroidPackageName, 204, "2.0.9"); err == nil {
+		t.Fatal("expected VerifyAndroidApkOnDisk to reject mismatched versionName")
+	}
+
+	// Reject APK with wrong package name and ensure no leftover file
+	wrongPkg := buildTestApkBytes(t, "com.other.unrelated", "2.0.4", 204, false)
+	if _, err = SaveUploadedApk(dir, bytes.NewReader(wrongPkg), "wrong-pkg.apk", 1024*1024); err == nil {
+		t.Fatal("expected wrong android package name to fail")
+	}
+	// Reject raw ZIP magic without valid APK manifest
+	corruptZip := append([]byte{0x50, 0x4B, 0x03, 0x04}, []byte("not-a-real-apk")...)
+	if _, err = SaveUploadedApk(dir, bytes.NewReader(corruptZip), "corrupt.apk", 1024*1024); err == nil {
+		t.Fatal("expected corrupt apk without AndroidManifest.xml to fail")
+	}
 	// Reject non-.apk extension
 	if _, err = SaveUploadedApk(dir, bytes.NewReader(payload), "bad.zip", 1024*1024); err == nil {
 		t.Fatal("expected non-apk extension to fail")
@@ -260,7 +414,7 @@ func TestUploadHandlerHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create form file failed: %v", err)
 	}
-	payload := append([]byte{0x50, 0x4B, 0x03, 0x04}, []byte("apk-bytes")...)
+	payload := buildTestApkBytes(t, code.DefaultAndroidPackageName, "2.0.4", 204, false)
 	_, _ = part.Write(payload)
 	_ = writer.Close()
 
@@ -279,6 +433,63 @@ func TestUploadHandlerHTTP(t *testing.T) {
 	}
 	if resp.Code != http.StatusOK || resp.Data.FileName == "" || resp.Data.FileSize != int64(len(payload)) {
 		t.Fatalf("unexpected upload response: %+v", resp)
+	}
+	if resp.Data.ParsedPackageName != code.DefaultAndroidPackageName || resp.Data.ParsedVersionName != "2.0.4" || resp.Data.ParsedVersionCode != 204 {
+		t.Fatalf("expected parsed apk metadata in upload response, got %+v", resp.Data)
+	}
+}
+
+func TestParseRealLocalProjectApkIfPresent(t *testing.T) {
+	apkPath := filepath.Join("..", "..", "..", "..", "App", "unpackage", "release", "apk", "ShuangxiWMS-Android-2.0.3-build203.apk")
+	if _, err := os.Stat(apkPath); err != nil {
+		t.Skipf("local built APK not present (%s), skipping real APK smoke parse", apkPath)
+	}
+	meta, err := ParseAndroidApkMeta(apkPath)
+	if err != nil {
+		t.Fatalf("ParseAndroidApkMeta failed on real project APK: %v", err)
+	}
+	if meta.PackageName != code.DefaultAndroidPackageName {
+		t.Fatalf("expected package %s, got %s", code.DefaultAndroidPackageName, meta.PackageName)
+	}
+	if meta.VersionName != "2.0.3" || meta.VersionCode != 203 {
+		t.Fatalf("expected 2.0.3 (203), got %s (%d)", meta.VersionName, meta.VersionCode)
+	}
+}
+
+func TestDownloadCountRulesAndFilenameFormat(t *testing.T) {
+	if !shouldCountDownload(http.MethodGet, "", http.StatusOK) {
+		t.Fatal("GET 200 without Range should be counted")
+	}
+	if shouldCountDownload(http.MethodHead, "", http.StatusOK) {
+		t.Fatal("HEAD 200 must not be counted")
+	}
+	if shouldCountDownload(http.MethodGet, "", http.StatusNotModified) {
+		t.Fatal("GET 304 must not be counted")
+	}
+	if !shouldCountDownload(http.MethodGet, "bytes=0-65535", http.StatusPartialContent) {
+		t.Fatal("GET 206 initial range bytes=0-... should be counted")
+	}
+	if shouldCountDownload(http.MethodGet, "bytes=65536-131071", http.StatusPartialContent) {
+		t.Fatal("GET 206 continuation range must not be double-counted")
+	}
+
+	item := ToAppVersionItem(model.AppVersion{
+		Id:            primitive.NewObjectID(),
+		Platform:      code.AppPlatformAndroid,
+		VersionName:   "2.0.4",
+		VersionCode:   204,
+		FileName:      "apk_1_abcdef123456.apk",
+		DownloadCount: 42,
+		Status:        code.AppVersionStatusPublished,
+	}, "https://wmsx.api.goexc.cn:1443")
+	if item.DownloadCount != 42 {
+		t.Fatalf("expected DownloadCount=42, got %d", item.DownloadCount)
+	}
+	if got := FormatDownloadFileName("2.0.4", 204); got != "ShuangxiWMS-Android-v2.0.4-204.apk" {
+		t.Fatalf("unexpected android download filename: %s", got)
+	}
+	if got := FormatDownloadFileNameForPlatform(code.AppPlatformWindows, "1.8.0", 10800, "win_1_abc.exe"); got != "ShuangxiWMS-Windows-v1.8.0-10800.exe" {
+		t.Fatalf("unexpected windows download filename: %s", got)
 	}
 }
 

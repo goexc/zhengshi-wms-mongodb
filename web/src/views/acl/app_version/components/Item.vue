@@ -36,6 +36,7 @@ const handlePlatformChange = () => {
   form.value.file_name = "";
   form.value.original_file_name = "";
   apkMeta.value = { file_size: 0, sha256: "" };
+  parsedApkMeta.value = null;
   uploadProgress.value = 0;
 };
 
@@ -63,6 +64,12 @@ const apkMeta = ref({
   file_size: props.item.file_pruned ? 0 : props.item.file_size || 0,
   sha256: props.item.file_pruned ? "" : props.item.sha256 || "",
 });
+
+const parsedApkMeta = ref<{
+  package_name: string;
+  version_name: string;
+  version_code: number;
+} | null>(null);
 
 const versionNamePattern = /^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.]+)?$/;
 
@@ -183,8 +190,42 @@ const handleApkUpload = async (options: UploadRequestOptions) => {
         file_size: res.data.file_size,
         sha256: res.data.sha256,
       };
-      formRef.value?.validateField("file_name");
-      ElMessage.success("安装包上传并计算 SHA-256 完成");
+      const parsedCode = Number(res.data.parsed_version_code || 0);
+      const parsedName = (res.data.parsed_version_name || "").trim();
+      const parsedPkg = (res.data.parsed_package_name || "").trim();
+      if (!isWindows.value && parsedCode > 0) {
+        parsedApkMeta.value = {
+          package_name: parsedPkg,
+          version_name: parsedName,
+          version_code: parsedCode,
+        };
+        if (!isEdit.value) {
+          form.value.version_code = parsedCode;
+          if (parsedName) {
+            form.value.version_name = parsedName;
+          }
+          syncTitleIfEmpty();
+          formRef.value?.validateField(["version_name", "version_code", "file_name"]);
+          ElMessage.success(
+            `APK 上传完成，已自动解析并回填版本 v${parsedName || "-"} (${parsedCode})`,
+          );
+        } else if (form.value.version_code !== parsedCode) {
+          formRef.value?.validateField("file_name");
+          ElMessage.warning(
+            `注意：上传的 APK 实际 versionCode 为 ${parsedCode}，与当前编辑记录（${form.value.version_code}）不一致，保存将被拒绝`,
+          );
+        } else {
+          if (parsedName && form.value.version_name !== parsedName) {
+            form.value.version_name = parsedName;
+          }
+          formRef.value?.validateField(["version_name", "file_name"]);
+          ElMessage.success(`APK 上传并校验清单（v${parsedName || "-"} / ${parsedCode}）完成`);
+        }
+      } else {
+        parsedApkMeta.value = null;
+        formRef.value?.validateField("file_name");
+        ElMessage.success("安装包上传并计算 SHA-256 完成");
+      }
     } else {
       ElMessage.error(res.msg || "安装包上传失败");
     }
@@ -333,7 +374,7 @@ const submit = async () => {
           </el-button>
           <template #tip>
             <div class="el-upload__tip">
-              直传至生产服务器本地目录，服务端自动校验格式并计算 SHA-256；各平台分别保留最近 3 个版本的安装包文件。
+              直传至生产服务器本地目录，服务端自动校验格式、解析 Android 清单版本号（自动回填表单）并计算 SHA-256；各平台分别保留最近 3 个版本的安装包文件。
             </div>
           </template>
         </el-upload>
@@ -357,6 +398,12 @@ const submit = async () => {
           <div v-if="form.original_file_name">
             <strong>原始文件名：</strong>{{ form.original_file_name }}
           </div>
+          <div v-if="parsedApkMeta">
+            <strong>APK 清单校验：</strong>{{ parsedApkMeta.package_name }} · v{{
+              parsedApkMeta.version_name || "-"
+            }}
+            (code: {{ parsedApkMeta.version_code }})
+          </div>
           <div><strong>文件大小：</strong>{{ formatApkFileSize(apkMeta.file_size) }}</div>
           <div class="sha-line"><strong>SHA-256：</strong>{{ apkMeta.sha256 || "-" }}</div>
         </div>
@@ -366,7 +413,7 @@ const submit = async () => {
           :closable="false"
           show-icon
           style="margin-top: 8px"
-          title="该历史版本的安装包已按 3 版本保留策略自动清理，如需重新发布请先重新上传 APK。"
+          :title="`该历史版本的安装包已按 3 版本保留策略自动清理，如需重新发布请先重新上传${packageLabel}。`"
         />
       </div>
     </el-form-item>
