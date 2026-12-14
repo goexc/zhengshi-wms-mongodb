@@ -208,7 +208,7 @@ func (ui *mainUI) exportOutboundQuery() {
 		filters.Type = state.orderType.Text()
 	}
 	description := strings.Join([]string{
-		"单号=" + displayMaterialValue(state.search.Text()), "状态=" + state.stage.Text(), "类型=" + state.orderType.Text(),
+		"单号=" + displayMaterialValue(state.search.Text()), "型号=" + displayMaterialValue(state.model.Text()), "状态=" + state.stage.Text(), "类型=" + state.orderType.Text(),
 		"供应商=" + state.supplier.Text(), "客户=" + state.customer.Text(),
 		"签收起始=" + displayMaterialValue(state.startDate.Text()), "签收截止=" + displayMaterialValue(state.endDate.Text()),
 	}, "；")

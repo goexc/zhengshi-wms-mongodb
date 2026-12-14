@@ -528,7 +528,17 @@ func ShowOutboundWeigh(owner walk.Form, client *api.Client, order api.OutboundOr
 		walk.MsgBox(owner, "称重窗口错误", err.Error(), walk.MsgBoxIconError)
 		return false
 	}
+	var submitting bool
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if submitting {
+			*canceled = true
+			walk.MsgBox(dlg, "正在提交", "称重请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+		}
+	})
 	submit.Clicked().Attach(func() {
+		if submitting {
+			return
+		}
 		operationTime, parseErr := parseOperationTime(timeEdit.Text())
 		if parseErr != nil {
 			walk.MsgBox(dlg, "称重时间格式错误", parseErr.Error(), walk.MsgBoxIconWarning)
@@ -549,13 +559,7 @@ func ShowOutboundWeigh(owner walk.Form, client *api.Client, order api.OutboundOr
 		if walk.MsgBox(dlg, "确认线上称重", fmt.Sprintf("出库单：%s\r\n物料：%d 项\r\n\r\n是否提交？", order.Code, len(materials)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 			return
 		}
-		submitting := true
-		dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
-			if submitting {
-				*canceled = true
-				walk.MsgBox(dlg, "正在提交", "称重请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
-			}
-		})
+		submitting = true
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
@@ -663,7 +667,17 @@ func ShowOutboundDeparture(owner walk.Form, client *api.Client, order api.Outbou
 		walk.MsgBox(owner, "出库窗口错误", err.Error(), walk.MsgBoxIconError)
 		return false
 	}
+	var submitting bool
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if submitting {
+			*canceled = true
+			walk.MsgBox(dlg, "正在提交", "出库发货请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
+		}
+	})
 	submit.Clicked().Attach(func() {
+		if submitting {
+			return
+		}
 		operationTime, parseErr := parseOperationTime(timeEdit.Text())
 		if parseErr != nil {
 			walk.MsgBox(dlg, "出库时间格式错误", parseErr.Error(), walk.MsgBoxIconWarning)
@@ -693,13 +707,7 @@ func ShowOutboundDeparture(owner walk.Form, client *api.Client, order api.Outbou
 		), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 			return
 		}
-		submitting := true
-		dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
-			if submitting {
-				*canceled = true
-				walk.MsgBox(dlg, "正在提交", "出库发货请求正在提交中，请等待服务端响应后再关闭。", walk.MsgBoxIconInformation)
-			}
-		})
+		submitting = true
 		submit.SetEnabled(false)
 		submit.SetText("正在提交，请勿关闭……")
 		guardedGo(func() {
