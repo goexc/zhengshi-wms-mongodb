@@ -28,8 +28,9 @@ $DATE_DASH = Get-Date -Format 'yyyy-MM-dd'
 ## 0. 已核实的生产环境结构
 
 - **SSH**：用户 `root`，使用 Git 自带的 `ssh.exe` / `scp.exe`（加 `-C` 开启压缩可显著加速传输）。
-- **api**：systemd 服务名 `wmsx`，`ExecStart=$API_DIR/wmsx -f etc/main.yaml`，监听本机 `50000` 端口，由 Nginx 在 `1443` 端口反代；日志通过 `journalctl -u wmsx` 查看；历史备份命名为 `wmsx-YYYYMMDD`。
-- **web**：Nginx 在 `443` 端口直接以 `$WEB_DIR` 为 root。**`$WEB_DIR` 根目录内直接存放着域名的 SSL 证书与私钥（`*.key`、`*_bundle.crt`）以及历史备份目录 `old-YYYY-MM-DD/`，严禁整体移动或删除 `$WEB_DIR` 目录本身！** 只能移动前端构建产物（`index.html`、`assets`、`logo.png`、`logo.svg`）。
+- **api**：systemd 服务名 `wmsx`，`ExecStart=$API_DIR/wmsx -f etc/main.yaml`，监听 `50000` 端口，由 Caddy（`caddy.service`，`/etc/caddy/Caddyfile`）在 `1443` 端口反代并自动管理 HTTPS 证书；日志通过 `journalctl -u wmsx`（反代日志 `journalctl -u caddy`）查看；历史备份命名为 `wmsx-YYYYMMDD`。
+- **web**：Caddy 在 `443` 端口直接以 `$WEB_DIR` 为 root（自动 HTTPS 证书，已配置屏蔽敏感后缀 `.key`/`.pem`/`.crt`/`.bak`）。**严禁整体移动或删除 `$WEB_DIR` 目录本身！** 只替换前端构建产物（`index.html`、`assets`、`logo.png`、`logo.svg`）并保留历史备份目录 `old-YYYY-MM-DD/`。
+- **反代配置变更（如有）**：修改 `/etc/caddy/Caddyfile` 前先备份，校验并平滑重载：`caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`。
 
 ## 1. 部署前检查（本地）
 
@@ -74,7 +75,7 @@ ssh -i $KEY $HOST_ "rm -rf ${WEB_DIR}_new_$DATE"
 scp -C -r -i $KEY web/dist "${HOST_}:${WEB_DIR}_new_$DATE"
 ssh -i $KEY $HOST_ "set -e; mkdir -p $WEB_DIR/old-$DATE_DASH; mv $WEB_DIR/index.html $WEB_DIR/assets $WEB_DIR/logo.png $WEB_DIR/logo.svg $WEB_DIR/old-$DATE_DASH/; mv ${WEB_DIR}_new_$DATE/index.html ${WEB_DIR}_new_$DATE/assets ${WEB_DIR}_new_$DATE/logo.png ${WEB_DIR}_new_$DATE/logo.svg $WEB_DIR/; rmdir ${WEB_DIR}_new_$DATE"
 ```
-- 同分区 `mv` 毫秒级完成切换，且保留 `$WEB_DIR` 下的 SSL 证书（`*.key`、`*_bundle.crt`）和历史 `old-*` 备份目录不动。若 `web/public` 新增了其他顶层静态文件，切换列表同步加上。
+- 同分区 `mv` 毫秒级完成切换，保留 `$WEB_DIR` 目录本身和历史 `old-*` 备份目录（及可能残留的任何敏感/证书文件）不动。若 `web/public` 新增了其他顶层静态文件，切换列表同步加上。
 
 ## 4. 发布后验证
 

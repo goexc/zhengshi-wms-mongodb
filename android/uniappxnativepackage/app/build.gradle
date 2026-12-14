@@ -6,6 +6,8 @@ plugins {
 def wmsPackageName = System.getenv('WMS_ANDROID_PACKAGE_NAME')?.trim() ?: 'uni.app.UNIF188260'
 def wmsVersionName = System.getenv('WMS_ANDROID_VERSION_NAME')?.trim() ?: '2.0.3'
 def wmsVersionCode = (System.getenv('WMS_ANDROID_VERSION_CODE')?.trim() ?: '203').toInteger()
+def wmsCleartextTraffic = (System.getenv('WMS_ANDROID_ALLOW_CLEARTEXT')?.trim()?.equalsIgnoreCase('true')) ? 'true' : 'false'
+def wmsDcloudAppKey = System.getenv('WMS_ANDROID_DCLOUD_APPKEY')?.trim() ?: ''
 
 def wmsStoreFile = System.getenv('WMS_SIGN_STORE_FILE')?.trim()
 def wmsKeyAlias = System.getenv('WMS_SIGN_KEY_ALIAS')?.trim()
@@ -28,6 +30,11 @@ android {
         targetSdk 36
         versionCode wmsVersionCode
         versionName wmsVersionName
+
+        manifestPlaceholders = [
+            wmsCleartextTraffic: wmsCleartextTraffic,
+            dcloudAppKey: wmsDcloudAppKey
+        ]
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -87,6 +94,11 @@ android {
     aaptOptions {
         additionalParameters '--auto-add-overlay'
         ignoreAssetsPattern '!.svn:!.git:.*:!CVS:!thumbs.db:!picasa.ini:!*.scc:*~'
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 }
 

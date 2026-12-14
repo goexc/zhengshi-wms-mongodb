@@ -4,9 +4,9 @@ setlocal DisableDelayedExpansion
 set "SCRIPT_DIR=%~dp0"
 
 REM ============================================================================
-REM  双喜 WMS (uni-app x) Android 纯本地离线编译打包入口
-REM  支持：自动生成本地签名证书 / 使用本地已有证书 + 本地离线资源导出与 Gradle 编译
-REM  核心逻辑位于同目录 pack-android.ps1（兼容 Windows PowerShell 5.1+）
+REM  Shuangxi WMS (uni-app x) Android Local Offline APK Packager
+REM  Keep this .bat strictly pure ASCII to avoid Windows cmd.exe chcp 65001
+REM  UTF-8 file-offset parsing bugs; all Chinese UI lives in pack-android.ps1.
 REM ============================================================================
 
 set "WMS_BAT_DOUBLE_CLICKED=0"
@@ -17,6 +17,7 @@ if /i "!_CL!" neq "!_CL:/c ""=!" (endlocal & set "WMS_BAT_DOUBLE_CLICKED=1") els
 set "WMS_NO_PAUSE=0"
 for %%A in (%*) do (
     if /i "%%~A"=="--no-pause" set "WMS_NO_PAUSE=1"
+    if /i "%%~A"=="-NoPause" set "WMS_NO_PAUSE=1"
 )
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%pack-android.ps1" %*
