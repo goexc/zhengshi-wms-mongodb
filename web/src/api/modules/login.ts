@@ -36,5 +36,5 @@ export const getAuthMenuListApi = () => {
 
 // 用户退出登录
 export const logoutApi = () => {
-  return request.post(`/logout`);
+  return request.post(`/auth/logout`);
 };

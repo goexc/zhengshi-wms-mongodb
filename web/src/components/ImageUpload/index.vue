@@ -5,6 +5,7 @@ import {ImageItem, ImagesRequest} from "@/api/image/types.ts";
 import {ElMessage} from "element-plus";
 import type {UploadFile, UploadInstance, UploadRawFile} from 'element-plus';
 import {useUserStore} from "@/store/modules/user.ts";
+import {handleSessionExpired} from "@/utils/authSession.ts";
 
 defineOptions({
   name: 'Upload'
@@ -69,9 +70,13 @@ function finishUpload(file?: UploadFile) {
   if (file) uploads.delete(file.uid)
   emit('uploading', uploads.size > 0)
 }
-function uploadError(_error: Error, file: UploadFile) {
+function uploadError(error: Error & { status?: number }, file: UploadFile) {
   if (disposed || !uploads.has(file.uid)) return
   finishUpload(file)
+  if (error?.status === 401) {
+    handleSessionExpired('登录已过期，请重新登录')
+    return
+  }
   ElMessage.error('附件上传失败，请重试')
 }
 function removeUpload(file: UploadFile) {
@@ -150,6 +155,10 @@ const uploadHeaders = computed(() => ({
 const handleUpload = (res: any, file?: UploadFile) => {
   if (disposed || (file && !uploads.has(file.uid))) return
   finishUpload(file)
+  if (res?.code === 401) {
+    handleSessionExpired(typeof res.msg === 'string' && res.msg.trim() ? res.msg : '登录已失效，请重新登录')
+    return
+  }
   if (res.code === 200 && typeof res.data?.url === 'string' && res.data.url) {
     ElMessage.success(res.msg)
     emit('select', res.data.url)

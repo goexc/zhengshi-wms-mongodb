@@ -289,7 +289,7 @@ onMounted(() => {
         <el-table-column label="客户图片" width="150px" align="center">
           <template #default="{row}">
             <el-image
-                v-if="row.image.endsWith('.svg')"
+                v-if="row.image && row.image.endsWith('.svg')"
                 class="image"
                 fit="contain"
                 :src="`${oss_domain}${row.image}`"
@@ -312,8 +312,8 @@ onMounted(() => {
         <el-table-column label="应收账款" width="250px" align="center">
           <template #default="{row}">
 <!--          <template>-->
-            <el-text class="money" type="danger" size="default">{{ row.receivable_balance.toFixed(4) }}</el-text>
-            <el-text v-if="row.credit_balance > 0" class="money" type="success" size="default">{{ row.credit_balance.toFixed(4) }}</el-text>
+            <el-text class="money" type="danger" size="default">{{ Number(row.receivable_balance ?? 0).toFixed(4) }}</el-text>
+            <el-text v-if="Number(row.credit_balance ?? 0) > 0" class="money" type="success" size="default">{{ Number(row.credit_balance ?? 0).toFixed(4) }}</el-text>
             <el-row>
               <el-text class="money" type="primary" size="small">+应收</el-text>
               <el-text class="money" type="primary" size="small">-结款</el-text>

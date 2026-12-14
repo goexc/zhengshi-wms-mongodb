@@ -36,6 +36,8 @@ const priceStatusOptions = OutboundPriceStatusOptions ?? [
   {label: '已全部定价', value: 'fully_priced'},
 ]
 const receivableTypes = ReceivableOutboundTypes ?? ['销售出库', '样品出库']
+const sumOrderQuantity = (rows?: { quantity?: number }[]) =>
+  NP.strip((rows || []).reduce((acc, material) => NP.plus(acc, material.quantity || 0), 0))
 
 const initOutboundOrdersRequest = () => {
   return <OutboundOrdersRequest>{
@@ -624,7 +626,7 @@ let orderStatus = (status:string) => {
               <td>-</td>
               <td>-</td>
               <td>-</td>
-              <td>{{ item.materials.map(material => material.quantity).reduce((total, value) => total + value, 0) }}</td>
+              <td>{{ sumOrderQuantity(item.materials) }}</td>
               <td>-</td>
               <td>{{ item.total_amount }}</td>
             </tr>

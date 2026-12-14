@@ -56,34 +56,45 @@ export default defineConfig(({mode}: ConfigEnv) => {
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{
-              debugName: 'vendor-packages',
-              name(id) {
-                const normalizedId = id.replace(/\\/g, '/');
-                if (normalizedId.includes('/node_modules/exceljs/')) {
-                  return 'vendor-excel';
-                }
-                if (
-                  normalizedId.includes('/node_modules/element-plus/') ||
-                  normalizedId.includes('/node_modules/@element-plus/')
-                ) {
-                  return 'vendor-ep';
-                }
-                if (
-                  normalizedId.includes('/node_modules/vue/') ||
-                  normalizedId.includes('/node_modules/@vue/') ||
-                  normalizedId.includes('/node_modules/vue-router/') ||
-                  normalizedId.includes('/node_modules/pinia')
-                ) {
-                  return 'vendor-vue';
-                }
-                // Keep shared runtime helpers outside the lazy ExcelJS chunk.
-                if (normalizedId.includes('/node_modules/') || normalizedId.includes('rolldown/runtime')) {
-                  return 'vendor';
-                }
-                return null;
+            groups: [
+              {
+                name: 'vendor-ep-icons',
+                test: /[\\/]@element-plus[\\/]icons-vue[\\/]/,
+                priority: 30,
               },
-            }],
+              {
+                debugName: 'vendor-packages',
+                priority: 10,
+                name(id) {
+                  const normalizedId = id.replace(/\\/g, '/');
+                  if (normalizedId.includes('/node_modules/exceljs/')) {
+                    return 'vendor-excel';
+                  }
+                  if (normalizedId.includes('/node_modules/qrcode/')) {
+                    return 'vendor-qrcode';
+                  }
+                  if (
+                    normalizedId.includes('/node_modules/element-plus/') ||
+                    normalizedId.includes('/node_modules/@element-plus/')
+                  ) {
+                    return 'vendor-ep';
+                  }
+                  if (
+                    normalizedId.includes('/node_modules/vue/') ||
+                    normalizedId.includes('/node_modules/@vue/') ||
+                    normalizedId.includes('/node_modules/vue-router/') ||
+                    normalizedId.includes('/node_modules/pinia')
+                  ) {
+                    return 'vendor-vue';
+                  }
+                  // Keep shared runtime helpers outside the lazy ExcelJS chunk.
+                  if (normalizedId.includes('/node_modules/') || normalizedId.includes('rolldown/runtime')) {
+                    return 'vendor';
+                  }
+                  return null;
+                },
+              },
+            ],
           }
         }
       }

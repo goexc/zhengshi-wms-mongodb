@@ -37,7 +37,8 @@ const initRole = () => {
   }
 }
 
-//添加、修改角色信息
+//列表查询条件与添加、修改角色表单解耦，避免编辑弹窗污染搜索词
+const searchName = ref<string>('')
 const roleForm = ref<RoleRequest>(initRole())
 const roleRef = ref<FormInstance>()
 
@@ -45,7 +46,7 @@ const getRoles = async () => {
   const req = <RolesRequest>({
     page: page.value,
     size: size.value,
-    name: roleForm.value.name,
+    name: searchName.value,
   })
   const res: RolesResponse = await reqRoles(req)
   if (res.code === 200) {
@@ -84,7 +85,7 @@ const getRoleMenus = async (id: string) => {
 const resetMenus = () => {
   page.value = 1
   size.value = 10
-  roleForm.value.name = ''
+  searchName.value = ''
   getRoles()
 }
 
@@ -93,6 +94,7 @@ onMounted(() => {
 })
 
 const handleSizeChange = () => {
+  page.value = 1
   getRoles()
 }
 const handleCurrentChange = () => {
@@ -106,6 +108,7 @@ const title = ref<string>('')
 //添加角色
 const addRole = () => {
   title.value = '添加角色'
+  roleForm.value = initRole()
   visible.value = true
   nextTick(() => {
     roleRef.value?.clearValidate()
@@ -114,8 +117,17 @@ const addRole = () => {
 //修改角色信息
 const editRole = (row: Role) => {
   title.value = '修改角色'
-  Object.assign(roleForm.value, row)
+  roleForm.value = {
+    id: row.id,
+    parent_id: row.parent_id || '',
+    name: row.name,
+    status: row.status,
+    remark: row.remark || '',
+  }
   visible.value = true
+  nextTick(() => {
+    roleRef.value?.clearValidate()
+  })
 }
 //关闭抽屉回调函数
 const close = () => {
@@ -400,7 +412,7 @@ const apisConfirm = async () => {
     <el-card class="form-card" v-auth="'privilege:role:list'">
       <el-form inline class="form" @submit.prevent="() => { page = 1; getRoles() }">
         <el-form-item label="角色名称">
-          <el-input v-model.trim="roleForm.name" clearable placeholder="请输入角色名称"></el-input>
+          <el-input v-model.trim="searchName" clearable placeholder="请输入角色名称"></el-input>
         </el-form-item>
         <el-form-item>
           <perms-button
@@ -531,7 +543,7 @@ const apisConfirm = async () => {
               <el-option label="禁用" value="禁用"></el-option>
             </el-select>
           </el-form-item>
-          <el-form-item v-model.trim="roleForm.remark" label="备注" prop="remark">
+          <el-form-item label="备注" prop="remark">
             <el-input v-model.trim="roleForm.remark" type="textarea" rows="3" maxlength="125" :show-word-limit="true"
                       placeholder="请填写备注"/>
           </el-form-item>

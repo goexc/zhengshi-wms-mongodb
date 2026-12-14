@@ -18,6 +18,7 @@ const form = ref<OutboundOrderPickRequest>({
 })
 
 const formRef = ref()
+const submitting = ref(false)
 const rules = reactive<FormRules>({
   picking_time: [
     {
@@ -32,9 +33,13 @@ const rules = reactive<FormRules>({
       trigger: ['blur', 'change']
     },
     {
-      message: '拣货日期不能超过当前时间',
-      type: "number",
-      max: dayjs().unix(),
+      validator: (_rule, value, callback) => {
+        if (Number(value) > dayjs().unix()) {
+          callback(new Error('拣货日期不能超过当前时间'))
+          return
+        }
+        callback()
+      },
       trigger: ['blur', 'change']
     }
   ]
@@ -42,23 +47,26 @@ const rules = reactive<FormRules>({
 
 //确认拣货
 const pick = async () => {
+  if (submitting.value) return
   //参数校验
-  const valid = await formRef.value?.validate((isValid:boolean) => {
-    if (!isValid) { return; }
-    return
-  })
+  const valid = await formRef.value?.validate().catch(() => false)
 
   if (!valid) {
     return
   }
 
   //确认拣货,发送请求确认
-  const res = await reqPickOutboundOrder({code:form.value.code,picking_time: form.value.picking_time})
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    const res = await reqPickOutboundOrder({code:form.value.code,picking_time: form.value.picking_time})
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -79,8 +87,8 @@ const pick = async () => {
       />
     </el-form-item>
     <el-form-item>
-      <el-button @click="emit('cancel')">取消</el-button>
-      <el-button type="primary" @click="pick">确认</el-button>
+      <el-button :disabled="submitting" @click="emit('cancel')">取消</el-button>
+      <el-button type="primary" :loading="submitting" @click="pick">确认</el-button>
     </el-form-item>
   </el-form>
 </template>

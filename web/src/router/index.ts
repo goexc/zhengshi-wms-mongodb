@@ -3,7 +3,7 @@ import {useUserStore} from "@/store/modules/user.ts";
 import {useAuthStore} from "@/store/modules/auth.ts";
 import {LOGIN_URL, ROUTER_WHITE_LIST} from "@/config";
 import NProgress from "@/config/nprogress";
-import {initDynamicRouter} from "@/router/modules/dynamicRouter.ts";
+import {clearRegisteredDynamicRoutes, initDynamicRouter} from "@/router/modules/dynamicRouter.ts";
 import {errorRouter, staticRouter} from "@/router/modules/staticRouter.ts";
 import {getNavigationTitle} from "@/utils/menu.ts";
 import {registerSessionHandlers} from "@/utils/authSession.ts";
@@ -61,8 +61,11 @@ router.beforeEach(async (to, from) => {
 
   // 6.如果没有菜单列表，就重新请求菜单列表并添加动态路由
   if (!authStore.authMenuListGet.length) {
-    await initDynamicRouter();
-    return {...to, replace: true};
+    const ok = await initDynamicRouter();
+    if (!ok) {
+      return {path: LOGIN_URL, replace: true};
+    }
+    return {path: to.path, query: to.query, hash: to.hash, replace: true};
   }
 
   // 7.存储 routerName 做按钮权限筛选
@@ -76,6 +79,7 @@ router.beforeEach(async (to, from) => {
  * @description 重置路由
  * */
 export const resetRouter = () => {
+  clearRegisteredDynamicRoutes();
   const authStore = useAuthStore();
   authStore.flatMenuListGet.forEach((route) => {
     const {name} = route;

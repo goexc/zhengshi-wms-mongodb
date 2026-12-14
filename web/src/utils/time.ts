@@ -30,3 +30,54 @@ export const DateFormat = (timestamp: number) => {
   const p = toBeijingParts(timestamp);
   return `${p.year}-${p.month}-${p.day}`;
 };
+
+export const beijingNowUnix = (): number => Math.floor(Date.now() / 1000);
+
+export const beijingStartOfDayUnix = (nowMs = Date.now()): number => {
+  const shifted = new Date(nowMs + BEIJING_OFFSET_SECONDS * 1000);
+  const utcMidnightMs = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  return Math.floor(utcMidnightMs / 1000) - BEIJING_OFFSET_SECONDS;
+};
+
+export const beijingEndOfDayUnix = (nowMs = Date.now()): number =>
+  beijingStartOfDayUnix(nowMs) + 86399;
+
+export const beijingStartOfMonthUnix = (nowMs = Date.now()): number => {
+  const shifted = new Date(nowMs + BEIJING_OFFSET_SECONDS * 1000);
+  const utcMonthStartMs = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    1,
+  );
+  return Math.floor(utcMonthStartMs / 1000) - BEIJING_OFFSET_SECONDS;
+};
+
+export const beijingSubtractMonthsStartUnix = (
+  months: number,
+  nowMs = Date.now(),
+): number => {
+  const shifted = new Date(nowMs + BEIJING_OFFSET_SECONDS * 1000);
+  const utcMs = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth() - months,
+    shifted.getUTCDate(),
+  );
+  return Math.floor(utcMs / 1000) - BEIJING_OFFSET_SECONDS;
+};
+
+export const beijingMonthCode = (nowMs = Date.now()): string => {
+  const p = toBeijingParts(Math.floor(nowMs / 1000));
+  return `${p.year}${p.month}`;
+};
+
+export const beijingDateCode = (timestamp: number): string => {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) {
+    return "";
+  }
+  const p = toBeijingParts(timestamp);
+  return `${p.year}${p.month}${p.day}`;
+};

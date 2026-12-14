@@ -50,13 +50,11 @@ export const OutboundPriceStatusOptions = [
 
 //针对供应商的出库单类型
 export const SupplierOutbondReceiptTypes = [
-  '退货出库',//退货出库：客户将产品退回仓库，可能是因为质量问题、不符合订单等原因。
   '退货出库',//退货出库：将不符合要求的原料或半成品退回供应商，可能是因为质量问题或订单变更。
 ]
 
 //物料出库状态
 export const OutboundOrderMaterialStatus = [
-   ' ',
    '未发货',
    '出库中',
    '部分出库',

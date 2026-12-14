@@ -24,20 +24,23 @@ const initBinsForm = () => {
 const bins = ref<WarehouseBin[]>([])
 const binsForm = ref<WarehouseBinsRequest>(initBinsForm())
 const binsTotal = ref<number>(0)
+let requestSeq = 0
 
 //查询货位列表
 const getBins = async () => {
+  const seq = ++requestSeq
   binsForm.value.warehouse_id = props.form.warehouse_id
   binsForm.value.warehouse_zone_id = props.form.warehouse_zone_id
   binsForm.value.warehouse_rack_id = props.form.warehouse_rack_id
-  const res = await reqWarehouseBins(binsForm.value)
+  const res = await reqWarehouseBins({...binsForm.value})
+  if (seq !== requestSeq) return
   if (res.code === 200) {
     bins.value = res.data.list
     binsTotal.value = res.data.total
   } else {
     bins.value = []
     binsTotal.value = 0
-    ElMessage.error(res.msg)
+    if (res.code !== 401) ElMessage.error(res.msg)
   }
 }
 
@@ -45,15 +48,14 @@ onMounted(()=>{
   getBins()
 })
 
-watch(()=>props.form.warehouse_id, () => {
-  props.form.warehouse_bin_id = ''
-  getBins()
-})
-watch(()=>props.form.warehouse_zone_id, () => {
-  console.log('切换库区：', props.form.warehouse_zone_id)
-  props.form.warehouse_bin_id = ''
-  getBins()
-})
+watch(
+  [() => props.form.warehouse_id, () => props.form.warehouse_zone_id, () => props.form.warehouse_rack_id],
+  () => {
+    props.form.warehouse_bin_id = ''
+    binsForm.value.page = 1
+    getBins()
+  },
+)
 </script>
 
 <template>

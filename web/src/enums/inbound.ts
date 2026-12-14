@@ -22,7 +22,6 @@ export const InboundReceiptTypes = [
 ]
 
 export const InboundReceiptMaterialStatus = [
- ' ',
  '未发货',
  // '在途',
  '部分入库',

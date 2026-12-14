@@ -22,18 +22,21 @@ const initZonesForm = () => {
 const zones = ref<Zone[]>([])
 const zonesForm = ref<ZonesRequest>(initZonesForm())
 const zonesTotal = ref<number>(0)
+let requestSeq = 0
 
 //查询库区列表
 const getZones = async () => {
+  const seq = ++requestSeq
   zonesForm.value.warehouse_id = props.form.warehouse_id
-  const res = await reqZones(zonesForm.value)
+  const res = await reqZones({...zonesForm.value})
+  if (seq !== requestSeq) return
   if (res.code === 200) {
     zones.value = res.data.list
     zonesTotal.value = res.data.total
   } else {
     zones.value = []
     zonesTotal.value = 0
-    ElMessage.error(res.msg)
+    if (res.code !== 401) ElMessage.error(res.msg)
   }
 }
 
@@ -43,6 +46,7 @@ onMounted(()=>{
 
 watch(()=>props.form.warehouse_id, () => {
   props.form.warehouse_zone_id = ''
+  zonesForm.value.page = 1
   getZones()
 })
 </script>

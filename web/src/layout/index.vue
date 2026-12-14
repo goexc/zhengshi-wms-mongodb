@@ -7,11 +7,14 @@ import LayoutTabBar from '@/layout/tabbar/index.vue'
 import {useRoute} from "vue-router";
 import useLayoutSettingStore from "@/store/modules/layout";
 import {useAuthStore} from "@/store/modules/auth.ts";
+import {ensureElementPlusIconsRegistered} from "@/plugins/element-plus";
 import {computed} from "vue";
 
 defineOptions({
   name:"Layout"
 })
+
+void ensureElementPlusIconsRegistered();
 
 const authStore = useAuthStore()
 const route = useRoute()

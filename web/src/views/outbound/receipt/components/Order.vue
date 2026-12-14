@@ -52,11 +52,11 @@ const outboundMaterials = ref<OutboundOrderMaterial[]>([])
 
 //删除物料
 const removeMaterial = (idx: number) => {
-  console.log('删除物料：', idx)
   outboundMaterials.value.splice(idx, 1)
   outboundMaterials.value.forEach((item, idx) => {
     item.index = idx + 1
   })
+  computeTotalAmount()
 }
 
 //物料列表
@@ -173,6 +173,7 @@ const popMaterial = async (row: Material) => {
 
   //物料列表重新排序
   await resortMaterialId()
+  computeTotalAmount()
 }
 
 //查询物料价格列表
@@ -572,7 +573,7 @@ onMounted(async () => {
       <el-table-column label="物料图片" width="150px" align="center">
         <template #default="{row}">
           <el-image
-              v-if="row.image.endsWith('.svg')"
+              v-if="row.image && row.image.endsWith('.svg')"
               class="image"
               fit="contain"
               :src="`${oss_domain}${row.image}`"

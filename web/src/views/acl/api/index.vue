@@ -113,10 +113,10 @@ const handleSubmit = async () => {
 //关闭表单
 const handleClose = () => {
   visible.value = false
+  Object.assign(apiForm, initApiForm())
   nextTick(() => {
     formRef.value?.clearValidate()
   })
-  // Object.assign(apiForm, initApiForm())
 }
 </script>
 
@@ -236,7 +236,7 @@ const handleClose = () => {
                 </el-radio-group>
               </el-form-item>
               <el-form-item label="必选" prop="required">
-                <el-radio-group v-model.number="apiForm.required">
+                <el-radio-group v-model="apiForm.required">
                   <el-radio :label="true">是</el-radio>
                   <el-radio :label="false">否</el-radio>
                 </el-radio-group>
@@ -267,7 +267,7 @@ const handleClose = () => {
             </el-col>
           </el-row>
           <el-form-item label="备注">
-            <el-input type="textarea" rows="5" placeholder="请输入备注"></el-input>
+            <el-input v-model.trim="apiForm.remark" type="textarea" rows="5" placeholder="请输入备注"></el-input>
           </el-form-item>
         </el-form>
         <template #footer>

@@ -390,21 +390,25 @@ test('real response interceptor leaves HTTP 200 business conflicts to the remova
   assert.deepEqual(expired, []);
 });
 
-test('real response interceptor triggers session expiration on HTTP 200 business 401 and HTTP 401', async () => {
+test('real response interceptor triggers session expiration on HTTP 200 business 401, JSON Blob 401 and HTTP 401', async () => {
   const messages = [];
   const expired = [];
   const request = createRealRequest(messages, msg => expired.push(msg));
   request.defaults.adapter = async config => ({config, status: 200, statusText: 'OK', headers: {}, data: {code: 401, msg: '登录已失效，请重新登录'}});
-  const response = await request.get('/account/profile');
-  assert.equal(response.code, 401);
+  await assert.rejects(() => request.get('/account/profile'), err => err?.code === 'ERR_CANCELED');
   assert.deepEqual(expired, ['登录已失效，请重新登录']);
+
+  const jsonBlob = new Blob([JSON.stringify({code: 401, msg: '导出会话失效'})], {type: 'application/json'});
+  request.defaults.adapter = async config => ({config, status: 200, statusText: 'OK', headers: {}, data: jsonBlob});
+  await assert.rejects(() => request.get('/material/export', {responseType: 'blob'}), err => err?.code === 'ERR_CANCELED');
+  assert.deepEqual(expired, ['登录已失效，请重新登录', '导出会话失效']);
 
   request.defaults.adapter = async config => Promise.reject({
     config,
     response: {status: 401, data: {msg: 'token expired'}},
   });
   await assert.rejects(() => request.get('/account/profile'));
-  assert.equal(expired.length, 2);
+  assert.equal(expired.length, 3);
 });
 
 for (const [page, apiName] of [['index.vue', 'reqOutboundOrders'], ['index2.vue', 'reqOutboundOrders2']]) {

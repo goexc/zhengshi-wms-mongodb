@@ -26,8 +26,7 @@ export const userRules = reactive<FormRules>({
     },
     {
       min: 6,
-      max: 16,
-      message: "密码长度应为 6 ~ 16 个字符",
+      message: "密码长度不少于 6 个字符",
       trigger: ["blur", "change"],
     },
   ],
@@ -71,9 +70,9 @@ export const userRules = reactive<FormRules>({
   ],
   email: [
     {
-      required: true,
+      required: false,
       type: "email",
-      message: "请填写 Email",
+      message: "请填写正确的 Email",
       trigger: ["blur", "change"],
     },
   ],

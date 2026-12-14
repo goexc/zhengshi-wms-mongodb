@@ -470,7 +470,7 @@ const screenType = (t: boolean) => {
             </el-col>
           </el-row>
           <el-form-item label="备注">
-            <el-input type="textarea" rows="5" placeholder="请输入备注"></el-input>
+            <el-input v-model.trim="menuForm.remark" type="textarea" rows="5" placeholder="请输入备注"></el-input>
           </el-form-item>
         </el-form>
         <template #footer>

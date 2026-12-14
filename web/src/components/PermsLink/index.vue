@@ -1,9 +1,12 @@
 
 <script setup lang="ts">
-import { PropType, ref} from "vue";
-import {Types} from "@/utils/enum";
+import { computed, PropType } from "vue";
+import { Types } from "@/utils/enum";
+import { useAuthStore } from "@/store/modules/auth.ts";
 
-defineProps({
+const authStore = useAuthStore();
+
+const props = defineProps({
   type: {//按钮类型
     type: String as PropType<Types>,
     default: Types.primary,
@@ -19,52 +22,40 @@ defineProps({
   perms: {  // 按钮权限标识，外部使用者传入
     type: String,
     default: null
+  },
+  text: {
+    type: String,
+    default: ''
   }
 })
 
-const label = ref<string>('') //按钮显示文本
-const icon = ref<string>('')
 const emit = defineEmits(['action'])
 const handleClick = () => {
-  // console.log('子组件向父组件传递消息')
   emit('action')
 }
-/*
 
-const hasPerms = (perms:string) => {
-  let res = menuStore.buttons.filter((b)=>b.perms === perms)
-  if(res.length < 1){
-    return false
-  }else{
-    let btn = res.pop() as Menu
-    icon.value = btn.icon
-    label.value = btn.name
-    return true
-  }
-}
-*/
+const matchedButton = computed(() => {
+  if (!props.perms) return null
+  const matches = authStore.authButtonListGet.filter((b) => b.perms === props.perms)
+  return matches.length > 0 ? matches[matches.length - 1] : null
+})
 
+const hasPerms = computed(() => matchedButton.value !== null)
+const resolvedIcon = computed(() => matchedButton.value?.icon || '')
+const resolvedLabel = computed(() => (props.text.length > 0 ? props.text : matchedButton.value?.name || ''))
 </script>
 
 <template>
-  <!-- 带权限按钮 -->
+  <!-- 带权限链接按钮 -->
   <el-link
+      v-if="hasPerms"
       :type="type"
-      :loading="loading"
-      :icon="icon"
+      :disabled="disabled || loading"
+      :icon="resolvedIcon"
       class="link"
       @click="handleClick">
-    {{ label }}
+    {{ resolvedLabel }}
   </el-link>
-<!--  <el-link
-      v-if="hasPerms(perms)"
-      :type="type"
-      :loading="loading"
-      :icon="icon"
-      class="link"
-      @click="handleClick">
-    {{ label }}
-  </el-link>-->
 </template>
 
 <style scoped lang="scss">

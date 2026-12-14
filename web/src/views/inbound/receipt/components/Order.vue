@@ -39,11 +39,11 @@ const inboundMaterials = ref<InboundMaterial[]>([])
 
 //删除物料
 const removeMaterial = (idx: number) => {
-  console.log('删除物料：', idx)
   inboundMaterials.value.splice(idx, 1)
   inboundMaterials.value.forEach((item, idx) => {
     item.index = idx + 1
   })
+  computeTotalAmount()
 }
 
 //物料列表
@@ -70,6 +70,7 @@ const materialsForm = ref<MaterialsRequest>(initMaterialsForm())
 const materials = ref<Material[]>([])
 const total = ref<number>(0)
 const loading = ref<boolean>(false)
+const submitting = ref<boolean>(false)
 
 //获取物料分页
 const getMaterials = async () => {
@@ -150,6 +151,7 @@ const popMaterial = async (row: InboundMaterial) => {
 
   //物料列表重新排序
   await resortMaterialId()
+  computeTotalAmount()
 }
 //查询物料价格列表
 const prices = ref<MaterialPrice[]>([])
@@ -227,22 +229,38 @@ const rules = reactive<FormRules>({
   ]
 })
 
+const handleTypeChange = (nextType: string | number | boolean | undefined) => {
+  const typeStr = String(nextType ?? '')
+  if (!['采购入库', '外协入库'].includes(typeStr)) {
+    receipt.value.supplier_id = ''
+  }
+  if (typeStr !== '退货入库') {
+    receipt.value.customer_id = ''
+  }
+}
+
 //提交表单
 const submit = async () => {
-  const valid = await receiptRef.value?.validate()
+  if (submitting.value) return
+  const valid = await receiptRef.value?.validate().catch(() => false)
   if (!valid) {
     return
   }
 
-  // props.form.materials = inboundMaterials.value
+  computeTotalAmount()
   receipt.value!.materials = inboundMaterials.value
-  //提交数据
-  const res = await reqAddOrUpdateInboundReceipt(receipt.value!)
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+  submitting.value = true
+  try {
+    //提交数据
+    const res = await reqAddOrUpdateInboundReceipt(receipt.value!)
+    if (res.code === 200) {
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -281,7 +299,7 @@ onMounted(async () => {
       />
     </el-form-item>
     <el-form-item label="入库类型" prop="type">
-      <el-radio-group v-model.trim="receipt.type">
+      <el-radio-group v-model.trim="receipt.type" @change="handleTypeChange">
         <el-radio-button v-for="(item, idx) in InboundReceiptTypes" :key="idx" plain :label="item"/>
       </el-radio-group>
     </el-form-item>
@@ -510,7 +528,7 @@ onMounted(async () => {
       <el-table-column label="物料图片" width="150px" align="center">
         <template #default="{row}">
           <el-image
-              v-if="row.image.endsWith('.svg')"
+              v-if="row.image && row.image.endsWith('.svg')"
               class="image"
               fit="contain"
               :src="`${oss_domain}${row.image}`"

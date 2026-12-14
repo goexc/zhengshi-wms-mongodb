@@ -265,33 +265,46 @@ const submitQuote = async () => {
 };
 
 const exportQuote = async () => {
+  if (quoteLoading.value) return;
   let quote = currentQuote.value;
   if (!quote?.id) {
     quote = await saveQuote(true);
   }
   if (!quote?.id) return;
-  const body = await reqExportMaterialQuote({ id: quote.id });
-  const blob =
-    body instanceof Blob
-      ? body
-      : new Blob([body as unknown as string | ArrayBuffer | Blob], {
-          type: "text/csv;charset=utf-8",
-        });
-  if (blob.type.includes("application/json")) {
-    const text = await blob.text();
-    const result = JSON.parse(text);
-    ElMessage.error(result.msg || "导出报价失败");
-    return;
+  quoteLoading.value = true;
+  try {
+    const body = await reqExportMaterialQuote({ id: quote.id });
+    const blob =
+      body instanceof Blob
+        ? body
+        : new Blob([body as unknown as string | ArrayBuffer | Blob], {
+            type: "text/csv;charset=utf-8",
+          });
+    if (blob.type.includes("application/json")) {
+      const text = await blob.text();
+      let errMsg = "导出报价失败";
+      try {
+        const result = JSON.parse(text);
+        if (result?.msg) errMsg = result.msg;
+      } catch {
+        // ignore non-JSON payload
+      }
+      ElMessage.error(errMsg);
+      return;
+    }
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${quote.quote_no || "material-quote"}.csv`;
+    link.click();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  } finally {
+    quoteLoading.value = false;
   }
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${quote.quote_no || "material-quote"}.csv`;
-  link.click();
-  window.URL.revokeObjectURL(url);
 };
 
 const priceQuote = async () => {
+  if (quoteLoading.value) return;
   const quote = currentQuote.value;
   if (!quote?.id) {
     ElMessage.warning("请先保存并提交报价");
@@ -322,23 +335,29 @@ const priceQuote = async () => {
     ElMessage.error("最终定价必须大于0");
     return;
   }
-  const res = await reqPriceMaterialQuote({
-    id: quote.id,
-    final_price: finalPrice,
-    effective_at: dayjs().unix(),
-    remark: quoteForm.value.remark,
-  });
-  if (res.code === 200) {
-    currentQuote.value = res.data;
-    quoteForm.value = toQuoteForm(res.data);
-    ElMessage.success(res.msg);
-    emit("changed");
-  } else {
-    ElMessage.error(res.msg);
+  quoteLoading.value = true;
+  try {
+    const res = await reqPriceMaterialQuote({
+      id: quote.id,
+      final_price: finalPrice,
+      effective_at: dayjs().unix(),
+      remark: quoteForm.value.remark,
+    });
+    if (res.code === 200) {
+      currentQuote.value = res.data;
+      quoteForm.value = toQuoteForm(res.data);
+      ElMessage.success(res.msg);
+      emit("changed");
+    } else {
+      ElMessage.error(res.msg);
+    }
+  } finally {
+    quoteLoading.value = false;
   }
 };
 
 const voidQuote = async () => {
+  if (quoteLoading.value) return;
   const quote = currentQuote.value;
   if (!quote?.id) return;
   const result = await ElMessageBox.confirm(
@@ -351,13 +370,18 @@ const voidQuote = async () => {
     },
   ).catch((reason) => reason);
   if (result !== "confirm") return;
-  const res = await reqVoidMaterialQuote({ id: quote.id });
-  if (res.code === 200) {
-    ElMessage.success(res.msg);
-    visible.value = false;
-    emit("changed");
-  } else {
-    ElMessage.error(res.msg);
+  quoteLoading.value = true;
+  try {
+    const res = await reqVoidMaterialQuote({ id: quote.id });
+    if (res.code === 200) {
+      ElMessage.success(res.msg);
+      visible.value = false;
+      emit("changed");
+    } else {
+      ElMessage.error(res.msg);
+    }
+  } finally {
+    quoteLoading.value = false;
   }
 };
 </script>

@@ -61,6 +61,7 @@ const initEmptyItem = (): AppVersionItem => ({
 });
 
 const loading = ref(false);
+const busyRowIds = ref<Record<string, boolean>>({});
 const query = ref<AppVersionPageRequest>(initQuery());
 const list = ref<AppVersionItem[]>([]);
 const total = ref(0);
@@ -164,6 +165,7 @@ const openDownload = (row: AppVersionItem) => {
 };
 
 const changeStatus = async (row: AppVersionItem, target: AppVersionStatus) => {
+  if (busyRowIds.value[row.id]) return;
   if (target === "published") {
     const summary = [
       `版本：v${row.version_name} (versionCode: ${row.version_code})`,
@@ -203,23 +205,39 @@ const changeStatus = async (row: AppVersionItem, target: AppVersionStatus) => {
     }
   }
 
-  const res = await reqChangeAppVersionStatus({ id: row.id, status: target });
-  if (res.code === 200) {
-    ElMessage.success(res.msg || "状态变更成功");
-    await getList();
-  } else {
-    ElMessage.error(res.msg || "状态变更失败");
+  busyRowIds.value[row.id] = true;
+  try {
+    const res = await reqChangeAppVersionStatus({ id: row.id, status: target });
+    if (res.code === 200) {
+      ElMessage.success(res.msg || "状态变更成功");
+      await getList();
+    } else {
+      ElMessage.error(res.msg || "状态变更失败");
+    }
+  } finally {
+    delete busyRowIds.value[row.id];
   }
 };
 
 const removeRow = async (row: AppVersionItem) => {
-  const res = await reqRemoveAppVersion(row.id);
-  if (res.code === 200) {
-    ElMessage.success(res.msg || "删除成功");
-    await getList();
-  } else {
-    ElMessage.error(res.msg || "删除失败");
+  if (busyRowIds.value[row.id]) return;
+  busyRowIds.value[row.id] = true;
+  try {
+    const res = await reqRemoveAppVersion(row.id);
+    if (res.code === 200) {
+      ElMessage.success(res.msg || "删除成功");
+      await getList();
+    } else {
+      ElMessage.error(res.msg || "删除失败");
+    }
+  } finally {
+    delete busyRowIds.value[row.id];
   }
+};
+
+const handleSizeChange = () => {
+  query.value.page = 1;
+  return getList();
 };
 
 onMounted(getList);
@@ -450,7 +468,7 @@ onMounted(getList);
                 :type="Types.success"
                 :size="Sizes.small"
                 :plain="true"
-                :disabled="row.file_pruned"
+                :disabled="row.file_pruned || !!busyRowIds[row.id]"
                 text="发布上线"
                 @click="changeStatus(row, 'published')"
               />
@@ -460,6 +478,7 @@ onMounted(getList);
                 :type="Types.warning"
                 :size="Sizes.small"
                 :plain="true"
+                :disabled="!!busyRowIds[row.id]"
                 text="紧急下架"
                 @click="changeStatus(row, 'disabled')"
               />
@@ -477,6 +496,7 @@ onMounted(getList);
                       :type="Types.danger"
                       :size="Sizes.small"
                       :plain="true"
+                      :disabled="!!busyRowIds[row.id]"
                       text="删除"
                     />
                   </span>
@@ -494,7 +514,7 @@ onMounted(getList);
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next, jumper"
           :total="total"
-          @size-change="getList"
+          @size-change="handleSizeChange"
           @current-change="getList"
         />
       </div>

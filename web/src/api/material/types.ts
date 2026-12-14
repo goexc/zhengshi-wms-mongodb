@@ -88,8 +88,8 @@ export interface MaterialCategory {
   status: string; //状态：启用、停用
   remark: string; //备注
   creator_name: string; //创建人
-  created_at: string; //
-  updated_at: string; //
+  created_at: number; //
+  updated_at: number; //
   children?: MaterialCategory[]; //
 }
 

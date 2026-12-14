@@ -8,40 +8,45 @@ defineOptions({
   name: "LayoutMenu"
 })
 
+const visibleChildren = (menu: any) =>
+  Array.isArray(menu?.children)
+    ? menu.children.filter((child: any) => !child?.meta?.hidden)
+    : []
+
 </script>
 
 <template>
   <template v-for="(menu) in menus" :key="menu.path">
-    <template v-if="!menu.meta.hidden">
-      <!--  没有子路由  -->
-      <el-menu-item v-if="!menu.children" :index="menu.path">
+    <template v-if="!menu.meta?.hidden">
+      <!--  没有可见子路由  -->
+      <el-menu-item v-if="visibleChildren(menu).length === 0" :index="menu.path">
         <el-icon>
-          <component :is="menu.meta.icon"></component>
+          <component :is="menu.meta?.icon"></component>
         </el-icon>
         <template #title>
           <span>{{ getNavigationTitle(menu) }}</span>
         </template>
       </el-menu-item>
 
-      <!--  只有一个子路由  -->
-      <el-menu-item v-if="menu.children&&menu.children.length===1" :index="menu.children[0].path">
+      <!--  只有一个可见子路由  -->
+      <el-menu-item v-else-if="visibleChildren(menu).length === 1" :index="visibleChildren(menu)[0].path">
         <el-icon>
-          <component :is="menu.children[0].meta.icon"></component>
+          <component :is="visibleChildren(menu)[0].meta?.icon"></component>
         </el-icon>
         <template #title>
-          <span>{{ getNavigationTitle(menu.children[0]) }}</span>
+          <span>{{ getNavigationTitle(visibleChildren(menu)[0]) }}</span>
         </template>
       </el-menu-item>
-      <!--  有多个子路由  -->
-      <el-sub-menu v-if="menu.children&&menu.children.length>1" :index="menu.path">
+      <!--  有多个可见子路由  -->
+      <el-sub-menu v-else :index="menu.path">
         <template #title>
           <el-icon>
-            <component :is="menu.meta.icon"></component>
+            <component :is="menu.meta?.icon"></component>
           </el-icon>
           <span>{{ getNavigationTitle(menu) }}</span>
         </template>
         <!--   递归调用   -->
-        <LayoutMenu :menus="menu.children"></LayoutMenu>
+        <LayoutMenu :menus="visibleChildren(menu)"></LayoutMenu>
       </el-sub-menu>
     </template>
   </template>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import dayjs from "dayjs";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Customer } from "@/api/customer/types.ts";
 import { reqCustomerList } from "@/api/customer";
@@ -17,7 +16,12 @@ import {
   reqNewCustomerMaterials,
   reqRebuildNewCustomerMaterials,
 } from "@/api/material";
-import { DateFormat } from "@/utils/time.ts";
+import {
+  DateFormat,
+  beijingDateCode,
+  beijingEndOfDayUnix,
+  beijingStartOfMonthUnix,
+} from "@/utils/time.ts";
 import MaterialQuoteDialog from "./components/MaterialQuoteDialog.vue";
 import RebuildTaskDialog from "./components/RebuildTaskDialog.vue";
 
@@ -63,8 +67,8 @@ const rebuildSubmitting = ref(false);
 const selectedDelivery = ref<NewCustomerMaterialItem | null>(null);
 const latestRebuildTask = ref<MaterialDeliveryRebuildTask | null>(null);
 const dateRange = ref<string[]>([
-  String(dayjs().startOf("month").unix()),
-  String(dayjs().endOf("day").unix()),
+  String(beijingStartOfMonthUnix()),
+  String(beijingEndOfDayUnix()),
 ]);
 const initSearchForm = (): NewCustomerMaterialRequest => ({
   page: 1,
@@ -80,6 +84,9 @@ const initSearchForm = (): NewCustomerMaterialRequest => ({
 const searchForm = ref<NewCustomerMaterialRequest>(initSearchForm());
 
 let rebuildTaskTimer: ReturnType<typeof setInterval> | null = null;
+let deliveryRequestSeq = 0;
+let rebuildPollInFlight = false;
+let rebuildPollErrorCount = 0;
 
 const isRebuildTaskActive = computed(() => {
   return (
@@ -128,17 +135,24 @@ const getDeliveries = async () => {
     ElMessage.warning("请选择首次交付时间范围");
     return;
   }
+  const seq = ++deliveryRequestSeq;
   loading.value = true;
-  const res = await reqNewCustomerMaterials(searchForm.value);
-  if (res.code === 200) {
-    deliveryList.value = res.data.list;
-    total.value = res.data.total;
-  } else {
-    ElMessage.error(res.msg);
-    deliveryList.value = [];
-    total.value = 0;
+  try {
+    const res = await reqNewCustomerMaterials(searchForm.value);
+    if (disposed || seq !== deliveryRequestSeq) return;
+    if (res.code === 200) {
+      deliveryList.value = res.data.list;
+      total.value = res.data.total;
+    } else {
+      if (res.code !== 401) ElMessage.error(res.msg);
+      deliveryList.value = [];
+      total.value = 0;
+    }
+  } finally {
+    if (!disposed && seq === deliveryRequestSeq) {
+      loading.value = false;
+    }
   }
-  loading.value = false;
 };
 
 const buildExportPayload = (): NewCustomerMaterialExportRequest | null => {
@@ -170,14 +184,15 @@ const buildExportFileName = (payload: NewCustomerMaterialExportRequest) => {
   const customerName =
     customers.value.find((customer) => customer.id === payload.customer_id)
       ?.name || "客户";
-  const start = dayjs.unix(payload.start_time).format("YYYYMMDD");
-  const end = dayjs.unix(payload.end_time).format("YYYYMMDD");
+  const start = beijingDateCode(payload.start_time);
+  const end = beijingDateCode(payload.end_time);
   return `${sanitizeExportFileName(
     customerName,
   )}-新增物料报价-${start}至${end}.csv`;
 };
 
 const exportNewDeliveryQuotes = async () => {
+  if (exportLoading.value) return;
   const payload = buildExportPayload();
   if (!payload) return;
 
@@ -192,8 +207,14 @@ const exportNewDeliveryQuotes = async () => {
           });
     if (blob.type.includes("application/json")) {
       const text = await blob.text();
-      const result = JSON.parse(text);
-      ElMessage.error(result.msg || "导出客户新增物料报价失败");
+      let errMsg = "导出客户新增物料报价失败";
+      try {
+        const result = JSON.parse(text);
+        if (result?.msg) errMsg = result.msg;
+      } catch {
+        // ignore non-JSON payload
+      }
+      ElMessage.error(errMsg);
       return;
     }
     const url = window.URL.createObjectURL(blob);
@@ -201,7 +222,7 @@ const exportNewDeliveryQuotes = async () => {
     link.href = url;
     link.download = buildExportFileName(payload);
     link.click();
-    window.URL.revokeObjectURL(url);
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   } finally {
     exportLoading.value = false;
   }
@@ -209,8 +230,8 @@ const exportNewDeliveryQuotes = async () => {
 
 const resetSearch = () => {
   dateRange.value = [
-    String(dayjs().startOf("month").unix()),
-    String(dayjs().endOf("day").unix()),
+    String(beijingStartOfMonthUnix()),
+    String(beijingEndOfDayUnix()),
   ];
   searchForm.value = initSearchForm();
   deliveryList.value = [];
@@ -246,27 +267,43 @@ const rebuildDeliveries = async () => {
 let disposed = false;
 
 const refreshLatestRebuildTask = async (fromPolling = false) => {
-  if (disposed) return;
+  if (disposed || rebuildPollInFlight) return;
+  rebuildPollInFlight = true;
   const wasActive = isRebuildTaskActive.value;
-  const res = await reqLatestMaterialDeliveryRebuildTask();
-  if (disposed) return;
-  if (res.code === 200) {
-    latestRebuildTask.value = res.data?.id ? res.data : null;
-    if (isRebuildTaskActive.value) {
-      startRebuildTaskPolling();
-      return;
+  try {
+    const res = await reqLatestMaterialDeliveryRebuildTask();
+    if (disposed) return;
+    if (res.code === 200) {
+      rebuildPollErrorCount = 0;
+      latestRebuildTask.value = res.data?.id ? res.data : null;
+      if (isRebuildTaskActive.value) {
+        startRebuildTaskPolling();
+        return;
+      }
+      stopRebuildTaskPolling();
+      if (
+        fromPolling &&
+        wasActive &&
+        latestRebuildTask.value?.status === "success" &&
+        searchForm.value.customer_id
+      ) {
+        await getDeliveries();
+      }
+    } else {
+      rebuildPollErrorCount += 1;
+      if (fromPolling && rebuildPollErrorCount >= 3) {
+        stopRebuildTaskPolling();
+      } else if (!fromPolling && res.code !== 401) {
+        ElMessage.error(res.msg);
+      }
     }
-    stopRebuildTaskPolling();
-    if (
-      fromPolling &&
-      wasActive &&
-      latestRebuildTask.value?.status === "success" &&
-      searchForm.value.customer_id
-    ) {
-      await getDeliveries();
+  } catch {
+    rebuildPollErrorCount += 1;
+    if (fromPolling && rebuildPollErrorCount >= 3) {
+      stopRebuildTaskPolling();
     }
-  } else if (!fromPolling) {
-    ElMessage.error(res.msg);
+  } finally {
+    rebuildPollInFlight = false;
   }
 };
 
@@ -287,7 +324,10 @@ const stopRebuildTaskPolling = () => {
   rebuildTaskTimer = null;
 };
 
-const handleSizeChange = () => getDeliveries();
+const handleSizeChange = () => {
+  searchForm.value.page = 1;
+  return getDeliveries();
+};
 const handleCurrentChange = () => getDeliveries();
 
 const openQuote = (row: NewCustomerMaterialItem) => {

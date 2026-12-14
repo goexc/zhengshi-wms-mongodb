@@ -175,7 +175,7 @@ const inboundType = (text: string) => {
       <el-table-column prop="unit" label="计量单位" width="70px" align="center"/>
       <el-table-column prop="price" label="物料单价" width="80px" align="right">
         <template #default="{row}">
-          <el-text underline type="primary" size="default">{{ row.price.toFixed(3) }}</el-text>
+          <el-text underline type="primary" size="default">{{ Number(row.price ?? 0).toFixed(3) }}</el-text>
         </template>
       </el-table-column>
       <el-table-column prop="quantity" label="入库数量" width="90px" align="right"/>

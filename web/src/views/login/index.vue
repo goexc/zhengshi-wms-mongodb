@@ -78,12 +78,14 @@ const login = async () => {
     let targetPath = HOME_URL
     if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && rawRedirect.toLowerCase() !== LOGIN_URL) {
       const resolved = router.resolve(rawRedirect)
-      const isNotFound = resolved.matched.length === 0 || resolved.matched.some((r) => r.path === '/:pathMatch(.*)*' || r.path === '/404')
+      const isNotFound =
+        resolved.matched.length === 0 ||
+        resolved.matched.some((r) => ['/:pathMatch(.*)*', '/404', '/403', '/500', '/layout'].includes(r.path))
       if (!isNotFound) {
         targetPath = rawRedirect
       }
     }
-    await router.push({ path: targetPath })
+    await router.push(targetPath)
 
     ElNotification({
       type: 'success',

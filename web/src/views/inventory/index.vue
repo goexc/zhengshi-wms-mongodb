@@ -176,7 +176,7 @@ const inboundType = (text: string) => {
       <el-table-column prop="unit" label="计量单位" width="70px" align="center"/>
       <el-table-column prop="price" label="物料单价" width="100px" align="right">
         <template #default="{row}">
-          <el-text underline type="primary" size="default">{{ row.price.toFixed(3) }}</el-text>
+          <el-text underline type="primary" size="default">{{ Number(row.price ?? 0).toFixed(3) }}</el-text>
         </template>
       </el-table-column>
       <el-table-column prop="quantity" label="入库数量" width="90px" align="right"/>
@@ -195,25 +195,25 @@ const inboundType = (text: string) => {
       </el-table-column>
       <el-table-column prop="warehouse_name" label="仓库名称" width="140px">
         <template #default="{row}">
-          <el-text v-if="row.warehouse_name.length>0" size="default">{{ row.warehouse_name }}</el-text>
+          <el-text v-if="row.warehouse_name && row.warehouse_name.length>0" size="default">{{ row.warehouse_name }}</el-text>
           <el-text v-else size="default">/</el-text>
         </template>
       </el-table-column>
       <el-table-column prop="warehouse_zone_name" label="库区名称" width="140px">
         <template #default="{row}">
-          <el-text v-if="row.warehouse_zone_name.length>0" size="default">{{ row.warehouse_zone_name }}</el-text>
+          <el-text v-if="row.warehouse_zone_name && row.warehouse_zone_name.length>0" size="default">{{ row.warehouse_zone_name }}</el-text>
           <el-text v-else size="default">/</el-text>
         </template>
       </el-table-column>
       <el-table-column prop="warehouse_rack_name" label="货架名称" width="140px">
         <template #default="{row}">
-          <el-text v-if="row.warehouse_rack_name.length>0" size="default">{{ row.warehouse_rack_name }}</el-text>
+          <el-text v-if="row.warehouse_rack_name && row.warehouse_rack_name.length>0" size="default">{{ row.warehouse_rack_name }}</el-text>
           <el-text v-else size="default">/</el-text>
         </template>
       </el-table-column>
       <el-table-column prop="warehouse_bin_name" label="货位名称" width="140px">
         <template #default="{row}">
-          <el-text v-if="row.warehouse_bin_name.length>0" size="default">{{ row.warehouse_bin_name }}</el-text>
+          <el-text v-if="row.warehouse_bin_name && row.warehouse_bin_name.length>0" size="default">{{ row.warehouse_bin_name }}</el-text>
           <el-text v-else size="default">/</el-text>
         </template>
       </el-table-column>
@@ -224,7 +224,7 @@ const inboundType = (text: string) => {
       </el-table-column>
       <el-table-column label="库存天数" width="70px" align="center">
         <template #default="{row}">
-          {{ ((dayjs().unix() - row.created_at) / (3600 * 24)).toFixed(1) }}
+          {{ row.created_at > 0 ? Math.max(0, (dayjs().unix() - row.created_at) / (3600 * 24)).toFixed(1) : '-' }}
         </template>
       </el-table-column>
 

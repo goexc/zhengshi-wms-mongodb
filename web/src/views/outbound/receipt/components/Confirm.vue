@@ -53,24 +53,41 @@ const allocatableQuantity = (row: Inventory): number => {
   return Math.max(0, Number((available - frozen - locked).toFixed(3)))
 }
 
+const inventoryLoading = ref(false)
+let inventoryRequestSeq = 0
+
 //查询物料库存
 const getInventorys = async () => {
-  const res: InventoryListResponse = await reqInventoryList(form.value)
-  materialId.value = form.value.material_id
-  if (res.code === 200) {
-    // 已经设置发货数量的库存记录，更新inventorys时必须修改发货数量
-    const inventorys: Inventory[] = materialsInventorys.get(form.value.material_id) || []
-    const inventorys_id = inventorys.map(one => one.id)
-    res.data.forEach(one => {
-      if (inventorys_id.includes(one.id)) {
-        one.shipment_quantity = inventorys.find(item => item.id === one.id)?.shipment_quantity || 0
-      }
+  const targetMaterialId = form.value.material_id
+  const seq = ++inventoryRequestSeq
+  inventoryLoading.value = true
+  try {
+    const res: InventoryListResponse = await reqInventoryList({
+      ...form.value,
+      material_id: targetMaterialId,
     })
+    if (seq !== inventoryRequestSeq) return
+    materialId.value = targetMaterialId
+    if (res.code === 200) {
+      // 已经设置发货数量的库存记录，更新inventorys时必须修改发货数量
+      const inventorys: Inventory[] = materialsInventorys.get(targetMaterialId) || []
+      const inventorys_id = inventorys.map(one => one.id)
+      const list = Array.isArray(res.data) ? res.data : []
+      list.forEach(one => {
+        if (inventorys_id.includes(one.id)) {
+          one.shipment_quantity = inventorys.find(item => item.id === one.id)?.shipment_quantity || 0
+        }
+      })
 
-    materialsInventorys.set(form.value.material_id, res.data)
-  } else {
-    ElMessage.error(res.msg)
-    materialsInventorys.set(form.value.material_id, [])
+      materialsInventorys.set(targetMaterialId, list)
+    } else {
+      ElMessage.error(res.msg)
+      materialsInventorys.set(targetMaterialId, [])
+    }
+  } finally {
+    if (seq === inventoryRequestSeq) {
+      inventoryLoading.value = false
+    }
   }
 }
 
@@ -272,6 +289,7 @@ const submit = async () => {
       <!--  间隔  -->
       <div style="flex: 0.1"></div>
       <el-table
+          v-loading="inventoryLoading"
           border
           stripe
           height="700px"

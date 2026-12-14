@@ -67,6 +67,20 @@ const warehouses = ref<WarehouseTree[]>()
 //计算总金额
 const total_amount = ref<number>(0)
 const submitting = ref(false)
+const getAlreadyReceived = (index: number) => {
+  const row = materials.value[index]
+  const orig = receipt.value.materials?.find((item: InboundMaterial) => item.id === row?.id) || receipt.value.materials?.[index]
+  return Number(orig?.actual_quantity || 0)
+}
+
+const fillRemainingQuantity = (index: number) => {
+  const row = materials.value[index]
+  if (!row || ['作废'].includes(row.status)) return
+  const remaining = NP.minus(Number(row.estimated_quantity || 0), getAlreadyReceived(index))
+  row.actual_quantity = remaining > 0 ? remaining : 0
+  computeTotalAmount(index)
+}
+
 const computeTotalAmount = (index: number=-1) => {
   total_amount.value = materials.value.reduce((total, current) => {
     return NP.plus(total, NP.times(current.price, current.actual_quantity));
@@ -75,14 +89,13 @@ const computeTotalAmount = (index: number=-1) => {
 
   if(index <0 ) return
 
-  //批次入库数量变动时，修改入库状态
-    if(materials.value[index].actual_quantity >=materials.value[index].estimated_quantity){
-      materials.value[index].status = '入库完成'
-    }
-    if(materials.value[index].actual_quantity < materials.value[index].estimated_quantity &&materials.value[index].actual_quantity>0){
-      materials.value[index].status = '部分入库'
-    }
-  if(materials.value[index].actual_quantity===0){
+  //批次入库数量变动时，结合历史已入库数量修改入库状态
+  const cumulative = NP.plus(getAlreadyReceived(index), Number(materials.value[index].actual_quantity || 0))
+  if (materials.value[index].estimated_quantity > 0 && cumulative >= materials.value[index].estimated_quantity) {
+    materials.value[index].status = '入库完成'
+  } else if (cumulative > 0) {
+    materials.value[index].status = '部分入库'
+  } else {
     materials.value[index].status = '未发货'
   }
 }
@@ -329,7 +342,7 @@ const submit = async () => {
             size="default"
             @change="computeTotalAmount($index)"
         />
-        <el-text type="primary" @click="() => { row.actual_quantity = row.estimated_quantity; computeTotalAmount($index) }" size="small">全部</el-text>
+        <el-text type="primary" style="cursor: pointer; margin-left: 6px;" @click="fillRemainingQuantity($index)" size="small">全部剩余</el-text>
         <!--        <el-text type="primary" @click="handleActualQuantityChange(row)" size="small">全部</el-text>-->
       </template>
     </el-table-column>

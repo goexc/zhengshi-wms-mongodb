@@ -4,6 +4,11 @@ export interface loginForm {
   password: string;
 }
 
+export interface ChangePasswordRequest {
+  old_password: string;
+  password: string;
+}
+
 export interface dataType {
   token: string;
 }

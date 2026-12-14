@@ -20,6 +20,7 @@ const emit = defineEmits<{
 const qrLoading = ref(false);
 const qrDataUrl = ref("");
 const qrError = ref("");
+let qrSeq = 0;
 
 const dialogVisible = computed({
   get: () => props.modelValue,
@@ -54,17 +55,19 @@ const dialogTitle = computed(() => {
 });
 
 const generateQr = async () => {
+  const seq = ++qrSeq;
   qrDataUrl.value = "";
   qrError.value = "";
   const url = absoluteDownloadUrl.value;
   if (!url) {
+    qrLoading.value = false;
     qrError.value = "下载地址无效或缺少域名配置，请检查后端 PublicBaseUrl 配置。";
     return;
   }
   qrLoading.value = true;
   try {
     const QRCode = (await import("qrcode")).default;
-    qrDataUrl.value = await QRCode.toDataURL(url, {
+    const dataUrl = await QRCode.toDataURL(url, {
       width: 240,
       margin: 2,
       errorCorrectionLevel: "M",
@@ -73,10 +76,15 @@ const generateQr = async () => {
         light: "#ffffff",
       },
     });
+    if (seq !== qrSeq) return;
+    qrDataUrl.value = dataUrl;
   } catch {
+    if (seq !== qrSeq) return;
     qrError.value = "生成二维码失败，请直接复制下方下载链接使用。";
   } finally {
-    qrLoading.value = false;
+    if (seq === qrSeq) {
+      qrLoading.value = false;
+    }
   }
 };
 
@@ -85,6 +93,11 @@ watch(
   ([visible]) => {
     if (visible && props.item) {
       void generateQr();
+    } else {
+      ++qrSeq;
+      qrLoading.value = false;
+      qrDataUrl.value = "";
+      qrError.value = "";
     }
   },
   { immediate: true },

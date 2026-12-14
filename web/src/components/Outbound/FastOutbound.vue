@@ -1,7 +1,6 @@
 <!-- 极速出库 -->
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import dayjs from "dayjs";
 import NP from "number-precision";
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
@@ -12,7 +11,11 @@ import { reqMaterialPrices, reqMaterials, reqRemoveMaterialPrice } from "@/api/m
 import { OutboundOrderMaterial } from "@/api/outbound/types.ts";
 import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
-import { DateFormat } from "@/utils/time.ts";
+import {
+  DateFormat,
+  beijingMonthCode,
+  beijingStartOfDayUnix,
+} from "@/utils/time.ts";
 import { nameEncrypt } from "@/utils/name_encrypt.ts";
 
 defineOptions({
@@ -23,12 +26,12 @@ const emit = defineEmits(["success"]);
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-const todayStartSeconds = () => dayjs().startOf("day").unix();
+const todayStartSeconds = () => beijingStartOfDayUnix();
 
 const initFastForm = (): FastOutboundRequest => {
   const today = todayStartSeconds();
   return {
-    code: `O-${dayjs().format("YYYYMM")}-`,
+    code: `O-${beijingMonthCode()}-`,
     type: "销售出库",
     customer_id: "",
     departure_time: today,
@@ -65,6 +68,8 @@ const materialsForm = ref<MaterialQueryForm>(initMaterialsForm());
 const materials = ref<Material[]>([]);
 const materialsTotal = ref(0);
 const materialsLoading = ref(false);
+let materialsRequestSeq = 0;
+let priceRequestSeq = 0;
 const prices = ref<MaterialPrice[]>([]);
 const ossDomain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string);
 
@@ -105,16 +110,23 @@ const resetMaterials = async () => {
 };
 
 const getMaterials = async () => {
+  const seq = ++materialsRequestSeq;
   materialsLoading.value = true;
-  const res = await reqMaterials(materialsForm.value);
-  materialsLoading.value = false;
-  if (res.code === 200) {
-    materials.value = res.data.list;
-    materialsTotal.value = res.data.total;
-  } else {
-    materials.value = [];
-    materialsTotal.value = 0;
-    ElMessage.error(res.msg);
+  try {
+    const res = await reqMaterials(materialsForm.value);
+    if (seq !== materialsRequestSeq) return;
+    if (res.code === 200) {
+      materials.value = res.data.list;
+      materialsTotal.value = res.data.total;
+    } else {
+      materials.value = [];
+      materialsTotal.value = 0;
+      if (res.code !== 401) ElMessage.error(res.msg);
+    }
+  } finally {
+    if (seq === materialsRequestSeq) {
+      materialsLoading.value = false;
+    }
   }
 };
 
@@ -163,11 +175,13 @@ const getPrices = async (materialId: string) => {
     return;
   }
 
+  const seq = ++priceRequestSeq;
   prices.value = [];
   const res = await reqMaterialPrices(materialId, fastForm.customer_id);
+  if (seq !== priceRequestSeq) return;
   if (res.code === 200) {
     prices.value = (res.data || []).sort((a: MaterialPrice, b: MaterialPrice) => a.since - b.since);
-  } else {
+  } else if (res.code !== 401) {
     ElMessage.error(res.msg);
   }
 };
@@ -432,7 +446,7 @@ const submit = async () => {
               v-model.trim="row.quantity"
               :controls="false"
               :precision="3"
-              :min="1"
+              :min="0.001"
               :step="1"
               size="default"
           />

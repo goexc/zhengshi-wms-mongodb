@@ -26,9 +26,12 @@ export const useAuthStore = defineStore("zs-auth", {
   actions: {
     // Get AuthMenuList
     async getAuthMenuList() {
-      const { data } = await getAuthMenuListApi();
-      this.authMenuList = prepareNavigationMenus(data.menus);
-      this.authButtonList = data.buttons;
+      const res: any = await getAuthMenuListApi();
+      if (!res || (typeof res.code === "number" && res.code !== 200) || !res.data) {
+        throw new Error(res?.msg || "获取菜单权限失败");
+      }
+      this.authMenuList = prepareNavigationMenus(res.data.menus ?? []);
+      this.authButtonList = res.data.buttons ?? [];
     },
     // Set RouteName
     async setRouteName(name: string) {

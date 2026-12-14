@@ -8,6 +8,7 @@ import {reqLogout} from "@/api/user";
 import {ElMessage} from "element-plus";
 import {getNavigationTitle} from "@/utils/menu.ts";
 import {clearLocalSession} from "@/utils/authSession.ts";
+import ChangePasswordDialog from "./components/ChangePasswordDialog.vue";
 
 defineOptions({
   name: "LayoutTabBar"
@@ -42,8 +43,17 @@ const fullscreen = () => {
 
 }
 
+const loggingOut = ref(false)
+const passwordDialogVisible = ref(false)
+
+const openPasswordDialog = () => {
+  passwordDialogVisible.value = true
+}
+
 //退出登录（无论接口成功、401 或网络失败，都确保清理本地会话并退出）
 const logout = async () => {
+  if (loggingOut.value) return
+  loggingOut.value = true
   try {
     const res = await reqLogout()
     if (res.code !== 200 && res.code !== 401) {
@@ -52,6 +62,7 @@ const logout = async () => {
   } catch {
     // 令牌过期或断网时仍允许用户可靠退出
   } finally {
+    loggingOut.value = false
     clearLocalSession()
     await router.replace({ path: '/login' })
   }
@@ -148,11 +159,13 @@ const changeColor = () => {
     </span>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
+            <el-dropdown-item @click="openPasswordDialog">修改密码</el-dropdown-item>
+            <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </div>
+    <ChangePasswordDialog v-model="passwordDialogVisible" />
   </div>
 </template>
 

@@ -20,8 +20,28 @@ request.interceptors.request.use((config) => {
 
 //响应拦截器
 request.interceptors.response.use(
-  (response: AxiosResponse) => {
+  async (response: AxiosResponse) => {
     const payload = response.data;
+    // Blob 响应若返回 JSON 401（例如导出接口），解包检测并触发登出
+    if (
+      typeof Blob !== "undefined" &&
+      payload instanceof Blob &&
+      payload.type.includes("application/json")
+    ) {
+      try {
+        const parsed = JSON.parse(await payload.text());
+        if (parsed && typeof parsed === "object" && parsed.code === 401) {
+          const msg =
+            typeof parsed.msg === "string" && parsed.msg.trim()
+              ? parsed.msg
+              : "登录已失效，请重新登录";
+          handleSessionExpired(msg);
+          return Promise.reject(new axios.CanceledError("SESSION_EXPIRED"));
+        }
+      } catch {
+        // Ignore non-JSON blob payload
+      }
+    }
     // 后端在令牌吊销/账号禁用/版本失效时返回 HTTP 200 + { code: 401 }
     if (payload && typeof payload === "object" && payload.code === 401) {
       const msg =
@@ -29,6 +49,7 @@ request.interceptors.response.use(
           ? payload.msg
           : "登录已失效，请重新登录";
       handleSessionExpired(msg);
+      return Promise.reject(new axios.CanceledError("SESSION_EXPIRED"));
     }
     return payload;
   },

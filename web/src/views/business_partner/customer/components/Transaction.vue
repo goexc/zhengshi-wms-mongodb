@@ -123,7 +123,16 @@ const rules = reactive<FormRules>({
   time: [
     {required: true, message: '必填', trigger: ['blur', 'change']},
     {type: "number", min: 1, message: '请选择交易时间', trigger: ['blur', 'change']},
-    {type: "number", max: dayjs().unix(), message: '交易时间不能超过当前时间', trigger: ['blur', 'change']},
+    {
+      validator: (_rule, value, callback) => {
+        if (Number(value) > dayjs().unix()) {
+          callback(new Error('交易时间不能超过当前时间'))
+          return
+        }
+        callback()
+      },
+      trigger: ['blur', 'change']
+    },
   ],
   transaction_type: [
     {required: true, message: '必填', trigger: ['blur', 'change']},
@@ -188,7 +197,15 @@ const handleAdd = async () => {
 onMounted(() => {
   getTransactions()
 })
-watch(() => props.customer.id, customerID => { form.value.customer_id = customerID; form.value.page = 1; void getTransactions() })
+watch(() => props.customer.id, customerID => {
+  pendingRecord.value = undefined
+  recordWasUncertain = false
+  recordError.value = ''
+  visible.value = false
+  form.value.customer_id = customerID
+  form.value.page = 1
+  void getTransactions()
+})
 onBeforeUnmount(() => { disposed = true; ++loadGeneration })
 
 </script>
@@ -250,23 +267,23 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
     </el-table-column>
     <el-table-column label="交易金额" prop="amount" align="right">
       <template #default="{row}">
-        <el-text size="default" tag="b">￥{{ row.amount.toFixed(4) }}</el-text>
+        <el-text size="default" tag="b">￥{{ Number(row.amount ?? 0).toFixed(4) }}</el-text>
       </template>
     </el-table-column>
     <el-table-column label="备注" prop="remark"/>
     <el-table-column label="附件">
       <template #default="{row}">
         <DocumentAttachments v-if="row.source_type === 'customer_acceptance'" :model-value="transactionAnnex(row.annex)" />
-        <template v-else-if="!!row.annex&&row.annex.length>0">
+        <template v-else-if="transactionAnnex(row.annex).length > 0">
         <el-image
             class="m-t-1 m-x-1"
-            v-for="($annex,$idx) in row.annex.split(',')"
+            v-for="($annex,$idx) in transactionAnnex(row.annex)"
             :key="$idx"
             :src="`${ oss_domain }${$annex}_296x148`"
             :infinite="false"
             :hide-on-click-modal="true"
             :preview-teleported="true"
-            :preview-src-list="row.annex.split(',').map((one:string)=>oss_domain+one+'_1024x1024')"
+            :preview-src-list="transactionAnnex(row.annex).map((one:string)=>oss_domain+one+'_1024x1024')"
             style="width: 296px;height: 148px;"
         ></el-image>
         </template>

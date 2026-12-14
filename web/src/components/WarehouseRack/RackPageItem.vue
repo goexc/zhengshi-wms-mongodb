@@ -23,19 +23,22 @@ const initRacksForm = () => {
 const racks = ref<Rack[]>([])
 const racksForm = ref<RacksRequest>(initRacksForm())
 const racksTotal = ref<number>(0)
+let requestSeq = 0
 
 //查询货架列表
 const getRacks = async () => {
+  const seq = ++requestSeq
   racksForm.value.warehouse_id = props.form.warehouse_id
   racksForm.value.warehouse_zone_id = props.form.warehouse_zone_id
-  const res = await reqRacks(racksForm.value)
+  const res = await reqRacks({...racksForm.value})
+  if (seq !== requestSeq) return
   if (res.code === 200) {
     racks.value = res.data.list
     racksTotal.value = res.data.total
   } else {
     racks.value = []
     racksTotal.value = 0
-    ElMessage.error(res.msg)
+    if (res.code !== 401) ElMessage.error(res.msg)
   }
 }
 
@@ -43,13 +46,9 @@ onMounted(()=>{
   getRacks()
 })
 
-watch(()=>props.form.warehouse_id, () => {
+watch([() => props.form.warehouse_id, () => props.form.warehouse_zone_id], () => {
   props.form.warehouse_rack_id = ''
-  getRacks()
-})
-watch(()=>props.form.warehouse_zone_id, () => {
-  console.log('切换库区：', props.form.warehouse_zone_id)
-  props.form.warehouse_rack_id = ''
+  racksForm.value.page = 1
   getRacks()
 })
 </script>

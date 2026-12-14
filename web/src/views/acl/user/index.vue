@@ -49,6 +49,44 @@ const searchForm = ref<UserRequest>(initUser())
 //添加、修改用户信息
 const userForm = ref<UserRequest>(initUser())
 const userRef = ref<FormInstance>()
+const departmentPath = ref<string[]>([])
+
+// 分配角色专用状态（与新增/编辑表单隔离，避免状态残留导致误覆盖他人账号）
+const initRoleTarget = () => ({
+  id: '',
+  name: '',
+  roles_id: [] as string[],
+})
+const roleTarget = ref(initRoleTarget())
+const roleCheckAll = ref<boolean>(false)
+const roleIndeterminate = ref<boolean>(false)
+
+const findDepartmentPath = (nodes: Department[], targetId: string, trail: string[] = []): string[] => {
+  if (!targetId) return []
+  for (const node of nodes || []) {
+    const nextTrail = [...trail, node.id]
+    if (node.id === targetId) return nextTrail
+    if (node.children && node.children.length > 0) {
+      const found = findDepartmentPath(node.children, targetId, nextTrail)
+      if (found.length > 0) return found
+    }
+  }
+  return []
+}
+
+const syncUserRoleCheckState = () => {
+  const checkedCount = userForm.value.roles_id?.length || 0
+  const totalCount = roles.value.length
+  checkAllRoles.value = totalCount > 0 && checkedCount === totalCount
+  isIndeterminate.value = checkedCount > 0 && checkedCount < totalCount
+}
+
+const syncAssignRoleCheckState = () => {
+  const checkedCount = roleTarget.value.roles_id?.length || 0
+  const totalCount = roles.value.length
+  roleCheckAll.value = totalCount > 0 && checkedCount === totalCount
+  roleIndeterminate.value = checkedCount > 0 && checkedCount < totalCount
+}
 
 const getUsers = async () => {
   const req = <UsersRequest>({
@@ -99,6 +137,10 @@ const title = ref<string>('')
 //添加用户
 const addUser = () => {
   title.value = '添加用户'
+  userForm.value = initUser()
+  departmentPath.value = []
+  checkAllRoles.value = false
+  isIndeterminate.value = false
   visible.value = true
   nextTick(() => {
     userRef.value?.clearValidate()
@@ -107,19 +149,27 @@ const addUser = () => {
 //修改用户信息
 const editUser = (row: User) => {
   title.value = '修改用户'
-  Object.assign(userForm.value, row)
-
-  //角色列表属性
-  isIndeterminate.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length < roles.value.length
-  checkAllRoles.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length === roles.value.length
-
+  userForm.value = {
+    ...initUser(),
+    ...JSON.parse(JSON.stringify(row)),
+    roles_id: Array.isArray(row.roles_id) ? [...row.roles_id] : [],
+    password: '',
+  }
+  departmentPath.value = findDepartmentPath(departments.value, userForm.value.department_id)
+  syncUserRoleCheckState()
   visible.value = true
+  nextTick(() => {
+    userRef.value?.clearValidate()
+  })
 }
 
 //关闭抽屉回调函数
 const close = () => {
   visible.value = false
   userForm.value = initUser()
+  departmentPath.value = []
+  checkAllRoles.value = false
+  isIndeterminate.value = false
 }
 
 //提交
@@ -159,9 +209,12 @@ const departments = ref<Department[]>([])
 const props = ref({label: 'name', value: 'id', checkStrictly: true})
 
 const changeDepartment = (value: CascaderValue) => {
-  if (value && (value as string[]).length > 0) {
-    userForm.value.department_id = (value as string[]).pop() || ''
+  if (Array.isArray(value) && value.length > 0) {
+    const ids = value.map(String)
+    departmentPath.value = ids
+    userForm.value.department_id = ids[ids.length - 1] || ''
   } else {
+    departmentPath.value = []
     userForm.value.department_id = ''
   }
 }
@@ -183,6 +236,8 @@ const getRoles = async () => {
   const res = await reqRoleList(req)
   if (res.code === 200) {
     roles.value = res.data.list
+    syncUserRoleCheckState()
+    syncAssignRoleCheckState()
   }
 }
 
@@ -192,40 +247,57 @@ const rolesVisible = ref<boolean>(false)
 const checkAllRoles = ref<boolean>(false)
 
 const setRoles = (row: User) => {
-  Object.assign(userForm.value, row)
-  //判断isIndeterminate状态
-  isIndeterminate.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length < roles.value.length
-  checkAllRoles.value = userForm.value.roles_id.length > 0 && userForm.value.roles_id.length === roles.value.length
-
+  roleTarget.value = {
+    id: row.id,
+    name: row.name,
+    roles_id: Array.isArray(row.roles_id) ? [...row.roles_id] : [],
+  }
+  syncAssignRoleCheckState()
   rolesVisible.value = true
 }
 const rolesClose = () => {
   rolesVisible.value = false
+  roleTarget.value = initRoleTarget()
+  roleCheckAll.value = false
+  roleIndeterminate.value = false
 }
 
-//角色全选
+//角色全选（新增/编辑抽屉）
 const handleCheckAllChange = (val: boolean) => {
   userForm.value.roles_id = val ? roles.value.map((one) => one.id) : []
   isIndeterminate.value = false
 }
 
-//选择角色
+//选择角色（新增/编辑抽屉）
 const handleCheckedRolesChange = (val: string[]) => {
   const checkedCount = val.length
-  checkAllRoles.value = checkedCount === roles.value.length
+  checkAllRoles.value = roles.value.length > 0 && checkedCount === roles.value.length
   isIndeterminate.value = checkedCount > 0 && checkedCount < roles.value.length
+}
+
+//角色全选（分配角色抽屉）
+const handleAssignCheckAllChange = (val: boolean) => {
+  roleTarget.value.roles_id = val ? roles.value.map((one) => one.id) : []
+  roleIndeterminate.value = false
+}
+
+//选择角色（分配角色抽屉）
+const handleAssignCheckedRolesChange = (val: string[]) => {
+  const checkedCount = val.length
+  roleCheckAll.value = roles.value.length > 0 && checkedCount === roles.value.length
+  roleIndeterminate.value = checkedCount > 0 && checkedCount < roles.value.length
 }
 
 //保存用户角色
 const rolesConfirm = async () => {
-  if (!userForm.value.roles_id || userForm.value.roles_id.length === 0) {
+  if (!roleTarget.value.roles_id || roleTarget.value.roles_id.length === 0) {
     ElMessage({
       type: "warning",
       message: '请选择至少 1 个角色'
     })
     return
   }
-  const req = <UserRolesRequest>({id: userForm.value.id, roles_id: userForm.value.roles_id})
+  const req = <UserRolesRequest>({id: roleTarget.value.id, roles_id: roleTarget.value.roles_id})
   const res: baseResponse = await reqChangeUserRoles(req)
   if (res.code === 200) {
     await getUsers()
@@ -486,6 +558,7 @@ const statusType = (status: string) => {
           </el-form-item>
           <el-form-item label="部门" prop="department_id">
             <el-cascader
+                v-model="departmentPath"
                 :options="departments"
                 :props="props"
                 clearable
@@ -526,21 +599,21 @@ const statusType = (status: string) => {
       <template #default>
         <el-form label-width="80px">
           <el-form-item label="用户账号">
-            <el-input :model-value="userForm.name" disabled/>
+            <el-input :model-value="roleTarget.name" disabled/>
           </el-form-item>
           <el-form-item label="角色列表">
             <el-checkbox
-                v-model.trim="checkAllRoles"
-                :indeterminate="isIndeterminate"
-                @change="handleCheckAllChange"
+                v-model="roleCheckAll"
+                :indeterminate="roleIndeterminate"
+                @change="handleAssignCheckAllChange"
             >
               全选
             </el-checkbox>
           </el-form-item>
           <el-form-item>
             <el-checkbox-group
-                v-model.trim="userForm.roles_id"
-                @change="handleCheckedRolesChange"
+                v-model="roleTarget.roles_id"
+                @change="handleAssignCheckedRolesChange"
             >
               <el-checkbox
                   v-for="(role, index) in roles"

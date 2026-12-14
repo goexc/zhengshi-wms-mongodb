@@ -184,15 +184,24 @@ const handleApkUpload = async (options: UploadRequestOptions) => {
     );
     if (res.code === 200 && res.data) {
       uploadProgress.value = 100;
+      const parsedCode = Number(res.data.parsed_version_code || 0);
+      const parsedName = (res.data.parsed_version_name || "").trim();
+      const parsedPkg = (res.data.parsed_package_name || "").trim();
+
+      // 编辑模式下若上传的 APK versionCode 与当前记录不匹配，直接拦截而不覆写原有效包引用
+      if (!isWindows.value && parsedCode > 0 && isEdit.value && form.value.version_code !== parsedCode) {
+        ElMessage.error(
+          `上传的 APK 实际 versionCode 为 ${parsedCode}，与当前编辑记录（${form.value.version_code}）不一致，已保留原安装包引用`,
+        );
+        return;
+      }
+
       form.value.file_name = res.data.file_name;
       form.value.original_file_name = res.data.original_file_name;
       apkMeta.value = {
         file_size: res.data.file_size,
         sha256: res.data.sha256,
       };
-      const parsedCode = Number(res.data.parsed_version_code || 0);
-      const parsedName = (res.data.parsed_version_name || "").trim();
-      const parsedPkg = (res.data.parsed_package_name || "").trim();
       if (!isWindows.value && parsedCode > 0) {
         parsedApkMeta.value = {
           package_name: parsedPkg,
@@ -205,38 +214,36 @@ const handleApkUpload = async (options: UploadRequestOptions) => {
             form.value.version_name = parsedName;
           }
           syncTitleIfEmpty();
-          formRef.value?.validateField(["version_name", "version_code", "file_name"]);
+          formRef.value?.validateField(["version_name", "version_code", "file_name"]).catch(() => {});
           ElMessage.success(
             `APK 上传完成，已自动解析并回填版本 v${parsedName || "-"} (${parsedCode})`,
-          );
-        } else if (form.value.version_code !== parsedCode) {
-          formRef.value?.validateField("file_name");
-          ElMessage.warning(
-            `注意：上传的 APK 实际 versionCode 为 ${parsedCode}，与当前编辑记录（${form.value.version_code}）不一致，保存将被拒绝`,
           );
         } else {
           if (parsedName && form.value.version_name !== parsedName) {
             form.value.version_name = parsedName;
           }
-          formRef.value?.validateField(["version_name", "file_name"]);
+          formRef.value?.validateField(["version_name", "file_name"]).catch(() => {});
           ElMessage.success(`APK 上传并校验清单（v${parsedName || "-"} / ${parsedCode}）完成`);
         }
       } else {
         parsedApkMeta.value = null;
-        formRef.value?.validateField("file_name");
+        formRef.value?.validateField("file_name").catch(() => {});
         ElMessage.success("安装包上传并计算 SHA-256 完成");
       }
     } else {
       ElMessage.error(res.msg || "安装包上传失败");
     }
   } catch {
-    ElMessage.error("安装包上传请求失败，请检查网络或文件大小限制");
+    // Axios 响应拦截器已统一提示网络/HTTP/401 错误，避免重复弹窗
   } finally {
     uploading.value = false;
   }
 };
 
 const submit = async () => {
+  if (submitting.value) {
+    return;
+  }
   if (uploading.value) {
     ElMessage.warning("安装包正在上传中，请稍候");
     return;
@@ -278,7 +285,7 @@ const submit = async () => {
     <el-form-item label="目标平台">
       <el-radio-group
         v-model="form.platform"
-        :disabled="isEdit"
+        :disabled="isEdit || uploading"
         @change="handlePlatformChange"
       >
         <el-radio-button

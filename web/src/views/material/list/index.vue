@@ -144,7 +144,7 @@ const removeMaterialPrice= async (item:Material, customer_id:string, price:numbe
   const res = await reqRemoveMaterialPrice(item.id,customer_id, price)
   if (res.code === 200){
     ElMessage.success(res.msg)
-    item.prices = item.prices.filter(item=>item.price!==price)
+    item.prices = item.prices.filter(p => !(p.customer_id === customer_id && p.price === price))
   }else{
     ElMessage.error(res.msg)
   }
@@ -248,7 +248,7 @@ onMounted(async () => {
         <el-table-column label="物料图片" width="150px" align="center">
           <template #default="{row}">
             <el-image
-                v-if="row.image.endsWith('.svg')"
+                v-if="row.image && row.image.endsWith('.svg')"
                 class="image"
                 fit="contain"
                 :src="`${oss_domain}${row.image}`"

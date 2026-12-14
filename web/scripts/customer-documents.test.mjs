@@ -141,9 +141,11 @@ test('link existing payment sends that transaction once, and a pending submissio
 
 test('scoped uploads reuse /images form fields, accept documents, enforce size/count, and retain legacy defaults', async () => {
   const imageQueries = [];
+  const expired = [];
   const dependencies = {
     '@/api/image': { reqImages: async query => { imageQueries.push(query); return ok({ total: 0, list: [] }); } },
     '@/store/modules/user.ts': { useUserStore: () => ({ token: 'token' }) },
+    '@/utils/authSession.ts': { handleSessionExpired: msg => expired.push(msg) },
     'element-plus': { ElMessage: { error() {}, success() {}, warning() {} } },
   };
   const view = mount('../src/components/ImageUpload/index.vue', dependencies, { fileMode: true, scope: 'invoice', urls: ['invoice/one.pdf'], limit: 2 });
@@ -272,9 +274,11 @@ test('attachments preserve multiple completions in the same render cycle and enf
 
 test('upload gallery handles failures and stale responses; canceled callbacks cannot add files', async () => {
   const slow = deferred(); let fail = true; const selections = []; const user = vue.reactive({ token: 'first' });
+  const expired = [];
   const view = mount('../src/components/ImageUpload/index.vue', {
     '@/api/image': { reqImages: async query => { if (query.name === 'old') return slow.promise; if (fail) throw new Error('network'); return ok({ total: 1, list: [{ url: 'invoice/new.pdf' }] }); } },
     '@/store/modules/user.ts': { useUserStore: () => user },
+    '@/utils/authSession.ts': { handleSessionExpired: msg => expired.push(msg) },
     'element-plus': { ElMessage: { error() {}, success() {}, warning() {} } },
   }, { fileMode: true, scope: 'invoice', onSelect: path => selections.push(path) });
   await view.state.loadImages(); assert.equal(view.state.loading, false); assert.equal(view.state.images.length, 0);
@@ -284,7 +288,11 @@ test('upload gallery handles failures and stale responses; canceled callbacks ca
   user.token = 'renewed'; assert.equal(view.state.uploadHeaders.Authorization, 'renewed');
   const file = { uid: 42, name: 'proof.pdf', size: 10 };
   view.state.beforeUpload(file); view.state.removeUpload(file); view.state.handleUpload(ok({ url: 'invoice/canceled.pdf' }), file);
-  assert.equal(selections.length, 0); view.unmount();
+  assert.equal(selections.length, 0);
+  const authFile = { uid: 43, name: 'auth.pdf', size: 10 };
+  view.state.beforeUpload(authFile); view.state.handleUpload({ code: 401, msg: '登录已失效' }, authFile);
+  assert.deepEqual(expired, ['登录已失效']);
+  view.unmount();
 });
 
 test('timeout followed by 409 or 401 never unlocks or changes the original financial request', async () => {

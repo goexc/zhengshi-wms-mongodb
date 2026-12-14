@@ -169,12 +169,12 @@ export interface InboundReceivedRecord {
 
 export interface InboundReceiveMaterial {
   id: string; //物料id
-  index: string; //物料顺序
-  price: string; //物料单价
+  index: number; //物料顺序
+  price: number; //物料单价
   name: string; //物料名称：包括型号、材质、规格、表面处理、强度等级等
   model: string; //型号：用于唯一标识和区分不同种类的钢材。
   unit: string; //计量单位
-  actual_quantity: string; //实际入库数量
+  actual_quantity: number; //实际入库数量
   status: string; //物料状态:未发货,部分入库,作废,入库完成
   warehouse_name: string; //仓库名称
   warehouse_zone_name: string; //库区名称

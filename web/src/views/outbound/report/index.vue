@@ -6,17 +6,27 @@ import { OutboundOrderRecord, OutboundOrderSummaryRequest} from "@/api/outbound/
 import {reqOutboundOrderSummary} from "@/api/outbound";
 import {reqCustomerList} from "@/api/customer";
 import {ElMessage} from "element-plus";
-import { DateFormat} from "@/utils/time.ts";
+import {
+  DateFormat,
+  beijingEndOfDayUnix,
+  beijingSubtractMonthsStartUnix,
+} from "@/utils/time.ts";
 import NP from "number-precision";
 import type {Workbook, Worksheet} from "exceljs";
 
 import type {Customer} from "@/api/customer/types.ts";
 
-const form = ref<OutboundOrderSummaryRequest>({customer_id: '', start_date: dayjs().subtract(1, 'month').unix(), end_date: dayjs().unix()})
+const form = ref<OutboundOrderSummaryRequest>({
+  customer_id: '',
+  start_date: beijingSubtractMonthsStartUnix(1),
+  end_date: beijingEndOfDayUnix(),
+})
 const customerName = ref<string>('')
 const searchedForm = ref<OutboundOrderSummaryRequest>({...form.value})
 const searchedCustomerName = ref<string>('')
 const customerNameMap = ref<Map<string, string>>(new Map<string, string>())
+const loading = ref(false)
+let searchSeq = 0
 
 const disabledDate = (time: Date) => {
   return time.getTime() > Date.now()
@@ -53,6 +63,7 @@ const shortcuts = [
 
 //出库列表
 const list = ref<OutboundOrderRecord[]>([])
+const reportTotalQuantity = computed(() => NP.strip(list.value.reduce((total, item) => NP.plus(total, item.quantity || 0), 0)))
 const reportTotalAmount = computed(() => NP.strip(list.value.reduce((total, item) => NP.plus(total, NP.times(item.quantity, item.price)), 0)))
 const sumMaterialQuantity = (rows: OutboundOrderRecord[]) => rows.reduce((total, one) => NP.plus(total, one.quantity), 0)
 const formatLineAmount = (row: OutboundOrderRecord) => NP.times(row.quantity, row.price).toFixed(4)
@@ -314,29 +325,51 @@ const exportByMaterial = async () => {
 //查询
 const handleSearch = async () => {
   const queryForm = {...form.value}
+  if (!queryForm.customer_id) {
+    ElMessage.warning('请选择客户')
+    return
+  }
+  if (!queryForm.start_date || !queryForm.end_date) {
+    ElMessage.warning('请选择起止日期')
+    return
+  }
+  if (queryForm.start_date > queryForm.end_date) {
+    ElMessage.warning('起始日期不能晚于截止日期')
+    return
+  }
+
+  const seq = ++searchSeq
+  loading.value = true
   list.value = []
   materialMap.value = new Map<string, OutboundOrderRecord[]>()
   materials.value = []
 
-  const res = await reqOutboundOrderSummary(queryForm)
-  if (res.code === 200) {
-    searchedForm.value = queryForm
-    searchedCustomerName.value = await resolveCustomerName(queryForm.customer_id)
-    list.value = res.data.sort((a: OutboundOrderRecord, b: OutboundOrderRecord) => (a.model > b.model) ? -1 : 1)
-    list.value.forEach((item: OutboundOrderRecord) => {
-      if (!materialMap.value.has(item.material_id)) {
-        materialMap.value.set(item.material_id, [item])
-      }else{
-        const material = [...materialMap.value.get(item.material_id)! as OutboundOrderRecord[], item].sort((x: OutboundOrderRecord, y: OutboundOrderRecord) => x.receipt_date - y.receipt_date)
-        materialMap.value.set(item.material_id, material)
-      }
-    })
+  try {
+    const res = await reqOutboundOrderSummary(queryForm)
+    if (seq !== searchSeq) return
+    if (res.code === 200) {
+      searchedForm.value = queryForm
+      searchedCustomerName.value = await resolveCustomerName(queryForm.customer_id)
+      if (seq !== searchSeq) return
+      list.value = (res.data || []).sort((a: OutboundOrderRecord, b: OutboundOrderRecord) => (a.model > b.model) ? -1 : 1)
+      list.value.forEach((item: OutboundOrderRecord) => {
+        if (!materialMap.value.has(item.material_id)) {
+          materialMap.value.set(item.material_id, [item])
+        } else {
+          const material = [...materialMap.value.get(item.material_id)! as OutboundOrderRecord[], item].sort((x: OutboundOrderRecord, y: OutboundOrderRecord) => x.receipt_date - y.receipt_date)
+          materialMap.value.set(item.material_id, material)
+        }
+      })
 
-    materials.value = Array.from(materialMap.value.values())
-    console.log('materials:', materials.value)
-  } else {
-    list.value = []
-    ElMessage.error(res.msg)
+      materials.value = Array.from(materialMap.value.values())
+    } else {
+      list.value = []
+      if (res.code !== 401) ElMessage.error(res.msg)
+    }
+  } finally {
+    if (seq === searchSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -391,9 +424,9 @@ const handleSearch = async () => {
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" plain size="default" icon="search" native-type="submit">查询</el-button>
-          <el-button type="success" plain size="default" icon="download" @click="exportByOrder">按单据导出</el-button>
-          <el-button type="success" plain size="default" icon="download" @click="exportByMaterial">按物料导出</el-button>
+          <el-button type="primary" plain size="default" icon="search" :loading="loading" native-type="submit">查询</el-button>
+          <el-button type="success" plain size="default" icon="download" :disabled="loading" @click="exportByOrder">按单据导出</el-button>
+          <el-button type="success" plain size="default" icon="download" :disabled="loading" @click="exportByMaterial">按物料导出</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -401,9 +434,7 @@ const handleSearch = async () => {
       <div class="m-y-2 content-between">
         <div><span class="content-between-data">{{ Array.from(new Set(list.map(item => item.code)))?.length }}</span> 单
         </div>
-        <div><span class="content-between-data">{{
-            list.map(one => one.quantity).reduce((total, value) => total + value, 0)
-          }}</span> 件
+        <div><span class="content-between-data">{{ reportTotalQuantity }}</span> 件
         </div>
         <div><span class="content-between-data">{{ reportTotalAmount }}</span> 元
         </div>

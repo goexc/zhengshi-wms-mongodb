@@ -219,7 +219,7 @@ onMounted(async () => {
         <el-table-column label="货位图片" width="150px" align="center">
           <template #default="{row}">
             <el-image
-                v-if="row.image.endsWith('.svg')"
+                v-if="row.image && row.image.endsWith('.svg')"
                 class="image"
                 fit="contain"
                 :src="`${oss_domain}${row.image}`"

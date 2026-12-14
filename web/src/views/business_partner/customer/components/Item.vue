@@ -14,6 +14,7 @@ const props = defineProps(['customer'])
 
 const form = ref<Customer>(JSON.parse(JSON.stringify(props.customer)))
 const formRef = ref<FormInstance>()
+const submitting = ref(false)
 const emit = defineEmits(['success', 'cancel'])
 
 //图片域名
@@ -29,6 +30,14 @@ const handleRemove = (image: string) => {
 }
 
 const rules = reactive<FormRules>({
+  type: [
+    {
+      required: true,
+      message: '请选择客户类型',
+      type: 'string',
+      trigger: ['blur', 'change'],
+    }
+  ],
   name: [
     {
       required: true,
@@ -40,8 +49,14 @@ const rules = reactive<FormRules>({
   code: [
     {
       required: true,
-      message: '请上传客户编号',
+      message: '请填写客户编号',
       type: 'string',
+      trigger: ['blur', 'change'],
+    },
+    {
+      min: 6,
+      max: 32,
+      message: '客户编号长度需为 6 ~ 32 个字符',
       trigger: ['blur', 'change'],
     }
   ],
@@ -59,6 +74,11 @@ const rules = reactive<FormRules>({
       message: '请填写统一社会信用代码',
       type: 'string',
       trigger: ['blur', 'change'],
+    },
+    {
+      max: 18,
+      message: '统一社会信用代码/身份证号码不超过 18 位',
+      trigger: ['blur', 'change'],
     }
   ],
   manager: [
@@ -74,6 +94,11 @@ const rules = reactive<FormRules>({
       required: true,
       message: '请填写联系方式',
       type: 'string',
+      trigger: ['blur', 'change'],
+    },
+    {
+      pattern: /^1[3-9]\d{9}$/,
+      message: '请填写正确的 11 位手机号码',
       trigger: ['blur', 'change'],
     }
   ],
@@ -115,43 +140,43 @@ const cancel = () => {
 }
 //提交表单
 const submit = async () => {
-
+  if (submitting.value) return
   //1.表单校验
-  const valid = await formRef.value?.validate((valid, fields) => {
-    if (!valid) {
-      console.log('fields:', fields)
-    }
-    return
-  })
+  const valid = await formRef.value?.validate().catch(() => false)
 
   if (!valid) {
     return
   }
 
-  const res = await reqAddOrUpdateCustomer(<CustomerRequest>{
-    id: form.value.id,
-    type: form.value.type,
-    name: form.value.name,
-    code: form.value.code,
-    image: form.value.image,
-    legal_representative: form.value.legal_representative,
-    unified_social_credit_identifier: form.value.unified_social_credit_identifier,
-    manager: form.value.manager,
-    contact: form.value.contact,
-    email: form.value.email,
-    address: form.value.address,
-    remark: form.value.remark,
-    receivable_balance: form.value.id ? 0 : form.value.receivable_balance,
-  })
-
-  if (res.code === 200) {
-    await nextTick(() => {
-      formRef.value?.clearValidate()
+  submitting.value = true
+  try {
+    const res = await reqAddOrUpdateCustomer(<CustomerRequest>{
+      id: form.value.id,
+      type: form.value.type,
+      name: form.value.name,
+      code: form.value.code,
+      image: form.value.image,
+      legal_representative: form.value.legal_representative,
+      unified_social_credit_identifier: form.value.unified_social_credit_identifier,
+      manager: form.value.manager,
+      contact: form.value.contact,
+      email: form.value.email,
+      address: form.value.address,
+      remark: form.value.remark,
+      receivable_balance: form.value.id ? 0 : form.value.receivable_balance,
     })
-    ElMessage.success(res.msg)
-    emit('success')
-  } else {
-    ElMessage.error(res.msg)
+
+    if (res.code === 200) {
+      await nextTick(() => {
+        formRef.value?.clearValidate()
+      })
+      ElMessage.success(res.msg)
+      emit('success')
+    } else {
+      ElMessage.error(res.msg)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -192,7 +217,7 @@ const submit = async () => {
           style="width: 148px;height: 148px;"
       ></el-image>
     </el-form-item>
-    <el-form-item label="客户类型" prop="name">
+    <el-form-item label="客户类型" prop="type">
       <el-select filterable
           v-model.trim="form.type"
           placeholder="请选择客户类型"
@@ -208,7 +233,7 @@ const submit = async () => {
       <el-input v-model.trim="form.code" clearable/>
     </el-form-item>
     <el-form-item label="法定代表人" prop="legal_representative">
-      <el-input v-model.number="form.legal_representative" clearable/>
+      <el-input v-model.trim="form.legal_representative" clearable/>
     </el-form-item>
     <el-form-item v-if="form.type === '个人'" label="身份证号码" prop="unified_social_credit_identifier">
       <el-input v-model.trim="form.unified_social_credit_identifier" clearable/>
@@ -235,8 +260,8 @@ const submit = async () => {
       <el-input v-model.number="form.receivable_balance" clearable/>
     </el-form-item>
     <el-form-item>
-      <el-button plain @click="cancel">取消</el-button>
-      <el-button type="primary" plain @click="submit">提交</el-button>
+      <el-button plain :disabled="submitting" @click="cancel">取消</el-button>
+      <el-button type="primary" plain :loading="submitting" @click="submit">提交</el-button>
     </el-form-item>
   </el-form>
 </template>
