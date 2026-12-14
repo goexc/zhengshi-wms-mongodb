@@ -70,18 +70,14 @@ func (l *RemoveLogic) remove(req *types.InboundReceiptIdRequest) (resp *types.Ba
 		return resp, nil
 	default:
 		l.Errorf("查询入库单[%s]是否存在: %v", req.Id, singleRes.Err())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, singleRes.Err()
 	}
 
 	// 二次防护：若已存在批次收货记录则禁止删除
 	receiveCount, err := l.svcCtx.InboundReceiptReceiveModel.CountDocuments(l.ctx, bson.M{"inbound_receipt_id": id.Hex()})
 	if err != nil {
 		l.Errorf("查询入库单[%s]收货记录: %v", req.Id, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if receiveCount > 0 {
 		resp.Code = http.StatusBadRequest
@@ -92,9 +88,7 @@ func (l *RemoveLogic) remove(req *types.InboundReceiptIdRequest) (resp *types.Ba
 	deleteRes, err := l.svcCtx.InboundReceiptModel.DeleteOne(l.ctx, inboundStateFilter(id, receipt.Status, receipt.RevisionNo))
 	if err != nil {
 		l.Errorf("删除入库单[%s]: %v", req.Id, err)
-		resp.Msg = "服务器内部错误"
-		resp.Code = http.StatusInternalServerError
-		return resp, nil
+		return nil, err
 	}
 	if deleteRes.DeletedCount != 1 {
 		resp.Code = http.StatusConflict

@@ -121,9 +121,7 @@ func (l *DepartureLogic) departure(req *types.OutboundOrderDepartureRequest) (re
 	var materials []model.OutboundOrderMaterial
 	if err = cur.All(l.ctx, &materials); err != nil {
 		l.Errorf("解析出库单[%s]物料列表: %v", orderCode, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	deliveredOrder := order
@@ -153,9 +151,7 @@ func (l *DepartureLogic) departure(req *types.OutboundOrderDepartureRequest) (re
 	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
 		l.Errorf("更新出库单[%s]状态(已出库): %v", orderCode, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if updateRes.MatchedCount != 1 {
 		resp.Code = http.StatusConflict
@@ -165,9 +161,7 @@ func (l *DepartureLogic) departure(req *types.OutboundOrderDepartureRequest) (re
 
 	if err = materialdelivery.SyncCustomerMaterialDeliveries(l.ctx, l.svcCtx, deliveredOrder, materials); err != nil {
 		l.Errorf("维护出库单[%s]客户物料首次交付记录: %v", orderCode, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "维护客户物料首次交付记录失败"
-		return resp, nil
+		return nil, err
 	}
 
 	resp.Code = http.StatusOK

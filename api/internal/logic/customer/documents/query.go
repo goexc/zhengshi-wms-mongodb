@@ -16,6 +16,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 func pagination(page, size int64) (int64, int64, error) {
@@ -145,7 +146,7 @@ func PageAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Custo
 	if err == nil {
 		group := bson.M{"_id": nil, "count": bson.M{"$sum": 1}, "amount": sumEffective("amount_minor"), "pending": sumStatus("amount_minor", "pending"), "redeemed": sumStatus("amount_minor", "redeemed"), "voided": sumStatus("amount_minor", "voided")}
 		group["overdue"] = bson.M{"$sum": bson.M{"$cond": bson.A{bson.M{"$and": bson.A{bson.M{"$eq": bson.A{"$status", "pending"}}, bson.M{"$lt": bson.A{"$due_date", shanghaiToday(time.Now())}}}}, "$amount_minor", 0}}}
-		cur, e := s.CustomerAcceptanceModel.Aggregate(ctx, pagePipeline(filter, group, "received_date", skip, size))
+		cur, e := s.CustomerAcceptanceModel.Aggregate(ctx, pagePipeline(filter, group, "received_date", skip, size), options.Aggregate().SetAllowDiskUse(true))
 		err = e
 		if err == nil {
 			defer cur.Close(ctx)
@@ -185,7 +186,7 @@ func PageInvoice(ctx context.Context, s *svc.ServiceContext, req *types.Customer
 	}
 	if err == nil {
 		group := bson.M{"_id": nil, "count": bson.M{"$sum": 1}, "net": sumEffective("amount_excluding_tax_minor"), "tax": sumEffective("tax_amount_minor"), "total": sumEffective("total_amount_minor"), "voided": sumStatus("total_amount_minor", "voided")}
-		cur, e := s.CustomerInvoiceModel.Aggregate(ctx, pagePipeline(filter, group, "invoice_date", skip, size))
+		cur, e := s.CustomerInvoiceModel.Aggregate(ctx, pagePipeline(filter, group, "invoice_date", skip, size), options.Aggregate().SetAllowDiskUse(true))
 		err = e
 		if err == nil {
 			defer cur.Close(ctx)
@@ -239,11 +240,11 @@ func Payments(ctx context.Context, s *svc.ServiceContext, req *types.CustomerAcc
 	if err == nil {
 		pipeline := mongo.Pipeline{
 			bson.D{{Key: "$match", Value: eligiblePaymentFilter(id.Hex(), major(minor))}},
-			bson.D{{Key: "$lookup", Value: bson.M{"from": "customer_acceptance", "let": bson.M{"payment": bson.M{"$toString": "$_id"}}, "pipeline": bson.A{bson.M{"$match": bson.M{"$expr": bson.M{"$eq": bson.A{"$transaction_id", "$$payment"}}}}, bson.M{"$limit": 1}}, "as": "bindings"}}},
+			bson.D{{Key: "$lookup", Value: bson.M{"from": "customer_acceptance", "let": bson.M{"payment": bson.M{"$toString": "$_id"}}, "pipeline": bson.A{bson.M{"$match": bson.M{"transaction_id": bson.M{"$type": "string", "$gt": ""}, "$expr": bson.M{"$eq": bson.A{"$transaction_id", "$$payment"}}}}, bson.M{"$limit": 1}}, "as": "bindings"}}},
 			bson.D{{Key: "$match", Value: bson.M{"bindings.0": bson.M{"$exists": false}}}},
 			bson.D{{Key: "$facet", Value: bson.M{"list": bson.A{bson.M{"$sort": bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}}}, bson.M{"$skip": skip}, bson.M{"$limit": size}}, "total": bson.A{bson.M{"$count": "count"}}}}},
 		}
-		cur, e := s.CustomerTransactionModel.Aggregate(ctx, pipeline)
+		cur, e := s.CustomerTransactionModel.Aggregate(ctx, pipeline, options.Aggregate().SetAllowDiskUse(true))
 		err = e
 		if err == nil {
 			defer cur.Close(ctx)

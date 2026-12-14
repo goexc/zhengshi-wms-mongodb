@@ -278,10 +278,10 @@ type CompanyRequest struct {
 	Contact                       string `json:"contact" validate:"required,mobile" comment:"联系方式"`                       //联系方式
 	LegalRepresentative           string `json:"legal_representative" validate:"required" comment:"法定代表人"`                //法定代表人
 	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier" validate:"required" comment:"统一社会信用代码"` //统一社会信用代码
-	Email                         string `json:"email" validate:"omitempty,email" comment:"Email"`                        //Email
-	Site                          string `json:"site" validate:"omitempty,url" comment:"企业网址"`                            //企业网址
-	Introduction                  string `json:"introduction" validate:"omitempty" comment:"简介"`                          //简介
-	BusinessScope                 string `json:"business_scope" validate:"omitempty" comment:"经营范围"`                      //经营范围
+	Email                         string `json:"email,optional" validate:"omitempty,email" comment:"Email"`               //Email
+	Site                          string `json:"site,optional" validate:"omitempty,url" comment:"企业网址"`                   //企业网址
+	Introduction                  string `json:"introduction,optional" validate:"omitempty" comment:"简介"`                 //简介
+	BusinessScope                 string `json:"business_scope,optional" validate:"omitempty" comment:"经营范围"`             //经营范围
 }
 
 type CompanyResponse struct {
@@ -443,7 +443,7 @@ type CustomerDocumentPageRequest struct {
 type CustomerDocumentVoidRequest struct {
 	Id             string `json:"id"`
 	Version        int64  `json:"version"`
-	Reason         string `json:"reason"`
+	Reason         string `json:"reason,optional"`
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
@@ -767,9 +767,9 @@ type InboundReceiptReceiveRequest struct {
 	Id            string            `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
 	Code          string            `json:"code,optional" validate:"required" comment:"批次入库编号"`                  //批次入库编号
 	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"批次入库日期"` //批次入库日期
-	CarrierId     string            `json:"carrier_id" validate:"omitempty,mongodb" comment:"承运商"`               //承运商id
-	CarrierCost   float64           `json:"carrier_cost" validate:"omitempty,gte=0" comment:"运费"`                //运费
-	OtherCost     float64           `json:"other_cost" validate:"omitempty,gte=0" comment:"其他费用"`                //其他费用
+	CarrierId     string            `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`      //承运商id
+	CarrierCost   float64           `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`       //运费
+	OtherCost     float64           `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`       //其他费用
 	Materials     []InboundReceived `json:"materials,optional" validate:"omitempty,gt=0,dive" comment:"物料"`      //批次入库物料
 	Remark        string            `json:"remark,optional" validate:"omitempty,lte=128" comment:"备注"`           //备注
 }
@@ -1175,12 +1175,12 @@ type MaterialRequest struct {
 	Name             string  `json:"name,optional" validate:"required" comment:"物料名称"`                 //物料名称
 	Model            string  `json:"model" validate:"required" comment:"型号"`                           //型号：用于唯一标识和区分不同种类的钢材。
 	Image            string  `json:"image,optional" validate:"omitempty" comment:"物料图片"`               //物料图片
-	Material         string  `json:"material" validate:"omitempty" comment:"材质"`                       //材质：碳钢、不锈钢、合金钢等。
-	Specification    string  `json:"specification,optional" validate:"omitempty" commment:"规格"`        //规格：包括长度、宽度、厚度等尺寸信息。
-	SurfaceTreatment string  `json:"surface_treatment" validate:"omitempty" comment:"表面处理"`            //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
-	StrengthGrade    string  `json:"strength_grade" validate:"omitempty" comment:"强度等级"`               //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
+	Material         string  `json:"material,optional" validate:"omitempty" comment:"材质"`              //材质：碳钢、不锈钢、合金钢等。
+	Specification    string  `json:"specification,optional" validate:"omitempty" comment:"规格"`         //规格：包括长度、宽度、厚度等尺寸信息。
+	SurfaceTreatment string  `json:"surface_treatment,optional" validate:"omitempty" comment:"表面处理"`   //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
+	StrengthGrade    string  `json:"strength_grade,optional" validate:"omitempty" comment:"强度等级"`      //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
 	Quantity         float64 `json:"quantity" validate:"gte=0" comment:"安全库存"`                         //安全库存
-	Unit             string  `json:"unit,optional" validate:"omitempty" commment:"计量单位"`               //计量单位
+	Unit             string  `json:"unit,optional" validate:"omitempty" comment:"计量单位"`                //计量单位
 	Remark           string  `json:"remark,optional" validate:"omitempty" comment:"备注"`                //备注
 	Price            float64 `json:"price,optional" validate:"omitempty,gte=0" comment:"单价"`           //单价
 }
@@ -1674,7 +1674,8 @@ type ProfileAvatarRequest struct {
 }
 
 type ProfilePasswordRequest struct {
-	Password string `json:"password,optional" validate:"required,gte=6" comment:"密码"` //用户密码
+	OldPassword string `json:"old_password,optional" validate:"required" comment:"原密码"`  //原密码
+	Password    string `json:"password,optional" validate:"required,gte=6" comment:"密码"` //用户密码
 }
 
 type ProfileRequest struct {
@@ -2009,7 +2010,7 @@ type WarehouseBinRequest struct {
 	WarehouseRackId string  `json:"warehouse_rack_id,optional" validate:"required,mongodb" comment:"货架"` //货架Id
 	Name            string  `json:"name,optional" validate:"required" comment:"货位名称"`                    //货位名称
 	Code            string  `json:"code,optional" validate:"required" comment:"货位编号"`                    //货位编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image           string  `json:"image" validate:"omitempty" comment:"货架图片"`                           // 货架图片
+	Image           string  `json:"image,optional" validate:"omitempty" comment:"货架图片"`                  // 货架图片
 	Capacity        float64 `json:"capacity,optional" validate:"omitempty,gte=0" comment:"货位容量"`         // 货位容量
 	CapacityUnit    string  `json:"capacity_unit,optional" validate:"omitempty" comment:"货位容量单位"`        // 货位容量单位：面积、体积或其他度量单位
 	Manager         string  `json:"manager,optional"`                                                    //负责人

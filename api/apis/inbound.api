@@ -165,9 +165,9 @@ type InboundReceiptReceiveRequest {
     Id string `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
     Code string `json:"code,optional" validate:"required" comment:"批次入库编号"`//批次入库编号
     ReceivingDate int64 `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"批次入库日期"`//批次入库日期
-    CarrierId string `json:"carrier_id" validate:"omitempty,mongodb" comment:"承运商"`//承运商id
-    CarrierCost float64 `json:"carrier_cost" validate:"omitempty,gte=0" comment:"运费"`//运费
-    OtherCost float64 `json:"other_cost" validate:"omitempty,gte=0" comment:"其他费用"`//其他费用
+    CarrierId string `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`//承运商id
+    CarrierCost float64 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`//运费
+    OtherCost float64 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`//其他费用
     Materials []InboundReceived `json:"materials,optional" validate:"omitempty,gt=0,dive" comment:"物料"`//批次入库物料
     Remark string `json:"remark,optional" validate:"omitempty,lte=128" comment:"备注"` //备注
 }

@@ -553,3 +553,72 @@ func TestWindowsPackageUploadAndPlatformPruningIsolation(t *testing.T) {
 		t.Fatalf("windows group should protect latest 2 only, got %+v", protected)
 	}
 }
+
+func TestParseAndroidApkMetaRejectsDuplicateManifestAndStringPoolBomb(t *testing.T) {
+	// 1. Duplicate AndroidManifest.xml entries must be rejected
+	var dupBuf bytes.Buffer
+	zw := zip.NewWriter(&dupBuf)
+	for i := 0; i < 2; i++ {
+		w, err := zw.Create("AndroidManifest.xml")
+		if err != nil {
+			t.Fatalf("create zip entry: %v", err)
+		}
+		_, _ = w.Write([]byte("dummy"))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close zip: %v", err)
+	}
+	dupPath := filepath.Join(t.TempDir(), "dup.apk")
+	if err := os.WriteFile(dupPath, dupBuf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write dup apk: %v", err)
+	}
+	if _, err := ParseAndroidApkMeta(dupPath); err == nil {
+		t.Fatal("expected duplicate AndroidManifest.xml to be rejected")
+	}
+
+	// 2. Oversized stringCount (> maxAXMLStringCount) must be rejected without OOM
+	hugeCount := maxAXMLStringCount + 10
+	headerSize := 28
+	offsetsSize := hugeCount * 4
+	chunkSize := headerSize + offsetsSize + 8
+	chunk := make([]byte, chunkSize)
+	binary.LittleEndian.PutUint16(chunk[0:2], resStringPoolType)
+	binary.LittleEndian.PutUint16(chunk[2:4], uint16(headerSize))
+	binary.LittleEndian.PutUint32(chunk[4:8], uint32(chunkSize))
+	binary.LittleEndian.PutUint32(chunk[8:12], uint32(hugeCount))
+	binary.LittleEndian.PutUint32(chunk[20:24], uint32(headerSize+offsetsSize))
+	if _, err := parseAXMLStringPool(chunk, headerSize); err == nil {
+		t.Fatal("expected string pool exceeding maxAXMLStringCount to be rejected")
+	}
+
+	// 3. Repeated offset reuse decodes the unique string once and stays bounded
+	reuseCount := 5000
+	utf8Str := bytes.Repeat([]byte("A"), 2000)
+	var strData bytes.Buffer
+	// UTF-16 length (2 bytes high-bit encoded for 2000 = 0x07D0 -> 0x87 0xD0)
+	strData.WriteByte(0x80 | byte(len(utf8Str)>>8))
+	strData.WriteByte(byte(len(utf8Str) & 0xff))
+	// UTF-8 byte length (2 bytes)
+	strData.WriteByte(0x80 | byte(len(utf8Str)>>8))
+	strData.WriteByte(byte(len(utf8Str) & 0xff))
+	strData.Write(utf8Str)
+	strData.WriteByte(0)
+
+	reuseOffsetsSize := reuseCount * 4
+	reuseChunk := make([]byte, headerSize+reuseOffsetsSize+strData.Len())
+	binary.LittleEndian.PutUint16(reuseChunk[0:2], resStringPoolType)
+	binary.LittleEndian.PutUint16(reuseChunk[2:4], uint16(headerSize))
+	binary.LittleEndian.PutUint32(reuseChunk[4:8], uint32(len(reuseChunk)))
+	binary.LittleEndian.PutUint32(reuseChunk[8:12], uint32(reuseCount))
+	binary.LittleEndian.PutUint32(reuseChunk[16:20], stringPoolFlagUTF8)
+	binary.LittleEndian.PutUint32(reuseChunk[20:24], uint32(headerSize+reuseOffsetsSize))
+	copy(reuseChunk[headerSize+reuseOffsetsSize:], strData.Bytes())
+
+	pool, err := parseAXMLStringPool(reuseChunk, headerSize)
+	if err != nil {
+		t.Fatalf("expected cached repeated offsets to succeed cleanly, got: %v", err)
+	}
+	if len(pool) != reuseCount || len(pool[0]) != len(utf8Str) || pool[reuseCount-1] != pool[0] {
+		t.Fatalf("unexpected cached pool result: len=%d", len(pool))
+	}
+}

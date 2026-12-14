@@ -90,18 +90,14 @@ func (l *PickLogic) pick(req *types.OutboundOrderPickRequest) (resp *types.BaseR
 	cur, err := l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": strings.TrimSpace(req.Code)})
 	if err != nil {
 		l.Errorf("[Error]查询发货单[%s]物料列表：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	defer cur.Close(l.ctx)
 
 	var materials []model.OutboundOrderMaterial
 	if err = cur.All(l.ctx, &materials); err != nil {
 		l.Errorf("[Error]解析发货单[%s]物料列表：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	//3.批量更新库存锁定数量、可用数量
@@ -126,13 +122,14 @@ func (l *PickLogic) pick(req *types.OutboundOrderPickRequest) (resp *types.BaseR
 	}
 
 	//3.3.2 执行批量更新操作
+	if len(bulkWrites) == 0 {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库单缺少可拣货库存批次"}, nil
+	}
 	bulkOptions := options.BulkWriteOptions{}
 	stockUpdate, err := l.svcCtx.InventoryModel.BulkWrite(l.ctx, bulkWrites, &bulkOptions)
 	if err != nil {
 		l.Errorf("[Error]出库单[%s]拣货批量更新库存：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if stockUpdate.MatchedCount != int64(len(bulkWrites)) {
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "库存或锁定数量已变化，请刷新后重试"}, nil
@@ -150,9 +147,7 @@ func (l *PickLogic) pick(req *types.OutboundOrderPickRequest) (resp *types.BaseR
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
 		l.Errorf("[Error]更新出库单[%s]状态(已拣货)：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if orderUpdate.MatchedCount != 1 {
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库单已变化或已删除，请刷新后重试"}, nil

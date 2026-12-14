@@ -67,10 +67,8 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	var filter = bson.M{"code": receipt.Code}
 	count, err := l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		l.Errorf("[Error]查询出库单[%s]是否冲突:%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		l.Errorf("[Error]查询出库单[%s]是否冲突:%s", receipt.Code, err.Error())
+		return nil, err
 	}
 	if count > 0 {
 		resp.Code = http.StatusBadRequest
@@ -80,9 +78,7 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	referenced, err := materialdelivery.HasOutboundQuoteReference(l.ctx, l.svcCtx, receipt.Code)
 	if err != nil {
 		l.Errorf("查询出库单历史报价引用失败: %s", err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if referenced {
 		resp.Code = http.StatusBadRequest
@@ -100,24 +96,20 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 			resp.Msg = "请选择供应商"
 			return resp, nil
 		}
-		singleRes := l.svcCtx.SupplierModel.FindOne(l.ctx, bson.M{"_id": supplierId})
+		singleRes := l.svcCtx.SupplierModel.FindOne(l.ctx, bson.M{"_id": supplierId, "status": bson.M{"$ne": "删除"}})
 		switch singleRes.Err() {
 		case nil: //供应商存在
 			if e := singleRes.Decode(&supplier); e != nil {
 				l.Errorf("解析供应商[%s]: %v", req.SupplierId, e)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务内部错误"
-				return resp, nil
+				return nil, e
 			}
 		case mongo.ErrNoDocuments: //供应商不存在
 			resp.Code = http.StatusBadRequest
-			resp.Msg = "供应商不存在"
+			resp.Msg = "供应商不存在或已删除"
 			return resp, nil
 		default: //其他错误
 			l.Errorf("查询供应商[%s]是否存在: %v", req.SupplierId, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
+			return nil, singleRes.Err()
 		}
 
 		receipt.SupplierId = supplier.Id.Hex()
@@ -134,31 +126,27 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 			resp.Msg = "请选择客户"
 			return resp, nil
 		}
-		singleRes := l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": customerId})
+		singleRes := l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": customerId, "is_deleted": bson.M{"$ne": true}, "status": bson.M{"$ne": "删除"}})
 		switch singleRes.Err() {
 		case nil: //客户存在
 			if e := singleRes.Decode(&customer); e != nil {
 				l.Errorf("解析客户[%s]: %v", req.CustomerId, e)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务内部错误"
-				return resp, nil
+				return nil, e
 			}
 		case mongo.ErrNoDocuments: //客户不存在
 			resp.Code = http.StatusBadRequest
-			resp.Msg = "客户不存在"
+			resp.Msg = "客户不存在或已删除"
 			return resp, nil
 		default: //其他错误
 			l.Errorf("查询客户[%s]是否存在: %v", req.CustomerId, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
+			return nil, singleRes.Err()
 		}
 
 		receipt.CustomerId = customer.Id.Hex()
 		receipt.CustomerName = customer.Name
 	}
 
-	//4.收集物料ID（去重并校验合法性）
+	//4.收集物料ID（禁止同一出库单重复添加同一物料，防止确认环节无法匹配）
 	var materialsId = make([]primitive.ObjectID, 0, len(req.Materials))
 	seenMaterialIds := make(map[string]struct{}, len(req.Materials))
 	for _, one := range req.Materials {
@@ -170,7 +158,9 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 			return resp, nil
 		}
 		if _, dup := seenMaterialIds[materialId.Hex()]; dup {
-			continue
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "同一出库单不能重复添加相同物料"
+			return resp, nil
 		}
 		seenMaterialIds[materialId.Hex()] = struct{}{}
 		materialsId = append(materialsId, materialId)
@@ -180,18 +170,14 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	cur, err := l.svcCtx.MaterialModel.Find(l.ctx, bson.M{"_id": bson.M{"$in": materialsId}})
 	if err != nil {
 		l.Errorf("[Error]查询物料列表失败：%s", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	defer cur.Close(l.ctx)
 
 	var ms []model.Material
 	if err = cur.All(l.ctx, &ms); err != nil {
 		l.Errorf("[Error]解析物料分页:%s", err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	if len(materialsId) != len(ms) {
@@ -236,19 +222,22 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 
 	_, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &receipt)
 	if err != nil {
-		l.Errorf("[Error]新增出库单[%s]:%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		l.Errorf("[Error]新增出库单[%s]:%s", receipt.Code, err.Error())
+		if mongo.IsDuplicateKeyError(err) {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "出库单号已占用"
+			return resp, nil
+		}
+		return nil, err
 	}
 
 	//5.仓库、库区、货架、货位是否存在
 	var materials = make([]interface{}, 0) //出库单的物料列表
 	for _, one := range req.Materials {
-		//收集物料列表
+		//收集物料列表（使用已 Trim 的单号，确保与主表一致）
 		im := model.OutboundOrderMaterial{
-			OrderCode:     req.Code,
-			MaterialId:    one.MaterialId,
+			OrderCode:     receipt.Code,
+			MaterialId:    strings.TrimSpace(one.MaterialId),
 			Index:         one.Index,
 			Price:         one.Price,
 			Name:          materialsMap[one.MaterialId].Name,
@@ -283,12 +272,10 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 
 			//记录物料单价
 			opts := options.Update().SetUpsert(true) //更新时，不存在就插入
-			_, err = l.svcCtx.MaterialPriceModel.UpdateOne(l.ctx, bson.M{"material": one.MaterialId, "customer_id": customer.Id.Hex(), "price": one.Price}, update, opts)
+			_, err = l.svcCtx.MaterialPriceModel.UpdateOne(l.ctx, bson.M{"material": strings.TrimSpace(one.MaterialId), "customer_id": customer.Id.Hex(), "price": one.Price}, update, opts)
 			if err != nil {
 				l.Errorf("[Error]记录物料价格:%s", err.Error())
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return resp, nil
+				return nil, err
 			}
 		}
 	}
@@ -296,10 +283,8 @@ func (l *AddLogic) add(req *types.OutboundOrderAddRequest) (resp *types.BaseResp
 	//6.存储出库单物料
 	_, err = l.svcCtx.OutboundMaterialModel.InsertMany(l.ctx, materials)
 	if err != nil {
-		l.Errorf("[Error]保存出库单[%s]物料:%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		l.Errorf("[Error]保存出库单[%s]物料:%s", receipt.Code, err.Error())
+		return nil, err
 	}
 
 	resp.Code = http.StatusOK

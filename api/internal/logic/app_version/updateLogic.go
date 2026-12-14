@@ -113,8 +113,9 @@ func (l *UpdateLogic) Update(req *types.AppVersionSaveRequest) (*types.AppVersio
 		}
 		dir, dirErr := ReleaseDir(l.svcCtx)
 		if dirErr != nil {
+			l.Errorf("resolve release dir failed: %v", dirErr)
 			resp.Code = http.StatusInternalServerError
-			resp.Msg = dirErr.Error()
+			resp.Msg = "服务端安装包目录配置异常"
 			return resp, nil
 		}
 		fileSize, shaDigest, inspectErr := InspectPackageFile(dir, existing.Platform, nextFileName)
@@ -155,11 +156,21 @@ func (l *UpdateLogic) Update(req *types.AppVersionSaveRequest) (*types.AppVersio
 		}
 	}
 
-	_, err = l.svcCtx.AppVersionModel.UpdateOne(l.ctx, bson.M{"_id": oid, "deleted_at": 0}, bson.M{"$set": updateFields})
+	updateFilter := bson.M{"_id": oid, "deleted_at": 0}
+	if releasedOldFile != "" {
+		// 替换安装包时原子校验记录仍未处于已发布状态，防 TOCTOU 竞态
+		updateFilter["status"] = bson.M{"$ne": code.AppVersionStatusPublished}
+	}
+	updateRes, err := l.svcCtx.AppVersionModel.UpdateOne(l.ctx, updateFilter, bson.M{"$set": updateFields})
 	if err != nil {
 		l.Errorf("update app version %s failed: %v", req.Id, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "更新版本记录失败"
+		return resp, nil
+	}
+	if updateRes.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "版本状态已变化或已发布，请刷新后重试"
 		return resp, nil
 	}
 

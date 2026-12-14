@@ -13,6 +13,8 @@ import (
 
 const (
 	maxAndroidManifestBytes = 4 << 20 // 4 MiB guard against malformed zip entries
+	maxAXMLStringCount      = 65535   // guard against string offset table amplification
+	maxAXMLDecodedBytes     = 8 << 20 // 8 MiB cumulative unique decoded string budget
 
 	resXMLType             uint16 = 0x0003
 	resStringPoolType      uint16 = 0x0001
@@ -47,10 +49,14 @@ func ParseAndroidApkMeta(apkPath string) (*AndroidApkMeta, error) {
 	defer zr.Close()
 
 	var manifestFile *zip.File
+	manifestCount := 0
 	for _, f := range zr.File {
 		if f.Name == "AndroidManifest.xml" {
+			manifestCount++
+			if manifestCount > 1 {
+				return nil, errors.New("APK 包含重复的 AndroidManifest.xml，已拒绝解析")
+			}
 			manifestFile = f
-			break
 		}
 	}
 	if manifestFile == nil {
@@ -152,7 +158,7 @@ func parseAXMLStringPool(chunk []byte, headerSize int) ([]string, error) {
 	stringsStart := int(binary.LittleEndian.Uint32(chunk[20:24]))
 	isUTF8 := (flags & stringPoolFlagUTF8) != 0
 
-	if stringCount < 0 || stringsStart < headerSize || stringsStart > len(chunk) {
+	if stringCount < 0 || stringCount > maxAXMLStringCount || stringsStart < headerSize || stringsStart > len(chunk) {
 		return nil, errors.New("AndroidManifest.xml 字符串池边界无效")
 	}
 	offsetsEnd := headerSize + stringCount*4
@@ -161,25 +167,36 @@ func parseAXMLStringPool(chunk []byte, headerSize int) ([]string, error) {
 	}
 
 	out := make([]string, stringCount)
+	decodedCache := make(map[int]string)
+	totalDecodedBytes := 0
 	for i := 0; i < stringCount; i++ {
 		rel := int(binary.LittleEndian.Uint32(chunk[headerSize+i*4 : headerSize+i*4+4]))
 		pos := stringsStart + rel
 		if pos < stringsStart || pos >= len(chunk) {
 			return nil, errors.New("AndroidManifest.xml 字符串偏移越界")
 		}
-		if isUTF8 {
-			s, err := decodeAXMLUTF8String(chunk, pos)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = s
-		} else {
-			s, err := decodeAXMLUTF16String(chunk, pos)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = s
+		if cached, ok := decodedCache[pos]; ok {
+			out[i] = cached
+			continue
 		}
+		var (
+			s   string
+			err error
+		)
+		if isUTF8 {
+			s, err = decodeAXMLUTF8String(chunk, pos)
+		} else {
+			s, err = decodeAXMLUTF16String(chunk, pos)
+		}
+		if err != nil {
+			return nil, err
+		}
+		totalDecodedBytes += len(s)
+		if totalDecodedBytes > maxAXMLDecodedBytes {
+			return nil, errors.New("AndroidManifest.xml 字符串池解码体积异常，已拒绝解析")
+		}
+		decodedCache[pos] = s
+		out[i] = s
 	}
 	return out, nil
 }

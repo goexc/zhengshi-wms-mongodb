@@ -40,22 +40,43 @@ func (l *StatusLogic) Status(req *types.PlanStatusRequest) (resp *types.BaseResp
 		resp.Msg = "计划不存在"
 		return resp, nil
 	}
-	var update = bson.M{"$set": bson.M{
-		"status": req.Status,
-	}}
-
-	singleRes := l.svcCtx.PlanModel.FindOneAndUpdate(l.ctx, bson.M{"_id": planId}, &update)
-	switch err = singleRes.Err(); {
-	case err == nil: //计划存在
-	case errors.Is(err, mongo.ErrNoDocuments): //计划不存在
+	var current struct {
+		Status string `bson:"status"`
+	}
+	findErr := l.svcCtx.PlanModel.FindOne(l.ctx, bson.M{"_id": planId}).Decode(&current)
+	switch {
+	case findErr == nil:
+		if current.Status == "已完成" {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "已完成的计划不能再修改状态"
+			return resp, nil
+		}
+	case errors.Is(findErr, mongo.ErrNoDocuments):
 		l.Errorf("[Error]计划[%s]不存在", req.Id)
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "计划不存在"
 		return resp, nil
-	default: //其他错误
-		l.Errorf("[Error]查询并修改计划[%s]状态:%s", req.Id, err.Error())
+	default:
+		l.Errorf("[Error]查询计划[%s]状态:%s", req.Id, findErr.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+
+	var update = bson.M{"$set": bson.M{
+		"status": req.Status,
+	}}
+
+	res, updateErr := l.svcCtx.PlanModel.UpdateOne(l.ctx, bson.M{"_id": planId, "status": bson.M{"$ne": "已完成"}}, &update)
+	if updateErr != nil {
+		l.Errorf("[Error]修改计划[%s]状态:%s", req.Id, updateErr.Error())
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+	if res.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "计划状态已变化或已完成，请刷新后重试"
 		return resp, nil
 	}
 

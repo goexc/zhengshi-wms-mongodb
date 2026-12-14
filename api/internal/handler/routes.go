@@ -63,6 +63,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: account.ChangePasswordHandler(serverCtx),
 			},
 			{
+				// 修改个人密码（兼容 uni-app x 等不支持 PATCH 的客户端）
+				Method:  http.MethodPost,
+				Path:    "/password",
+				Handler: account.ChangePasswordPostHandler(serverCtx),
+			},
+			{
 				// 个人信息
 				Method:  http.MethodGet,
 				Path:    "/profile",
@@ -286,12 +292,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: customer.ListHandler(serverCtx),
 			},
 			{
-				// 重新统计应收账款
-				Method:  http.MethodPost,
-				Path:    "/recount",
-				Handler: customer.RecountHandler(serverCtx),
-			},
-			{
 				// 修改客户状态/删除客户
 				Method:  http.MethodPatch,
 				Path:    "/status",
@@ -300,6 +300,20 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/customer"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 重新统计应收账款
+				Method:  http.MethodPost,
+				Path:    "/recount",
+				Handler: customer.RecountHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/customer"),
+		rest.WithTimeout(120000*time.Millisecond),
 	)
 
 	server.AddRoutes(
@@ -608,12 +622,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: material.NewDeliveryHandler(serverCtx),
 			},
 			{
-				// 导出客户新增物料报价
-				Method:  http.MethodPost,
-				Path:    "/new_delivery/quote/export",
-				Handler: material.ExportNewDeliveryQuoteHandler(serverCtx),
-			},
-			{
 				// 重建客户物料首次交付记录
 				Method:  http.MethodPost,
 				Path:    "/new_delivery/rebuild",
@@ -634,6 +642,20 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/material"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 导出客户新增物料报价
+				Method:  http.MethodPost,
+				Path:    "/new_delivery/quote/export",
+				Handler: material.ExportNewDeliveryQuoteHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/material"),
+		rest.WithTimeout(60000*time.Millisecond),
 	)
 
 	server.AddRoutes(
@@ -822,12 +844,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.ReviseHandler(serverCtx),
 			},
 			{
-				// 出库单汇总
-				Method:  http.MethodGet,
-				Path:    "/summary",
-				Handler: outbound.SummaryHandler(serverCtx),
-			},
-			{
 				// 确认称重
 				Method:  http.MethodPatch,
 				Path:    "/weigh",
@@ -836,6 +852,20 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/outbound"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 出库单汇总
+				Method:  http.MethodGet,
+				Path:    "/summary",
+				Handler: outbound.SummaryHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/outbound"),
+		rest.WithTimeout(60000*time.Millisecond),
 	)
 
 	server.AddRoutes(

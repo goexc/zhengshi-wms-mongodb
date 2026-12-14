@@ -103,9 +103,7 @@ func (l *WeighLogic) weigh(req *types.OutboundOrderWeighRequest) (resp *types.Ba
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), set)
 	if err != nil {
 		l.Errorf("[Error]更新出库单[%s]状态(已称重)：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if orderUpdate.MatchedCount != 1 {
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库单已变化或已删除，请刷新后重试"}, nil
@@ -130,16 +128,16 @@ func (l *WeighLogic) weigh(req *types.OutboundOrderWeighRequest) (resp *types.Ba
 	}
 
 	//3.3.2 执行批量更新操作
-	bulkOptions := options.BulkWriteOptions{}
-	materialUpdate, err := l.svcCtx.OutboundMaterialModel.BulkWrite(l.ctx, bulkWrites, &bulkOptions)
-	if err != nil {
-		l.Errorf("[Error]出库单[%s]称重批量更新：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	if materialUpdate.MatchedCount != int64(len(bulkWrites)) {
-		return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库物料已变化，请刷新后重试"}, nil
+	if len(bulkWrites) > 0 {
+		bulkOptions := options.BulkWriteOptions{}
+		materialUpdate, err := l.svcCtx.OutboundMaterialModel.BulkWrite(l.ctx, bulkWrites, &bulkOptions)
+		if err != nil {
+			l.Errorf("[Error]出库单[%s]称重批量更新：%s", req.Code, err.Error())
+			return nil, err
+		}
+		if materialUpdate.MatchedCount != int64(len(bulkWrites)) {
+			return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库物料已变化，请刷新后重试"}, nil
+		}
 	}
 
 	resp.Code = http.StatusOK

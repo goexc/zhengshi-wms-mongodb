@@ -50,9 +50,7 @@ func (l *RemoveCategoryLogic) RemoveCategory(req *types.MaterialCategoryIdReques
 		childCount, e := l.svcCtx.MaterialCategoryModel.CountDocuments(execCtx, bson.M{"parent_id": catIDHex}, options.Count().SetLimit(1))
 		if e != nil {
 			l.Errorf("校验物料分类[%s]子分类失败: %v", catIDHex, e)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return errCategoryRemoveRejected
+			return e
 		}
 		if childCount > 0 {
 			resp.Code = http.StatusBadRequest
@@ -65,9 +63,7 @@ func (l *RemoveCategoryLogic) RemoveCategory(req *types.MaterialCategoryIdReques
 			matCount, e := l.svcCtx.MaterialModel.CountDocuments(execCtx, bson.M{"category_id": catIDHex}, options.Count().SetLimit(1))
 			if e != nil {
 				l.Errorf("校验物料分类[%s]物料引用失败: %v", catIDHex, e)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return errCategoryRemoveRejected
+				return e
 			}
 			if matCount > 0 {
 				resp.Code = http.StatusBadRequest
@@ -89,9 +85,7 @@ func (l *RemoveCategoryLogic) RemoveCategory(req *types.MaterialCategoryIdReques
 			return errCategoryRemoveRejected
 		default:
 			l.Errorf("删除物料分类[%s]失败: %v", catIDHex, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return errCategoryRemoveRejected
+			return singleRes.Err()
 		}
 	}
 

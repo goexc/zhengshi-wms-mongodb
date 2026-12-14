@@ -36,6 +36,12 @@ func NewUpdateLogic(ctx context.Context, svcCtx *svc.ServiceContext) *UpdateLogi
 var canEditStatus = map[string]string{"待审核": "", "审核不通过": ""}
 
 func (l *UpdateLogic) Update(req *types.InboundReceiptUpdateRequest) (resp *types.BaseResponse, err error) {
+	return runInboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewUpdateLogic(ctx, l.svcCtx).update(req)
+	})
+}
+
+func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
 	receiptId, parseErr := primitive.ObjectIDFromHex(strings.TrimSpace(req.Id))
@@ -157,6 +163,11 @@ func (l *UpdateLogic) Update(req *types.InboundReceiptUpdateRequest) (resp *type
 			resp.Msg = "物料参数错误"
 			return resp, nil
 		}
+		if _, exists := materialIDSet[matHex]; exists {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "同一入库单不能重复添加相同物料"
+			return resp, nil
+		}
 		materialIDSet[matHex] = materialId
 		positionMap[matHex] = one.Position
 
@@ -263,18 +274,13 @@ func (l *UpdateLogic) Update(req *types.InboundReceiptUpdateRequest) (resp *type
 			opts := options.Update().SetUpsert(true)
 			if _, err = l.svcCtx.MaterialPriceModel.UpdateOne(l.ctx, bson.M{"material": matHex, "price": one.Price, "customer_id": ""}, priceUpdate, opts); err != nil {
 				l.Errorf("记录物料价格失败: %v", err)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return resp, nil
+				return nil, err
 			}
 		}
 	}
 
-	if req.TotalAmount > 0 {
-		receipt.TotalAmount = req.TotalAmount
-	} else {
-		receipt.TotalAmount = totalAmount.InexactFloat64()
-	}
+	// 统一由服务端基于明细 decimal 重新核算总金额
+	receipt.TotalAmount = totalAmount.InexactFloat64()
 	if reqType == "退货入库" && receipt.TotalAmount > 0 {
 		receipt.TotalAmount *= -1
 	}
@@ -312,9 +318,7 @@ func (l *UpdateLogic) Update(req *types.InboundReceiptUpdateRequest) (resp *type
 	res, err := l.svcCtx.InboundReceiptModel.UpdateOne(l.ctx, updateFilter, &update)
 	if err != nil {
 		l.Errorf("修改入库单[%s]信息: %v", req.Id, err)
-		resp.Msg = "服务器内部错误"
-		resp.Code = http.StatusInternalServerError
-		return resp, nil
+		return nil, err
 	}
 	if res.MatchedCount != 1 {
 		resp.Code = http.StatusConflict

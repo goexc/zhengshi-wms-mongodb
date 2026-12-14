@@ -82,6 +82,11 @@ func (l *StatusLogic) Status(req *types.WarehouseBinStatusRequest) (resp *types.
 			resp.Msg = "服务器内部错误"
 			return resp, nil
 		}
+		if rack.Status != 10 {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "请先激活货位所属的货架"
+			return resp, nil
+		}
 
 	case mongo.ErrNoDocuments: //货架不存在
 		resp.Code = http.StatusBadRequest

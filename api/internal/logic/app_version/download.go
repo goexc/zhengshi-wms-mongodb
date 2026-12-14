@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -20,12 +22,118 @@ import (
 )
 
 const (
-	DownloadRoutePath      = "/app/version/download"
-	maxConcurrentDownloads = 16
+	DownloadRoutePath           = "/app/version/download"
+	maxConcurrentDownloads      = 16
+	maxConcurrentDownloadsPerIP = 3
+	maxDownloadsPerIPPerMinute  = 20
+	downloadRateWindow          = time.Minute
+	maxTrackedDownloadIPs       = 4096
 )
+
+type ipDownloadBucket struct {
+	active    int
+	windowAt  time.Time
+	windowHit int
+	lastSeen  time.Time
+}
+
+type ipDownloadLimiter struct {
+	mu           sync.Mutex
+	maxActive    int
+	maxPerWindow int
+	window       time.Duration
+	nowFunc      func() time.Time
+	buckets      map[string]*ipDownloadBucket
+}
+
+func newIPDownloadLimiter(maxActive, maxPerWindow int, window time.Duration) *ipDownloadLimiter {
+	return &ipDownloadLimiter{
+		maxActive:    maxActive,
+		maxPerWindow: maxPerWindow,
+		window:       window,
+		nowFunc:      time.Now,
+		buckets:      make(map[string]*ipDownloadBucket),
+	}
+}
+
+func (l *ipDownloadLimiter) acquire(ip string) (func(), bool) {
+	if l == nil {
+		return func() {}, true
+	}
+	key := strings.TrimSpace(ip)
+	if key == "" {
+		key = "unknown"
+	}
+	now := l.nowFunc()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	// 定时清理长时间不活跃的 IP 桶，保证内存上界可控
+	if len(l.buckets) >= maxTrackedDownloadIPs {
+		for k, b := range l.buckets {
+			if b.active <= 0 && now.Sub(b.lastSeen) > l.window*2 {
+				delete(l.buckets, k)
+			}
+		}
+	}
+
+	b, ok := l.buckets[key]
+	if !ok {
+		b = &ipDownloadBucket{windowAt: now}
+		l.buckets[key] = b
+	}
+	b.lastSeen = now
+	if now.Sub(b.windowAt) >= l.window {
+		b.windowAt = now
+		b.windowHit = 0
+	}
+	if b.active >= l.maxActive || b.windowHit >= l.maxPerWindow {
+		return nil, false
+	}
+	b.active++
+	b.windowHit++
+	released := false
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if released {
+			return
+		}
+		released = true
+		if cur, exists := l.buckets[key]; exists {
+			cur.active--
+			if cur.active < 0 {
+				cur.active = 0
+			}
+		}
+	}, true
+}
+
+func extractClientIP(r *http.Request) string {
+	if r == nil {
+		return "unknown"
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if idx := strings.Index(xff, ","); idx >= 0 {
+			xff = xff[:idx]
+		}
+		if ip := strings.TrimSpace(xff); ip != "" {
+			return ip
+		}
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
 
 var (
 	downloadSemaphore = make(chan struct{}, maxConcurrentDownloads)
+	downloadIPLimiter = newIPDownloadLimiter(maxConcurrentDownloadsPerIP, maxDownloadsPerIPPerMinute, downloadRateWindow)
 	onDownloadCounted = defaultIncrementDownloadCount
 )
 
@@ -107,6 +215,14 @@ func DownloadHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
+
+		releaseIP, allowed := downloadIPLimiter.acquire(extractClientIP(r))
+		if !allowed {
+			w.Header().Set("Retry-After", "10")
+			http.Error(w, "download rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		defer releaseIP()
 
 		select {
 		case downloadSemaphore <- struct{}{}:

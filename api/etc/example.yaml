@@ -68,8 +68,19 @@ COS:
 
 # 客户端安装包本地存储配置（目录应独立于程序和证书目录）
 AppRelease:
-  Dir: '/var/www/wmsx_releases/packages'
+  Dir: '/var/www/wmsx_releases/app/android'
   MaxUploadMB: 150
   KeepLatestFiles: 3
   PublicBaseUrl: 'https://wmsx.api.goexc.cn:1443'
   AndroidPackageName: 'uni.app.UNIF188260'
+
+# 可观测性阈值配置（毫秒；可选）
+Observability:
+  SlowQueryMs: 500
+  SlowRequestMs: 1500
+
+# 如需开启 Prometheus 指标采集，取消下面注释并仅监听本机回环地址：
+# Prometheus:
+#   Host: 127.0.0.1
+#   Port: 9091
+#   Path: /metrics

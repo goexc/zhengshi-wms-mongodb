@@ -31,7 +31,7 @@ type CustomerDocumentDetailRequest {
 type CustomerDocumentVoidRequest {
     Id string `json:"id"`
     Version int64 `json:"version"`
-    Reason string `json:"reason"`
+    Reason string `json:"reason,optional"`
     IdempotencyKey string `json:"idempotency_key"`
 }
 

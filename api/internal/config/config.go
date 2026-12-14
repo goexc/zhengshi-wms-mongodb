@@ -48,12 +48,12 @@ type Config struct {
 		Supplier   string
 	}
 	OSS struct {
-		EndPoint        string
-		AccessKeyID     string
-		AccessKeySecret string
-		Bucket          string
-		Domain          string
-	}
+		EndPoint        string `json:",optional"`
+		AccessKeyID     string `json:",optional"`
+		AccessKeySecret string `json:",optional"`
+		Bucket          string `json:",optional"`
+		Domain          string `json:",optional"`
+	} `json:",optional"`
 	COS struct {
 		EndPoint  string
 		SecretID  string
@@ -67,6 +67,10 @@ type Config struct {
 		KeepLatestFiles    int    `json:",default=3"`
 		PublicBaseUrl      string `json:",optional"`
 		AndroidPackageName string `json:",optional"`
+	} `json:",optional"`
+	Observability struct {
+		SlowQueryMs   int64 `json:",default=500"`
+		SlowRequestMs int64 `json:",default=1500"`
 	} `json:",optional"`
 }
 

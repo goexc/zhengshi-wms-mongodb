@@ -63,15 +63,25 @@ func (l *RemoveLogic) Remove(req *types.AppVersionRemoveRequest) (*types.BaseRes
 	uname, _ := l.ctx.Value("name").(string)
 	now := time.Now().Unix()
 
-	if _, err = l.svcCtx.AppVersionModel.UpdateOne(l.ctx, bson.M{"_id": oid, "deleted_at": 0}, bson.M{"$set": bson.M{
-		"deleted_at":   now,
-		"updater_id":   uid,
-		"updater_name": uname,
-		"updated_at":   now,
-	}}); err != nil {
+	delRes, err := l.svcCtx.AppVersionModel.UpdateOne(
+		l.ctx,
+		bson.M{"_id": oid, "deleted_at": 0, "status": bson.M{"$ne": code.AppVersionStatusPublished}},
+		bson.M{"$set": bson.M{
+			"deleted_at":   now,
+			"updater_id":   uid,
+			"updater_name": uname,
+			"updated_at":   now,
+		}},
+	)
+	if err != nil {
 		l.Errorf("soft delete app version %s failed: %v", req.Id, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "删除版本记录失败"
+		return resp, nil
+	}
+	if delRes.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "版本状态已变化或已发布，无法删除，请刷新后重试"
 		return resp, nil
 	}
 

@@ -34,8 +34,8 @@ func NewReceiveLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ReceiveLo
 	}
 }
 
-// 可用的承运商状态
-var carrierStatus = map[string]string{"审核通过": "", "活动": ""}
+// 可用的承运商状态（同时兼容历史数据中的"活动"值）
+var carrierStatus = map[string]string{"活跃": "", "审核通过": "", "活动": ""}
 
 // 允许执行批次收货的入库单状态白名单
 var receivableReceiptStatuses = map[string]struct{}{
@@ -398,9 +398,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 	updateRes, err := l.svcCtx.InboundReceiptModel.UpdateOne(l.ctx, updateFilter, &update)
 	if err != nil {
 		l.Errorf("更新入库单[%s]物料状态: %v", receiptIDHex, err)
-		resp.Msg = "服务器内部错误"
-		resp.Code = http.StatusInternalServerError
-		return resp, nil
+		return nil, err
 	}
 	if updateRes.MatchedCount != 1 {
 		resp.Code = http.StatusConflict
@@ -433,9 +431,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 			resp.Msg = "批次入库编号已处理，请勿重复提交"
 			return resp, nil
 		}
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	// 10. 按入库类型写入财务流水
@@ -472,9 +468,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 					resp.Msg = msg
 					return resp, nil
 				}
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return resp, nil
+				return nil, err
 			}
 		}
 	default:
@@ -486,9 +480,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 	// 11. 写入库存批次
 	if _, err = l.svcCtx.InventoryModel.InsertMany(l.ctx, inventorys); err != nil {
 		l.Errorf("批次入库写入库存失败: %v", err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	resp.Code = http.StatusOK

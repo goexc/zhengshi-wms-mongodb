@@ -21,8 +21,9 @@ func UploadHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 
 		dir, err := ReleaseDir(svcCtx)
 		if err != nil {
+			logx.WithContext(r.Context()).Errorf("resolve release dir failed: %v", err)
 			resp.Code = http.StatusInternalServerError
-			resp.Msg = err.Error()
+			resp.Msg = "服务端安装包目录配置异常"
 			httpx.OkJsonCtx(r.Context(), w, resp)
 			return
 		}

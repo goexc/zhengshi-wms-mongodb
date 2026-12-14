@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"net/http"
+	"regexp"
 	"strings"
 
 	"api/internal/svc"
@@ -52,10 +53,10 @@ func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (r
 		filter["quote_status"] = strings.TrimSpace(req.QuoteStatus)
 	}
 	if strings.TrimSpace(req.MaterialName) != "" {
-		filter["material_name"] = primitive.Regex{Pattern: strings.TrimSpace(req.MaterialName), Options: "i"}
+		filter["material_name"] = primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(req.MaterialName)), Options: "i"}
 	}
 	if strings.TrimSpace(req.MaterialModel) != "" {
-		filter["material_model"] = primitive.Regex{Pattern: strings.TrimSpace(req.MaterialModel), Options: "i"}
+		filter["material_model"] = primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(req.MaterialModel)), Options: "i"}
 	}
 
 	total, err := l.svcCtx.CustomerMaterialDeliveryModel.CountDocuments(l.ctx, filter)

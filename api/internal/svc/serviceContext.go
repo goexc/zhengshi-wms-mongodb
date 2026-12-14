@@ -5,7 +5,6 @@ import (
 	"api/model"
 	"context"
 	"fmt"
-	"github.com/aliyun/aliyun-oss-go-sdk/oss"
 	"github.com/casbin/casbin/v2"
 	redisadapter "github.com/casbin/redis-adapter/v3"
 	redigo "github.com/gomodule/redigo/redis"
@@ -27,7 +26,6 @@ type ServiceContext struct {
 	Config                           config.Config
 	Cache                            cache.Cache
 	Enforcer                         *casbin.SyncedEnforcer
-	OSS                              *oss.Client
 	Cos                              *cos.Client
 	DBClient                         *mongo.Client
 	SystemInitModel                  *mongo.Collection
@@ -67,8 +65,11 @@ type ServiceContext struct {
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
+	return NewServiceContextWithOptions(c, false)
+}
+
+func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *ServiceContext {
 	//1.MongoDB初始化
-	//db := InitMongoDB(c)
 	mongodbClient := InitMongoDB(c)
 	db := mongodbClient.Database(c.MongoDB.Database)
 
@@ -76,7 +77,6 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		Config:                           c,
 		Cache:                            cache.New([]cache.NodeConf{c.CacheRedis}, syncx.NewSingleFlight(), cache.NewStat(""), mongo.ErrNoDocuments),
 		Enforcer:                         InitCasbin(c),
-		OSS:                              InitOSS(c),
 		Cos:                              InitCos(c),
 		DBClient:                         mongodbClient,
 		SystemInitModel:                  db.Collection("system_init"),
@@ -113,6 +113,10 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		OutboundMaterialModel:            db.Collection("outbound_material"),    //出库单物料
 		PlanModel:                        db.Collection("plan"),                 //计划
 		AppVersionModel:                  db.Collection("app_version"),          //移动端版本发布
+	}
+
+	if skipInitIndexes {
+		return ctx
 	}
 
 	//2.角色表添加索引
@@ -434,6 +438,8 @@ func InitMongoDB(c config.Config) *mongo.Client {
 
 	// 设置操作超时时间（默认为 30 秒）
 	option.SetMaxConnIdleTime(1 * time.Minute)
+	slowThreshold := time.Duration(c.Observability.SlowQueryMs) * time.Millisecond
+	option.SetMonitor(NewSlowQueryMonitor(slowThreshold, nil))
 
 	client, err := mongo.Connect(context.Background(), option)
 	if err != nil {
@@ -497,15 +503,6 @@ func InitCasbin(c config.Config) *casbin.SyncedEnforcer {
 	enforcer.StartAutoLoadPolicy(time.Minute)
 
 	return enforcer
-}
-
-func InitOSS(c config.Config) *oss.Client {
-	client, err := oss.New(c.OSS.EndPoint, c.OSS.AccessKeyID, c.OSS.AccessKeySecret)
-	if err != nil {
-		panic("oss初始化失败:" + err.Error())
-	}
-
-	return client
 }
 
 func InitCos(c config.Config) *cos.Client {

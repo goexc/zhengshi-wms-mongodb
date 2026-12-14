@@ -11,6 +11,7 @@ info(
 import "base.api"
 
 type ProfilePasswordRequest {
+    OldPassword string `json:"old_password,optional" validate:"required" comment:"原密码"`     //原密码
     Password string `json:"password,optional" validate:"required,gte=6" comment:"密码"`  //用户密码
 }
 

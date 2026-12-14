@@ -239,6 +239,10 @@ service main {
 	@handler changePassword
 	patch /password (ProfilePasswordRequest) returns (BaseResponse)
 
+	@doc "修改个人密码（兼容 uni-app x 等不支持 PATCH 的客户端）"
+	@handler changePasswordPost
+	post /password (ProfilePasswordRequest) returns (BaseResponse)
+
 	@doc "修改个人头像"
 	@handler changeAvatar
 	patch /avatar (ProfileAvatarRequest) returns (BaseResponse)
@@ -318,7 +322,15 @@ service main {
 	@doc "修改客户状态/删除客户"
 	@handler status
 	patch /status (CustomerStatusRequest) returns (BaseResponse)
+}
 
+@server (
+	jwt:     Auth
+	group:   customer
+	prefix:  customer
+	timeout: 120s
+)
+service main {
 	@doc "重新统计应收账款"
 	@handler recount
 	post /recount returns (BaseResponse)
@@ -513,10 +525,6 @@ service main {
 	@handler newDelivery
 	get /new_delivery (NewCustomerMaterialRequest) returns (NewCustomerMaterialResponse)
 
-	@doc "导出客户新增物料报价"
-	@handler exportNewDeliveryQuote
-	post /new_delivery/quote/export (NewCustomerMaterialExportRequest) returns (BaseResponse)
-
 	@doc "重建客户物料首次交付记录"
 	@handler rebuildDelivery
 	post /new_delivery/rebuild returns (MaterialDeliveryRebuildTaskResponse)
@@ -681,13 +689,33 @@ service main {
 	@handler revise
 	patch /revise (OutboundOrderReviseRequest) returns (BaseResponse)
 
-	@doc "出库单汇总"
-	@handler summary
-	get /summary (OutboundSummaryRequest) returns (OutboundSummaryResponse)
-
 	@doc "极速出库"
 	@handler fastDeparture
 	post /fast_departure (FastOutboundRequest) returns (BaseResponse)
+}
+
+@server (
+	jwt:     Auth
+	group:   material
+	prefix:  material
+	timeout: 60s
+)
+service main {
+	@doc "导出客户新增物料报价"
+	@handler exportNewDeliveryQuote
+	post /new_delivery/quote/export (NewCustomerMaterialExportRequest) returns (BaseResponse)
+}
+
+@server (
+	jwt:     Auth
+	group:   outbound
+	prefix:  outbound
+	timeout: 60s
+)
+service main {
+	@doc "出库单汇总"
+	@handler summary
+	get /summary (OutboundSummaryRequest) returns (OutboundSummaryResponse)
 }
 
 //库存管理

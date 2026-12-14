@@ -80,9 +80,7 @@ func (l *RemoveLogic) Remove(req *types.MaterialIdRequest) (resp *types.BaseResp
 			n, e := check.col.CountDocuments(sc, check.filter, options.Count().SetLimit(1))
 			if e != nil {
 				l.Errorf("校验物料[%s]%s引用失败: %v", matIDHex, check.label, e)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return nil, errMaterialRemoveRejected
+				return nil, e
 			}
 			if n > 0 {
 				resp.Code = http.StatusBadRequest
@@ -101,18 +99,14 @@ func (l *RemoveLogic) Remove(req *types.MaterialIdRequest) (resp *types.BaseResp
 			return nil, errMaterialRemoveRejected
 		default:
 			l.Errorf("删除物料[%s]失败: %v", matIDHex, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return nil, errMaterialRemoveRejected
+			return nil, singleRes.Err()
 		}
 
 		// 3. 删除物料历史价格（使用标准化后的 hex ID）
 		if l.svcCtx.MaterialPriceModel != nil {
 			if _, e := l.svcCtx.MaterialPriceModel.DeleteMany(sc, bson.M{"material": matIDHex}); e != nil {
 				l.Errorf("删除物料[%s]价格失败: %v", matIDHex, e)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return nil, errMaterialRemoveRejected
+				return nil, e
 			}
 		}
 

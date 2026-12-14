@@ -66,13 +66,33 @@ func (l *StatusLogic) Status(req *types.AppVersionStatusRequest) (*types.BaseRes
 		}
 		dir, dirErr := ReleaseDir(l.svcCtx)
 		if dirErr != nil {
+			l.Errorf("resolve release dir failed: %v", dirErr)
 			resp.Code = http.StatusInternalServerError
-			resp.Msg = dirErr.Error()
+			resp.Msg = "服务端安装包目录配置异常"
 			return resp, nil
 		}
 		if !FileExistsOnDisk(dir, existing.FileName) {
 			resp.Msg = "服务器磁盘中未找到该版本安装包文件，请重新上传后再发布"
 			return resp, nil
+		}
+		// 发布前复验文件大小、SHA-256 与 Android APK 清单一致性，防御磁盘文件被篡改或旧草稿失配
+		diskSize, diskSha, inspectErr := InspectPackageFile(dir, existing.Platform, existing.FileName)
+		if inspectErr != nil {
+			l.Errorf("inspect package before publish %s: %v", req.Id, inspectErr)
+			resp.Msg = "安装包校验失败，请重新上传后再发布"
+			return resp, nil
+		}
+		if (existing.FileSize > 0 && diskSize != existing.FileSize) ||
+			(strings.TrimSpace(existing.Sha256) != "" && !strings.EqualFold(diskSha, strings.TrimSpace(existing.Sha256))) {
+			resp.Code = http.StatusConflict
+			resp.Msg = "服务器磁盘安装包摘要或大小与记录不一致，请重新上传后再发布"
+			return resp, nil
+		}
+		if existing.Platform == code.AppPlatformAndroid {
+			if _, apkErr := VerifyAndroidApkOnDisk(dir, existing.FileName, ExpectedAndroidPackageName(l.svcCtx), existing.VersionCode, existing.VersionName); apkErr != nil {
+				resp.Msg = apkErr.Error()
+				return resp, nil
+			}
 		}
 	}
 
@@ -90,10 +110,20 @@ func (l *StatusLogic) Status(req *types.AppVersionStatusRequest) (*types.BaseRes
 		updateFields["published_at"] = now
 	}
 
-	if _, err = l.svcCtx.AppVersionModel.UpdateOne(l.ctx, bson.M{"_id": oid, "deleted_at": 0}, bson.M{"$set": updateFields}); err != nil {
+	statusRes, err := l.svcCtx.AppVersionModel.UpdateOne(
+		l.ctx,
+		bson.M{"_id": oid, "deleted_at": 0, "status": existing.Status},
+		bson.M{"$set": updateFields},
+	)
+	if err != nil {
 		l.Errorf("update app version %s status failed: %v", req.Id, err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "状态变更失败"
+		return resp, nil
+	}
+	if statusRes.MatchedCount != 1 {
+		resp.Code = http.StatusConflict
+		resp.Msg = "版本状态已变化，请刷新后重试"
 		return resp, nil
 	}
 

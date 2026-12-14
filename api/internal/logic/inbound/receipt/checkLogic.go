@@ -67,9 +67,7 @@ func (l *CheckLogic) check(req *types.InboundReceiptCheckRequest) (resp *types.B
 		return resp, nil
 	default:
 		l.Errorf("查询入库单[%s]是否存在: %v", req.Id, singleRes.Err())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, singleRes.Err()
 	}
 
 	update := bson.M{
@@ -82,9 +80,7 @@ func (l *CheckLogic) check(req *types.InboundReceiptCheckRequest) (resp *types.B
 	updateRes, err := l.svcCtx.InboundReceiptModel.UpdateOne(l.ctx, inboundStateFilter(id, "待审核", receipt.RevisionNo), &update)
 	if err != nil {
 		l.Errorf("审核入库单[%s]: %v", req.Id, err)
-		resp.Msg = "服务器内部错误"
-		resp.Code = http.StatusInternalServerError
-		return resp, nil
+		return nil, err
 	}
 	if updateRes.MatchedCount != 1 {
 		resp.Code = http.StatusConflict

@@ -12,6 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"math"
 	"net/http"
+	"sort"
 	"time"
 
 	"api/internal/svc"
@@ -223,14 +224,20 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	_, err = l.svcCtx.OutboundMaterialModel.InsertMany(l.ctx, materials)
 	if err != nil {
 		l.Errorf("[Error]确认入库单[%s]物料：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
-	//3.3 在对应的库存记录中，锁定相应的数量
+	//3.3 在对应的库存记录中，锁定相应的数量（按批次 ID 升序固定锁序，降低并发写冲突）
 	// 3.3.1 构建批量更新的过滤条件
-	var bulkWrites = make([]mongo.WriteModel, 0)
-	for inventoryId, shipmentQtyDec := range inventorys {
+	sortedInventoryIDs := make([]primitive.ObjectID, 0, len(inventorys))
+	for inventoryId := range inventorys {
+		sortedInventoryIDs = append(sortedInventoryIDs, inventoryId)
+	}
+	sort.Slice(sortedInventoryIDs, func(i, j int) bool {
+		return sortedInventoryIDs[i].Hex() < sortedInventoryIDs[j].Hex()
+	})
+	var bulkWrites = make([]mongo.WriteModel, 0, len(sortedInventoryIDs))
+	for _, inventoryId := range sortedInventoryIDs {
+		shipmentQtyDec := inventorys[inventoryId]
 		shipmentQuantity := shipmentQtyDec.Round(inventoryQtyPrecision).InexactFloat64()
 		filter := inventoryAllocatableFilter(inventoryId, inventoryMaterials[inventoryId], shipmentQuantity)
 		update := inventoryLockUpdate(shipmentQuantity)
@@ -247,9 +254,7 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	bulkRes, err := l.svcCtx.InventoryModel.BulkWrite(l.ctx, bulkWrites, &bulkOptions)
 	if err != nil {
 		l.Errorf("[Error]入库单[%s]批量更新库存：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	l.Infof("入库单[%s]更新了%d条库存", req.Code, bulkRes.ModifiedCount)
 	if bulkRes.MatchedCount != int64(len(bulkWrites)) {
@@ -286,9 +291,7 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 	orderUpdate, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
 		l.Errorf("[Error]更新出库单[%s]状态(待拣货)：%s", req.Code, err.Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if orderUpdate.MatchedCount != 1 {
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "出库单已变化或已删除，请刷新后重试"}, nil
@@ -327,17 +330,13 @@ func (l *ConfirmLogic) confirm(req *types.OutboundOrderConfirmRequest) (resp *ty
 		_, err = l.svcCtx.OutboundOrderModel.InsertOne(l.ctx, &restOrder)
 		if err != nil {
 			l.Errorf("[Error]为剩余物料创建新出库单[%s]:%s", restCode, err.Error())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return resp, nil
+			return nil, err
 		}
 
 		_, err = l.svcCtx.OutboundMaterialModel.InsertMany(l.ctx, restMaterials)
 		if err != nil {
 			l.Errorf("[Error]剩余物料保存到新出库单[%s]:%s", restCode, err.Error())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return resp, nil
+			return nil, err
 		}
 	}
 

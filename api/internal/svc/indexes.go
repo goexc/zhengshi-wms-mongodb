@@ -48,6 +48,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Keys:    bson.D{{Key: "entry_time", Value: -1}, {Key: "_id", Value: -1}},
 					Options: options.Index().SetName("idx_inventory_entry_time_id").SetBackground(true),
 				},
+				{
+					Keys:    bson.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: -1}},
+					Options: options.Index().SetName("idx_inventory_created_at_id").SetBackground(true),
+				},
 			},
 		},
 		{
@@ -57,6 +61,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 				{
 					Keys:    bson.D{{Key: "customer_id", Value: 1}, {Key: "status", Value: 1}, {Key: "receipt_time", Value: -1}},
 					Options: options.Index().SetName("idx_outbound_order_customer_status_receipt").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "customer_id", Value: 1}, {Key: "receipt_time", Value: -1}},
+					Options: options.Index().SetName("idx_outbound_order_customer_receipt").SetBackground(true),
 				},
 				{
 					Keys:    bson.D{{Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
@@ -94,6 +102,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "status", Value: 1}},
 					Options: options.Index().SetName("idx_inbound_receipt_supplier_status").SetBackground(true),
 				},
+				{
+					Keys:    bson.D{{Key: "materials.id", Value: 1}},
+					Options: options.Index().SetName("idx_inbound_receipt_materials_id").SetBackground(true),
+				},
 			},
 		},
 		{
@@ -101,8 +113,16 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 			collection: svcCtx.InboundReceiptReceiveModel,
 			indexes: []mongo.IndexModel{
 				{
-					Keys:    bson.D{{Key: "receipt_code", Value: 1}},
-					Options: options.Index().SetName("idx_inbound_receive_receipt_code").SetBackground(true),
+					Keys:    bson.D{{Key: "inbound_receipt_id", Value: 1}, {Key: "created_at", Value: -1}},
+					Options: options.Index().SetName("idx_inbound_receive_receipt_id").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "materials.id", Value: 1}},
+					Options: options.Index().SetName("idx_inbound_receive_materials_id").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "carrier_id", Value: 1}},
+					Options: options.Index().SetName("idx_inbound_receive_carrier_id").SetBackground(true),
 				},
 			},
 		},
@@ -201,6 +221,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Options: options.Index().SetName("idx_supplier_transaction_partner_status_time").SetBackground(true),
 				},
 				{
+					Keys:    bson.D{{Key: "partner_id", Value: 1}, {Key: "time", Value: -1}},
+					Options: options.Index().SetName("idx_supplier_transaction_partner_time").SetBackground(true),
+				},
+				{
 					Keys: bson.M{"idempotency_key": 1},
 					Options: options.Index().
 						SetUnique(true).
@@ -218,11 +242,25 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Options: options.Index().SetName("idx_carrier_transaction_partner_status_time").SetBackground(true),
 				},
 				{
+					Keys:    bson.D{{Key: "partner_id", Value: 1}, {Key: "time", Value: -1}},
+					Options: options.Index().SetName("idx_carrier_transaction_partner_time").SetBackground(true),
+				},
+				{
 					Keys: bson.M{"idempotency_key": 1},
 					Options: options.Index().
 						SetUnique(true).
 						SetName("uniq_carrier_transaction_idempotency").
 						SetPartialFilterExpression(bson.M{"idempotency_key": bson.M{"$exists": true}}),
+				},
+			},
+		},
+		{
+			name:       "customer_transaction",
+			collection: svcCtx.CustomerTransactionModel,
+			indexes: []mongo.IndexModel{
+				{
+					Keys:    bson.D{{Key: "customer_id", Value: 1}, {Key: "time", Value: -1}},
+					Options: options.Index().SetName("idx_customer_transaction_customer_time").SetBackground(true),
 				},
 			},
 		},
@@ -241,6 +279,14 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 				{
 					Keys:    bson.D{{Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
 					Options: options.Index().SetName("idx_plan_status_created").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "status", Value: 1}, {Key: "deadline", Value: 1}},
+					Options: options.Index().SetName("idx_plan_status_deadline").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "status", Value: 1}},
+					Options: options.Index().SetName("idx_plan_supplier_status").SetBackground(true),
 				},
 			},
 		},

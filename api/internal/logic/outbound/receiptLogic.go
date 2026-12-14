@@ -155,9 +155,7 @@ func (l *ReceiptLogic) receipt(req *types.OutboundOrderReceiptRequest) (resp *ty
 	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), set)
 	if err != nil {
 		l.Errorf("更新出库单[%s]状态(已签收): %v", orderCode, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if updateRes.MatchedCount != 1 {
 		resp.Code = http.StatusConflict
@@ -193,9 +191,7 @@ func (l *ReceiptLogic) receipt(req *types.OutboundOrderReceiptRequest) (resp *ty
 				resp.Msg = msg
 				return resp, nil
 			}
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return resp, nil
+			return nil, err
 		}
 	}
 

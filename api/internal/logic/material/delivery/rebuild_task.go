@@ -37,15 +37,26 @@ var (
 	rebuildWorkerCtxMu sync.Mutex
 	rebuildWorkerCtx   context.Context
 	rebuildWorkerStop  context.CancelFunc
+	rebuildWorkerWG    sync.WaitGroup
 )
 
-// StopRebuildWorker gracefully cancels any running background rebuild task during server shutdown.
+// StopRebuildWorker gracefully cancels and waits for any running background rebuild task during server shutdown.
 func StopRebuildWorker() {
 	rebuildWorkerCtxMu.Lock()
 	cancel := rebuildWorkerStop
 	rebuildWorkerCtxMu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	done := make(chan struct{})
+	go func() {
+		rebuildWorkerWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(4 * time.Second):
+		logx.Errorf("等待客户新增物料重建后台任务退出超时")
 	}
 }
 
@@ -168,7 +179,9 @@ func ListRebuildTasks(ctx context.Context, svcCtx *svc.ServiceContext, status st
 func startRebuildWorker() {
 	rebuildWorkerOnce.Do(func() {
 		parentCtx := getRebuildWorkerCtx()
+		rebuildWorkerWG.Add(1)
 		go func() {
+			defer rebuildWorkerWG.Done()
 			for {
 				select {
 				case <-parentCtx.Done():

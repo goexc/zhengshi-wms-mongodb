@@ -6,116 +6,180 @@ import (
 	"api/internal/logic/app_version"
 	materialdelivery "api/internal/logic/material/delivery"
 	"api/internal/svc"
+	"api/internal/types"
 	"api/pkg/jwtx"
 	"api/pkg/permissionx"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
+	"net/http"
+	"path"
+	"strings"
+	"time"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest"
+	"github.com/zeromicro/go-zero/rest/httpx"
 	"github.com/zeromicro/go-zero/rest/router"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
-	"net/http"
-	"path"
-	"strings"
-	"time"
 )
 
-var configFile = flag.String("f", "etc/main.yaml", "the config file")
+const requestIDHeader = "X-Request-Id"
 
-func main() {
-	flag.Parse()
+var (
+	configFile      = flag.String("f", "etc/main.yaml", "the config file")
+	migrateOnly     = flag.Bool("migrate-only", false, "initialize indexes and catalogs then exit")
+	skipInitIndexes = flag.Bool("skip-init-indexes", false, "skip startup index/catalog initialization")
+)
 
-	logx.DisableStat()
+type statusCaptureWriter struct {
+	http.ResponseWriter
+	status int
+}
 
-	var c config.Config
-	conf.MustLoad(*configFile, &c)
-	if err := c.ValidateSecurity(); err != nil {
-		logx.Must(err)
+func (w *statusCaptureWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
 	}
+	w.ResponseWriter.WriteHeader(code)
+}
 
-	ctx := svc.NewServiceContext(c)
-	defer func() {
-		materialdelivery.StopRebuildWorker()
-		if ctx.Enforcer != nil {
-			ctx.Enforcer.StopAutoLoadPolicy()
+func (w *statusCaptureWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *statusCaptureWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func sanitizeRequestID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || len(trimmed) > 64 {
+		return ""
+	}
+	for i := 0; i < len(trimmed); i++ {
+		c := trimmed[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+			return ""
 		}
-		if ctx.DBClient != nil {
-			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = ctx.DBClient.Disconnect(shutCtx)
+	}
+	return trimmed
+}
+
+func newRequestID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return hex.EncodeToString(b[:])
+	}
+	return primitive.NewObjectID().Hex()
+}
+
+func requestTraceMiddleware(slowThreshold time.Duration) rest.Middleware {
+	if slowThreshold <= 0 {
+		slowThreshold = 1500 * time.Millisecond
+	}
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			reqID := sanitizeRequestID(r.Header.Get(requestIDHeader))
+			if reqID == "" {
+				reqID = newRequestID()
+			}
+			w.Header().Set(requestIDHeader, reqID)
+			ctx := logx.ContextWithFields(r.Context(), logx.Field("request_id", reqID))
+			r = r.WithContext(ctx)
+
+			start := time.Now()
+			rec := &statusCaptureWriter{ResponseWriter: w, status: 0}
+			next(rec, r)
+			if rec.status == 0 {
+				rec.status = http.StatusOK
+			}
+			elapsed := time.Since(start)
+			if elapsed >= slowThreshold {
+				logx.WithContext(ctx).Slowf("[SlowHTTP] method=%s path=%s status=%d duration_ms=%d", r.Method, path.Clean(r.URL.Path), rec.status, elapsed.Milliseconds())
+			}
 		}
-	}()
-	baseRouter := app_version.NewDownloadRouter(router.NewRouter(), ctx)
-	server := rest.MustNewServer(
-		c.RestConf,
-		rest.WithRouter(baseRouter),
-		rest.WithNotFoundHandler(nil),
-		rest.WithCors(),
-	)
-	//server := rest.MustNewServer(c.RestConf, rest.WithCustomCors(nil, func(w http.ResponseWriter) {
-	//	w.Header().Set("Access-Control-Allow-Origin", "*")
-	//	w.Header().Set("Access-Control-Allow-Headers", "*")
-	//	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-	//	w.Header().Set("Access-Control-Expose-Headers", "Authorization,DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range, Content-Length, Access-Control-Allow-Origin, Access-Control-Allow-Headers")
-	//	w.Header().Set("Access-Control-Allow-Credentials", "true")
-	//}, "*"))
-	defer server.Stop()
+	}
+}
 
-	handler.RegisterHandlers(server, ctx)
-	server.AddRoute(
-		rest.Route{
-			Method:  http.MethodPost,
-			Path:    "/app/version/upload",
-			Handler: app_version.UploadHandler(ctx),
-		},
-		rest.WithJwt(c.Auth.AccessSecret),
-		rest.WithMaxBytes(app_version.MaxUploadBytes(ctx)+(2<<20)),
-		rest.WithTimeout(5*time.Minute),
-	)
+func healthzHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		httpx.OkJsonCtx(r.Context(), w, map[string]any{
+			"code": http.StatusOK,
+			"msg":  "ok",
+			"data": map[string]string{"status": "alive"},
+		})
+	}
+}
 
-	//全局中间件
-	server.Use(func(next http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) { //如果是跨域预检请求，那就别再继续执行。
-			//业务逻辑
-			//1.demo环境配置，防止增、删、改操作
-			//switch r.Method {
-			//case "GET", "OPTIONS":
-			//case "POST":
-			//	if r.URL.Path != "/auth/login" {
-			//		w.Write([]byte(`{"code": 200, "msg":"成功"}`))
-			//		return
-			//	}
-			//default:
-			//	w.Write([]byte(`{"code": 200, "msg":"成功"}`))
-			//	return
-			//}
+func readyzHandler(svcCtx *svc.ServiceContext, probe func(context.Context, *svc.ServiceContext) (bool, map[string]string)) http.HandlerFunc {
+	if probe == nil {
+		probe = svc.CheckReadiness
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		ready, checks := probe(r.Context(), svcCtx)
+		statusCode := http.StatusOK
+		msg := "ready"
+		if !ready {
+			statusCode = http.StatusServiceUnavailable
+			msg = "not ready"
+		}
+		httpx.WriteJsonCtx(r.Context(), w, statusCode, map[string]any{
+			"code": statusCode,
+			"msg":  msg,
+			"data": map[string]any{
+				"ready":  ready,
+				"checks": checks,
+			},
+		})
+	}
+}
 
-			//2.权限校验
-			//2.0 api白名单（先对路径做规范化，避免尾斜杠绕过精确匹配）
+func isPublicAuthWhitelist(method, cleanPath string) bool {
+	switch cleanPath {
+	case "/auth/login", "/auth/register":
+		return true
+	case "/healthz", "/readyz", "/app/version/check":
+		return method == http.MethodGet || method == http.MethodHead
+	default:
+		return false
+	}
+}
+
+func isSelfServiceAuthenticatedRoute(method, cleanPath string) bool {
+	if method == http.MethodPost && cleanPath == "/auth/logout" {
+		return true
+	}
+	if (method == http.MethodPatch || method == http.MethodPost) && cleanPath == "/account/password" {
+		return true
+	}
+	return false
+}
+
+func authMiddleware(ctx *svc.ServiceContext) rest.Middleware {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
 			cleanPath := path.Clean(r.URL.Path)
 			writeJSON := func(body string) {
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				_, _ = w.Write([]byte(body))
 			}
 
-			whitelist := []string{"/auth/login", "/auth/register"}
-			for _, white := range whitelist {
-				if white == cleanPath {
-					next(w, r)
-					return
-				}
-			}
-			if r.Method == http.MethodGet && cleanPath == "/app/version/check" {
+			if isPublicAuthWhitelist(r.Method, cleanPath) {
 				next(w, r)
 				return
 			}
-			//2.1 提取用户id
+
+			// 提取用户id
 			uid, _ := r.Context().Value("uid").(string)
 			uid = strings.TrimSpace(uid)
 			if uid == "" {
@@ -123,9 +187,9 @@ func main() {
 				return
 			}
 
-			//2.2 已登出（吊销）的 token 一律拒绝。Redis 故障时放行并记录错误，避免缓存故障导致整个系统不可用。
+			// 已登出（吊销）的 token 一律拒绝。Redis 故障时放行并记录错误，避免缓存故障导致整个系统不可用。
 			token := jwtx.ExtractToken(r.Header.Get("Authorization"))
-			if token != "" {
+			if token != "" && ctx != nil && ctx.Cache != nil {
 				var revoked string
 				revokeErr := ctx.Cache.GetCtx(r.Context(), jwtx.RevokedTokenKey(token), &revoked)
 				switch {
@@ -138,7 +202,7 @@ func main() {
 				r = r.WithContext(context.WithValue(r.Context(), jwtx.ContextTokenKey, token))
 			}
 
-			//2.2.1 校验用户当前状态与令牌版本（禁用、软删、改密、角色变更后旧 token 立即失效）
+			// 校验用户当前状态与令牌版本（禁用、软删、改密、角色变更后旧 token 立即失效）
 			uidObj, uidErr := primitive.ObjectIDFromHex(uid)
 			if uidErr != nil {
 				writeJSON(`{"code": 401, "msg":"登录已失效，请重新登录"}`)
@@ -172,13 +236,13 @@ func main() {
 				return
 			}
 
-			// 已认证用户始终允许退出登录，避免未单独授权 /auth/logout 时无法吊销自身 token
-			if r.Method == http.MethodPost && cleanPath == "/auth/logout" {
+			// 已认证且启用的用户始终允许退出登录与修改自身密码，避免普通角色未单独配置 Casbin 策略时被拒
+			if isSelfServiceAuthenticatedRoute(r.Method, cleanPath) {
 				next(w, r)
 				return
 			}
 
-			//2.3 权限校验（仅统计数据库处于“启用”状态的角色）
+			// 权限校验（仅统计数据库处于“启用”状态的角色）
 			permissionPath, permissionMethod := permissionx.Target(cleanPath, r.Method)
 			has, err := ctx.EnforceEnabledRoles(r.Context(), uid, permissionPath, permissionMethod)
 			if err != nil {
@@ -194,7 +258,93 @@ func main() {
 
 			next(w, r)
 		}
+	}
+}
+
+func main() {
+	flag.Parse()
+
+	var c config.Config
+	conf.MustLoad(*configFile, &c)
+	if err := c.ValidateSecurity(); err != nil {
+		logx.Must(err)
+	}
+
+	if *migrateOnly {
+		ctx := svc.NewServiceContextWithOptions(c, false)
+		if ctx.Enforcer != nil {
+			ctx.Enforcer.StopAutoLoadPolicy()
+		}
+		if ctx.DBClient != nil {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = ctx.DBClient.Disconnect(shutCtx)
+		}
+		logx.Info("MongoDB 索引与权限目录迁移完成。")
+		return
+	}
+
+	ctx := svc.NewServiceContextWithOptions(c, *skipInitIndexes)
+	defer func() {
+		materialdelivery.StopRebuildWorker()
+		if ctx.Enforcer != nil {
+			ctx.Enforcer.StopAutoLoadPolicy()
+		}
+		if ctx.DBClient != nil {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = ctx.DBClient.Disconnect(shutCtx)
+		}
+	}()
+	httpx.SetErrorHandlerCtx(func(ctx context.Context, err error) (int, any) {
+		if err != nil {
+			logx.WithContext(ctx).Errorf("http request error: %v", err)
+		}
+		return http.StatusBadRequest, types.BaseResponse{
+			Code: http.StatusBadRequest,
+			Msg:  "请求参数格式错误",
+		}
 	})
+
+	baseRouter := app_version.NewDownloadRouter(router.NewRouter(), ctx)
+	server := rest.MustNewServer(
+		c.RestConf,
+		rest.WithRouter(baseRouter),
+		rest.WithNotFoundHandler(nil),
+		rest.WithUnauthorizedCallback(func(w http.ResponseWriter, r *http.Request, err error) {
+			if err != nil {
+				logx.WithContext(r.Context()).Errorf("jwt unauthorized [%s %s]: %v", r.Method, r.URL.Path, err)
+			}
+			httpx.WriteJsonCtx(r.Context(), w, http.StatusUnauthorized, types.BaseResponse{
+				Code: http.StatusUnauthorized,
+				Msg:  "登录已过期，请重新登录",
+			})
+		}),
+		rest.WithCors(),
+	)
+	defer server.Stop()
+
+	handler.RegisterHandlers(server, ctx)
+	server.AddRoutes([]rest.Route{
+		{Method: http.MethodGet, Path: "/healthz", Handler: healthzHandler()},
+		{Method: http.MethodGet, Path: "/readyz", Handler: readyzHandler(ctx, nil)},
+	})
+	server.AddRoute(
+		rest.Route{
+			Method:  http.MethodPost,
+			Path:    "/app/version/upload",
+			Handler: app_version.UploadHandler(ctx),
+		},
+		rest.WithJwt(c.Auth.AccessSecret),
+		rest.WithMaxBytes(app_version.MaxUploadBytes(ctx)+(2<<20)),
+		rest.WithTimeout(5*time.Minute),
+	)
+
+	// 全局请求追踪与慢请求监控中间件
+	slowReqThreshold := time.Duration(c.Observability.SlowRequestMs) * time.Millisecond
+	server.Use(requestTraceMiddleware(slowReqThreshold))
+	// 全局鉴权与 RBAC 中间件
+	server.Use(authMiddleware(ctx))
 
 	logx.Infof("Starting server at %s:%d...", c.Host, c.Port)
 	server.StartWithOpts(func(svr *http.Server) {

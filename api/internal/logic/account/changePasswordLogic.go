@@ -1,19 +1,19 @@
 package account
 
 import (
+	"api/internal/svc"
+	"api/internal/types"
+	"api/model"
 	"api/pkg/cryptx"
 	"context"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
 	"net/http"
 	"strings"
 	"time"
 
-	"api/internal/svc"
-	"api/internal/types"
-
 	"github.com/zeromicro/go-zero/core/logx"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type ChangePasswordLogic struct {
@@ -50,10 +50,38 @@ func (l *ChangePasswordLogic) ChangePassword(req *types.ProfilePasswordRequest) 
 		return resp, nil
 	}
 
-	var filter = bson.M{"_id": id}
+	// 1.校验原密码与账号存在性
+	var filter = bson.M{"_id": id, "status": bson.M{"$ne": "删除"}}
+	var user model.User
+	if err = l.svcCtx.UserModel.FindOne(l.ctx, filter).Decode(&user); err != nil {
+		if err == mongo.ErrNoDocuments {
+			l.Errorf("个人[%s]不存在", uid)
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "个人不存在"
+			return resp, nil
+		}
+		l.Errorf("查询个人[%s]信息: %v", uid, err)
+		resp.Code = http.StatusInternalServerError
+		resp.Msg = "服务内部错误"
+		return resp, nil
+	}
+
+	oldPassword := strings.TrimSpace(req.OldPassword)
+	newPassword := strings.TrimSpace(req.Password)
+	if oldPassword == "" || !cryptx.PasswordMatch(l.svcCtx.Config.Salt, oldPassword, user.Password) {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "原密码错误"
+		return resp, nil
+	}
+	if newPassword == oldPassword {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "新密码不能与原密码相同"
+		return resp, nil
+	}
+
 	update := bson.M{
 		"$set": bson.M{
-			"password":   cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, strings.TrimSpace(req.Password)),
+			"password":   cryptx.PasswordEncrypt(l.svcCtx.Config.Salt, newPassword),
 			"updated_at": time.Now().Unix(),
 		},
 		"$inc": bson.M{

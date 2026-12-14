@@ -33,6 +33,12 @@ func NewAddLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AddLogic {
 }
 
 func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseResponse, err error) {
+	return runInboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
+		return NewAddLogic(ctx, l.svcCtx).add(req)
+	})
+}
+
+func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
 
 	var receipt model.InboundReceipt
@@ -48,9 +54,7 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 	count, err := l.svcCtx.InboundReceiptModel.CountDocuments(l.ctx, filter)
 	if err != nil {
 		l.Errorf("查询入库单[%s]是否冲突: %v", receipt.Code, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if count > 0 {
 		resp.Code = http.StatusBadRequest
@@ -82,9 +86,7 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 			return resp, nil
 		default:
 			l.Errorf("查询供应商[%s]是否存在: %v", req.SupplierId, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
+			return nil, singleRes.Err()
 		}
 
 		receipt.SupplierId = supplier.Id.Hex()
@@ -115,9 +117,7 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 			return resp, nil
 		default:
 			l.Errorf("查询客户[%s]是否存在: %v", req.CustomerId, singleRes.Err())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务内部错误"
-			return resp, nil
+			return nil, singleRes.Err()
 		}
 
 		receipt.CustomerId = customer.Id.Hex()
@@ -135,6 +135,11 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 		if parseErr != nil {
 			resp.Code = http.StatusBadRequest
 			resp.Msg = "物料参数错误"
+			return resp, nil
+		}
+		if _, exists := materialIDSet[matHex]; exists {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "同一入库单不能重复添加相同物料"
 			return resp, nil
 		}
 		materialIDSet[matHex] = materialId
@@ -164,18 +169,14 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 	cur, err := l.svcCtx.MaterialModel.Find(l.ctx, bson.M{"_id": bson.M{"$in": materialsId}})
 	if err != nil {
 		l.Errorf("查询物料列表失败: %v", err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	defer cur.Close(l.ctx)
 
 	var ms []model.Material
 	if err = cur.All(l.ctx, &ms); err != nil {
 		l.Errorf("解析物料列表失败: %v", err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if len(materialsId) != len(ms) {
 		resp.Code = http.StatusBadRequest
@@ -244,18 +245,13 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 			opts := options.Update().SetUpsert(true)
 			if _, err = l.svcCtx.MaterialPriceModel.UpdateOne(l.ctx, bson.M{"material": matHex, "price": one.Price, "customer_id": ""}, priceUpdate, opts); err != nil {
 				l.Errorf("记录物料价格失败: %v", err)
-				resp.Code = http.StatusInternalServerError
-				resp.Msg = "服务器内部错误"
-				return resp, nil
+				return nil, err
 			}
 		}
 	}
 
-	if req.TotalAmount != 0 {
-		receipt.TotalAmount = req.TotalAmount
-	} else {
-		receipt.TotalAmount = totalAmount.InexactFloat64()
-	}
+	// 统一由服务端基于明细 decimal 计算总金额，防止客户端篡改
+	receipt.TotalAmount = totalAmount.InexactFloat64()
 	if receipt.Type == "退货入库" && receipt.TotalAmount > 0 {
 		receipt.TotalAmount *= -1
 	}
@@ -276,9 +272,7 @@ func (l *AddLogic) Add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 			return resp, nil
 		}
 		l.Errorf("新增入库单[%s]: %v", receipt.Code, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	resp.Code = http.StatusOK

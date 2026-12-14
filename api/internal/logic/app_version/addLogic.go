@@ -75,8 +75,9 @@ func (l *AddLogic) Add(req *types.AppVersionSaveRequest) (*types.AppVersionSaveR
 
 	dir, err := ReleaseDir(l.svcCtx)
 	if err != nil {
+		l.Errorf("resolve release dir failed: %v", err)
 		resp.Code = http.StatusInternalServerError
-		resp.Msg = err.Error()
+		resp.Msg = "服务端安装包目录配置异常"
 		return resp, nil
 	}
 

@@ -22,6 +22,8 @@ func referencedAttachment(ctx context.Context, s *svc.ServiceContext, key string
 		{s.CustomerAcceptanceModel, "客户承兑", []string{"annex", "redemption_annex", "attachment_history"}},
 		{s.CustomerInvoiceModel, "销售开票记录", []string{"annex", "attachment_history"}},
 		{s.CustomerTransactionModel, "客户交易流水", []string{"annex"}},
+		{s.SupplierTransactionModel, "供应商交易流水", []string{"annex"}},
+		{s.CarrierTransactionModel, "承运商交易流水", []string{"annex"}},
 		{s.InboundReceiptModel, "入库单", []string{"annex"}},
 		{s.InboundReceiptReceiveModel, "入库记录", []string{"annex"}},
 		{s.OutboundOrderModel, "出库单", []string{"annex"}},

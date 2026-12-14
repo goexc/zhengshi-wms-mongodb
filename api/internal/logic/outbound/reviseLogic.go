@@ -98,23 +98,17 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 	// 价格补丁先写入，再在同一事务内重读完整物料清单，避免并发补价时用旧快照计算应收。
 	if err = l.patchMaterialPrices(l.ctx, order.Code, req.MaterialsPrice); err != nil {
 		l.Errorf("批量更新出库单[%s]物料单价: %v", order.Code, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	if err = l.upsertCustomerMaterialPrices(l.ctx, req.CustomerId, order.CustomerName, materialsMap, req.MaterialsPrice); err != nil {
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	materials, err = l.outboundMaterials(l.ctx, order.Code)
 	if err != nil {
 		l.Errorf("重读出库单[%s]物料列表: %v", order.Code, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 
 	amount, priceStatus := computeOutboundPricing(order, materials)
@@ -140,9 +134,7 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 				return resp, nil
 			}
 			l.Errorf("查询出库单[%s]应收流水: %v", order.Code, e)
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return resp, nil
+			return nil, e
 		}
 
 		if priceStatus != financeCode.OutboundPriceStatusFullyPriced {
@@ -201,9 +193,7 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 						return resp, nil
 					}
 					l.Errorf("新增出库单[%s]核价调整流水: %v", order.Code, err)
-					resp.Code = http.StatusInternalServerError
-					resp.Msg = "服务器内部错误"
-					return resp, nil
+					return nil, err
 				}
 			}
 
@@ -228,9 +218,7 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), update)
 	if err != nil {
 		l.Errorf("更新出库单[%s]财务状态: %v", order.Code, err)
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
+		return nil, err
 	}
 	if updateRes.MatchedCount != 1 {
 		resp.Code = http.StatusConflict

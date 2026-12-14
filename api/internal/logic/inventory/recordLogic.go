@@ -157,7 +157,7 @@ func (l *RecordLogic) Record(req *types.InventorysRequest) (resp *types.Inventor
 		groupStage,
 	}
 
-	aggCur, err := l.svcCtx.InventoryModel.Aggregate(l.ctx, pipeline)
+	aggCur, err := l.svcCtx.InventoryModel.Aggregate(l.ctx, pipeline, options.Aggregate().SetAllowDiskUse(true))
 	if err != nil {
 		l.Errorf("查询符合条件的物料的库存总数: %v", err)
 		resp.Code = http.StatusInternalServerError

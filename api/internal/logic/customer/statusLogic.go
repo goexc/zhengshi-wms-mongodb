@@ -109,10 +109,7 @@ func (l *StatusLogic) Status(req *types.CustomerStatusRequest) (resp *types.Base
 			return nil, errCustomerMutationRejected
 		default:
 			l.Errorf("查询客户[%s]是否存在: %v", req.Id, singleRes.Err())
-			res.Code = http.StatusInternalServerError
-			res.Msg = "服务器内部错误"
-			response = res
-			return nil, errCustomerMutationRejected
+			return nil, singleRes.Err()
 		}
 
 		customerIDHex := customer.Id.Hex()
@@ -144,10 +141,7 @@ func (l *StatusLogic) Status(req *types.CustomerStatusRequest) (resp *types.Base
 			count, countErr := chk.col.CountDocuments(dbCtx, bson.M{"customer_id": customerIDHex})
 			if countErr != nil {
 				l.Errorf("查询客户[%s]关联集合[%s]: %v", req.Id, chk.col.Name(), countErr)
-				res.Code = http.StatusInternalServerError
-				res.Msg = "服务器内部错误"
-				response = res
-				return nil, errCustomerMutationRejected
+				return nil, countErr
 			}
 			if count > 0 {
 				res.Code = http.StatusBadRequest

@@ -15,10 +15,10 @@ type CompanyRequest {
     Contact string `json:"contact" validate:"required,mobile" comment:"联系方式"`                                                              //联系方式
     LegalRepresentative string `json:"legal_representative" validate:"required" comment:"法定代表人"`                                        //法定代表人
     UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier" validate:"required" comment:"统一社会信用代码"`            //统一社会信用代码
-    Email string `json:"email" validate:"omitempty,email" comment:"Email"`                                                                   //Email
-    Site string `json:"site" validate:"omitempty,url" comment:"企业网址"`                                                                    //企业网址
-    Introduction string `json:"introduction" validate:"omitempty" comment:"简介"`                                                            //简介
-    BusinessScope string `json:"business_scope" validate:"omitempty" comment:"经营范围"`                                                     //经营范围
+    Email string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                                                                   //Email
+    Site string `json:"site,optional" validate:"omitempty,url" comment:"企业网址"`                                                                    //企业网址
+    Introduction string `json:"introduction,optional" validate:"omitempty" comment:"简介"`                                                            //简介
+    BusinessScope string `json:"business_scope,optional" validate:"omitempty" comment:"经营范围"`                                                     //经营范围
 }
 
 
