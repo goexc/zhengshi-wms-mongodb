@@ -252,7 +252,7 @@ function statusLabel(item: CustomerDocument): string {
 }
 function itemTone(item: CustomerDocument): string {
 	const label = statusLabel(item);
-	if (label.includes("逾期")) return "danger";
+	if (label.includes("逾期") || label.includes("已到期")) return "danger";
 	if (label == "待兑付") return "warn";
 	if (label == "已到账" || label == "有效") return "success";
 	return "muted";
@@ -265,7 +265,7 @@ async function load(page: number) {
 	const ticket = ++serial;
 	loading.value = true;
 	error.value = "";
-	items.value = [];
+	if (!refreshing.value) items.value = [];
 	currentPage.value = page;
 	try {
 		const result = await fetchCustomerDocuments(

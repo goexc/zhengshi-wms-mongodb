@@ -4,8 +4,8 @@
 		:badge="ready ? statusLabel : ''"
 		:required-permission="'finance:' + kind + ':list'"
 		:refresher-enabled="allowed"
-		:refresher-triggered="loading"
-		@refresherrefresh="load"
+		:refresher-triggered="refreshing"
+		@refresherrefresh="refresh"
 	>
 		<view class="wms-content">
 			<view v-if="!allowed" class="wms-empty-card">
@@ -15,7 +15,7 @@
 				<view v-if="id == ''" class="wms-empty-card">
 					<text class="wms-muted">请返回台账重新选择记录。</text>
 				</view>
-				<view v-if="loading" class="wms-empty-card">
+				<view v-if="loading && !ready" class="wms-empty-card">
 					<cl-loading :loading="true" />
 					<text class="wms-muted" style="margin-top: 10px">正在读取详情…</text>
 				</view>
@@ -234,6 +234,7 @@ const kind = ref("acceptance");
 const id = ref("");
 const ready = ref(false);
 const loading = ref(false);
+const refreshing = ref(false);
 const error = ref("");
 const record = ref<CustomerDocument>(emptyCustomerDocument());
 let serial = 0;
@@ -245,7 +246,7 @@ const statusLabel = computed((): string =>
 );
 const detailTone = computed((): string => {
 	const label = statusLabel.value;
-	if (label.includes("逾期")) return "danger";
+	if (label.includes("逾期") || label.includes("已到期")) return "danger";
 	if (label == "待兑付") return "warn";
 	if (label == "已到账" || label == "有效") return "success";
 	return "muted";
@@ -276,10 +277,13 @@ function actionLabel(value: string): string {
 	return documentHistoryAction(value);
 }
 async function load() {
-	if (disposed || !allowed.value || id.value == "") return;
+	if (disposed || !allowed.value || id.value == "") {
+		refreshing.value = false;
+		return;
+	}
 	const ticket = ++serial;
 	loading.value = true;
-	ready.value = false;
+	if (!refreshing.value) ready.value = false;
 	error.value = "";
 	try {
 		const result = await fetchCustomerDocument(kind.value, id.value);
@@ -289,14 +293,22 @@ async function load() {
 	} catch (err) {
 		if (ticket == serial) error.value = errorMessage(err, "详情加载失败，请重试");
 	} finally {
-		if (ticket == serial) loading.value = false;
+		if (ticket == serial) {
+			loading.value = false;
+			refreshing.value = false;
+		}
 	}
+}
+function refresh() {
+	refreshing.value = true;
+	load();
 }
 function clearData() {
 	serial++;
 	ready.value = false;
 	record.value = emptyCustomerDocument();
 	loading.value = false;
+	refreshing.value = false;
 	error.value = "";
 }
 function clearSession() {

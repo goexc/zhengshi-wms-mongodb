@@ -69,12 +69,16 @@ test('report sums material amounts and keeps unlike quantity units separate', as
   assert.equal(missing.amount, null); assert.equal(missing.hasMissingQuantity, true); assert.deepEqual(missing.units, []);
 });
 
-test('date parsing rejects rollover and supplies seconds at the selected day boundary', () => {
+test('date parsing rejects rollover and supplies UTC+8 Beijing day boundary seconds', () => {
   const api = service();
   assert.equal(api.outboundDateTimestamp('2026-02-30'), 0);
   assert.equal(api.outboundDateTimestamp(''), 0);
-  const date = new Date(api.outboundDateTimestamp('2026-09-16') * 1000);
-  assert.equal(date.getFullYear(), 2026); assert.equal(date.getMonth(), 8); assert.equal(date.getDate(), 16); assert.equal(date.getHours(), 0);
+  const ts = api.outboundDateTimestamp('2026-09-16');
+  const beijing = new Date((ts + 8 * 3600) * 1000);
+  assert.equal(beijing.getUTCFullYear(), 2026);
+  assert.equal(beijing.getUTCMonth(), 8);
+  assert.equal(beijing.getUTCDate(), 16);
+  assert.equal(beijing.getUTCHours(), 0);
 });
 
 function orderPage(getOutboundPage) {

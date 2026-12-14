@@ -373,6 +373,13 @@ function close() {
 function bindBackEntry() {
 	if (backEntryId == 0) {
 		backEntryId = registerPopupBack(() => {
+			backEntryId = 0;
+			if (!props.maskClosable) {
+				if (visible.value && status.value != 2) {
+					bindBackEntry();
+				}
+				return;
+			}
 			close();
 		}, router.path());
 	}
@@ -383,12 +390,14 @@ function open() {
 	// 递增z-index,保证多个弹出层次序
 	zIndex.value = config.zIndex++;
 
-	if (!visible.value) {
+	if (!visible.value || status.value == 2) {
 		if (timer != 0) {
 			clearTimeout(timer);
 			timer = 0;
 		}
-		// 显示弹出层
+		// 显示弹出层（兼容关闭动画进行中的快速重开）
+		status.value = 0;
+		isOpened.value = false;
 		visible.value = true;
 		bindBackEntry();
 

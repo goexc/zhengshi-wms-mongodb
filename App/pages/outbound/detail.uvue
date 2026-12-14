@@ -245,14 +245,27 @@ async function load(): Promise<void> {
 	loading.value = true;
 	error.value = "";
 	try {
-		const materialsTask = getOutboundMaterials(code.value);
-		const orderTask = getExactOutboundOrder(code.value);
+		let materialsErr: any | null = null;
+		let orderErr: any | null = null;
+		const materialsTask = getOutboundMaterials(code.value).catch((err: any): OutboundMaterial[] => {
+			materialsErr = err;
+			return [] as OutboundMaterial[];
+		});
+		const orderTask = getExactOutboundOrder(code.value).catch((err: any): OutboundOrder | null => {
+			orderErr = err;
+			return null;
+		});
 		const rows = await materialsTask;
-		if (!alive || ticket != sequence) return;
-		materials.value = rows;
-		loaded = true;
 		const current = await orderTask;
 		if (!alive || ticket != sequence) return;
+		if (materialsErr != null) {
+			throw materialsErr;
+		}
+		materials.value = rows;
+		loaded = true;
+		if (orderErr != null) {
+			throw orderErr;
+		}
 		order.value = current;
 		if (current == null) error.value = "未找到此单号的单据概览，请确认权限或返回列表重试";
 	} catch (cause) {

@@ -9,6 +9,7 @@ import type {
 } from "@/types/update";
 import { getLocalAppVersion, resolveUpdateDownloadUrl } from "@/utils/app-version";
 import { computeLocalFileSha256 } from "@/utils/file-sha256";
+import { canRequestPackageInstalls, openUnknownSourcesSettings } from "@/utils/android-install";
 import { openWeb } from "@/uni_modules/cool-open-web";
 
 export const UPDATE_CHECK_THROTTLE_MS = 30 * 60 * 1000;
@@ -16,6 +17,7 @@ export const UPDATE_CHECK_FAILURE_BACKOFF_MS = 30 * 1000;
 export const UPDATE_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 export const STORAGE_KEY_DISMISSED = "wms.update.dismissed";
 export const STORAGE_KEY_CACHED_APK = "wms.update.cachedApk";
+export const STORAGE_KEY_FORCE_GATE = "wms.update.forceGate";
 const UPDATE_DIALOG_ROUTE = "/pages/update/dialog";
 
 export const updateState = reactive<UpdateStateSnapshot>({
@@ -24,6 +26,7 @@ export const updateState = reactive<UpdateStateSnapshot>({
 	dialogOpen: false,
 	hasUpdate: false,
 	isForce: false,
+	needsInstallPermission: false,
 	progress: 0,
 	downloadedBytes: 0,
 	totalBytes: 0,
@@ -36,6 +39,7 @@ let lastAutoCheckFailedAt = 0;
 let activeDialogPage: UniPage | null = null;
 // #ifdef APP-ANDROID
 let activeDownloadTask: DownloadTask | null = null;
+let activeDownloadSeq = 0;
 // #endif
 
 function stringField(row: UTSJSONObject, key: string): string {
@@ -147,6 +151,57 @@ function clearCachedApkRecord(): void {
 	} catch (_) {
 		// Ignore storage failure
 	}
+}
+
+function readForceGateRecord(): AppUpdateInfo | null {
+	try {
+		const raw = uni.getStorageSync(STORAGE_KEY_FORCE_GATE);
+		if (raw == null || typeof raw != "string" || (raw as string).trim() == "") return null;
+		const baseUrl = config.baseUrl.replace(/\/+$/, "");
+		const parsed = normalizeAppUpdateInfo(JSON.parse(raw as string), baseUrl);
+		if (!parsed.has_update || parsed.update_mode != "force" || parsed.latest_version_code <= 0) {
+			return null;
+		}
+		return parsed;
+	} catch (_) {
+		return null;
+	}
+}
+
+function writeForceGateRecord(info: AppUpdateInfo): void {
+	try {
+		uni.setStorageSync(STORAGE_KEY_FORCE_GATE, JSON.stringify(info));
+	} catch (_) {
+		// Ignore storage failure
+	}
+}
+
+function clearForceGateRecord(): void {
+	try {
+		uni.removeStorageSync(STORAGE_KEY_FORCE_GATE);
+	} catch (_) {
+		// Ignore storage failure
+	}
+}
+
+export function restorePersistedForceUpdate(): boolean {
+	const local = getLocalAppVersion();
+	if (local.platform != "android") return false;
+	const cachedForce = readForceGateRecord();
+	if (cachedForce == null) return false;
+	if (cachedForce.latest_version_code <= local.versionCode) {
+		clearForceGateRecord();
+		return false;
+	}
+	updateState.hasUpdate = true;
+	updateState.isForce = true;
+	updateState.info = cachedForce;
+	updateState.error = "";
+	if (updateState.stage == "idle" || updateState.stage == "checking") {
+		updateState.stage = "prompt";
+	}
+	openUpdateDialog();
+	return true;
 }
 
 function removeLocalFileQuietly(filePath: string): void {
@@ -267,12 +322,20 @@ function buildApkDownloadPath(versionCode: number): string {
 
 function installLocalApk(filePath: string): Promise<string> {
 	// #ifdef APP-ANDROID
+	if (!canRequestPackageInstalls()) {
+		updateState.needsInstallPermission = true;
+		return Promise.resolve(
+			"尚未开启「安装未知应用」权限。请点击下方「前往授权安装权限」开启后，再次点击「立即更新」（已下载安装包将直接复用）。"
+		);
+	}
+	updateState.needsInstallPermission = false;
 	return new Promise<string>((resolve) => {
 		try {
 			uni.installApk({
 				filePath,
 				success: () => resolve(""),
 				fail: (err) => {
+					updateState.needsInstallPermission = true;
 					const msg = (err.errMsg ?? "").trim();
 					if (msg != "") {
 						resolve(
@@ -293,6 +356,14 @@ function installLocalApk(filePath: string): Promise<string> {
 	// #ifndef APP-ANDROID
 	return Promise.resolve("仅支持 Android 设备安装 APK");
 	// #endif
+}
+
+export function openInstallPermissionSettings(): boolean {
+	const opened = openUnknownSourcesSettings();
+	if (!opened) {
+		uni.showToast({ title: "请在系统设置中手动允许「安装未知应用」", icon: "none" });
+	}
+	return opened;
 }
 
 export function openUpdateDialog(): void {
@@ -362,6 +433,7 @@ export function dismissOptionalUpdate(): void {
 export function cancelApkDownload(): void {
 	if (updateState.isForce) return;
 	// #ifdef APP-ANDROID
+	activeDownloadSeq += 1;
 	const task = activeDownloadTask;
 	if (task != null) {
 		activeDownloadTask = null;
@@ -401,6 +473,7 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 	}
 
 	updateState.error = "";
+	updateState.needsInstallPermission = false;
 
 	// 1. Reuse already downloaded & verified APK cache for the same version_code; remove superseded cache
 	const cached = readCachedApkRecord();
@@ -432,6 +505,8 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 
 	// 2. Download APK from dedicated backend streaming endpoint to a stable .apk path
 	// #ifdef APP-ANDROID
+	activeDownloadSeq += 1;
+	const downloadSeq = activeDownloadSeq;
 	updateState.stage = "downloading";
 	updateState.progress = 0;
 	updateState.downloadedBytes = 0;
@@ -445,10 +520,13 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 
 	const downloadResult = await new Promise<string>((resolve) => {
 		let settled = false;
+		let currentTask: DownloadTask | null = null;
 		const finish = (path: string) => {
 			if (settled) return;
 			settled = true;
-			activeDownloadTask = null;
+			if (currentTask != null && activeDownloadTask == currentTask) {
+				activeDownloadTask = null;
+			}
 			resolve(path);
 		};
 
@@ -460,6 +538,9 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 				if (res.statusCode == 200 && resolvedPath != "") {
 					finish(resolvedPath);
 				} else {
+					if (resolvedPath != "") {
+						removeLocalFileQuietly(resolvedPath);
+					}
 					finish("");
 				}
 			},
@@ -469,10 +550,17 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 			downloadOpts.filePath = targetFilePath;
 		}
 		const task = uni.downloadFile(downloadOpts);
+		currentTask = task;
 		activeDownloadTask = task;
+		let lastPct = -1;
+		let lastProgressAt = 0;
 		task.onProgressUpdate((evt) => {
-			if (updateState.stage != "downloading") return;
+			if (downloadSeq != activeDownloadSeq || updateState.stage != "downloading") return;
+			const nowMs = Date.now();
 			const pct = evt.progress;
+			if (pct == lastPct && pct < 100 && nowMs - lastProgressAt < 100) return;
+			lastPct = pct;
+			lastProgressAt = nowMs;
 			if (pct >= 0 && pct <= 100) {
 				updateState.progress = pct;
 			}
@@ -485,7 +573,13 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 		});
 	});
 
-	// If user cancelled download while in progress, do not treat as failure
+	// If superseded by a newer download or cancelled, ignore stale completion without clobbering newer state/file
+	if (downloadSeq != activeDownloadSeq) {
+		if (downloadResult != "" && downloadResult != targetFilePath) {
+			removeLocalFileQuietly(downloadResult);
+		}
+		return;
+	}
 	if (updateState.stage != "downloading") {
 		if (downloadResult != "") removeLocalFileQuietly(downloadResult);
 		return;
@@ -501,6 +595,9 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 	updateState.stage = "verifying";
 	updateState.progress = 100;
 	const verifyRes = await verifyLocalApk(downloadResult, info.sha256, info.file_size);
+	if (downloadSeq != activeDownloadSeq) {
+		return;
+	}
 	if (!verifyRes.ok) {
 		removeLocalFileQuietly(downloadResult);
 		clearCachedApkRecord();
@@ -613,8 +710,10 @@ export async function checkForAppUpdate(manual: boolean = false): Promise<AppUpd
 		}
 		const newer = info.has_update && info.latest_version_code > local.versionCode;
 		if (!newer) {
+			clearForceGateRecord();
 			updateState.hasUpdate = false;
 			updateState.isForce = false;
+			updateState.needsInstallPermission = false;
 			updateState.info = info;
 			updateState.error = "";
 			if (updateState.dialogOpen) {
@@ -631,6 +730,11 @@ export async function checkForAppUpdate(manual: boolean = false): Promise<AppUpd
 		updateState.info = info;
 		updateState.error = "";
 		updateState.stage = "prompt";
+		if (updateState.isForce) {
+			writeForceGateRecord(info);
+		} else {
+			clearForceGateRecord();
+		}
 
 		const suppressed = !manual && !updateState.isForce && shouldSuppressOptionalPrompt(info.latest_version_code, now);
 		if (!suppressed) {
@@ -640,6 +744,10 @@ export async function checkForAppUpdate(manual: boolean = false): Promise<AppUpd
 	} catch (err) {
 		if (!manual) {
 			lastAutoCheckFailedAt = Date.now();
+		}
+		// 弱网/断网冷启动时恢复本地持久化的强更门禁，防止离线绕过强制更新
+		if (restorePersistedForceUpdate()) {
+			return updateState.info;
 		}
 		if (manual) {
 			const message = err instanceof Error && err.message != "" ? err.message : "检查更新失败，请稍后重试";

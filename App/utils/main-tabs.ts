@@ -12,6 +12,20 @@ export const MAIN_TABS: MainTabItem[] = [
 	{ name: "我的", path: "/pages/index/my", icon: "user-3-line", feature: "" }
 ];
 
+// 401/未登录安全回跳白名单（不含强依赖 query 参数的详情/单客户流水页）
+export const SAFE_RETURN_ROUTES: string[] = [
+	"/pages/index/home",
+	"/pages/index/my",
+	"/pages/material/index",
+	"/pages/outbound/order",
+	"/pages/outbound/report",
+	"/pages/business/customer",
+	"/pages/business/supplier",
+	"/pages/business/customer-documents",
+	"/pages/plan/index",
+	"/pages/set/about"
+];
+
 let pendingMainTabPath = "";
 
 export function isMainTabPath(path: string): boolean {

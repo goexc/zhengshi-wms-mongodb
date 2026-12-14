@@ -35,7 +35,7 @@
 					</view>
 				</view>
 				<text class="wms-muted" style="margin-bottom: 12px">包含起止当天已签收的单据。</text>
-				<cl-button fluid size="large" :loading="loading" @tap="queryReport"
+				<cl-button fluid size="large" :loading="loading" :disabled="loading" @tap="queryReport"
 					>查询报表</cl-button
 				>
 			</view>
@@ -181,6 +181,7 @@ import {
 } from "@/services/outbound";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import {
+	beijingTodayParts,
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue,
 	formatQuantity as formatQuantityValue
@@ -200,14 +201,14 @@ function outboundLineAmount(value: OutboundMaterial): number | null {
 }
 
 const { user } = useStore();
-const today = new Date();
+const today = beijingTodayParts();
 function dateLabel(year: number, month: number, day: number): string {
 	return `${year}-${month < 10 ? "0" : ""}${month}-${day < 10 ? "0" : ""}${day}`;
 }
 const customerID = ref(""),
 	customerName = ref(""),
-	startDate = ref(dateLabel(today.getFullYear(), today.getMonth() + 1, 1)),
-	endDate = ref(dateLabel(today.getFullYear(), today.getMonth() + 1, today.getDate()));
+	startDate = ref(dateLabel(today.year, today.month, 1)),
+	endDate = ref(dateLabel(today.year, today.month, today.day));
 const error = ref(""),
 	loading = ref(false),
 	queried = ref(false),
@@ -237,7 +238,7 @@ function selectCustomer(item: CustomerChoice): void {
 	invalidate();
 }
 async function queryReport(): Promise<void> {
-	if (!alive || !user.hasCredential() || !user.canAccess("outbound")) return;
+	if (loading.value || !alive || !user.hasCredential() || !user.canAccess("outbound")) return;
 	invalidate();
 	const start = outboundDateTimestamp(startDate.value),
 		end = outboundDateTimestamp(endDate.value);

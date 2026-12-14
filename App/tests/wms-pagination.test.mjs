@@ -16,6 +16,7 @@ function harness(path, props = {}) {
     getMaterials: request, getOutboundPage: request, fetchPartners: request, fetchCustomerTransactions: request, fetchPlans: request,
     findCustomerChoices: request, getOutboundSummary: request,
     summarizeOutbound: rows => ({ lineCount: rows.length, amount: rows.reduce((sum, row) => sum + row.quantity * row.price, 0) }),
+    beijingTodayParts: () => ({ year: 2026, month: 9, day: 16, hours: 8, minutes: 0, seconds: 0 }),
     outboundDateTimestamp: () => 100, outboundQuery: page => ({ page, size: 20 }),
     onMounted: () => {}, onUnmounted: () => {}, onLoad: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},

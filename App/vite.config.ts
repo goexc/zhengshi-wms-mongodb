@@ -136,28 +136,32 @@ function createTargetEnvPlugin(): Plugin {
 				return null;
 			}
 			let fileCfg: Record<string, string> = {};
-			const repoFromId = dirname(dirname(dirname(normalizedId)));
-			const candidates = [join(repoFromId, "certs", ".active-build-env-App.json")];
-			if (process.env.UNI_INPUT_DIR) {
-				candidates.push(
-					join(resolvePath(process.env.UNI_INPUT_DIR, ".."), "certs", ".active-build-env-App.json")
-				);
-			}
-			for (const envFile of candidates) {
-				if (existsSync(envFile)) {
-					try {
-						const rawJson = readFileSync(envFile, "utf8").replace(/^\uFEFF/, "");
-						const parsed = JSON.parse(rawJson);
-						if (parsed && typeof parsed === "object") {
-							fileCfg = parsed as Record<string, string>;
-							break;
+			// 仅当由 pack-android.ps1 显式激活（WMS_PACK_ACTIVE=1）时才读取瞬态 env 文件，
+			// 防止构建被强杀中断残留的旧测试服文件静默污染后续 IDE 正式打包。
+			if (process.env.WMS_PACK_ACTIVE === "1") {
+				const repoFromId = dirname(dirname(dirname(normalizedId)));
+				const candidates = [join(repoFromId, "certs", ".active-build-env-App.json")];
+				if (process.env.UNI_INPUT_DIR) {
+					candidates.push(
+						join(resolvePath(process.env.UNI_INPUT_DIR, ".."), "certs", ".active-build-env-App.json")
+					);
+				}
+				for (const envFile of candidates) {
+					if (existsSync(envFile)) {
+						try {
+							const rawJson = readFileSync(envFile, "utf8").replace(/^\uFEFF/, "");
+							const parsed = JSON.parse(rawJson);
+							if (parsed && typeof parsed === "object") {
+								fileCfg = parsed as Record<string, string>;
+								break;
+							}
+						} catch (_) {
+							// Ignore malformed transient env file
 						}
-					} catch (_) {
-						// Ignore malformed transient env file
 					}
 				}
 			}
-			const overrideApiBaseUrl = `${fileCfg.apiBaseUrl ?? process.env.UNI_APP_API_BASE_URL ?? ""}`.trim();
+			const overrideApiBaseUrl = `${process.env.UNI_APP_API_BASE_URL ?? fileCfg.apiBaseUrl ?? ""}`.trim();
 			if (overrideApiBaseUrl.length === 0) {
 				return null;
 			}

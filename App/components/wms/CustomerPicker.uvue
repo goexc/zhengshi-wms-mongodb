@@ -178,7 +178,12 @@ function cancel(): void {
 	sequence += 1;
 	visible.value = false;
 	loading.value = false;
+	error.value = "";
 	choices.value = [];
+}
+function clearSession(): void {
+	keyword.value = "";
+	cancel();
 }
 function choose(item: CustomerChoice): void {
 	emit("select", item);
@@ -207,10 +212,10 @@ watch(
 		if (props.popupOnly && value > 0) open();
 	}
 );
-uni.$on("wms.session.changed", cancel);
+uni.$on("wms.session.changed", clearSession);
 onUnmounted(() => {
 	cancel();
-	uni.$off("wms.session.changed", cancel);
+	uni.$off("wms.session.changed", clearSession);
 });
 </script>
 

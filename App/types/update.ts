@@ -24,6 +24,7 @@ export type UpdateStateSnapshot = {
 	dialogOpen: boolean;
 	hasUpdate: boolean;
 	isForce: boolean;
+	needsInstallPermission: boolean;
 	progress: number;
 	downloadedBytes: number;
 	totalBytes: number;

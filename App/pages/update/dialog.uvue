@@ -56,6 +56,15 @@
 						>{{ primaryButtonLabel }}</cl-button
 					>
 					<cl-button
+						v-if="updateState.needsInstallPermission && !isWorking"
+						type="warning"
+						plain
+						size="large"
+						style="margin-top: 10px"
+						@tap="handleOpenInstallPermission"
+						>前往授权安装权限</cl-button
+					>
+					<cl-button
 						v-if="!updateState.isForce && updateState.stage == 'downloading'"
 						type="info"
 						plain
@@ -95,6 +104,7 @@ import {
 	dismissOptionalUpdate,
 	markUpdateDialogClosed,
 	openBrowserDownloadFallback,
+	openInstallPermissionSettings,
 	startApkDownloadAndInstall,
 	updateState
 } from "@/services/update";
@@ -164,6 +174,10 @@ function handleDismissUpdate() {
 
 function handleBrowserFallback() {
 	openBrowserDownloadFallback();
+}
+
+function handleOpenInstallPermission() {
+	openInstallPermissionSettings();
 }
 
 onBackPress((): boolean => {

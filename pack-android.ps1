@@ -1546,6 +1546,7 @@ function Export-OfflineAndroidResources {
         UNI_APP_X             = 'true'
         NODE_PATH             = $Compiler.NodeModules
         NODE_ENV              = 'production'
+        WMS_PACK_ACTIVE       = '1'
         UNI_APP_TARGET_ENV    = $TargetEnv
         UNI_APP_API_BASE_URL  = if ($UseOverrideApi) { $EffectiveApiBaseUrl } else { '' }
     }
@@ -1811,17 +1812,16 @@ function Build-AndVerifyLocalApk {
     if ($Toolchain.JavaHome) { $gradleEnv['JAVA_HOME'] = $Toolchain.JavaHome }
 
     $maskSecrets = @()
+    $gradleEnv['WMS_ANDROID_VERSION_NAME'] = $Manifest.VersionName
+    $gradleEnv['WMS_ANDROID_VERSION_CODE'] = [string]$Manifest.VersionCode
     if ($isRelease) {
         $gradleEnv['WMS_SIGN_STORE_FILE']      = $Cert.StorePath
         $gradleEnv['WMS_SIGN_KEY_ALIAS']       = $Cert.Alias
         $gradleEnv['WMS_SIGN_STORE_PASSWORD']  = $Cert.StorePassword
         $gradleEnv['WMS_SIGN_KEY_PASSWORD']    = $Cert.KeyPassword
-        $gradleEnv['WMS_ANDROID_VERSION_NAME'] = $Manifest.VersionName
-        $gradleEnv['WMS_ANDROID_VERSION_CODE'] = [string]$Manifest.VersionCode
         $maskSecrets = @($Cert.StorePassword, $Cert.KeyPassword)
     } else {
-        foreach ($v in @('WMS_SIGN_STORE_FILE', 'WMS_SIGN_KEY_ALIAS', 'WMS_SIGN_STORE_PASSWORD', 'WMS_SIGN_KEY_PASSWORD',
-                         'WMS_ANDROID_VERSION_NAME', 'WMS_ANDROID_VERSION_CODE')) {
+        foreach ($v in @('WMS_SIGN_STORE_FILE', 'WMS_SIGN_KEY_ALIAS', 'WMS_SIGN_STORE_PASSWORD', 'WMS_SIGN_KEY_PASSWORD')) {
             $gradleEnv[$v] = $null
         }
     }
@@ -1846,12 +1846,13 @@ function Build-AndVerifyLocalApk {
         $freeCommitMB = [int][math]::Floor([double]$osMem.FreeVirtualMemory / 1024.0)
         $freeRamMB    = [int][math]::Floor([double]$osMem.FreePhysicalMemory / 1024.0)
         if ($freeCommitMB -lt 2048) {
-            Write-Warn "当前 Windows 剩余可提交虚拟内存仅 ${freeCommitMB} MB（物理内存空闲 ${freeRamMB} MB），已自动切换为低提交构建模式（SerialGC / -Xmx768m / --max-workers=1）。"
+            $inProcessXmx = if ($freeCommitMB -ge 1400) { '1024m' } else { '768m' }
+            Write-Warn "当前 Windows 剩余可提交虚拟内存仅 ${freeCommitMB} MB（物理内存空闲 ${freeRamMB} MB），已自动切换为低提交构建模式（SerialGC / -Xmx${inProcessXmx} / CodeCache=128m / --max-workers=1）。"
             if ($freeCommitMB -lt 1536) {
                 Write-Warn '建议在 Windows「高级系统设置 → 虚拟内存」启用系统管理或将分页文件调大至 8~16 GB，以彻底消除内存提交瓶颈。'
             }
             $gradleArgs += '--max-workers=1'
-            $gradleArgs += '-Dorg.gradle.jvmargs=-Xmx768m -Xms128m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=64m -Xss512k -XX:+UseSerialGC -Dfile.encoding=UTF-8'
+            $gradleArgs += "-Dorg.gradle.jvmargs=-Xmx${inProcessXmx} -Xms128m -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Xss512k -XX:+UseSerialGC -Dfile.encoding=UTF-8"
         }
     } catch {}
 
@@ -1989,12 +1990,16 @@ function Build-AndVerifyLocalApk {
         }
 
         $nativeLine = $badgingRes.Lines | Where-Object { $_ -cmatch '^native-code:' } | Select-Object -First 1
+        $abis = @()
         if ($nativeLine) {
             $abis = @([Regex]::Matches($nativeLine, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
-            if ($isRelease -and $Opts.RequireAbis.Count -gt 0) {
-                foreach ($abi in $Opts.RequireAbis) {
-                    if ($abis -notcontains $abi) { throw "正式 APK 缺少要求的原生架构：$abi（当前包含：$($abis -join ', ')）。" }
-                }
+        }
+        if ($isRelease -and $Opts.RequireAbis.Count -gt 0) {
+            if ($abis.Count -eq 0) {
+                throw "正式 APK 未包含任何原生架构（native-code 缺失），要求至少包含：$($Opts.RequireAbis -join ', ')。"
+            }
+            foreach ($abi in $Opts.RequireAbis) {
+                if ($abis -notcontains $abi) { throw "正式 APK 缺少要求的原生架构：$abi（当前包含：$($abis -join ', ')）。" }
             }
         }
 

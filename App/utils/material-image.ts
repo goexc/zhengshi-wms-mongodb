@@ -5,7 +5,10 @@ export function materialImageUrl(path: string, thumbnail: boolean = false): stri
 	if (value.length == 0) return "";
 	const url = value.startsWith("https://") || value.startsWith("http://")
 		? value : fileBaseUrl + value.replace(/^\/+/, "");
-	return thumbnail ? url + "_148x148" : url;
+	if (thumbnail && !url.toLowerCase().endsWith(".svg")) {
+		return url + "_148x148";
+	}
+	return url;
 }
 
 export function previewMaterialImage(url: string): void {

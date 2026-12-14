@@ -72,6 +72,19 @@
 			</view>
 
 			<view class="wms-card settings-group">
+				<view class="settings-link" hover-class="settings-pressed" @tap="openPassword">
+					<view class="wms-row">
+						<view class="info-icon info-icon-sky">
+							<cl-icon name="lock-2-line" :size="18" color="#0284c7" />
+						</view>
+						<text class="wms-text">修改密码</text>
+					</view>
+					<view class="settings-right">
+						<text class="wms-muted">保障账号安全</text>
+						<cl-icon name="arrow-right-s-line" :size="20" color="#7e968b" />
+					</view>
+				</view>
+				<view class="settings-divider" />
 				<view class="settings-link" hover-class="settings-pressed" @tap="openAbout">
 					<view class="wms-row">
 						<view class="info-icon info-icon-emerald">
@@ -137,6 +150,9 @@ onUnmounted(() => {
 });
 function changeText(event: UniSwitchChangeEvent) {
 	setLargeText(event.detail.value);
+}
+function openPassword() {
+	router.to("/pages/user/password");
 }
 function openAbout() {
 	router.to("/pages/set/about");

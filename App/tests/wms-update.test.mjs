@@ -40,6 +40,8 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
   let currentNow = now;
   let fileInfoHandler = () => ({ digest: '', size: 0 });
   let installResult = { ok: true, errMsg: '' };
+  let canInstallPackages = true;
+  let openedInstallSettings = 0;
 
   const appVer = buildAppVersionModule(platform, { appVersion: versionName, appVersionCode: String(versionCode) });
   const source = read('services/update.ts')
@@ -107,14 +109,15 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
   }
 
   const mod = new Function(
-    'reactive', 'parseToObject', 'appId', 'config', 'getLocalAppVersion', 'resolveUpdateDownloadUrl', 'computeLocalFileSha256', 'openWeb', 'uni', 'Date',
+    'reactive', 'parseToObject', 'appId', 'config', 'getLocalAppVersion', 'resolveUpdateDownloadUrl', 'computeLocalFileSha256', 'canRequestPackageInstalls', 'openUnknownSourcesSettings', 'openWeb', 'uni', 'Date',
     `${compile(source)}
      return {
        updateState, normalizeAppUpdateInfo, shouldSuppressOptionalPrompt, cleanupStaleCachedApk,
+       restorePersistedForceUpdate, openInstallPermissionSettings,
        isValidSha256, isDigestAndSizeValid, checkForAppUpdate, openUpdateDialog, closeUpdateDialog,
        markUpdateDialogClosed, ensureForceUpdateGuard,
        dismissOptionalUpdate, cancelApkDownload, openBrowserDownloadFallback, startApkDownloadAndInstall,
-       STORAGE_KEY_DISMISSED, STORAGE_KEY_CACHED_APK, UPDATE_CHECK_THROTTLE_MS,
+       STORAGE_KEY_DISMISSED, STORAGE_KEY_CACHED_APK, STORAGE_KEY_FORCE_GATE, UPDATE_CHECK_THROTTLE_MS,
        UPDATE_CHECK_FAILURE_BACKOFF_MS, UPDATE_DISMISS_COOLDOWN_MS
      };`
   )(
@@ -125,6 +128,8 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     appVer.getLocalAppVersion,
     appVer.resolveUpdateDownloadUrl,
     computeLocalFileSha256,
+    () => canInstallPackages,
+    () => { openedInstallSettings += 1; return true; },
     url => { openedWeb.push(url); return true; },
     uni,
     FixedDate
@@ -135,6 +140,8 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     advance: ms => { currentNow += ms; },
     setFileInfo: fn => { fileInfoHandler = fn; },
     setInstallResult: res => { installResult = res; },
+    setCanInstallPackages: value => { canInstallPackages = value; },
+    getOpenedInstallSettings: () => openedInstallSettings,
   };
 }
 
@@ -588,4 +595,141 @@ test('verification error surfaces concrete failure reason (size mismatch vs dige
   await sizeRun;
   assert.equal(h.mod.updateState.stage, 'failed');
   assert.match(h.mod.updateState.error, /文件大小不一致/);
+});
+
+test('cancelling download and retrying immediately prevents stale fail callback from clobbering new APK', async () => {
+  const h = buildUpdateHarness({ versionCode: 203 });
+  const expectedSha = 'd'.repeat(64);
+  const p = h.mod.checkForAppUpdate(true);
+  h.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'optional',
+        latest_version_name: '2.0.5',
+        latest_version_code: 205,
+        title: '发现新版本',
+        release_notes: '竞态修复',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439012&v=205',
+        file_size: 4096,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p;
+
+  h.setFileInfo(() => ({ digest: expectedSha, size: 4096 }));
+  const firstRun = h.mod.startApkDownloadAndInstall();
+  assert.equal(h.downloads.length, 1);
+
+  // User cancels attempt #1 before its async fail callback arrives, then immediately retries (#2)
+  h.mod.cancelApkDownload();
+  assert.equal(h.downloads[0].aborted, true);
+  assert.equal(h.mod.updateState.stage, 'prompt');
+
+  const secondRun = h.mod.startApkDownloadAndInstall();
+  assert.equal(h.downloads.length, 2);
+  assert.equal(h.mod.updateState.stage, 'downloading');
+
+  // Stale fail callback from attempt #1 arrives while attempt #2 is actively downloading
+  h.downloads[0].fail();
+  await firstRun;
+  assert.equal(h.mod.updateState.stage, 'downloading');
+
+  // Attempt #2 finishes cleanly and installs without being deleted by stale state
+  h.downloads[1].succeed('/sandbox/cache/wms-update-v205.apk');
+  await secondRun;
+  assert.deepEqual(h.installed, ['/sandbox/cache/wms-update-v205.apk']);
+  assert.equal(h.mod.updateState.stage, 'prompt');
+});
+
+test('persisted force-update gate blocks offline cold start and clears once upgraded', async () => {
+  const h1 = buildUpdateHarness({ versionCode: 203 });
+  const expectedSha = 'e'.repeat(64);
+  const p1 = h1.mod.checkForAppUpdate(false);
+  h1.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'force',
+        latest_version_name: '2.0.6',
+        latest_version_code: 206,
+        min_supported_version_code: 205,
+        title: '必须升级',
+        release_notes: '安全修复',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439013&v=206',
+        file_size: 4096,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p1;
+  const savedGate = h1.storage.get(h1.mod.STORAGE_KEY_FORCE_GATE);
+  assert.ok(savedGate, 'force update metadata should be persisted');
+
+  // Offline cold start at version 203 restores force gate even if check endpoint fails
+  const h2 = buildUpdateHarness({ versionCode: 203 });
+  h2.storage.set(h2.mod.STORAGE_KEY_FORCE_GATE, savedGate);
+  const p2 = h2.mod.checkForAppUpdate(false);
+  h2.requests[0].fail();
+  await p2;
+  assert.equal(h2.mod.updateState.isForce, true);
+  assert.equal(h2.mod.updateState.hasUpdate, true);
+  assert.equal(h2.mod.updateState.dialogOpen, true);
+
+  // Upgraded app (version 206) clears persisted force gate cleanly
+  const h3 = buildUpdateHarness({ versionCode: 206, versionName: '2.0.6' });
+  h3.storage.set(h3.mod.STORAGE_KEY_FORCE_GATE, savedGate);
+  assert.equal(h3.mod.restorePersistedForceUpdate(), false);
+  assert.equal(h3.storage.has(h3.mod.STORAGE_KEY_FORCE_GATE), false);
+});
+
+test('missing unknown-sources install permission guides user to settings while keeping verified APK cache', async () => {
+  const h = buildUpdateHarness({ versionCode: 203 });
+  h.setCanInstallPackages(false);
+  const expectedSha = 'f'.repeat(64);
+  const p = h.mod.checkForAppUpdate(true);
+  h.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'optional',
+        latest_version_name: '2.0.7',
+        latest_version_code: 207,
+        title: '权限测试',
+        release_notes: '测试权限引导',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439014&v=207',
+        file_size: 2048,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p;
+
+  h.setFileInfo(() => ({ digest: expectedSha, size: 2048 }));
+  const run1 = h.mod.startApkDownloadAndInstall();
+  h.downloads[0].succeed('/sandbox/cache/wms-update-v207.apk');
+  await run1;
+
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.equal(h.mod.updateState.needsInstallPermission, true);
+  assert.equal(h.installed.length, 0);
+  assert.equal(h.mod.openInstallPermissionSettings(), true);
+  assert.equal(h.getOpenedInstallSettings(), 1);
+
+  // After user grants permission, retry reuses verified cached APK without re-downloading
+  h.setCanInstallPackages(true);
+  await h.mod.startApkDownloadAndInstall();
+  assert.equal(h.downloads.length, 1);
+  assert.deepEqual(h.installed, ['/sandbox/cache/wms-update-v207.apk']);
+  assert.equal(h.mod.updateState.needsInstallPermission, false);
 });

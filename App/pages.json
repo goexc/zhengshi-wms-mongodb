@@ -57,6 +57,16 @@
       }
     },
     {
+      "path": "pages/user/password",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "修改密码"
+      },
+      "meta": {
+        "isAuth": true
+      }
+    },
+    {
       "path": "pages/material/edit",
       "style": {
         "navigationStyle": "custom",

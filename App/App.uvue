@@ -1,12 +1,13 @@
 <script lang="ts">
 import { useStore, setTheme } from "./.cool";
-import { checkForAppUpdate, cleanupStaleCachedApk } from "./services/update";
+import { checkForAppUpdate, cleanupStaleCachedApk, restorePersistedForceUpdate } from "./services/update";
 let lastBack = 0;
 export default {
  onLaunch() {
   setTheme("light");
   // #ifdef APP-ANDROID
   cleanupStaleCachedApk();
+  restorePersistedForceUpdate();
   // #endif
  },
  onShow() {

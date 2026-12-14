@@ -115,7 +115,9 @@ export function outboundDateTimestamp(value: string): number {
 	const parts = value.split("-");
 	if (parts.length != 3) return 0;
 	const year = parseInt(parts[0], 10), month = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
-	const date = new Date(year, month - 1, day, 0, 0, 0);
-	if (isNaN(date.getTime()) || date.getFullYear() != year || date.getMonth() != month - 1 || date.getDate() != day) return 0;
-	return Math.floor(date.getTime() / 1000);
+	if (isNaN(year) || isNaN(month) || isNaN(day) || month < 1 || month > 12 || day < 1 || day > 31) return 0;
+	const utcMs = Date.UTC(year, month - 1, day, 0, 0, 0);
+	const check = new Date(utcMs);
+	if (isNaN(check.getTime()) || check.getUTCFullYear() != year || check.getUTCMonth() != month - 1 || check.getUTCDate() != day) return 0;
+	return Math.floor(utcMs / 1000) - 8 * 3600;
 }

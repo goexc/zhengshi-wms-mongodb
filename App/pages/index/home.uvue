@@ -19,7 +19,7 @@
 					@select-tab="selectTab"
 				/>
 				<OutboundOrderPanel
-					v-else-if="tab.path == '/pages/outbound/order'"
+					v-else-if="tab.path == '/pages/outbound/order' && isTabMounted(tab.path)"
 					:embedded="true"
 					:active="activePath == '/pages/outbound/order'"
 					:show-tick="showTick"
@@ -33,12 +33,15 @@
 					@filters-reset="resetOutboundPickers"
 				/>
 				<MaterialPanel
-					v-else-if="tab.path == '/pages/material/index'"
+					v-else-if="tab.path == '/pages/material/index' && isTabMounted(tab.path)"
 					:embedded="true"
 					:active="activePath == '/pages/material/index'"
 					:show-tick="showTick"
 				/>
-				<MyPanel v-else-if="tab.path == '/pages/index/my'" :embedded="true" />
+				<MyPanel
+					v-else-if="tab.path == '/pages/index/my' && isTabMounted(tab.path)"
+					:embedded="true"
+				/>
 			</swiper-item>
 		</swiper>
 
@@ -119,6 +122,16 @@ const activePath = ref("/pages/index/home");
 const activeIndex = ref(0);
 const requestedTab = ref("");
 const popupOpen = ref(false);
+const visitedTabs = ref<string[]>(["/pages/index/home"]);
+
+function markTabVisited(path: string): void {
+	if (path != "" && !visitedTabs.value.includes(path)) {
+		visitedTabs.value.push(path);
+	}
+}
+function isTabMounted(path: string): boolean {
+	return path == "/pages/index/home" || visitedTabs.value.includes(path);
+}
 
 const customerPopupTick = ref(0);
 const customerPickTick = ref(0);
@@ -154,6 +167,7 @@ function selectTab(path: string) {
 		requestedTab.value = "";
 		activeIndex.value = found;
 		activePath.value = tabs[found].path;
+		markTabVisited(activePath.value);
 		return;
 	}
 	if (!user.permissionsReady.value) {
@@ -172,6 +186,7 @@ function syncActiveTabIndex() {
 			requestedTab.value = "";
 			activeIndex.value = requestedIndex;
 			activePath.value = tabs[requestedIndex].path;
+			markTabVisited(activePath.value);
 			return;
 		}
 		if (user.permissionsReady.value) {
@@ -181,6 +196,7 @@ function syncActiveTabIndex() {
 	const nextIndex = resolveMainTabIndex(tabs, activePath.value);
 	activeIndex.value = nextIndex;
 	activePath.value = tabs[nextIndex].path;
+	markTabVisited(activePath.value);
 }
 
 function onSwiperChange(e: UniSwiperChangeEvent) {
@@ -188,6 +204,7 @@ function onSwiperChange(e: UniSwiperChangeEvent) {
 	if (nextIndex < 0 || nextIndex >= visibleTabs.value.length) return;
 	activeIndex.value = nextIndex;
 	activePath.value = visibleTabs.value[nextIndex].path;
+	markTabVisited(activePath.value);
 }
 
 function openCustomerPicker() {
@@ -223,6 +240,7 @@ function onSessionChanged() {
 	tick.value += 1;
 	requestedTab.value = "";
 	resetOutboundPickers();
+	visitedTabs.value = ["/pages/index/home"];
 	activePath.value = "/pages/index/home";
 	activeIndex.value = 0;
 }

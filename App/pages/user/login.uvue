@@ -66,30 +66,21 @@ import { ref } from "vue";
 import { request, errorMessage, parse, useStore, router } from "@/.cool";
 import type { LoginData } from "@/.cool/store/user";
 import WmsPage from "@/components/wms/Page.uvue";
-import { isMainTabPath, setPendingMainTab } from "@/utils/main-tabs";
+import { isMainTabPath, SAFE_RETURN_ROUTES, setPendingMainTab } from "@/utils/main-tabs";
 // #ifdef APP-ANDROID
 import { ensureForceUpdateGuard } from "@/services/update";
 // #endif
 const { user } = useStore();
-const SAFE_RETURN_ROUTES: string[] = [
-	"/pages/index/home",
-	"/pages/index/my",
-	"/pages/material/index",
-	"/pages/outbound/order",
-	"/pages/outbound/report",
-	"/pages/business/customer",
-	"/pages/business/supplier",
-	"/pages/business/customer-transactions",
-	"/pages/plan/index",
-	"/pages/set/about"
-];
 function canAccessReturnTarget(path: string): boolean {
 	if (path == "/pages/material/index") return user.canAccess("material");
 	if (path == "/pages/outbound/order" || path == "/pages/outbound/report") {
 		return user.canAccess("outbound");
 	}
-	if (path == "/pages/business/customer" || path == "/pages/business/customer-transactions") {
+	if (path == "/pages/business/customer") {
 		return user.canAccess("customer");
+	}
+	if (path == "/pages/business/customer-documents") {
+		return user.hasPermission("finance:acceptance:list") || user.hasPermission("finance:invoice:list");
 	}
 	if (path == "/pages/business/supplier") return user.canAccess("supplier");
 	if (path == "/pages/plan/index") return user.canAccess("plan");
@@ -137,7 +128,11 @@ async function signIn() {
 			setPendingMainTab(target);
 			router.push({ path: "/pages/index/home", mode: "reLaunch" });
 		} else {
-			router.push({ path: target, mode: "reLaunch" });
+			// 先重置首页到栈底再 navigateTo 目标页，保证按系统返回键可回到首页而不直接退出 App
+			router.push({ path: "/pages/index/home", mode: "reLaunch" });
+			setTimeout(() => {
+				router.to(target);
+			}, 60);
 		}
 		// #ifdef APP-ANDROID
 		setTimeout(() => { ensureForceUpdateGuard(); }, 200);

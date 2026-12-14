@@ -235,8 +235,10 @@ async function load(targetPage: number = 1) {
 	}
 	const current = ++serial;
 	currentPage.value = targetPage;
-	items.value = [];
-	expanded.value = [];
+	if (!refreshing.value) {
+		items.value = [];
+		expanded.value = [];
+	}
 	loading.value = true;
 	error.value = "";
 	try {

@@ -141,7 +141,7 @@ import {
 	transactionStatus as transactionStatusValue
 } from "@/services/business";
 import type { CustomerTransaction } from "@/types/business";
-import { formatDate, formatMoney as formatMoneyValue } from "@/utils/wms-format";
+import { formatDateTime as formatDateTimeValue, formatMoney as formatMoneyValue } from "@/utils/wms-format";
 import {
 	materialImageUrl as fileImageUrl,
 	previewMaterialImage as previewFileImage
@@ -185,7 +185,7 @@ async function load(targetPage: number = 1) {
 		return;
 	}
 	currentPage.value = targetPage;
-	items.value = [];
+	if (!refreshing.value) items.value = [];
 	const current = ++serial;
 	loading.value = true;
 	error.value = "";
@@ -220,9 +220,7 @@ function retry() {
 	load(currentPage.value);
 }
 function transactionTime(value: number): string {
-	if (!Number.isFinite(value) || value <= 0) return "—";
-	const date = new Date(value * 1000);
-	return `${formatDate(value)} ${`${date.getHours()}`.padStart(2, "0")}:${`${date.getMinutes()}`.padStart(2, "0")}:${`${date.getSeconds()}`.padStart(2, "0")}`;
+	return formatDateTimeValue(value);
 }
 function attachments(value: string): string[] {
 	return value

@@ -1,21 +1,9 @@
 import type { PluginConfig } from "@/.cool/types/config";
 import { router, useStore } from "@/.cool";
+import { SAFE_RETURN_ROUTES } from "@/utils/main-tabs";
 // #ifdef APP-ANDROID
 import { ensureForceUpdateGuard } from "@/services/update";
 // #endif
-
-const SAFE_RETURN_ROUTES: string[] = [
-	"/pages/index/home",
-	"/pages/index/my",
-	"/pages/material/index",
-	"/pages/outbound/order",
-	"/pages/outbound/report",
-	"/pages/business/customer",
-	"/pages/business/supplier",
-	"/pages/business/customer-transactions",
-	"/pages/plan/index",
-	"/pages/set/about"
-];
 
 export default {
 	install(_app: VueApp) {

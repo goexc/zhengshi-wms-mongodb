@@ -59,14 +59,13 @@
 							v-if="item.image.length > 0 && !failedImages.includes(item.id)"
 							class="material-thumbnail"
 							aria-label="预览物料图纸"
-							@tap.stop
+							@tap.stop="previewDrawing(item.image)"
 						>
 							<cl-image
-								:src="materialImageUrl(item.image)"
+								:src="materialImageUrl(item.image, true)"
 								:width="76"
 								:height="80"
 								mode="aspectFit"
-								preview
 								lazy-load
 								@error="imageFailed(item.id)"
 							/>
@@ -187,6 +186,7 @@ import { getMaterials } from "@/services/material";
 import type { Material } from "@/types/material";
 import {
 	materialImageUrl as materialImageUrlValue,
+	previewMaterialImage as previewMaterialImageValue,
 	saveMaterialImage
 } from "@/utils/material-image";
 import {
@@ -208,6 +208,9 @@ function materialPriceCustomerName(value: string | null): string {
 }
 function materialImageUrl(value: string, thumbnail: boolean = false): string {
 	return materialImageUrlValue(value, thumbnail);
+}
+function previewDrawing(value: string): void {
+	previewMaterialImageValue(materialImageUrlValue(value, false));
 }
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
@@ -244,7 +247,7 @@ async function load(targetPage: number = 1, reset: boolean = false) {
 	const serial = ++sequence;
 	currentPage.value = targetPage;
 	interruptedQuery = false;
-	items.value = [];
+	if (!refreshing.value || reset) items.value = [];
 	failedImages.value = [];
 	if (reset) total.value = 0;
 	loading.value = true;
@@ -357,7 +360,7 @@ function activate() {
 		search();
 		return;
 	}
-	if (!loaded || changed) {
+	if ((!loaded || changed) && !loading.value) {
 		changed = false;
 		load(1, true);
 	}
@@ -382,6 +385,7 @@ watch(
 	computed((): boolean => props.active),
 	(val: boolean) => {
 		if (val) activate();
+		else cancelSearchTimer();
 	}
 );
 watch(

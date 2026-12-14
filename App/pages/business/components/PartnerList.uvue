@@ -321,6 +321,7 @@ let serial = 0;
 let timer: number = 0;
 let lastQuery = "";
 let invalidFilters = false;
+let ignoredWatchName: string | null = null;
 let appliedQuery = {
 	page: 1,
 	size: 20,
@@ -382,8 +383,10 @@ async function load(targetPage: number = 1, reset: boolean = false) {
 	}
 	currentPage.value = targetPage;
 	invalidFilters = false;
-	items.value = [];
-	expanded.value = [];
+	if (!refreshing.value || reset) {
+		items.value = [];
+		expanded.value = [];
+	}
 	lastQuery = queryKey;
 	appliedQuery = query;
 	const current = ++serial;
@@ -426,6 +429,7 @@ function retry() {
 	else load(currentPage.value);
 }
 function clearFilters() {
+	if (name.value != "") ignoredWatchName = "";
 	name.value = "";
 	code.value = "";
 	manager.value = "";
@@ -451,6 +455,8 @@ function openTransactions(item: Partner) {
 function clearSession() {
 	serial++;
 	stopTimer();
+	if (name.value != "") ignoredWatchName = "";
+	showFilters.value = false;
 	items.value = [];
 	expanded.value = [];
 	total.value = 0;
@@ -477,7 +483,12 @@ function clearSession() {
 	error.value = "";
 }
 
-watch(name, () => {
+watch(name, (value: string) => {
+	if (ignoredWatchName != null && value == ignoredWatchName) {
+		ignoredWatchName = null;
+		return;
+	}
+	ignoredWatchName = null;
 	stopTimer();
 	serial++;
 	loading.value = false;

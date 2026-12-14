@@ -121,6 +121,16 @@ test("cl-popup registers on open, dismisses cleanly on back press, and releases 
 	// Re-opening after dismiss works cleanly and unmounting releases the registration.
 	props.modelValue = true;
 	assert.equal(api.hasActivePopup("/pages/outbound/order"), true);
+	// Rapid reopen while closing animation (status == 2) is still running cancels close timer and restores popup.
+	timers.pop()();
+	assert.equal(context.subject.status.value, 1);
+	props.modelValue = false;
+	assert.equal(context.subject.status.value, 2);
+	assert.equal(context.subject.visible.value, true);
+	props.modelValue = true;
+	assert.equal(context.subject.visible.value, true);
+	assert.equal(context.subject.status.value, 0);
+	assert.equal(api.hasActivePopup("/pages/outbound/order"), true);
 	unmounted();
 	assert.equal(api.hasActivePopup("/pages/outbound/order"), false);
 });
