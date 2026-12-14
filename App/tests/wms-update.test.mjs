@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const read = relative => readFileSync(new URL(`../${relative}`, import.meta.url), 'utf8');
 const stripImports = source =>
@@ -44,6 +46,9 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     .replace(/\/\/ #ifndef APP-ANDROID[\s\S]*?\/\/ #endif/g, '');
 
   const uni = {
+    env: {
+      CACHE_PATH: '/sandbox/cache',
+    },
     getStorageSync: key => storage.get(key) ?? '',
     setStorageSync: (key, value) => storage.set(key, value),
     removeStorageSync: key => storage.delete(key),
@@ -63,13 +68,8 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
         unlinked.push(opts.filePath);
         opts.success?.();
       },
-      getFileInfo: opts => {
-        const res = fileInfoHandler(opts.filePath, opts.digestAlgorithm);
-        if (res && !res.fail) {
-          opts.success?.({ digest: res.digest, size: res.size });
-        } else {
-          opts.fail?.({ errMsg: 'file not found' });
-        }
+      unlinkSync: filePath => {
+        unlinked.push(filePath);
       },
     }),
     downloadFile: opts => {
@@ -94,12 +94,20 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     },
   };
 
+  const computeLocalFileSha256 = async filePath => {
+    const res = fileInfoHandler(filePath, 'sha256');
+    if (res && !res.fail) {
+      return { ok: true, digest: res.digest ?? '', size: res.size ?? 0, reason: '' };
+    }
+    return { ok: false, digest: '', size: 0, reason: res?.reason || '读取安装包摘要失败' };
+  };
+
   class FixedDate extends Date {
     static now() { return currentNow; }
   }
 
   const mod = new Function(
-    'reactive', 'parseToObject', 'appId', 'config', 'getLocalAppVersion', 'resolveUpdateDownloadUrl', 'openWeb', 'uni', 'Date',
+    'reactive', 'parseToObject', 'appId', 'config', 'getLocalAppVersion', 'resolveUpdateDownloadUrl', 'computeLocalFileSha256', 'openWeb', 'uni', 'Date',
     `${compile(source)}
      return {
        updateState, normalizeAppUpdateInfo, shouldSuppressOptionalPrompt, cleanupStaleCachedApk,
@@ -116,6 +124,7 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     { baseUrl: 'https://wmsx.api.goexc.cn:1443', version: versionName },
     appVer.getLocalAppVersion,
     appVer.resolveUpdateDownloadUrl,
+    computeLocalFileSha256,
     url => { openedWeb.push(url); return true; },
     uni,
     FixedDate
@@ -129,12 +138,47 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
   };
 }
 
-test('manifest.json version matches App/config/index.ts fallback version', () => {
+test('manifest.json is the single source of truth injected into App/config/index.ts at build time', () => {
+  const manifestPath = fileURLToPath(new URL('../manifest.json', import.meta.url));
   const manifest = JSON.parse(read('manifest.json'));
   const configSource = read('config/index.ts');
-  assert.match(configSource, new RegExp(`version:\\s*"${manifest.versionName.replaceAll('.', '\\.')}"`));
-  assert.match(configSource, new RegExp(`fallbackVersionCode\\s*=\\s*${manifest.versionCode}\\b`));
+  assert.match(configSource, /export\s+const\s+appId\s*=\s*"__MANIFEST_APP_ID__";/);
+  assert.match(configSource, /export\s+const\s+fallbackVersionCode\s*=\s*0;/);
+  assert.match(configSource, /name:\s*"__MANIFEST_APP_NAME__"/);
+  assert.match(configSource, /version:\s*"__MANIFEST_VERSION_NAME__"/);
   assert.match(configSource, /"\/app\/version\/check"/);
+
+  const viteSource = read('vite.config.ts')
+    .replace(/^export\s+default[\s\S]*$/m, '')
+    .replace(/^for\s*\(const i in proxy\)[\s\S]*?\}\r?\n/m, '');
+  const helpers = new Function(
+    'existsSync', 'readFileSync', 'dirname', 'join', 'resolvePath', 'defineConfig', 'cool', 'proxy', 'tailwindcss', 'uni',
+    `${compile(viteSource)}\nreturn { readManifestMeta, injectManifestMeta };`
+  )(existsSync, readFileSync, () => '', (...parts) => parts.join('/'), (...parts) => parts.join('/'), () => {}, () => {}, {}, () => {}, () => {});
+
+  const meta = helpers.readManifestMeta(manifestPath);
+  assert.deepEqual(meta, {
+    appId: manifest.appid,
+    name: manifest.name,
+    versionName: manifest.versionName,
+    versionCode: parseInt(`${manifest.versionCode}`, 10),
+  });
+
+  const injected = helpers.injectManifestMeta(configSource, meta);
+  assert.match(injected, new RegExp(`export\\s+const\\s+appId\\s*=\\s*"${manifest.appid}";`));
+  assert.match(injected, new RegExp(`export\\s+const\\s+fallbackVersionCode\\s*=\\s*${meta.versionCode};`));
+  assert.match(injected, new RegExp(`name:\\s*"${manifest.name}"`));
+  assert.match(injected, new RegExp(`version:\\s*"${manifest.versionName.replaceAll('.', '\\.')}"`));
+
+  // Bumping manifest metadata automatically updates transformed config without editing config/index.ts.
+  const bumped = helpers.injectManifestMeta(configSource, {
+    appId: '__UNI__NEXT',
+    name: '双喜新版本',
+    versionName: '2.9.1',
+    versionCode: 291,
+  });
+  assert.match(bumped, /export\s+const\s+fallbackVersionCode\s*=\s*291;/);
+  assert.match(bumped, /version:\s*"2\.9\.1"/);
 });
 
 test('resolveUpdateDownloadUrl enforces same-origin HTTPS and backend download path', () => {
@@ -232,12 +276,13 @@ test('download verifies SHA-256 strictly, removes tampered file, and installs ve
   // Attempt 1: SHA-256 mismatch -> must unlink file and block installApk
   h.setFileInfo(() => ({ digest: 'c'.repeat(64), size: 2048 }));
   const badRun = h.mod.startApkDownloadAndInstall();
+  assert.equal(h.downloads[0].opts.filePath, '/sandbox/cache/wms-update-v204.apk');
   h.downloads[0].emitProgress({ progress: 50, totalBytesWritten: 1024, totalBytesExpectedToWrite: 2048 });
   assert.equal(h.mod.updateState.progress, 50);
   h.downloads[0].succeed('/cache/bad.apk');
   await badRun;
   assert.equal(h.mod.updateState.stage, 'failed');
-  assert.deepEqual(h.unlinked, ['/cache/bad.apk']);
+  assert.ok(h.unlinked.includes('/cache/bad.apk'));
   assert.deepEqual(h.installed, []);
 
   // Attempt 2: SHA-256 & size match -> installs and caches path
@@ -390,8 +435,157 @@ test('malformed or missing sha256 cannot trigger force-update lock and supersede
   await p;
   h.setFileInfo(() => ({ digest: sha205, size: 4096 }));
   const dl = h.mod.startApkDownloadAndInstall();
+  assert.equal(h.downloads[0].opts.filePath, '/sandbox/cache/wms-update-v205.apk');
   h.downloads[0].succeed('/cache/good-205.apk');
   await dl;
-  assert.deepEqual(h.unlinked, ['/cache/stale-204.apk']);
+  assert.ok(h.unlinked.includes('/cache/stale-204.apk'));
   assert.deepEqual(h.installed, ['/cache/good-205.apk']);
+});
+
+test('Android APK SHA-256 verification does not rely on unsupported FileSystemManager.getFileInfo(sha256)', async () => {
+  const updateSource = read('services/update.ts');
+  assert.doesNotMatch(updateSource, /getFileInfo\s*\(/);
+  assert.doesNotMatch(updateSource, /digestAlgorithm\s*:\s*["']sha256["']/);
+  assert.match(updateSource, /computeLocalFileSha256/);
+
+  // Simulate Android native Java classes (File, FileInputStream, MessageDigest, StringBuilder, Integer, ByteArray)
+  const fileShaSource = read('utils/file-sha256.ts')
+    .replace(/\/\/ #ifndef APP-ANDROID[\s\S]*?\/\/ #endif/g, '')
+    .replace(/\b(toInt|toLong)\(\)/g, 'valueOf()');
+
+  const payload = Buffer.concat([
+    Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01, 0x0f, 0x80, 0xfe, 0xff]),
+    Buffer.from('shuangxi-wms-apk-integrity-payload-2.0.4'.repeat(5000), 'utf8'),
+  ]);
+  const expectedSha256 = createHash('sha256').update(payload).digest('hex');
+
+  const dispatched = [];
+  let streamClosed = false;
+  const virtualFiles = new Map([['/storage/emulated/0/Android/data/uni.app.UNIF188260/cache/wms-update-v204.apk', payload]]);
+
+  class FakeByteArray extends Int8Array {
+    get size() { return this.length; }
+  }
+  class FakeFile {
+    constructor(p) { this.p = p; }
+    exists() { return virtualFiles.has(this.p); }
+    isFile() { return virtualFiles.has(this.p); }
+    length() { return virtualFiles.get(this.p)?.length ?? 0; }
+  }
+  class FakeFileInputStream {
+    constructor(file) {
+      this.buf = virtualFiles.get(file.p);
+      this.offset = 0;
+    }
+    read(target) {
+      if (this.offset >= this.buf.length) return -1;
+      const chunk = Math.min(target.length, this.buf.length - this.offset);
+      for (let i = 0; i < chunk; i++) {
+        // Signed 8-bit Java/Kotlin byte semantics (-128..127)
+        const v = this.buf[this.offset + i];
+        target[i] = v > 127 ? v - 256 : v;
+      }
+      this.offset += chunk;
+      return chunk;
+    }
+    close() { streamClosed = true; }
+  }
+  const FakeMessageDigest = {
+    getInstance(alg) {
+      assert.equal(alg, 'SHA-256');
+      const hasher = createHash('sha256');
+      return {
+        update(bytes, offset, len) {
+          const out = Buffer.alloc(len);
+          for (let i = 0; i < len; i++) {
+            out[i] = bytes[offset + i] & 0xff;
+          }
+          hasher.update(out);
+        },
+        digest() {
+          const raw = hasher.digest();
+          const signed = new FakeByteArray(raw.length);
+          for (let i = 0; i < raw.length; i++) {
+            signed[i] = raw[i] > 127 ? raw[i] - 256 : raw[i];
+          }
+          return signed;
+        },
+      };
+    },
+  };
+  class FakeStringBuilder {
+    constructor() { this.parts = []; }
+    append(s) { this.parts.push(String(s)); return this; }
+    toString() { return this.parts.join(''); }
+  }
+  const FakeInteger = {
+    toHexString(n) { return (n >>> 0).toString(16); },
+  };
+  const FakeUTSAndroid = {
+    convert2AbsFullPath(p) {
+      if (p.startsWith('unifile://cache/')) {
+        return `/storage/emulated/0/Android/data/uni.app.UNIF188260/cache/${p.slice('unifile://cache/'.length)}`;
+      }
+      return p;
+    },
+    getDispatcher(name) {
+      return {
+        async(fn) {
+          dispatched.push(name);
+          fn(null);
+        },
+      };
+    },
+  };
+
+  const helper = new Function(
+    'File', 'FileInputStream', 'MessageDigest', 'StringBuilder', 'Integer', 'ByteArray', 'UTSAndroid',
+    `${compile(fileShaSource)}\nreturn { computeLocalFileSha256 };`
+  )(FakeFile, FakeFileInputStream, FakeMessageDigest, FakeStringBuilder, FakeInteger, FakeByteArray, FakeUTSAndroid);
+
+  const okRes = await helper.computeLocalFileSha256('unifile://cache/wms-update-v204.apk');
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.digest, expectedSha256);
+  assert.equal(okRes.size, payload.length);
+  assert.equal(streamClosed, true);
+  assert.deepEqual(dispatched, ['io', 'main']);
+
+  const missingRes = await helper.computeLocalFileSha256('unifile://cache/nonexistent.apk');
+  assert.equal(missingRes.ok, false);
+  assert.match(missingRes.reason, /不存在/);
+});
+
+test('verification error surfaces concrete failure reason (size mismatch vs digest mismatch)', async () => {
+  const h = buildUpdateHarness({ versionCode: 203 });
+  const expectedSha = 'a'.repeat(64);
+  const p = h.mod.checkForAppUpdate(true);
+  h.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'optional',
+        latest_version_name: '2.0.4',
+        latest_version_code: 204,
+        title: '发现新版本',
+        release_notes: '修复校验',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439011&v=204',
+        file_size: 4096,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p;
+
+  // Size mismatch surfaces actual vs expected bytes
+  h.setFileInfo(() => ({ digest: expectedSha, size: 1024 }));
+  const sizeRun = h.mod.startApkDownloadAndInstall();
+  // Stale target file must be unlinked synchronously before download begins
+  assert.ok(h.unlinked.includes('/sandbox/cache/wms-update-v204.apk'));
+  h.downloads[0].succeed('/sandbox/cache/wms-update-v204.apk');
+  await sizeRun;
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.match(h.mod.updateState.error, /文件大小不一致/);
 });

@@ -8,6 +8,7 @@ import type {
 	UpdateStateSnapshot
 } from "@/types/update";
 import { getLocalAppVersion, resolveUpdateDownloadUrl } from "@/utils/app-version";
+import { computeLocalFileSha256 } from "@/utils/file-sha256";
 import { openWeb } from "@/uni_modules/cool-open-web";
 
 export const UPDATE_CHECK_THROTTLE_MS = 30 * 60 * 1000;
@@ -164,6 +165,18 @@ function removeLocalFileQuietly(filePath: string): void {
 	// #endif
 }
 
+function removeLocalFileSync(filePath: string): void {
+	if (filePath.trim() == "") return;
+	// #ifdef APP-ANDROID
+	try {
+		const fs = uni.getFileSystemManager();
+		fs.unlinkSync(filePath);
+	} catch (_) {
+		// Ignore cleanup errors when stale file does not exist
+	}
+	// #endif
+}
+
 export function cleanupStaleCachedApk(): void {
 	// #ifdef APP-ANDROID
 	const cached = readCachedApkRecord();
@@ -193,32 +206,62 @@ export function isDigestAndSizeValid(
 	return true;
 }
 
-function verifyLocalApk(filePath: string, expectedSha256: string, expectedSize: number): Promise<boolean> {
+type ApkVerifyResult = {
+	ok: boolean;
+	reason: string;
+};
+
+async function verifyLocalApk(
+	filePath: string,
+	expectedSha256: string,
+	expectedSize: number
+): Promise<ApkVerifyResult> {
 	// #ifdef APP-ANDROID
-	return new Promise<boolean>((resolve) => {
-		if (filePath.trim() == "") {
-			resolve(false);
-			return;
+	if (filePath.trim() == "") {
+		return { ok: false, reason: "文件路径为空" };
+	}
+	try {
+		const res = await computeLocalFileSha256(filePath);
+		if (!res.ok) {
+			console.error("[update] verifyLocalApk read/hash failed:", res.reason, filePath);
+			return { ok: false, reason: res.reason != "" ? res.reason : "读取安装包摘要失败" };
 		}
-		try {
-			const fs = uni.getFileSystemManager();
-			fs.getFileInfo({
-				filePath,
-				digestAlgorithm: "sha256",
-				success: (res) => {
-					const digest = (res.digest ?? "").trim();
-					const size = res.size;
-					resolve(isDigestAndSizeValid(digest, size, expectedSha256, expectedSize));
-				},
-				fail: () => resolve(false)
-			});
-		} catch (_) {
-			resolve(false);
+		if (!isDigestAndSizeValid(res.digest, res.size, expectedSha256, expectedSize)) {
+			const expectedHash = expectedSha256.trim().toLowerCase();
+			const actualHash = res.digest.trim().toLowerCase();
+			const reason =
+				expectedSize > 0 && res.size != expectedSize
+					? `文件大小不一致（实际 ${res.size}B / 期望 ${expectedSize}B）`
+					: "SHA-256 摘要不匹配";
+			console.error(
+				`[update] verifyLocalApk mismatch: ${reason}, actual=${actualHash.slice(0, 12)}, expected=${expectedHash.slice(0, 12)}`
+			);
+			return { ok: false, reason };
 		}
-	});
+		return { ok: true, reason: "" };
+	} catch (err) {
+		console.error("[update] verifyLocalApk exception:", err);
+		return { ok: false, reason: "本地校验异常" };
+	}
 	// #endif
 	// #ifndef APP-ANDROID
-	return Promise.resolve(false);
+	return { ok: false, reason: "仅支持 Android 端校验" };
+	// #endif
+}
+
+function buildApkDownloadPath(versionCode: number): string {
+	// #ifdef APP-ANDROID
+	if (versionCode <= 0) return "";
+	try {
+		const rawCache = (uni.env.CACHE_PATH ?? "").trim().replace(/\/+$/, "");
+		if (rawCache == "") return "";
+		return `${rawCache}/wms-update-v${versionCode}.apk`;
+	} catch (_) {
+		return "";
+	}
+	// #endif
+	// #ifndef APP-ANDROID
+	return "";
 	// #endif
 }
 
@@ -232,9 +275,13 @@ function installLocalApk(filePath: string): Promise<string> {
 				fail: (err) => {
 					const msg = (err.errMsg ?? "").trim();
 					if (msg != "") {
-						resolve(`调起安装器失败（${msg}）。请允许安装未知来源应用后重试，或改用浏览器下载安装。`);
+						resolve(
+							`调起安装器失败（${msg}）。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「立即更新」（已下载安装包将直接复用），或改用浏览器下载安装。`
+						);
 					} else {
-						resolve("调起系统安装器失败，请允许安装未知来源应用后重试，或点击下方用浏览器下载安装。");
+						resolve(
+							"调起系统安装器失败。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「立即更新」（已下载安装包将直接复用），或点击下方用浏览器下载安装。"
+						);
 					}
 				}
 			});
@@ -363,8 +410,8 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 		cached.sha256 == info.sha256
 	) {
 		updateState.stage = "verifying";
-		const ok = await verifyLocalApk(cached.file_path, info.sha256, info.file_size);
-		if (ok) {
+		const cachedCheck = await verifyLocalApk(cached.file_path, info.sha256, info.file_size);
+		if (cachedCheck.ok) {
 			updateState.progress = 100;
 			updateState.stage = "installing";
 			const installErr = await installLocalApk(cached.file_path);
@@ -376,19 +423,25 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 			}
 			return;
 		}
-		removeLocalFileQuietly(cached.file_path);
+		removeLocalFileSync(cached.file_path);
 		clearCachedApkRecord();
 	} else if (cached != null) {
-		removeLocalFileQuietly(cached.file_path);
+		removeLocalFileSync(cached.file_path);
 		clearCachedApkRecord();
 	}
 
-	// 2. Download APK from dedicated backend streaming endpoint
+	// 2. Download APK from dedicated backend streaming endpoint to a stable .apk path
 	// #ifdef APP-ANDROID
 	updateState.stage = "downloading";
 	updateState.progress = 0;
 	updateState.downloadedBytes = 0;
 	updateState.totalBytes = info.file_size;
+
+	const targetFilePath = buildApkDownloadPath(info.latest_version_code);
+	if (targetFilePath != "") {
+		// Synchronously remove any stale file before download starts so unlink cannot race with downloadFile
+		removeLocalFileSync(targetFilePath);
+	}
 
 	const downloadResult = await new Promise<string>((resolve) => {
 		let settled = false;
@@ -399,18 +452,23 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 			resolve(path);
 		};
 
-		const task = uni.downloadFile({
+		const downloadOpts: DownloadFileOptions = {
 			url: info.download_url,
 			timeout: 600000,
 			success: (res) => {
-				if (res.statusCode == 200 && (res.tempFilePath ?? "") != "") {
-					finish(res.tempFilePath);
+				const resolvedPath = (res.tempFilePath ?? "").trim() != "" ? res.tempFilePath : targetFilePath;
+				if (res.statusCode == 200 && resolvedPath != "") {
+					finish(resolvedPath);
 				} else {
 					finish("");
 				}
 			},
 			fail: () => finish("")
-		});
+		};
+		if (targetFilePath != "") {
+			downloadOpts.filePath = targetFilePath;
+		}
+		const task = uni.downloadFile(downloadOpts);
 		activeDownloadTask = task;
 		task.onProgressUpdate((evt) => {
 			if (updateState.stage != "downloading") return;
@@ -442,11 +500,12 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 	// 3. Mandatory SHA-256 + file size verification before invoking system installer
 	updateState.stage = "verifying";
 	updateState.progress = 100;
-	const valid = await verifyLocalApk(downloadResult, info.sha256, info.file_size);
-	if (!valid) {
+	const verifyRes = await verifyLocalApk(downloadResult, info.sha256, info.file_size);
+	if (!verifyRes.ok) {
 		removeLocalFileQuietly(downloadResult);
 		clearCachedApkRecord();
-		updateState.error = "安装包完整性校验（SHA-256）未通过，已自动删除异常文件。请重试或使用浏览器下载。";
+		const detail = verifyRes.reason != "" ? `（${verifyRes.reason}）` : "";
+		updateState.error = `安装包完整性校验（SHA-256）未通过${detail}，已自动删除异常文件。请重试或使用浏览器下载。`;
 		updateState.stage = "failed";
 		return;
 	}
