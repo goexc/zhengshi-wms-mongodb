@@ -8,8 +8,7 @@ description: 正时 WMS 的业务领域知识，包括出库/入库状态机、�
 这是一个钢材/紧固件类仓储管理系统。业务主线是：**入库形成库存批次 → 出库锁定并扣减批次 → 签收后生成客户应收 → 回款、承兑冲减应收**。
 
 ## 1. 多端与接口
-- 后端只有 `api/` 一个（go-zero，`main.api` 定义全部路由）。Web（`web/`）、移动端（`App/`）、桌面端（`WindowsApp/`）三端调用同一套接口，各自手写 DTO。**修改接口字段时要同时检查这三端**。WindowsApp 有 `internal/api/contract_registry_test.go` 校验路径。
-- `backend_app/` 是遗留的 MySQL→Mongo 同步程序，已停用，**不要运行，也不要在它的基础上开发**。
+- 后端只有 `api/` 一个（go-zero，`main.api` 定义全部路由）。Web（`web/`）、移动端（`App/`）、桌面端（`WindowsApp/`）三端调用同一套接口，各自手写 DTO。**修改接口字段时要同时检查这三端**。WindowsApp 有 `internal/api/contract_registry_test.go` 校验路径，根目录有 `scripts/verify-contracts.mjs` 做跨端契约校检。
 
 ## 2. 库存（集合 `inventory`，按批次存储）
 一条记录对应一次入库批次在一个货位上的库存，关键字段包括 `material_id`、`receipt_code`、`receive_code`、四级仓储位置、`price` 和数量。

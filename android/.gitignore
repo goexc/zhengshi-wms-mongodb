@@ -1,6 +1,9 @@
 # Local SDK & Gradle environment
 local.properties
 .gradle/
+**/.kotlin/
+**/replay_pid*.log
+**/hs_err_pid*.log
 .idea/
 *.iml
 **/build/

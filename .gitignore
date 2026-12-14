@@ -39,3 +39,27 @@ outputs
 
 # Local signing certificates and passwords
 certs/
+
+# Retired/sensitive seed snapshots
+/db/
+/casbin_rules.csv
+
+# Private keys, keystores, local secrets and backups
+*.pem
+*.key
+*.crt
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.bak
+*.xlsx
+.env.local
+.env.*.local
+
+# Local build/tool caches and JVM crash logs
+WindowsApp/.gotmp/
+App/.cool/
+**/.kotlin/
+**/replay_pid*.log
+**/hs_err_pid*.log

@@ -125,7 +125,6 @@ ignored_paths:
   - "App/uni_modules/**"
   - "App/.cool/**"
   - "WindowsApp/.gotmp/**"
-  - "backend_app/**"
   - "api/template/**"
   - "web/src/assets/json/**"
 
