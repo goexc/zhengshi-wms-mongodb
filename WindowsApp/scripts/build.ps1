@@ -45,7 +45,7 @@ try {
     & go @resourceArguments
     if ($LASTEXITCODE -ne 0) { throw "Windows icon, manifest and version resource generation failed" }
 
-    go test ./...
+    go test -p 2 ./...
     if ($LASTEXITCODE -ne 0) { throw "go test failed" }
 
     go vet ./...
@@ -56,7 +56,8 @@ try {
     $buildTimestamp = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     $gitCommit = (git rev-parse --short=12 HEAD 2>$null)
     if (-not $gitCommit) { $gitCommit = "unknown" }
-    $linkerFlags = "-s -w -H windowsgui -X zhengshi-wms-windowsapp/internal/ui.clientVersion=$Version -X zhengshi-wms-windowsapp/internal/ui.buildTime=$buildTimestamp -X zhengshi-wms-windowsapp/internal/ui.gitCommit=$gitCommit"
+    $versionCode = ([int]$versionParts[0] * 10000) + ([int]$versionParts[1] * 100) + [int]$versionParts[2]
+    $linkerFlags = "-s -w -H windowsgui -X zhengshi-wms-windowsapp/internal/ui.clientVersion=$Version -X zhengshi-wms-windowsapp/internal/ui.clientVersionCodeOverride=$versionCode -X zhengshi-wms-windowsapp/internal/ui.buildTime=$buildTimestamp -X zhengshi-wms-windowsapp/internal/ui.gitCommit=$gitCommit"
     $outputFile = Join-Path $outputDirectory "ZhengshiWMS-$Architecture.exe"
     go build -trimpath -ldflags $linkerFlags -o $outputFile ./cmd/windowsapp
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
@@ -75,12 +76,15 @@ try {
     $checksumFile = Join-Path $outputDirectory "SHA256SUMS-$Architecture.txt"
     [System.IO.File]::WriteAllText($checksumFile, "$($hash.Hash) *$([System.IO.Path]::GetFileName($outputFile))`r`n", [System.Text.UTF8Encoding]::new($false))
 
-    Write-Output "Version: $Version"
+    Write-Output "Version: $Version (versionCode: $versionCode)"
     Write-Output "Build time: $buildTimestamp"
     Write-Output "Git commit: $gitCommit"
     Write-Output "Signature: $($signature.Status)"
     $hash
 } finally {
+    if (Test-Path -LiteralPath $resourceFile -PathType Leaf) {
+        Remove-Item -LiteralPath $resourceFile -Force -ErrorAction SilentlyContinue
+    }
     $env:GOOS = $oldGOOS
     $env:GOARCH = $oldGOARCH
     Pop-Location

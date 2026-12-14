@@ -621,7 +621,7 @@ func editOutboundMaterialDetails(owner walk.Form, client *api.Client, row *outbo
 
 func parsePositiveNumber(text, field string) (float64, error) {
 	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-	if err != nil || value <= 0 {
+	if err != nil || !isFiniteFloat(value) || value <= 0 {
 		return 0, fmt.Errorf("%s必须是大于 0 的数字", field)
 	}
 	return value, nil

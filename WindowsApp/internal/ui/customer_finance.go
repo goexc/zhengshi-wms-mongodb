@@ -294,7 +294,7 @@ func (ui *mainUI) previewCustomerFinanceAttachment() {
 	if index < 0 || index >= len(state.rows) {
 		return
 	}
-	ShowOrderAttachments(ui.window, ui.session.Client, config.ImageBaseURL(), "客户流水 "+state.rows[index].Source, customerTransactionAttachments(state.rows[index].Detail.Annex))
+	showFinancialAttachments(ui.window, ui.session.Client, customerTransactionAttachments(state.rows[index].Detail.Annex))
 }
 
 type customerTransactionDialogState struct {
@@ -313,6 +313,7 @@ type customerTransactionDialogState struct {
 	cancelButton     *walk.PushButton
 	annex            []string
 	idempotencyKey   string
+	pendingRequest   *api.CustomerTransactionAddRequest
 	busy             bool
 	closed           atomic.Bool
 	ctx              context.Context
@@ -435,10 +436,7 @@ func (ui *mainUI) addCustomerFinanceTransaction() {
 				return
 			}
 			canceled := uploadCtx.Err() != nil
-			state.dlg.Synchronize(func() {
-				if state.closed.Load() {
-					return
-				}
+			safeSyncIfOpen(state.dlg, &state.closed, func() {
 				state.uploadCancel = nil
 				setCustomerTransactionDialogEnabled(state, true)
 				state.uploadAttachment.SetText("上传图片")
@@ -480,14 +478,17 @@ func (ui *mainUI) addCustomerFinanceTransaction() {
 
 func setCustomerTransactionDialogEnabled(state *customerTransactionDialogState, enabled bool) {
 	state.busy = !enabled
+	inputsEnabled := enabled && state.pendingRequest == nil
 	for _, widget := range []interface{ SetEnabled(bool) }{
 		state.transactionType, state.date, state.amount, state.remark, state.attachment,
-		state.selectAttachment, state.uploadAttachment, state.cancelButton, state.submit,
+		state.selectAttachment, state.uploadAttachment,
 	} {
-		widget.SetEnabled(enabled)
+		widget.SetEnabled(inputsEnabled)
 	}
+	state.cancelButton.SetEnabled(enabled)
+	state.submit.SetEnabled(enabled)
 	state.preview.SetEnabled(enabled && len(state.annex) > 0)
-	state.removeAttachment.SetEnabled(enabled && len(state.annex) > 0)
+	state.removeAttachment.SetEnabled(inputsEnabled && len(state.annex) > 0)
 }
 
 func refreshTransactionDialogAttachments(state *customerTransactionDialogState) {
@@ -538,40 +539,46 @@ func (ui *mainUI) submitCustomerFinanceTransaction(state *customerTransactionDia
 	if state == nil || state.busy || finance == nil {
 		return
 	}
-	typeCode := api.CustomerTransactionPayment
-	if state.transactionType.CurrentIndex() == 1 {
-		typeCode = api.CustomerTransactionReturnCredit
-	}
-	transactionDate := state.date.Date()
-	if transactionDate.IsZero() {
-		state.info.SetText("请选择交易日期。")
-		_ = state.date.SetFocus()
-		return
-	}
-	transactionTime := time.Date(transactionDate.Year(), transactionDate.Month(), transactionDate.Day(), 0, 0, 0, 0, businessLocation())
-	if transactionTime.After(time.Now()) {
-		state.info.SetText("交易日期不能晚于今天。")
-		_ = state.date.SetFocus()
-		return
-	}
-	amount, err := strconv.ParseFloat(strings.TrimSpace(state.amount.Text()), 64)
-	if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
-		state.info.SetText("交易金额必须是大于 0 的有效数字。")
-		_ = state.amount.SetFocus()
-		return
-	}
-	remark := strings.TrimSpace(state.remark.Text())
-	if remark == "" {
-		state.info.SetText("请填写交易备注，说明回款或退货冲减原因。")
-		_ = state.remark.SetFocus()
-		return
-	}
-	request := api.CustomerTransactionAddRequest{
-		CustomerID: finance.customer.ID, Time: transactionTime.Unix(), TransactionType: typeCode,
-		IdempotencyKey: state.idempotencyKey, Amount: amount, Annex: append([]string(nil), state.annex...), Remark: remark,
-	}
-	if walk.MsgBox(state.dlg, "确认客户交易", fmt.Sprintf("客户：%s\r\n类型：%s\r\n金额：%.2f 元\r\n日期：%s\r\n附件：%d 张\r\n\r\n提交后将真实改变客户应收余额，是否继续？", finance.customer.Name, state.transactionType.Text(), amount, transactionTime.Format("2006-01-02"), len(state.annex)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
-		return
+	var request api.CustomerTransactionAddRequest
+	if state.pendingRequest != nil {
+		request = *state.pendingRequest
+		request.Annex = append([]string(nil), state.pendingRequest.Annex...)
+	} else {
+		typeCode := api.CustomerTransactionPayment
+		if state.transactionType.CurrentIndex() == 1 {
+			typeCode = api.CustomerTransactionReturnCredit
+		}
+		transactionDate := state.date.Date()
+		if transactionDate.IsZero() {
+			state.info.SetText("请选择交易日期。")
+			_ = state.date.SetFocus()
+			return
+		}
+		transactionTime := time.Date(transactionDate.Year(), transactionDate.Month(), transactionDate.Day(), 0, 0, 0, 0, businessLocation())
+		if transactionTime.After(time.Now()) {
+			state.info.SetText("交易日期不能晚于今天。")
+			_ = state.date.SetFocus()
+			return
+		}
+		amount, err := strconv.ParseFloat(strings.TrimSpace(state.amount.Text()), 64)
+		if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+			state.info.SetText("交易金额必须是大于 0 的有效数字。")
+			_ = state.amount.SetFocus()
+			return
+		}
+		remark := strings.TrimSpace(state.remark.Text())
+		if remark == "" {
+			state.info.SetText("请填写交易备注，说明回款或退货冲减原因。")
+			_ = state.remark.SetFocus()
+			return
+		}
+		request = api.CustomerTransactionAddRequest{
+			CustomerID: finance.customer.ID, Time: transactionTime.Unix(), TransactionType: typeCode,
+			IdempotencyKey: state.idempotencyKey, Amount: amount, Annex: append([]string(nil), state.annex...), Remark: remark,
+		}
+		if walk.MsgBox(state.dlg, "确认客户交易", fmt.Sprintf("客户：%s\r\n类型：%s\r\n金额：%.2f 元\r\n日期：%s\r\n附件：%d 张\r\n\r\n提交后将真实改变客户应收余额，是否继续？", finance.customer.Name, state.transactionType.Text(), amount, transactionTime.Format("2006-01-02"), len(state.annex)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
+			return
+		}
 	}
 	setCustomerTransactionDialogEnabled(state, false)
 	state.submit.SetText("正在提交……")
@@ -582,20 +589,27 @@ func (ui *mainUI) submitCustomerFinanceTransaction(state *customerTransactionDia
 		if state.closed.Load() {
 			return
 		}
-		safeSync(state.dlg, func() {
-			if state.closed.Load() {
-				return
-			}
-			state.submit.SetText("核对并提交")
-			setCustomerTransactionDialogEnabled(state, true)
+		safeSyncIfOpen(state.dlg, &state.closed, func() {
 			if requestErr != nil {
-				if isDeterministicClientError(requestErr) {
+				if isDeterministicClientError(requestErr) && state.pendingRequest == nil {
+					state.submit.SetText("核对并提交")
+					setCustomerTransactionDialogEnabled(state, true)
 					state.info.SetText("交易被服务端拒绝：" + requestFailureText(requestErr) + "。请修正后重试。")
 				} else {
-					state.info.SetText("交易提交未确认：" + requestFailureText(requestErr) + "。请先刷新流水；再次提交将沿用原幂等键。")
+					if state.pendingRequest == nil {
+						frozen := request
+						frozen.Annex = append([]string(nil), request.Annex...)
+						state.pendingRequest = &frozen
+					}
+					state.submit.SetText("重试确认")
+					setCustomerTransactionDialogEnabled(state, true)
+					state.info.SetText("交易提交未确认：" + requestFailureText(requestErr) + "。表单内容已锁定，点击“重试确认”将按原内容与原幂等键确认，或先刷新流水核对。")
 				}
 				return
 			}
+			state.pendingRequest = nil
+			state.submit.SetText("核对并提交")
+			setCustomerTransactionDialogEnabled(state, true)
 			state.info.SetText("交易提交成功，正在刷新流水和客户余额……")
 			state.dlg.Accept()
 		})

@@ -413,7 +413,7 @@ func (ui *mainUI) loadOutboundOptions() {
 	guardedGo(func() {
 		suppliers, supplierErr := ui.session.Client.Suppliers(context.Background())
 		customers, customerErr := ui.session.Client.Customers(context.Background())
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.outbound || generation != state.generation || state.supplier == nil || state.customer == nil {
 				return
 			}
@@ -486,6 +486,7 @@ func (ui *mainUI) loadOutbound() {
 	state.cancel = cancel
 	page := state.page
 	size := selectedPageSize(state.pageSize)
+	state.generation++
 	generation := state.generation
 	stage := outboundStages[0]
 	if index := state.stage.CurrentIndex(); index >= 0 && index < len(outboundStages) {
@@ -511,7 +512,7 @@ func (ui *mainUI) loadOutbound() {
 		if ctx.Err() != nil {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			if state != ui.outbound || generation != state.generation || state.table == nil {
 				return
 			}

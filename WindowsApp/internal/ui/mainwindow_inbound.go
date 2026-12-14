@@ -16,6 +16,51 @@ import (
 var inboundStatuses = []string{"全部状态", "待审核", "审核不通过", "审核通过", "未发货", "在途", "部分入库", "作废", "入库完成"}
 var inboundTypes = []string{"全部类型", "采购入库", "外协入库", "生产入库", "退货入库"}
 
+type inboundRow struct {
+	Code         string
+	Type         string
+	Status       string
+	BusinessName string
+	PlanDate     string
+	MaterialInfo string
+	Amount       string
+	Remark       string
+}
+
+type inboundListState struct {
+	inboundSearch           *walk.LineEdit
+	inboundStatus           *walk.ComboBox
+	inboundType             *walk.ComboBox
+	inboundSupplier         *walk.ComboBox
+	inboundCustomer         *walk.ComboBox
+	inboundTable            *walk.TableView
+	inboundInfo             *walk.Label
+	inboundQuery            *walk.PushButton
+	inboundReset            *walk.PushButton
+	inboundPrev             *walk.PushButton
+	inboundNext             *walk.PushButton
+	inboundAdd              *walk.PushButton
+	inboundEdit             *walk.PushButton
+	inboundCheck            *walk.PushButton
+	inboundDelete           *walk.PushButton
+	inboundReceive          *walk.PushButton
+	inboundExport           *walk.PushButton
+	inboundExportStop       *walk.PushButton
+	inboundActionHint       *walk.Label
+	inboundSize             *walk.ComboBox
+	inboundSupplierOptions  []selectOption
+	inboundCustomerOptions  []selectOption
+	inboundPage             int
+	inboundTotal            int64
+	inboundRows             []api.InboundReceipt
+	inboundGeneration       int
+	inboundCancel           context.CancelFunc
+	inboundExportCancel     context.CancelFunc
+	inboundExportGeneration int
+	inboundExportBusy       bool
+	inboundOperationBusy    bool
+}
+
 func (ui *mainUI) inboundPageWidget() TabPage {
 	return TabPage{
 		AssignTo: &ui.inboundTab,
@@ -146,6 +191,9 @@ func (ui *mainUI) selectedInbound() (api.InboundReceipt, bool) {
 }
 
 func (ui *mainUI) loadInbound() {
+	if ui.inboundSearch == nil || ui.inboundTable == nil {
+		return
+	}
 	if ui.inboundCancel != nil {
 		ui.inboundCancel()
 	}
@@ -153,6 +201,7 @@ func (ui *mainUI) loadInbound() {
 	ui.inboundCancel = cancel
 	page := ui.inboundPage
 	size := selectedPageSize(ui.inboundSize)
+	ui.inboundGeneration++
 	generation := ui.inboundGeneration
 	filters := api.InboundFilters{Code: ui.inboundSearch.Text()}
 	if ui.inboundStatus.CurrentIndex() > 0 {

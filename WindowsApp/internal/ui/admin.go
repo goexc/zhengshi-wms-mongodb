@@ -120,6 +120,8 @@ type adminUI struct {
 	apis        []api.AdminAPI
 
 	generation          int
+	userGeneration      int
+	roleGeneration      int
 	referenceGeneration int
 	busy                bool
 	initialized         bool
@@ -138,6 +140,8 @@ func (state *adminUI) dispose() {
 		return
 	}
 	state.generation++
+	state.userGeneration++
+	state.roleGeneration++
 	state.referenceGeneration++
 	if state.userCancel != nil {
 		state.userCancel()
@@ -446,8 +450,8 @@ func (ui *mainUI) loadAdminReferences() {
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
-			if state != ui.admin || state.closed.Load() || generation != state.referenceGeneration {
+		safeSyncIfOpen(ui.window, &state.closed, func() {
+			if state != ui.admin || generation != state.referenceGeneration {
 				return
 			}
 			state.departments = departments
@@ -490,7 +494,8 @@ func (ui *mainUI) loadAdminUsers() {
 	size := selectedPageSize(state.userSize)
 	name := state.userName.Text()
 	mobile := state.userMobile.Text()
-	generation := state.generation
+	state.userGeneration++
+	generation := state.userGeneration
 	state.userQuery.SetEnabled(false)
 	state.userReset.SetEnabled(false)
 	state.info.SetText("正在加载系统用户……")
@@ -499,8 +504,8 @@ func (ui *mainUI) loadAdminUsers() {
 		if ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
-			if state != ui.admin || generation != state.generation || state.userTable == nil {
+		safeSyncIfOpen(ui.window, &state.closed, func() {
+			if state != ui.admin || generation != state.userGeneration || state.userTable == nil {
 				return
 			}
 			state.userQuery.SetEnabled(true)
@@ -537,7 +542,8 @@ func (ui *mainUI) loadAdminRoles() {
 	page := state.rolePageNo
 	size := selectedPageSize(state.roleSize)
 	name := state.roleName.Text()
-	generation := state.generation
+	state.roleGeneration++
+	generation := state.roleGeneration
 	state.roleQuery.SetEnabled(false)
 	state.roleReset.SetEnabled(false)
 	state.info.SetText("正在加载系统角色……")
@@ -546,8 +552,8 @@ func (ui *mainUI) loadAdminRoles() {
 		if ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
-			if state != ui.admin || generation != state.generation || state.roleTable == nil {
+		safeSyncIfOpen(ui.window, &state.closed, func() {
+			if state != ui.admin || generation != state.roleGeneration || state.roleTable == nil {
 				return
 			}
 			state.roleQuery.SetEnabled(true)

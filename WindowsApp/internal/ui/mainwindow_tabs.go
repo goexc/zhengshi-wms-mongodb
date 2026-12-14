@@ -8,6 +8,35 @@ import (
 	. "github.com/lxn/walk/declarative"
 )
 
+type mainUITabs struct {
+	dashboardTab           *walk.TabPage
+	globalLookupTab        *walk.TabPage
+	operationTab           *walk.TabPage
+	documentTab            *walk.TabPage
+	materialTab            *walk.TabPage
+	materialEditorTab      *walk.TabPage
+	materialCategoryTab    *walk.TabPage
+	materialQuoteTab       *walk.TabPage
+	materialQuoteEditorTab *walk.TabPage
+	imageAssetTab          *walk.TabPage
+	inventoryTab           *walk.TabPage
+	inboundTab             *walk.TabPage
+	inboundEditorTab       *walk.TabPage
+	outboundTab            *walk.TabPage
+	outboundEditorTab      *walk.TabPage
+	fastOutboundTab        *walk.TabPage
+	outboundReportTab      *walk.TabPage
+	partnerTab             *walk.TabPage
+	partnerEditorTab       *walk.TabPage
+	warehouseTab           *walk.TabPage
+	warehouseEditorTab     *walk.TabPage
+	adminTab               *walk.TabPage
+	profileTab             *walk.TabPage
+	systemTab              *walk.TabPage
+	businessTraceTab       *walk.TabPage
+	customerFinanceTab     *walk.TabPage
+}
+
 func (ui *mainUI) sideMenuToggleText() string {
 	if ui.sideMenuCollapsed {
 		return "展开菜单"

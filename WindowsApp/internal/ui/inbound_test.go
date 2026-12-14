@@ -81,3 +81,23 @@ func TestParsePositiveInboundNumber(t *testing.T) {
 		t.Fatal("zero quantity must fail")
 	}
 }
+
+func TestInboundMaterialDetailRowsPreserveOneBasedIndexAndFallback(t *testing.T) {
+	receipt := api.InboundReceipt{
+		Materials: []api.InboundMaterial{
+			{Index: 1, Name: "钢板", Model: "Q235", Unit: "吨", EstimatedQuantity: 10, ActualQuantity: 4, Status: "部分入库"},
+			{Index: 2, Name: "角钢", Model: "L50", Unit: "根", EstimatedQuantity: 5, ActualQuantity: 5, Status: "入库完成"},
+			{Index: 0, Name: "旧数据物料", Model: "OLD", Unit: "件", EstimatedQuantity: 2, ActualQuantity: 0, Status: "未发货"},
+		},
+	}
+	rows := inboundMaterialDetailRows(receipt)
+	if len(rows) != 3 {
+		t.Fatalf("len(rows) = %d, want 3", len(rows))
+	}
+	if rows[0].Index != "1" || rows[1].Index != "2" || rows[2].Index != "3" {
+		t.Fatalf("indexes = [%s, %s, %s], want [1, 2, 3]", rows[0].Index, rows[1].Index, rows[2].Index)
+	}
+	if rows[0].Remaining != "6" || rows[1].Remaining != "0" {
+		t.Fatalf("unexpected remaining values: %#v", rows)
+	}
+}

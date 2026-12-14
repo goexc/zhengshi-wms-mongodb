@@ -14,99 +14,35 @@ import (
 	"zhengshi-wms-windowsapp/internal/securestore"
 )
 
-type materialRow struct {
-	Category      string
-	Name          string
-	Model         string
-	HasDrawing    string
-	Material      string
-	Specification string
-	Surface       string
-	Strength      string
-	SafeQuantity  string
-	Detail        api.Material
-}
-
-type inventoryRow struct {
-	Type        string
-	ReceiptCode string
-	ReceiveCode string
-	Warehouse   string
-	Location    string
-	Name        string
-	Model       string
-	Quantity    string
-	Available   string
-	Locked      string
-	Frozen      string
-	Detail      api.Inventory
-}
-
-type inboundRow struct {
-	Code         string
-	Type         string
-	Status       string
-	BusinessName string
-	PlanDate     string
-	MaterialInfo string
-	Amount       string
-	Remark       string
-}
-
-type selectOption struct {
-	ID    string
-	Label string
-}
-
 type mainUI struct {
-	acceptanceDocuments *customerDocumentsUI
-	invoiceDocuments    *customerDocumentsUI
-	session             *Session
-	cfg                 config.Config
-	window              *walk.MainWindow
-	status              *walk.Label
-	workspaceSplitter   *walk.Splitter
-	layoutTables        map[string]*walk.TableView
-	layoutSplitters     map[string]*walk.Splitter
-	backgroundTasks     *backgroundTaskRegistry
-	taskButton          *walk.PushButton
+	session           *Session
+	cfg               config.Config
+	window            *walk.MainWindow
+	status            *walk.Label
+	workspaceSplitter *walk.Splitter
+	layoutTables      map[string]*walk.TableView
+	layoutSplitters   map[string]*walk.Splitter
+	backgroundTasks   *backgroundTaskRegistry
+	taskButton        *walk.PushButton
 
-	sideMenu                *walk.ListBox
-	sideMenuPanel           *walk.Composite
-	sideMenuToggle          *walk.PushButton
-	sideMenuCollapsed       bool
-	tabs                    *walk.TabWidget
-	closeTabButton          *walk.PushButton
-	menuKeys                []string
-	syncingMenu             bool
-	workspaceReady          bool
-	initializedPages        map[string]bool
-	dashboardTab            *walk.TabPage
-	globalLookupTab         *walk.TabPage
-	operationTab            *walk.TabPage
-	documentTab             *walk.TabPage
-	materialTab             *walk.TabPage
-	materialEditorTab       *walk.TabPage
-	materialCategoryTab     *walk.TabPage
-	materialQuoteTab        *walk.TabPage
-	materialQuoteEditorTab  *walk.TabPage
-	imageAssetTab           *walk.TabPage
-	inventoryTab            *walk.TabPage
-	inboundTab              *walk.TabPage
-	inboundEditorTab        *walk.TabPage
-	outboundTab             *walk.TabPage
-	outboundEditorTab       *walk.TabPage
-	fastOutboundTab         *walk.TabPage
-	outboundReportTab       *walk.TabPage
-	partnerTab              *walk.TabPage
-	partnerEditorTab        *walk.TabPage
-	warehouseTab            *walk.TabPage
-	warehouseEditorTab      *walk.TabPage
-	adminTab                *walk.TabPage
-	profileTab              *walk.TabPage
-	systemTab               *walk.TabPage
-	businessTraceTab        *walk.TabPage
-	customerFinanceTab      *walk.TabPage
+	sideMenu          *walk.ListBox
+	sideMenuPanel     *walk.Composite
+	sideMenuToggle    *walk.PushButton
+	sideMenuCollapsed bool
+	tabs              *walk.TabWidget
+	closeTabButton    *walk.PushButton
+	menuKeys          []string
+	syncingMenu       bool
+	workspaceReady    bool
+	initializedPages  map[string]bool
+
+	mainUITabs
+	masterDataLoadState
+	materialListState
+	inventoryListState
+	inboundListState
+	profileAvatarState
+
 	businessTraceCancel     context.CancelFunc
 	businessTraceGeneration int
 	dashboard               *dashboardUI
@@ -129,113 +65,9 @@ type mainUI struct {
 	materialQuoteEditor     *materialQuoteEditorUI
 	imageAssets             *imageAssetUI
 	customerFinance         *customerFinanceUI
-	profileAvatar           *walk.LineEdit
-	profileAvatarStatus     *walk.Label
-	profileAvatarPreview    *walk.PushButton
-	profileAvatarChange     *walk.PushButton
-	profileAvatarCancel     context.CancelFunc
-	profileAvatarBusy       bool
-	profileAvatarCancelable bool
+	acceptanceDocuments     *customerDocumentsUI
+	invoiceDocuments        *customerDocumentsUI
 	loggedOut               *bool
-	categoryReady           bool
-	categoryFailed          bool
-	categoryLoading         bool
-	warehouseReady          bool
-	warehouseFailed         bool
-	warehouseLoading        bool
-	supplierReady           bool
-	supplierFailed          bool
-	supplierLoading         bool
-	customerReady           bool
-	customerFailed          bool
-	customerLoading         bool
-
-	materialCategory         *walk.ComboBox
-	materialName             *walk.LineEdit
-	materialModel            *walk.LineEdit
-	materialSpecification    *walk.LineEdit
-	materialMaterial         *walk.LineEdit
-	materialSurfaceTreatment *walk.LineEdit
-	materialStrengthGrade    *walk.LineEdit
-	materialTable            *walk.TableView
-	materialInfo             *walk.Label
-	materialQuery            *walk.PushButton
-	materialReset            *walk.PushButton
-	materialAdd              *walk.PushButton
-	materialEdit             *walk.PushButton
-	materialCategoryManage   *walk.PushButton
-	materialPrev             *walk.PushButton
-	materialNext             *walk.PushButton
-	materialSize             *walk.ComboBox
-	materialCategoryOptions  []selectOption
-	materialRows             []materialRow
-	materialPage             int
-	materialTotal            int64
-	materialGeneration       int
-	materialCancel           context.CancelFunc
-
-	inventoryMode             *walk.ComboBox
-	inventoryType             *walk.ComboBox
-	inventoryName             *walk.LineEdit
-	inventoryModel            *walk.LineEdit
-	inventoryWarehouse        *walk.ComboBox
-	inventoryZone             *walk.ComboBox
-	inventoryRack             *walk.ComboBox
-	inventoryBin              *walk.ComboBox
-	inventoryTable            *walk.TableView
-	inventoryInfo             *walk.Label
-	inventoryQuery            *walk.PushButton
-	inventoryReset            *walk.PushButton
-	inventoryPrev             *walk.PushButton
-	inventoryNext             *walk.PushButton
-	inventorySize             *walk.ComboBox
-	inventoryTrace            *walk.PushButton
-	inventoryExport           *walk.PushButton
-	inventoryExportStop       *walk.PushButton
-	inventoryWarehouseNodes   []api.WarehouseNode
-	inventoryZoneNodes        []api.WarehouseNode
-	inventoryRackNodes        []api.WarehouseNode
-	inventoryBinNodes         []api.WarehouseNode
-	inventoryPage             int
-	inventoryTotal            int64
-	inventoryRows             []inventoryRow
-	inventoryGeneration       int
-	inventoryCancel           context.CancelFunc
-	inventoryExportCancel     context.CancelFunc
-	inventoryExportGeneration int
-	inventoryExportBusy       bool
-
-	inboundSearch           *walk.LineEdit
-	inboundStatus           *walk.ComboBox
-	inboundType             *walk.ComboBox
-	inboundSupplier         *walk.ComboBox
-	inboundCustomer         *walk.ComboBox
-	inboundTable            *walk.TableView
-	inboundInfo             *walk.Label
-	inboundQuery            *walk.PushButton
-	inboundReset            *walk.PushButton
-	inboundPrev             *walk.PushButton
-	inboundNext             *walk.PushButton
-	inboundAdd              *walk.PushButton
-	inboundEdit             *walk.PushButton
-	inboundCheck            *walk.PushButton
-	inboundDelete           *walk.PushButton
-	inboundReceive          *walk.PushButton
-	inboundExport           *walk.PushButton
-	inboundExportStop       *walk.PushButton
-	inboundActionHint       *walk.Label
-	inboundSize             *walk.ComboBox
-	inboundSupplierOptions  []selectOption
-	inboundCustomerOptions  []selectOption
-	inboundPage             int
-	inboundTotal            int64
-	inboundRows             []api.InboundReceipt
-	inboundGeneration       int
-	inboundCancel           context.CancelFunc
-	inboundExportCancel     context.CancelFunc
-	inboundExportGeneration int
-	inboundExportBusy       bool
-	inboundOperationBusy    bool
 	sessionInvalidated      atomic.Bool
 }
 
@@ -356,8 +188,12 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 	var result MainResult
 	dashboardSpecs := dashboardCardSpecs(session.Perms)
 	ui := &mainUI{
-		session: session, cfg: cfg, materialPage: 1, inventoryPage: 1, inboundPage: 1,
-		initializedPages: make(map[string]bool),
+		session:            session,
+		cfg:                cfg,
+		materialListState:  materialListState{materialPage: 1},
+		inventoryListState: inventoryListState{inventoryPage: 1},
+		inboundListState:   inboundListState{inboundPage: 1},
+		initializedPages:   make(map[string]bool),
 		layoutTables:     make(map[string]*walk.TableView),
 		layoutSplitters:  make(map[string]*walk.Splitter),
 		backgroundTasks:  newBackgroundTaskRegistry(),

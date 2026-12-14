@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -342,7 +341,7 @@ func (ui *mainUI) loadSelectedImageAssetThumbnail() {
 		var rendered image.Image
 		if requestErr == nil {
 			var decoded image.Image
-			decoded, _, requestErr = image.Decode(bytes.NewReader(data))
+			decoded, requestErr = safeDecodeImage(data)
 			if requestErr == nil {
 				// 在后台线程完成缩略图缩放，避免大图阻塞 Win32 UI 消息循环
 				targetScale := materialFitWidthZoom(decoded.Bounds(), 320)
@@ -592,6 +591,7 @@ func SelectImageAssets(owner walk.Form, client *api.Client, imageBaseURL string,
 		currentGeneration := generation
 		currentPage := page
 		currentSize := selectedPageSize(size)
+		currentKeyword := name.Text()
 		info.SetText("正在加载线上图片素材……")
 		query.SetEnabled(false)
 		reset.SetEnabled(false)
@@ -599,7 +599,7 @@ func SelectImageAssets(owner walk.Form, client *api.Client, imageBaseURL string,
 		next.SetEnabled(false)
 		confirm.SetEnabled(false)
 		guardedGo(func() {
-			result, requestErr := client.ImageAssets(ctx, currentPage, currentSize, name.Text())
+			result, requestErr := client.ImageAssets(ctx, currentPage, currentSize, currentKeyword)
 			if ctx.Err() != nil || closed.Load() {
 				return
 			}

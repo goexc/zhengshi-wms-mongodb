@@ -204,7 +204,7 @@ func (ui *mainUI) refreshOperationCenter() {
 			displayTime = event.StartedAt
 		}
 		rows = append(rows, operationCenterRow{
-			Time:   displayTime.Local().Format("2006-01-02 15:04:05"),
+			Time:   displayTime.In(businessLocation()).Format("2006-01-02 15:04:05"),
 			Module: operationModule(event.Path), Action: operationAction(event.Method, event.Path),
 			Key: displayMaterialValue(event.BusinessKey), Result: operationOutcomeText(event.Outcome), Message: event.Message,
 		})
@@ -278,7 +278,7 @@ func (ui *mainUI) verifySelectedOperation() {
 	ui.updateOperationCenterActions()
 	guardedGo(func() {
 		result, err := verifyOperationOnline(context.Background(), ui.session.Client, event)
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			state.busy = false
 			ui.updateOperationCenterActions()
 			if err != nil {

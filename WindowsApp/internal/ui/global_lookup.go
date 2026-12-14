@@ -433,17 +433,26 @@ func (ui *mainUI) locateSelectedGlobalLookupResult() {
 	switch result.Kind {
 	case "material":
 		ui.openTab("material")
+		if ui.materialName == nil || ui.materialModel == nil {
+			return
+		}
 		ui.materialName.SetText(result.Material.Name)
 		ui.materialModel.SetText(result.Material.Model)
 		ui.materialPage = 1
 		ui.loadMaterials()
 	case "inbound":
 		ui.openTab("inbound")
+		if ui.inboundSearch == nil {
+			return
+		}
 		ui.inboundSearch.SetText(result.Inbound.Code)
 		ui.inboundPage = 1
 		ui.loadInbound()
 	case "outbound":
 		ui.openTab("outbound")
+		if ui.outbound == nil || ui.outbound.search == nil {
+			return
+		}
 		ui.outbound.search.SetText(result.Outbound.Code)
 		ui.outbound.page = 1
 		ui.loadOutbound()

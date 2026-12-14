@@ -302,11 +302,13 @@ type Supplier struct {
 	Manager                       string `json:"manager"`
 	Level                         int    `json:"level"`
 	Email                         string `json:"email"`
-	Remark                        string `json:"remark"`
-	Status                        string `json:"status"`
-	CreateBy                      string `json:"create_by"`
-	CreatedAt                     int64  `json:"created_at"`
-	UpdatedAt                     int64  `json:"updated_at"`
+	Remark                        string  `json:"remark"`
+	Status                        string  `json:"status"`
+	PayableBalance                float64 `json:"payable_balance"`
+	PrepaidBalance                float64 `json:"prepaid_balance"`
+	CreateBy                      string  `json:"create_by"`
+	CreatedAt                     int64   `json:"created_at"`
+	UpdatedAt                     int64   `json:"updated_at"`
 }
 
 type SupplierPage struct {
@@ -372,11 +374,13 @@ type Carrier struct {
 	Contact                       string `json:"contact"`
 	Manager                       string `json:"manager"`
 	Email                         string `json:"email"`
-	Remark                        string `json:"remark"`
-	Status                        string `json:"status"`
-	CreateBy                      string `json:"create_by"`
-	CreatedAt                     int64  `json:"created_at"`
-	UpdatedAt                     int64  `json:"updated_at"`
+	Remark                        string  `json:"remark"`
+	Status                        string  `json:"status"`
+	PayableBalance                float64 `json:"payable_balance"`
+	PrepaidBalance                float64 `json:"prepaid_balance"`
+	CreateBy                      string  `json:"create_by"`
+	CreatedAt                     int64   `json:"created_at"`
+	UpdatedAt                     int64   `json:"updated_at"`
 }
 
 type CarrierPage struct {
@@ -503,16 +507,17 @@ type WarehouseBinPage struct {
 }
 
 type OutboundFilters struct {
-	Code       string
-	Status     string
-	IsPack     int
-	IsWeigh    int
-	Type       string
-	Model      string
-	SupplierID string
-	CustomerID string
-	StartTime  int64
-	EndTime    int64
+	Code        string
+	Status      string
+	IsPack      int
+	IsWeigh     int
+	Type        string
+	PriceStatus string
+	Model       string
+	SupplierID  string
+	CustomerID  string
+	StartTime   int64
+	EndTime     int64
 }
 
 type OutboundOrder struct {
@@ -661,11 +666,13 @@ type MaterialPrice struct {
 }
 
 type CustomerTransaction struct {
+	ID              string  `json:"id"`
 	Type            string  `json:"type"`
 	TransactionType string  `json:"transaction_type"`
 	Direction       string  `json:"direction"`
 	Status          string  `json:"status"`
 	SourceType      string  `json:"source_type"`
+	SourceID        string  `json:"source_id"`
 	SourceCode      string  `json:"source_code"`
 	Time            int64   `json:"time"`
 	Amount          float64 `json:"amount"`
@@ -719,13 +726,32 @@ func (e *TransportError) Timeout() bool {
 	return errors.As(e.Err, &target) && target.Timeout()
 }
 
+func newHTTPTransport() *http.Transport {
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		cloned := base.Clone()
+		cloned.MaxIdleConns = 64
+		cloned.MaxIdleConnsPerHost = 16
+		cloned.MaxConnsPerHost = 32
+		cloned.IdleConnTimeout = 90 * time.Second
+		return cloned
+	}
+	return &http.Transport{
+		MaxIdleConns:        64,
+		MaxIdleConnsPerHost: 16,
+		MaxConnsPerHost:     32,
+		IdleConnTimeout:     90 * time.Second,
+	}
+}
+
 func NewClient(baseURL string) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		// Each operation applies its own deadline. Keeping the transport-level
 		// timeout unset lets caller cancellation and longer file transfers work
 		// without weakening the shorter deadline used by normal API requests.
-		http: &http.Client{},
+		http: &http.Client{
+			Transport: newHTTPTransport(),
+		},
 	}
 }
 
@@ -928,10 +954,23 @@ func (c *Client) Customers(ctx context.Context) ([]Customer, error) {
 }
 
 func (c *Client) Carriers(ctx context.Context) ([]Carrier, error) {
-	var result CarrierPage
-	query := url.Values{"page": {"1"}, "size": {"100"}}
-	err := c.do(ctx, http.MethodGet, "/carrier", query, nil, &result)
-	return result.List, err
+	const (
+		pageSize = 100
+		maxPages = 20
+	)
+	var all []Carrier
+	for page := 1; page <= maxPages; page++ {
+		var result CarrierPage
+		query := url.Values{"page": {fmt.Sprint(page)}, "size": {fmt.Sprint(pageSize)}}
+		if err := c.do(ctx, http.MethodGet, "/carrier", query, nil, &result); err != nil {
+			return nil, err
+		}
+		all = append(all, result.List...)
+		if len(result.List) == 0 || int64(len(all)) >= result.Total || len(result.List) < pageSize {
+			break
+		}
+	}
+	return all, nil
 }
 
 func (c *Client) SupplierDirectory(ctx context.Context, page, size int, filters PartnerFilters) (SupplierPage, error) {
@@ -1016,6 +1055,7 @@ func (c *Client) OutboundOrders(ctx context.Context, page, size int, filters Out
 	setTrimmedQuery(query, "code", filters.Code)
 	setTrimmedQuery(query, "status", filters.Status)
 	setTrimmedQuery(query, "type", filters.Type)
+	setTrimmedQuery(query, "price_status", filters.PriceStatus)
 	setTrimmedQuery(query, "model", filters.Model)
 	setTrimmedQuery(query, "supplier_id", filters.SupplierID)
 	setTrimmedQuery(query, "customer_id", filters.CustomerID)
@@ -1330,7 +1370,22 @@ func (c *Client) request(ctx context.Context, method, path, target, contentType 
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
+		return &TransportError{Err: err}
+	}
+	// 后端 JWT 过期可能返回 HTTP 401（空体或 JSON），需在解析信封前优先触发自动登出
+	if resp.StatusCode == http.StatusUnauthorized {
+		msg := "登录已过期，请重新登录"
+		var env envelope
+		if json.Unmarshal(data, &env) == nil && strings.TrimSpace(env.Msg) != "" {
+			msg = env.Msg
+		}
+		if logger != nil {
+			logger.Printf("request_id=%s method=%s path=%s http=%d code=%d duration=%s", requestID, method, path, resp.StatusCode, http.StatusUnauthorized, time.Since(started))
+		}
+		if onUnauthorized != nil {
+			onUnauthorized()
+		}
+		return &BusinessError{Code: http.StatusUnauthorized, Msg: msg}
 	}
 	var env envelope
 	if err := json.Unmarshal(data, &env); err != nil {

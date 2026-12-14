@@ -5,23 +5,32 @@ param(
     [string]$Version = "1.7.0",
     [string]$CertificateThumbprint = "",
     [string]$TimestampServer = "http://timestamp.digicert.com",
-    [switch]$RequireSignature
+    [switch]$RequireSignature,
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$buildArguments = @{
-    Architecture = $Architecture
-    Version = $Version
-    TimestampServer = $TimestampServer
+$expectedBinary = Join-Path $projectRoot "dist\ZhengshiWMS-$Architecture.exe"
+if ($SkipBuild) {
+    if (-not (Test-Path -LiteralPath $expectedBinary -PathType Leaf)) {
+        throw "SkipBuild was specified but target binary does not exist: $expectedBinary"
+    }
+    Write-Output "SkipBuild enabled: packaging existing verified artifact $expectedBinary"
+} else {
+    $buildArguments = @{
+        Architecture = $Architecture
+        Version = $Version
+        TimestampServer = $TimestampServer
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
+        $buildArguments["CertificateThumbprint"] = $CertificateThumbprint
+    }
+    if ($RequireSignature) {
+        $buildArguments["RequireSignature"] = $true
+    }
+    & (Join-Path $PSScriptRoot "build.ps1") @buildArguments
 }
-if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
-    $buildArguments["CertificateThumbprint"] = $CertificateThumbprint
-}
-if ($RequireSignature) {
-    $buildArguments["RequireSignature"] = $true
-}
-& (Join-Path $PSScriptRoot "build.ps1") @buildArguments
 
 $compiler = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
 if (-not $compiler) {

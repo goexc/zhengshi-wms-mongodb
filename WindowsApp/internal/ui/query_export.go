@@ -130,7 +130,7 @@ func writeQueryExportXLSX(target, title, filters, source string, columns []query
 	if err := workbook.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: 6, TopLeftCell: "A7", ActivePane: "bottomLeft"}); err != nil {
 		return err
 	}
-	return workbook.SaveAs(target)
+	return writeExcelizeWorkbookFile(workbook, target)
 }
 
 func inventoryExportColumns() []queryExportColumn {

@@ -26,6 +26,9 @@ func main() {
 		return
 	}
 
+	if crashFile, err := diagnostics.SetupCrashOutput(); err == nil && crashFile != nil {
+		defer crashFile.Close()
+	}
 	logger, _ := diagnostics.New()
 	if logger != nil {
 		diagnostics.SetDefaultLogger(logger)

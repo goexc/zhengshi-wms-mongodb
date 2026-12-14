@@ -51,6 +51,12 @@ func ExportSupportBundle(target, summary string) error {
 				return err
 			}
 		}
+		if crashPath, crashErr := CrashLogPath(); crashErr == nil {
+			if err := addBundleFile(archive, crashPath); err != nil && !os.IsNotExist(err) {
+				_ = archive.Close()
+				return err
+			}
+		}
 	}
 	if err := archive.Close(); err != nil {
 		return err

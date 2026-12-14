@@ -303,8 +303,9 @@ func (c *Client) download(ctx context.Context, method, path string, body any, fa
 	}
 	req.Header.Set("Accept", "text/csv, application/json")
 	req.Header.Set("Content-Type", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", c.token)
+	token, logger, onUnauthorized := c.snapshotState()
+	if token != "" {
+		req.Header.Set("Authorization", token)
 	}
 	started := time.Now()
 	resp, err := c.http.Do(req)
@@ -314,10 +315,21 @@ func (c *Client) download(ctx context.Context, method, path string, body any, fa
 	defer resp.Body.Close()
 	result, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return nil, "", err
+		return nil, "", &TransportError{Err: err}
 	}
-	if c.logger != nil {
-		c.logger.Printf("method=%s path=%s http=%d duration=%s result=download", method, path, resp.StatusCode, time.Since(started))
+	if logger != nil {
+		logger.Printf("method=%s path=%s http=%d duration=%s result=download", method, path, resp.StatusCode, time.Since(started))
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		msg := "登录已过期，请重新登录"
+		var env envelope
+		if json.Unmarshal(result, &env) == nil && strings.TrimSpace(env.Msg) != "" {
+			msg = env.Msg
+		}
+		if onUnauthorized != nil {
+			onUnauthorized()
+		}
+		return nil, "", &BusinessError{Code: http.StatusUnauthorized, Msg: msg}
 	}
 	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
 	if strings.Contains(contentType, "application/json") || resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -328,8 +340,8 @@ func (c *Client) download(ctx context.Context, method, path string, body any, fa
 		if env.Msg == "" {
 			env.Msg = http.StatusText(env.Code)
 		}
-		if env.Code == http.StatusUnauthorized && c.onUnauthorized != nil {
-			c.onUnauthorized()
+		if env.Code == http.StatusUnauthorized && onUnauthorized != nil {
+			onUnauthorized()
 		}
 		return nil, "", &BusinessError{Code: env.Code, Msg: env.Msg}
 	}

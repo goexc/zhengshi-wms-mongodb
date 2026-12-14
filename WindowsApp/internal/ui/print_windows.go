@@ -3,7 +3,6 @@
 package ui
 
 import (
-	"bytes"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -103,7 +102,7 @@ func printNativeDocument(owner win.HWND, document *printDocument) (bool, error) 
 		}
 	}
 	if len(document.ImageData) > 0 {
-		decoded, _, decodeErr := image.Decode(bytes.NewReader(document.ImageData))
+		decoded, decodeErr := safeDecodeImage(document.ImageData)
 		if decodeErr != nil {
 			return false, fmt.Errorf("打印图纸解码失败：%w", decodeErr)
 		}
@@ -258,11 +257,16 @@ func (printer *nativeDocumentPrinter) drawImage(source image.Image) error {
 	pixels := unsafe.Slice((*byte)(bits), width*height*4)
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
-			r, g, b, _ := source.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			r, g, b, a := source.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			// 将透明/半透明像素按白纸底色做源覆盖合成，避免透明 PNG 打印成黑底
+			invA := uint32(0xFFFF) - a
+			outR := r + invA
+			outG := g + invA
+			outB := b + invA
 			offset := (y*width + x) * 4
-			pixels[offset] = byte(b >> 8)
-			pixels[offset+1] = byte(g >> 8)
-			pixels[offset+2] = byte(r >> 8)
+			pixels[offset] = byte(outB >> 8)
+			pixels[offset+1] = byte(outG >> 8)
+			pixels[offset+2] = byte(outR >> 8)
 			pixels[offset+3] = 0
 		}
 	}

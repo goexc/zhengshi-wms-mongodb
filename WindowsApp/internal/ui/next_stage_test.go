@@ -191,6 +191,21 @@ func TestWriteOutboundReportXLSXProducesGroupedWorkbook(t *testing.T) {
 	if !foundGroupMerge {
 		t.Fatalf("missing grouped order merge: %#v", merges)
 	}
+	if err := workbook.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify atomic overwrite succeeds cleanly and leaves no temporary .partial files behind
+	if err := writeOutboundReportXLSX(target, "order", records, "测试客户-二次覆盖", start, end); err != nil {
+		t.Fatalf("atomic overwrite failed: %v", err)
+	}
+	matches, err := filepath.Glob(filepath.Join(filepath.Dir(target), "*.partial"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("unexpected leftover partial temp files: %#v", matches)
+	}
 }
 
 func TestWriteOutboundReportXLSXProducesMaterialWorkbook(t *testing.T) {

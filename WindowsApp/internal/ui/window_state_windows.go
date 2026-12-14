@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"unsafe"
+
 	"github.com/lxn/walk"
 	"github.com/lxn/win"
 )
@@ -32,6 +34,29 @@ func scalePixelsTo96DPI(px, dpi int) int {
 	return walk.IntTo96DPI(px, dpi)
 }
 
+func primaryMonitorWorkArea() walk.Rectangle {
+	dpi := primarySystemDPI()
+	monitor := win.MonitorFromWindow(0, win.MONITOR_DEFAULTTOPRIMARY)
+	if monitor != 0 {
+		var info win.MONITORINFO
+		info.CbSize = uint32(unsafe.Sizeof(info))
+		if win.GetMonitorInfo(monitor, &info) {
+			work := info.RcWork
+			width := scalePixelsTo96DPI(int(work.Right-work.Left), dpi)
+			height := scalePixelsTo96DPI(int(work.Bottom-work.Top), dpi)
+			if width > 0 && height > 0 {
+				return walk.Rectangle{
+					X:      scalePixelsTo96DPI(int(work.Left), dpi),
+					Y:      scalePixelsTo96DPI(int(work.Top), dpi),
+					Width:  width,
+					Height: height,
+				}
+			}
+		}
+	}
+	return virtualDesktopBounds()
+}
+
 func virtualDesktopBounds() walk.Rectangle {
 	dpi := primarySystemDPI()
 	bounds := walk.Rectangle{
@@ -47,20 +72,27 @@ func virtualDesktopBounds() walk.Rectangle {
 }
 
 func (ui *mainUI) initialMainWindowBounds() walk.Rectangle {
+	workArea := primaryMonitorWorkArea()
 	desktop := virtualDesktopBounds()
 	requested := walk.Rectangle{
 		Width:  mainWindowDefaultWidth,
 		Height: mainWindowDefaultHeight,
 	}
-	requested.X = desktop.X + (desktop.Width-requested.Width)/2
-	requested.Y = desktop.Y + (desktop.Height-requested.Height)/2
+	requested.X = workArea.X + (workArea.Width-requested.Width)/2
+	requested.Y = workArea.Y + (workArea.Height-requested.Height)/2
+	clampArea := workArea
 	if ui.workspaceMatchesSession() && ui.cfg.Workspace.WindowBoundsSet {
 		requested = walk.Rectangle{
 			X: ui.cfg.Workspace.WindowX, Y: ui.cfg.Workspace.WindowY,
 			Width: ui.cfg.Workspace.WindowWidth, Height: ui.cfg.Workspace.WindowHeight,
 		}
+		// 如果保存的坐标位于扩展屏上，则按虚拟桌面范围约束；主屏内按去除任务栏的工作区约束
+		if requested.X < workArea.X || requested.X >= workArea.X+workArea.Width ||
+			requested.Y < workArea.Y || requested.Y >= workArea.Y+workArea.Height {
+			clampArea = desktop
+		}
 	}
-	return clampWindowBounds(requested, desktop, mainWindowMinWidth, mainWindowMinHeight)
+	return clampWindowBounds(requested, clampArea, mainWindowMinWidth, mainWindowMinHeight)
 }
 
 func clampWindowBounds(requested, desktop walk.Rectangle, minWidth, minHeight int) walk.Rectangle {

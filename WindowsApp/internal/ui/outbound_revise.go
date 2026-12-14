@@ -70,8 +70,8 @@ func ShowOutboundRevise(owner walk.Form, client *api.Client, snapshot api.Outbou
 	err := Dialog{
 		AssignTo: &dlg,
 		Title:    "出库核价/调价 - " + snapshot.Code,
-		MinSize:  Size{Width: 900, Height: 600},
-		Size:     Size{Width: 1080, Height: 720},
+		MinSize:  Size{Width: 840, Height: 520},
+		Size:     Size{Width: 1040, Height: 680},
 		Layout:   VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: "出库核价/调价", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},

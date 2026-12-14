@@ -98,7 +98,7 @@ func editAdminUserDialog(owner walk.Form, state *adminUI, existing *api.AdminUse
 		Label{Text: "备注"}, LineEdit{AssignTo: &remarkEdit, CueBanner: "可选", Accessibility: Accessibility{Name: "系统用户备注"}},
 	)
 	err := Dialog{
-		AssignTo: &dlg, Title: title, MinSize: Size{Width: 620, Height: 600}, Size: Size{Width: 700, Height: 680},
+		AssignTo: &dlg, Title: title, MinSize: Size{Width: 600, Height: 520}, Size: Size{Width: 700, Height: 640},
 		Layout: VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10},
 		Children: []Widget{
 			GroupBox{Title: "用户资料", Layout: Grid{Columns: 2, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8}, Children: children},
@@ -314,6 +314,7 @@ func (ui *mainUI) resetSelectedAdminUserPassword() {
 	var info *walk.Label
 	var apply *walk.PushButton
 	password := ""
+	accepted := false
 	err := Dialog{AssignTo: &dlg, Title: "重置密码 - " + user.Name, MinSize: Size{Width: 500, Height: 300}, Size: Size{Width: 580, Height: 360}, Layout: VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		GroupBox{Title: "新密码", Layout: Grid{Columns: 2, Margins: Margins{Left: 12, Top: 10, Right: 12, Bottom: 12}, Spacing: 8}, Children: []Widget{
 			Label{Text: "新密码 *"}, LineEdit{AssignTo: &first, PasswordMode: true, CueBanner: "至少 6 位", Accessibility: Accessibility{Name: "用户新密码"}},
@@ -327,21 +328,23 @@ func (ui *mainUI) resetSelectedAdminUserPassword() {
 		return
 	}
 	apply.Clicked().Attach(func() {
-		password = strings.TrimSpace(first.Text())
-		if len([]rune(password)) < 6 {
+		candidate := strings.TrimSpace(first.Text())
+		if len([]rune(candidate)) < 6 {
 			info.SetText("新密码至少需要 6 位。")
 			first.SetFocus()
 			return
 		}
-		if password != strings.TrimSpace(second.Text()) {
+		if candidate != strings.TrimSpace(second.Text()) {
 			info.SetText("两次输入的密码不一致。")
 			second.SetFocus()
 			return
 		}
+		password = candidate
+		accepted = true
 		dlg.Accept()
 	})
 	dlg.Run()
-	if password == "" {
+	if !accepted || password == "" {
 		return
 	}
 	if walk.MsgBox(ui.window, "确认重置密码", "是否重置用户“"+user.Name+"”的密码？", walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
@@ -637,7 +640,7 @@ func editAdminRoleCatalogDialog(owner walk.Form, role api.AdminRole, label strin
 	var apply *walk.PushButton
 	var selected []string
 	accepted := false
-	err := Dialog{AssignTo: &dlg, Title: "分配" + label + " - " + role.Name, MinSize: Size{Width: 700, Height: 620}, Size: Size{Width: 800, Height: 720}, Layout: VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err := Dialog{AssignTo: &dlg, Title: "分配" + label + " - " + role.Name, MinSize: Size{Width: 660, Height: 520}, Size: Size{Width: 780, Height: 660}, Layout: VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{Text: "角色：" + role.Name, Font: Font{Bold: true}},
 		Label{Text: "目录按层级缩进展示；请同时保留访问路径所需的上级项目。", TextColor: secondaryTextColor()},
 		ListBox{AssignTo: &list, Model: adminOptionLabels(options), MultiSelection: true, StretchFactor: 1, Accessibility: Accessibility{Name: "角色" + label + "授权多选列表"}},

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,30 @@ type inboundBatchMaterialRow struct {
 	Location string
 }
 
+func inboundDisplayIndex(materialIndex, position int) string {
+	if materialIndex > 0 {
+		return fmt.Sprint(materialIndex)
+	}
+	return fmt.Sprint(position + 1)
+}
+
+func inboundMaterialDetailRows(receipt api.InboundReceipt) []inboundMaterialDetailRow {
+	materialRows := make([]inboundMaterialDetailRow, 0, len(receipt.Materials))
+	for pos, material := range receipt.Materials {
+		remaining := material.EstimatedQuantity - material.ActualQuantity
+		if remaining < 0 {
+			remaining = 0
+		}
+		materialRows = append(materialRows, inboundMaterialDetailRow{
+			Index: inboundDisplayIndex(material.Index, pos), Name: material.Name, Model: material.Model,
+			Planned:  fmt.Sprintf("%g %s", material.EstimatedQuantity, material.Unit),
+			Received: fmt.Sprintf("%g", material.ActualQuantity), Remaining: fmt.Sprintf("%g", remaining),
+			Status: material.Status,
+		})
+	}
+	return materialRows
+}
+
 func ShowInboundDetail(owner walk.Form, client *api.Client, imageBaseURL string, receipt api.InboundReceipt) {
 	var dlg *walk.Dialog
 	var batchesTable, batchMaterialsTable *walk.TableView
@@ -60,19 +85,7 @@ func ShowInboundDetail(owner walk.Form, client *api.Client, imageBaseURL string,
 	var updateSelectedBatch func()
 	var closed atomic.Bool
 	ctx, cancel := context.WithCancel(context.Background())
-	materialRows := make([]inboundMaterialDetailRow, 0, len(receipt.Materials))
-	for _, material := range receipt.Materials {
-		remaining := material.EstimatedQuantity - material.ActualQuantity
-		if remaining < 0 {
-			remaining = 0
-		}
-		materialRows = append(materialRows, inboundMaterialDetailRow{
-			Index: fmt.Sprint(material.Index + 1), Name: material.Name, Model: material.Model,
-			Planned:  fmt.Sprintf("%g %s", material.EstimatedQuantity, material.Unit),
-			Received: fmt.Sprintf("%g", material.ActualQuantity), Remaining: fmt.Sprintf("%g", remaining),
-			Status: material.Status,
-		})
-	}
+	materialRows := inboundMaterialDetailRows(receipt)
 	business := receipt.SupplierName
 	if business == "" {
 		business = receipt.CustomerName
@@ -84,8 +97,8 @@ func ShowInboundDetail(owner walk.Form, client *api.Client, imageBaseURL string,
 	err := Dialog{
 		AssignTo: &dlg,
 		Title:    "入库详情 - " + receipt.Code,
-		MinSize:  Size{Width: 900, Height: 680},
-		Size:     Size{Width: 1080, Height: 780},
+		MinSize:  Size{Width: 820, Height: 520},
+		Size:     Size{Width: 1040, Height: 700},
 		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}},
 		Children: []Widget{
 			TextEdit{Text: header, ReadOnly: true, MinSize: Size{Height: 70}, MaxSize: Size{Height: 90}},
@@ -247,13 +260,13 @@ func inboundBatchRows(records []api.InboundRecord) []inboundBatchRow {
 
 func inboundBatchMaterialRows(record api.InboundRecord) []inboundBatchMaterialRow {
 	rows := make([]inboundBatchMaterialRow, 0, len(record.Materials))
-	for _, material := range record.Materials {
+	for pos, material := range record.Materials {
 		location := strings.Trim(strings.Join([]string{
 			material.WarehouseName, material.WarehouseZoneName,
 			material.WarehouseRackName, material.WarehouseBinName,
 		}, " / "), " /")
 		rows = append(rows, inboundBatchMaterialRow{
-			Index: fmt.Sprint(material.Index + 1), Material: material.Name, Model: material.Model,
+			Index: inboundDisplayIndex(material.Index, pos), Material: material.Name, Model: material.Model,
 			Quantity: fmt.Sprintf("%g %s", material.ActualQuantity, material.Unit),
 			Status:   material.Status, Location: location,
 		})
@@ -547,11 +560,15 @@ func buildReceiveRequest(
 	}
 	for index, material := range receipt.Materials {
 		quantity, err := strconv.ParseFloat(strings.TrimSpace(edits[index].Text()), 64)
-		if err != nil || quantity < 0 {
+		if err != nil || !isFiniteFloat(quantity) || quantity < 0 {
 			return api.ReceiveRequest{}, "", fmt.Errorf("物料“%s”的数量格式不正确", material.Name)
 		}
-		remaining := material.EstimatedQuantity - material.ActualQuantity
-		if quantity > remaining+0.0000001 {
+		estRat := exactRatFromFloat(material.EstimatedQuantity)
+		actRat := exactRatFromFloat(material.ActualQuantity)
+		qtyRat := exactRatFromFloat(quantity)
+		remRat := new(big.Rat).Sub(estRat, actRat)
+		if qtyRat.Cmp(remRat) > 0 {
+			remaining, _ := remRat.Float64()
 			return api.ReceiveRequest{}, "", fmt.Errorf("物料“%s”本次数量 %g 超过剩余数量 %g", material.Name, quantity, remaining)
 		}
 		status := material.Status
@@ -562,7 +579,8 @@ func buildReceiveRequest(
 		}
 		if quantity > 0 {
 			status = "部分入库"
-			if material.ActualQuantity+quantity >= material.EstimatedQuantity {
+			cumulativeRat := new(big.Rat).Add(actRat, qtyRat)
+			if cumulativeRat.Cmp(estRat) >= 0 {
 				status = "入库完成"
 			}
 			total += quantity
@@ -590,7 +608,7 @@ func parseNonNegativeNumber(text, field string) (float64, error) {
 		return 0, nil
 	}
 	value, err := strconv.ParseFloat(text, 64)
-	if err != nil || value < 0 {
+	if err != nil || !isFiniteFloat(value) || value < 0 {
 		return 0, fmt.Errorf("%s必须是非负数字", field)
 	}
 	return value, nil

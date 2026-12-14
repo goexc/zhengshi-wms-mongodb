@@ -30,11 +30,15 @@ func Login(cfg *config.Config) (*Session, bool) {
 	var statusLabel *walk.Label
 	var session *Session
 	var authenticated bool
+	var busy bool
 
 	updateStatus := func(text string) {
 		statusLabel.SetText(text)
 	}
 	submit := func() {
+		if busy {
+			return
+		}
 		baseURL := strings.TrimSpace(cfg.APIBaseURL)
 		mobile := strings.TrimSpace(mobileEdit.Text())
 		password := passwordEdit.Text()
@@ -42,6 +46,7 @@ func Login(cfg *config.Config) (*Session, bool) {
 			updateStatus("请填写手机号和密码。")
 			return
 		}
+		busy = true
 		loginButton.SetEnabled(false)
 		updateStatus("正在连接线上服务并验证账号……")
 		guardedGo(func() {
@@ -58,7 +63,8 @@ func Login(cfg *config.Config) (*Session, bool) {
 			if err == nil {
 				perms, err = client.Permissions(context.Background())
 			}
-			dlg.Synchronize(func() {
+			safeSync(dlg, func() {
+				busy = false
 				loginButton.SetEnabled(true)
 				if err != nil {
 					updateStatus("登录失败：" + err.Error())

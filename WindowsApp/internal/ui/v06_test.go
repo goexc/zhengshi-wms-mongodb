@@ -21,7 +21,7 @@ func TestInboundBatchRowsPreserveBatchMetadataAndMaterialLocation(t *testing.T) 
 		t.Fatalf("batches = %#v", batches)
 	}
 	materials := inboundBatchMaterialRows(record)
-	if len(materials) != 1 || materials[0].Index != "3" || materials[0].Quantity != "3 件" || materials[0].Location != "一号仓 / 原料区 / A架 / A01" {
+	if len(materials) != 1 || materials[0].Index != "2" || materials[0].Quantity != "3 件" || materials[0].Location != "一号仓 / 原料区 / A架 / A01" {
 		t.Fatalf("materials = %#v", materials)
 	}
 }

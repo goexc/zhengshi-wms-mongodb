@@ -57,7 +57,7 @@ foreach ($name in $mutationVariables) {
 
 Push-Location $projectRoot
 try {
-    Invoke-Checked { go test -count=1 ./... } "go test failed"
+    Invoke-Checked { go test -p 2 -count=1 ./... } "go test failed"
     Invoke-Checked { go vet ./... } "go vet failed"
     Invoke-Checked { go mod tidy -diff } "go mod tidy -diff failed"
 
@@ -121,7 +121,7 @@ try {
 
     if ($PackageInstaller) {
         foreach ($architecture in @("amd64", "arm64")) {
-            $arguments = @{ Architecture = $architecture; Version = $Version }
+            $arguments = @{ Architecture = $architecture; Version = $Version; SkipBuild = $true }
             if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
                 $arguments["CertificateThumbprint"] = $CertificateThumbprint
             }

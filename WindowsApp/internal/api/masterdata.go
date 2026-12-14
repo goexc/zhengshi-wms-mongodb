@@ -104,7 +104,7 @@ type WarehouseBinRequest struct {
 	WarehouseRackID string  `json:"warehouse_rack_id"`
 	Name            string  `json:"name"`
 	Code            string  `json:"code"`
-	Image           string  `json:"image,omitempty"`
+	Image           string  `json:"image"`
 	Capacity        float64 `json:"capacity,omitempty"`
 	CapacityUnit    string  `json:"capacity_unit,omitempty"`
 	Manager         string  `json:"manager,omitempty"`
@@ -117,9 +117,10 @@ type WarehouseStatusRequest struct {
 	Status string `json:"status"`
 }
 
-func (c *Client) ChangePassword(ctx context.Context, password string) error {
+func (c *Client) ChangePassword(ctx context.Context, oldPassword, password string) error {
 	return c.do(ctx, http.MethodPatch, "/account/password", nil, map[string]string{
-		"password": password,
+		"old_password": oldPassword,
+		"password":     password,
 	}, nil)
 }
 

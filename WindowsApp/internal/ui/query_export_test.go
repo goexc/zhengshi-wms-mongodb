@@ -20,8 +20,8 @@ func TestWriteQueryExportIncludesMetadataAndRows(t *testing.T) {
 		WarehouseZoneName: "A区", WarehouseRackName: "A架", WarehouseBinName: "A01",
 		Name: "测试物料", Model: "M-1", Unit: "件", Quantity: 10, AvailableQuantity: 8, LockedQuantity: 2,
 	}}
-	if err := writeQueryExportXLSX(
-		target, "当前库存查询结果", "仓库=主仓", "现有库存查询接口",
+	if err := writeQueryExportXLSXAtomic(
+		context.Background(), target, "当前库存查询结果", "仓库=主仓", "现有库存查询接口",
 		inventoryExportColumns(), inventoryExportRows(items), queriedAt,
 	); err != nil {
 		t.Fatal(err)

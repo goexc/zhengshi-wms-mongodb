@@ -14,6 +14,16 @@ import (
 	"zhengshi-wms-windowsapp/internal/securestore"
 )
 
+type profileAvatarState struct {
+	profileAvatar           *walk.LineEdit
+	profileAvatarStatus     *walk.Label
+	profileAvatarPreview    *walk.PushButton
+	profileAvatarChange     *walk.PushButton
+	profileAvatarCancel     context.CancelFunc
+	profileAvatarBusy       bool
+	profileAvatarCancelable bool
+}
+
 func (ui *mainUI) profilePageWidget() TabPage {
 	profile := ui.session.Profile
 	return TabPage{
@@ -117,7 +127,7 @@ func (ui *mainUI) changeCurrentAvatar() {
 			avatarURL, requestErr = api.ResolveImageURL(config.ImageBaseURL(), reference)
 		}
 		if requestErr == nil {
-			ui.window.Synchronize(func() {
+			safeSync(ui.window, func() {
 				ui.profileAvatarCancelable = false
 				if ui.profileAvatarChange != nil && ui.profileAvatarStatus != nil {
 					ui.profileAvatarChange.SetText("正在更新")
@@ -143,7 +153,7 @@ func (ui *mainUI) changeCurrentAvatar() {
 			}
 		}
 		canceled := ctx.Err() != nil
-		ui.window.Synchronize(func() {
+		safeSync(ui.window, func() {
 			ui.profileAvatarCancel = nil
 			ui.profileAvatarBusy = false
 			ui.profileAvatarCancelable = false
@@ -176,7 +186,7 @@ func (ui *mainUI) changeCurrentAvatar() {
 
 func (ui *mainUI) showChangePasswordDialog() {
 	var dlg *walk.Dialog
-	var password, confirmation *walk.LineEdit
+	var oldPassword, password, confirmation *walk.LineEdit
 	var showPassword *walk.CheckBox
 	var status *walk.Label
 	var submit *walk.PushButton
@@ -186,13 +196,24 @@ func (ui *mainUI) showChangePasswordDialog() {
 		if busy {
 			return
 		}
-		value := password.Text()
+		current := strings.TrimSpace(oldPassword.Text())
+		if current == "" {
+			status.SetText("请输入原密码。")
+			oldPassword.SetFocus()
+			return
+		}
+		value := strings.TrimSpace(password.Text())
 		if utf8.RuneCountInString(value) < 6 {
 			status.SetText("新密码至少需要 6 个字符。")
 			password.SetFocus()
 			return
 		}
-		if value != confirmation.Text() {
+		if value == current {
+			status.SetText("新密码不能与原密码相同。")
+			password.SetFocus()
+			return
+		}
+		if value != strings.TrimSpace(confirmation.Text()) {
 			status.SetText("两次输入的密码不一致。")
 			confirmation.SetFocus()
 			return
@@ -205,21 +226,23 @@ func (ui *mainUI) showChangePasswordDialog() {
 		}
 		busy = true
 		submit.SetEnabled(false)
+		oldPassword.SetEnabled(false)
 		password.SetEnabled(false)
 		confirmation.SetEnabled(false)
 		showPassword.SetEnabled(false)
-		status.SetText("正在提交新密码……")
+		status.SetText("正在校验原密码并提交新密码……")
 		guardedGo(func() {
-			err := ui.session.Client.ChangePassword(context.Background(), value)
-			dlg.Synchronize(func() {
+			err := ui.session.Client.ChangePassword(context.Background(), current, value)
+			safeSync(dlg, func() {
 				if err != nil {
 					busy = false
 					submit.SetEnabled(true)
+					oldPassword.SetEnabled(true)
 					password.SetEnabled(true)
 					confirmation.SetEnabled(true)
 					showPassword.SetEnabled(true)
 					status.SetText("修改失败：" + err.Error() + "。请核对后重试。")
-					password.SetFocus()
+					oldPassword.SetFocus()
 					return
 				}
 				_ = securestore.Delete()
@@ -236,20 +259,22 @@ func (ui *mainUI) showChangePasswordDialog() {
 
 	err := Dialog{
 		AssignTo: &dlg, Title: "修改密码", DefaultButton: &submit,
-		MinSize: Size{Width: 520, Height: 330}, Size: Size{Width: 560, Height: 380},
+		MinSize: Size{Width: 520, Height: 370}, Size: Size{Width: 560, Height: 420},
 		Layout: VBox{Margins: Margins{Left: 24, Top: 22, Right: 24, Bottom: 20}, Spacing: 12},
 		Children: []Widget{
 			Label{Text: "修改登录密码", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
-			Label{Text: "接口仅接收新密码，不要求填写旧密码；提交前请确认当前登录账号。", TextColor: secondaryTextColor()},
-			GroupBox{Title: "新密码", Layout: Grid{Columns: 2, Margins: Margins{Left: 14, Top: 12, Right: 14, Bottom: 14}, Spacing: 10}, Children: []Widget{
+			Label{Text: "请输入原密码与新密码；提交成功后当前登录会话将失效并需重新登录。", TextColor: secondaryTextColor()},
+			GroupBox{Title: "密码信息", Layout: Grid{Columns: 2, Margins: Margins{Left: 14, Top: 12, Right: 14, Bottom: 14}, Spacing: 10}, Children: []Widget{
+				Label{Text: "原密码 *"}, LineEdit{AssignTo: &oldPassword, PasswordMode: true, MinSize: Size{Height: 30}},
 				Label{Text: "新密码 *"}, LineEdit{AssignTo: &password, PasswordMode: true, MinSize: Size{Height: 30}},
 				Label{Text: "确认密码 *"}, LineEdit{AssignTo: &confirmation, PasswordMode: true, MinSize: Size{Height: 30}},
 			}},
 			CheckBox{AssignTo: &showPassword, Text: "显示密码", OnClicked: func() {
+				oldPassword.SetPasswordMode(!showPassword.Checked())
 				password.SetPasswordMode(!showPassword.Checked())
 				confirmation.SetPasswordMode(!showPassword.Checked())
 			}},
-			Label{AssignTo: &status, Text: "密码至少 6 个字符。", TextColor: secondaryTextColor()},
+			Label{AssignTo: &status, Text: "新密码至少 6 个字符。", TextColor: secondaryTextColor()},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
 				HSpacer{},
 				PushButton{Text: "取消", MinSize: Size{Width: 82, Height: 30}, OnClicked: func() {
@@ -265,6 +290,11 @@ func (ui *mainUI) showChangePasswordDialog() {
 		walk.MsgBox(ui.window, "无法打开密码窗口", err.Error(), walk.MsgBoxIconError)
 		return
 	}
+	oldPassword.KeyDown().Attach(func(key walk.Key) {
+		if key == walk.KeyReturn {
+			password.SetFocus()
+		}
+	})
 	password.KeyDown().Attach(func(key walk.Key) {
 		if key == walk.KeyReturn {
 			confirmation.SetFocus()
@@ -312,6 +342,33 @@ func (ui *mainUI) confirmSessionExit(action string) bool {
 		if state.dirty {
 			dirtyNames = append(dirtyNames, "仓储结构")
 		}
+	}
+	if state := ui.fastOutbound; state != nil {
+		if state.busy {
+			busyNames = append(busyNames, "极速出库")
+		}
+		if state.dirty {
+			dirtyNames = append(dirtyNames, "极速出库")
+		}
+	}
+	if state := ui.materialEditor; state != nil {
+		if state.busy {
+			busyNames = append(busyNames, "物料编辑")
+		}
+		if state.dirty {
+			dirtyNames = append(dirtyNames, "物料编辑")
+		}
+	}
+	if state := ui.materialQuoteEditor; state != nil {
+		if state.busy {
+			busyNames = append(busyNames, "新增物料报价")
+		}
+		if state.dirty {
+			dirtyNames = append(dirtyNames, "新增物料报价")
+		}
+	}
+	if ui.profileAvatarBusy {
+		busyNames = append(busyNames, "个人头像")
 	}
 	if len(busyNames) > 0 {
 		walk.MsgBox(ui.window, "正在提交", fmt.Sprintf("以下编辑页正在提交或复核：%s。请等待完成后再%s。", strings.Join(busyNames, "、"), action), walk.MsgBoxIconInformation)

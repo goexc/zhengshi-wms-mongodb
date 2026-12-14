@@ -567,6 +567,7 @@ func (ui *mainUI) uploadInboundEditorAttachment() {
 	dialog.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.gif)|*.png;*.jpg;*.jpeg;*.gif|所有文件 (*.*)|*.*"
 	if ok, err := dialog.ShowOpen(ui.window); err != nil {
 		walk.MsgBox(ui.window, "无法选择附件", err.Error(), walk.MsgBoxIconError)
+		return
 	} else if !ok {
 		return
 	}
@@ -839,7 +840,7 @@ func stringSlicesEqual(left, right []string) bool {
 
 func parsePositiveInboundNumber(text, field string, allowZero bool) (float64, error) {
 	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-	if err != nil || value < 0 || (!allowZero && value <= 0) {
+	if err != nil || !isFiniteFloat(value) || value < 0 || (!allowZero && value <= 0) {
 		if allowZero {
 			return 0, fmt.Errorf("%s必须是非负数字", field)
 		}

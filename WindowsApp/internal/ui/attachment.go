@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -372,7 +371,7 @@ func ShowOrderAttachments(
 			data, requestErr := client.DownloadImage(loadCtx, imageURL)
 			var decoded image.Image
 			if requestErr == nil {
-				decoded, _, requestErr = image.Decode(bytes.NewReader(data))
+				decoded, requestErr = safeDecodeImage(data)
 				if requestErr != nil {
 					requestErr = fmt.Errorf("无法识别附件图片格式: %w", requestErr)
 				}
@@ -380,8 +379,8 @@ func ShowOrderAttachments(
 			if closed.Load() || loadCtx.Err() != nil {
 				return
 			}
-			dlg.Synchronize(func() {
-				if closed.Load() || generation != loadGeneration {
+			safeSyncIfOpen(dlg, &closed, func() {
+				if generation != loadGeneration {
 					return
 				}
 				if requestErr != nil {

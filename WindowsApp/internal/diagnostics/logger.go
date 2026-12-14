@@ -39,6 +39,37 @@ func New() (*Logger, error) {
 	return newAt(name, defaultMaxLogBytes, defaultLogBackups)
 }
 
+// CrashLogPath returns the file path used to persist unrecoverable Go runtime crash stacks.
+func CrashLogPath() (string, error) {
+	logPath, err := Path()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(logPath), "crash.log"), nil
+}
+
+// SetupCrashOutput registers crash.log with runtime/debug.SetCrashOutput so fatal runtime crashes
+// (such as unrecovered goroutine panics or Win32 faults) leave diagnostic evidence in windowsgui mode.
+func SetupCrashOutput() (*os.File, error) {
+	crashPath, err := CrashLogPath()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(crashPath), 0o700); err != nil {
+		return nil, err
+	}
+	_ = rotateIfNeeded(crashPath, defaultMaxLogBytes, 1)
+	file, err := os.OpenFile(crashPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := debug.SetCrashOutput(file, debug.CrashOptions{}); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
 func newAt(name string, maxBytes int64, backups int) (*Logger, error) {
 	dir := filepath.Dir(name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

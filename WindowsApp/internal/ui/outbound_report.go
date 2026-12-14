@@ -245,7 +245,7 @@ func (ui *mainUI) setDefaultOutboundReportDates() {
 	if state == nil || state.startDate == nil || state.endDate == nil {
 		return
 	}
-	now := time.Now()
+	now := time.Now().In(businessLocation())
 	state.startDate.SetText(now.AddDate(0, -1, 0).Format("2006-01-02"))
 	state.endDate.SetText(now.Format("2006-01-02"))
 }
@@ -255,15 +255,15 @@ func (ui *mainUI) applyOutboundReportQuickRange() {
 	if ui.window == nil || state == nil || state.quickRange == nil || state.startDate == nil {
 		return
 	}
-	now := time.Now()
+	now := time.Now().In(businessLocation())
 	start := now.AddDate(0, -1, 0)
 	switch state.quickRange.CurrentIndex() {
 	case 1:
-		start = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		start = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, businessLocation())
 	case 2:
 		start = now.AddDate(0, -3, 0)
 	case 3:
-		start = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+		start = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, businessLocation())
 	}
 	state.startDate.SetText(start.Format("2006-01-02"))
 	state.endDate.SetText(now.Format("2006-01-02"))

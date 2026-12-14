@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -423,7 +422,7 @@ func ShowMaterialDetail(owner walk.Form, client *api.Client, imageBaseURL string
 			data, requestErr := client.DownloadImage(ctx, imageURL)
 			var decoded image.Image
 			if requestErr == nil {
-				decoded, _, requestErr = image.Decode(bytes.NewReader(data))
+				decoded, requestErr = safeDecodeImage(data)
 				if requestErr != nil {
 					requestErr = fmt.Errorf("无法识别图纸图片格式: %w", requestErr)
 				}
@@ -431,8 +430,8 @@ func ShowMaterialDetail(owner walk.Form, client *api.Client, imageBaseURL string
 			if closed.Load() || ctx.Err() != nil {
 				return
 			}
-			dlg.Synchronize(func() {
-				if closed.Load() || generation != loadGeneration {
+			safeSyncIfOpen(dlg, &closed, func() {
+				if generation != loadGeneration {
 					return
 				}
 				if requestErr != nil {

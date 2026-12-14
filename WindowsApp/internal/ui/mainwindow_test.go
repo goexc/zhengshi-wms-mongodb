@@ -77,22 +77,24 @@ func TestWorkspaceTabMappings(t *testing.T) {
 	profile := new(walk.TabPage)
 	system := new(walk.TabPage)
 	ui := &mainUI{
-		dashboardTab:       dashboard,
-		globalLookupTab:    globalLookup,
-		operationTab:       operations,
-		documentTab:        documents,
-		materialTab:        material,
-		inventoryTab:       inventory,
-		inboundTab:         inbound,
-		inboundEditorTab:   inboundEditor,
-		outboundTab:        outbound,
-		outboundReportTab:  outboundReport,
-		partnerTab:         partner,
-		partnerEditorTab:   partnerEditor,
-		warehouseTab:       warehouse,
-		warehouseEditorTab: warehouseEditor,
-		profileTab:         profile,
-		systemTab:          system,
+		mainUITabs: mainUITabs{
+			dashboardTab:       dashboard,
+			globalLookupTab:    globalLookup,
+			operationTab:       operations,
+			documentTab:        documents,
+			materialTab:        material,
+			inventoryTab:       inventory,
+			inboundTab:         inbound,
+			inboundEditorTab:   inboundEditor,
+			outboundTab:        outbound,
+			outboundReportTab:  outboundReport,
+			partnerTab:         partner,
+			partnerEditorTab:   partnerEditor,
+			warehouseTab:       warehouse,
+			warehouseEditorTab: warehouseEditor,
+			profileTab:         profile,
+			systemTab:          system,
+		},
 	}
 
 	for key, page := range map[string]*walk.TabPage{

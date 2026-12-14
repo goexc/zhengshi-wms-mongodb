@@ -247,7 +247,7 @@ func ShowCustomerTransactions(owner walk.Form, client *api.Client, imageBaseURL,
 		if index < 0 || index >= len(rows) {
 			return
 		}
-		ShowOrderAttachments(dlg, client, imageBaseURL, "客户流水 "+rows[index].Source, customerTransactionAttachments(rows[index].Detail.Annex))
+		showFinancialAttachments(dlg, client, customerTransactionAttachments(rows[index].Detail.Annex))
 	})
 	load = func() {
 		if requestCancel != nil {

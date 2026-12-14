@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -548,5 +549,90 @@ func TestDownloadImageRejectsOversizedResponse(t *testing.T) {
 	_, err := NewClient(server.URL).DownloadImage(context.Background(), server.URL+"/large.png")
 	if err == nil || !strings.Contains(err.Error(), "25 MB") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestClientTriggersUnauthorizedOnEmptyHTTP401(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL)
+	unauthorizedCalls := 0
+	client.SetUnauthorizedHandler(func() {
+		unauthorizedCalls++
+	})
+	_, err := client.Profile(context.Background())
+	if unauthorizedCalls != 1 {
+		t.Fatalf("unauthorizedCalls = %d, want 1", unauthorizedCalls)
+	}
+	var bizErr *BusinessError
+	if !errors.As(err, &bizErr) || bizErr.Code != http.StatusUnauthorized {
+		t.Fatalf("err = %v, want *BusinessError{Code: 401}", err)
+	}
+}
+
+func TestNewClientConfiguresHTTPConnectionPool(t *testing.T) {
+	client := NewClient("https://api.example.com")
+	transport, ok := client.http.Transport.(*http.Transport)
+	if !ok || transport == nil {
+		t.Fatalf("expected *http.Transport, got %T", client.http.Transport)
+	}
+	if transport.MaxIdleConns < 64 || transport.MaxIdleConnsPerHost < 16 || transport.MaxConnsPerHost < 32 {
+		t.Fatalf(
+			"unexpected pool config: MaxIdleConns=%d MaxIdleConnsPerHost=%d MaxConnsPerHost=%d",
+			transport.MaxIdleConns, transport.MaxIdleConnsPerHost, transport.MaxConnsPerHost,
+		)
+	}
+}
+
+func TestClientCarriersPaginatesAllPages(t *testing.T) {
+	const totalCarriers = 205
+	requestedPages := make([]string, 0, 3)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/carrier" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		pageStr := r.URL.Query().Get("page")
+		requestedPages = append(requestedPages, pageStr)
+
+		page := 1
+		if _, err := fmt.Sscanf(pageStr, "%d", &page); err != nil {
+			t.Fatalf("bad page query %q: %v", pageStr, err)
+		}
+		start := (page - 1) * 100
+		end := start + 100
+		if end > totalCarriers {
+			end = totalCarriers
+		}
+		list := make([]Carrier, 0, max(0, end-start))
+		for i := start; i < end; i++ {
+			list = append(list, Carrier{ID: fmt.Sprintf("c-%d", i+1), Name: fmt.Sprintf("承运商-%d", i+1)})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"code": 200,
+			"msg":  "成功",
+			"data": map[string]any{
+				"total": totalCarriers,
+				"list":  list,
+			},
+		})
+	}))
+	defer server.Close()
+
+	carriers, err := NewClient(server.URL).Carriers(context.Background())
+	if err != nil {
+		t.Fatalf("Carriers failed: %v", err)
+	}
+	if len(carriers) != totalCarriers {
+		t.Fatalf("got %d carriers, want %d", len(carriers), totalCarriers)
+	}
+	if len(requestedPages) != 3 || requestedPages[0] != "1" || requestedPages[1] != "2" || requestedPages[2] != "3" {
+		t.Fatalf("requestedPages = %#v, want [1 2 3]", requestedPages)
+	}
+	if carriers[0].ID != "c-1" || carriers[totalCarriers-1].ID != "c-205" {
+		t.Fatalf("unexpected boundary items: first=%q last=%q", carriers[0].ID, carriers[totalCarriers-1].ID)
 	}
 }

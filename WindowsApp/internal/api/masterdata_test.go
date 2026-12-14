@@ -27,7 +27,7 @@ func TestClientUsesAccountAndMasterDataWriteContracts(t *testing.T) {
 
 	ctx := context.Background()
 	client := NewClient(server.URL)
-	if err := client.ChangePassword(ctx, "new-secret"); err != nil {
+	if err := client.ChangePassword(ctx, "old-secret", "new-secret"); err != nil {
 		t.Fatal(err)
 	}
 	if err := client.CreateSupplier(ctx, SupplierRequest{ID: "must-clear", Type: "企业", Level: 3, Code: "SUP-001", Name: "供应商"}); err != nil {
@@ -65,6 +65,9 @@ func TestClientUsesAccountAndMasterDataWriteContracts(t *testing.T) {
 	if !reflect.DeepEqual(requests, want) {
 		t.Fatalf("requests = %#v, want %#v", requests, want)
 	}
+	if got := bodies[0]["old_password"]; got != "old-secret" {
+		t.Fatalf("old_password payload = %#v", got)
+	}
 	if got := bodies[0]["password"]; got != "new-secret" {
 		t.Fatalf("password payload = %#v", got)
 	}
@@ -79,6 +82,9 @@ func TestClientUsesAccountAndMasterDataWriteContracts(t *testing.T) {
 	}
 	if _, exists := bodies[7]["id"]; exists {
 		t.Fatalf("create warehouse bin must omit id: %#v", bodies[7])
+	}
+	if got, exists := bodies[7]["image"]; !exists || got != "" {
+		t.Fatalf("create warehouse bin must include empty image key: %#v", bodies[7])
 	}
 }
 

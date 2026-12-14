@@ -610,7 +610,7 @@ func collectWarehouseEditorValues(state *warehouseEditorUI) (warehouseEditorValu
 	capacity := 0.0
 	if text := strings.TrimSpace(state.capacity.Text()); text != "" {
 		value, err := strconv.ParseFloat(text, 64)
-		if err != nil {
+		if err != nil || !isFiniteFloat(value) || value < 0 {
 			return warehouseEditorValues{}, fmt.Errorf("容量必须是非负数字")
 		}
 		capacity = value
@@ -837,6 +837,7 @@ func (ui *mainUI) changeSelectedWarehouseStatus() {
 	var target *walk.ComboBox
 	var okButton *walk.PushButton
 	accepted := false
+	status := ""
 	err := Dialog{
 		AssignTo: &dlg, Title: "变更" + kind.Label + "状态", DefaultButton: &okButton,
 		MinSize: Size{Width: 480, Height: 260}, Size: Size{Width: 520, Height: 300},
@@ -848,7 +849,12 @@ func (ui *mainUI) changeSelectedWarehouseStatus() {
 				ComboBox{AssignTo: &target, Model: statuses, CurrentIndex: stringIndex(statuses, detail.Status), MinSize: Size{Height: 30}},
 			}},
 			Label{Text: "本阶段不提供删除状态；下级和父级约束由服务端最终校验。", TextColor: secondaryTextColor()},
-			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{HSpacer{}, PushButton{Text: "取消", OnClicked: func() { dlg.Cancel() }}, PushButton{AssignTo: &okButton, Text: "继续", OnClicked: func() { accepted = true; dlg.Accept() }}}},
+			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{HSpacer{}, PushButton{Text: "取消", OnClicked: func() { dlg.Cancel() }}, PushButton{AssignTo: &okButton, Text: "继续", OnClicked: func() {
+				// 必须在 dlg.Accept() 销毁窗口句柄前读取 ComboBox.Text()
+				status = target.Text()
+				accepted = true
+				dlg.Accept()
+			}}}},
 		},
 	}.Create(ui.window)
 	if err != nil {
@@ -862,7 +868,6 @@ func (ui *mainUI) changeSelectedWarehouseStatus() {
 	if !accepted {
 		return
 	}
-	status := target.Text()
 	if status == detail.Status {
 		walk.MsgBox(ui.window, "状态未变化", "请选择不同于当前状态的目标状态。", walk.MsgBoxIconInformation)
 		return

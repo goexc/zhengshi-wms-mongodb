@@ -57,13 +57,14 @@ func (ui *mainUI) deleteSelectedOutbound() {
 			}
 		}
 		safeSync(ui.window, func() {
-			if ui.outbound == nil {
+			if ui.outbound == nil || ui.outbound.actionHint == nil {
 				return
 			}
 			ui.setOutboundOperationBusy(false, "")
 			if err != nil {
-				ui.outbound.actionHint.SetText("删除失败：" + requestFailureText(err) + "。写操作不会自动重试。")
-				walk.MsgBox(ui.window, "删除失败", ui.outbound.actionHint.Text(), walk.MsgBoxIconError)
+				msg := "删除失败：" + requestFailureText(err) + "。写操作不会自动重试。"
+				ui.outbound.actionHint.SetText(msg)
+				walk.MsgBox(ui.window, "删除失败", msg, walk.MsgBoxIconError)
 				return
 			}
 			ui.loadOutbound()

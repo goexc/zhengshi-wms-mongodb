@@ -554,7 +554,7 @@ func (ui *mainUI) removeMaterialQuoteCostItem() {
 
 func parseMaterialQuoteNumber(textValue, name string) (float64, error) {
 	value, err := strconv.ParseFloat(strings.TrimSpace(textValue), 64)
-	if err != nil || value < 0 {
+	if err != nil || !isFiniteFloat(value) || value < 0 {
 		return 0, fmt.Errorf("%s必须是非负数字", name)
 	}
 	return value, nil
@@ -590,10 +590,10 @@ func (ui *mainUI) materialQuoteEditorRequest(state *materialQuoteEditorUI) (api.
 	}
 	from, to := state.validFrom.Date(), state.validTo.Date()
 	if !from.IsZero() {
-		request.ValidFrom = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, from.Location()).Unix()
+		request.ValidFrom = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, businessLocation()).Unix()
 	}
 	if !to.IsZero() {
-		request.ValidTo = time.Date(to.Year(), to.Month(), to.Day(), 23, 59, 59, 0, to.Location()).Unix()
+		request.ValidTo = time.Date(to.Year(), to.Month(), to.Day(), 23, 59, 59, 0, businessLocation()).Unix()
 	}
 	if request.ValidFrom > 0 && request.ValidTo > 0 && request.ValidTo < request.ValidFrom {
 		return request, fmt.Errorf("有效结束日期不能早于开始日期")
@@ -764,6 +764,17 @@ func (ui *mainUI) mutateCurrentMaterialQuote(action string) {
 	if walk.MsgBox(ui.window, title, message, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 		return
 	}
+	// 在 UI 线程提前读取控件文本，禁止在后台 goroutine 跨线程调用 Win32 Text()
+	finalPriceText := ""
+	remarkText := ""
+	if action == "price" {
+		if state.finalPrice != nil {
+			finalPriceText = state.finalPrice.Text()
+		}
+		if state.remark != nil {
+			remarkText = strings.TrimSpace(state.remark.Text())
+		}
+	}
 	ui.setMaterialQuoteEditorBusy(state, true, "正在核对线上状态并执行操作；请求不会自动重试……")
 	guardedGo(func() {
 		_, err := ui.verifyCurrentMaterialQuote(state)
@@ -774,11 +785,11 @@ func (ui *mainUI) mutateCurrentMaterialQuote(action string) {
 			case "submit":
 				result, err = ui.session.Client.SubmitMaterialQuote(state.ctx, state.baseline.ID)
 			case "price":
-				finalPrice, parseErr := parseMaterialQuoteNumber(state.finalPrice.Text(), "最终定价")
+				finalPrice, parseErr := parseMaterialQuoteNumber(finalPriceText, "最终定价")
 				if parseErr != nil || finalPrice <= 0 {
 					err = fmt.Errorf("最终定价必须大于 0")
 				} else {
-					result, err = ui.session.Client.PriceMaterialQuote(state.ctx, api.MaterialQuotePriceRequest{ID: state.baseline.ID, FinalPrice: finalPrice, EffectiveAt: time.Now().Unix(), Remark: strings.TrimSpace(state.remark.Text())})
+					result, err = ui.session.Client.PriceMaterialQuote(state.ctx, api.MaterialQuotePriceRequest{ID: state.baseline.ID, FinalPrice: finalPrice, EffectiveAt: time.Now().Unix(), Remark: remarkText})
 				}
 			case "void":
 				err = ui.session.Client.VoidMaterialQuote(state.ctx, state.baseline.ID)

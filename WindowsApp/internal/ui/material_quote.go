@@ -173,8 +173,8 @@ func (ui *mainUI) initializeMaterialQuotePage() {
 	if state == nil || state.customer == nil || state.closed.Load() {
 		return
 	}
-	now := time.Now()
-	state.startDate.SetDate(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()))
+	now := time.Now().In(businessLocation())
+	state.startDate.SetDate(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, businessLocation()))
 	state.endDate.SetDate(now)
 	ui.loadMaterialQuoteDependencies()
 }
@@ -185,40 +185,10 @@ func (ui *mainUI) releaseMaterialQuotePage() {
 		return
 	}
 	state.generation++
-	if state.cancel != nil {
-		state.cancel()
-	}
 	state.exportGeneration++
-	if state.exportCancel != nil {
-		state.exportCancel()
-	}
-	state.customer = nil
-	state.startDate = nil
-	state.endDate = nil
-	state.status = nil
-	state.materialName = nil
-	state.materialModel = nil
-	state.query = nil
-	state.reset = nil
-	state.export = nil
-	state.exportStop = nil
-	state.rebuild = nil
-	state.rebuildStatus = nil
-	state.quote = nil
-	state.history = nil
-	state.table = nil
-	state.info = nil
-	state.pageSize = nil
-	state.prev = nil
-	state.next = nil
-	state.rows = nil
-	state.total = 0
-	state.page = 1
-	state.busy = false
-	state.exportBusy = false
-	state.rebuildBusy = false
-	state.dependenciesReady = false
+	state.dispose()
 	ui.materialQuoteTab = nil
+	ui.materialQuote = newMaterialQuoteUI()
 }
 
 func (ui *mainUI) loadMaterialQuoteDependencies() {
@@ -233,7 +203,7 @@ func (ui *mainUI) loadMaterialQuoteDependencies() {
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
-		ui.window.Synchronize(func() {
+		safeSyncIfOpen(ui.window, &state.closed, func() {
 			if state != ui.materialQuote || state.customer == nil {
 				return
 			}
@@ -289,8 +259,8 @@ func (ui *mainUI) materialQuoteFilters() (api.NewCustomerMaterialFilters, error)
 	if start.IsZero() || end.IsZero() {
 		return filters, fmt.Errorf("请选择首次交付日期范围")
 	}
-	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, start.Location())
-	end = time.Date(end.Year(), end.Month(), end.Day(), 23, 59, 59, 0, end.Location())
+	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, businessLocation())
+	end = time.Date(end.Year(), end.Month(), end.Day(), 23, 59, 59, 0, businessLocation())
 	if end.Before(start) {
 		return filters, fmt.Errorf("首次交付结束日期不能早于开始日期")
 	}
@@ -404,9 +374,9 @@ func (ui *mainUI) resetMaterialQuoteFilters() {
 	if state == nil {
 		return
 	}
-	now := time.Now()
+	now := time.Now().In(businessLocation())
 	state.customer.SetCurrentIndex(0)
-	state.startDate.SetDate(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()))
+	state.startDate.SetDate(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, businessLocation()))
 	state.endDate.SetDate(now)
 	state.status.SetCurrentIndex(0)
 	state.materialName.SetText("")

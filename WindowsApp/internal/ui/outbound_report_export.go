@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -199,10 +200,9 @@ func writeOutboundReportXLSX(
 			}
 		}
 	}
-	if err := workbook.SaveAs(target); err != nil {
-		return err
-	}
-	return nil
+	return writeAtomicTarget(context.Background(), target, func(temporary string) error {
+		return writeExcelizeWorkbookFile(workbook, temporary)
+	})
 }
 
 type outboundReportStyles struct {
@@ -262,7 +262,7 @@ func createOutboundReportStyles(workbook *excelize.File) (outboundReportStyles, 
 	if err != nil {
 		return outboundReportStyles{}, err
 	}
-	integerFormat := "#,##0"
+	integerFormat := "#,##0.###"
 	integer, err := workbook.NewStyle(&excelize.Style{
 		Font:         &excelize.Font{Family: "Microsoft YaHei"},
 		Border:       border,

@@ -8,8 +8,27 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/xuri/excelize/v2"
 	"golang.org/x/sys/windows"
 )
+
+// writeExcelizeWorkbookFile 将 excelize 工作簿直接流式写入目标文件并执行 fsync，
+// 不依赖目标文件名的 .xlsx 后缀，兼容原子替换使用的 .partial 临时文件。
+func writeExcelizeWorkbookFile(workbook *excelize.File, filePath string) error {
+	file, err := os.OpenFile(filePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := workbook.Write(file); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
 
 func writeQueryExportXLSXAtomic(ctx context.Context, target, title, filters, source string, columns []queryExportColumn, rows [][]any, queriedAt time.Time) error {
 	return writeAtomicTarget(ctx, target, func(temporary string) error {
