@@ -1,0 +1,185 @@
+name: WMS CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+  pull_request:
+    branches:
+      - main
+      - master
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contracts-and-hygiene:
+    name: Contracts & Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run cross-end contract verification
+        run: node scripts/verify-contracts.mjs
+
+      - name: Check forbidden tracked secrets and database artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          FORBIDDEN=$(git ls-files | grep -E '(^db/|casbin_rules\.csv$|\.(pem|key|p12|pfx|keystore|jks)$|^api/etc/main\.yaml$|^GEMINI\.md$|^certs/)' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "Found forbidden tracked sensitive files:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "Repository hygiene check passed."
+
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  backend-api:
+    name: Go Backend (api/) + MongoDB RS Transactions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: api/go.sum
+
+      - name: Start isolated MongoDB 7 single-node replica set
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name wms-mongo-rs -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec wms-mongo-rs mongosh --quiet --eval "db.adminCommand('ping').ok" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec wms-mongo-rs mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for i in $(seq 1 30); do
+            IS_PRIMARY=$(docker exec wms-mongo-rs mongosh --quiet --eval 'db.hello().isWritablePrimary' || true)
+            if [ "$IS_PRIMARY" = "true" ]; then
+              echo "MongoDB replica set rs0 is PRIMARY."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Timed out waiting for MongoDB rs0 PRIMARY"
+          exit 1
+
+      - name: Vet, build and test api/
+        working-directory: api
+        env:
+          WMS_TEST_MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+        run: |
+          go vet -composites=false ./...
+          go build ./...
+          go test -p 2 -count=1 ./...
+
+      - name: Stop MongoDB container
+        if: always()
+        shell: bash
+        run: docker rm -f wms-mongo-rs || true
+
+  web-frontend:
+    name: Web Admin (web/)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install, lint, test and build web/
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm test
+          pnpm run build:prod
+
+  mobile-app:
+    name: Mobile App (App/)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: App/pnpm-lock.yaml
+
+      - name: Install, validate and test App/
+        working-directory: App
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run validate:uts
+          pnpm run validate:sfc
+          pnpm run validate:integration
+          pnpm test
+
+  windows-app:
+    name: Windows Client (WindowsApp/)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: WindowsApp/go.mod
+          cache-dependency-path: WindowsApp/go.sum
+
+      - name: Vet, build and test WindowsApp/
+        working-directory: WindowsApp
+        shell: pwsh
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -p 2 -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

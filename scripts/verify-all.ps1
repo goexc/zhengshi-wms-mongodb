@@ -60,7 +60,7 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         go build ./...
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        go test ./... -count=1
+        go test -p 2 ./... -count=1
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
@@ -82,7 +82,7 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         go build ./...
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        go test ./... -count=1
+        go test -p 2 ./... -count=1
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
