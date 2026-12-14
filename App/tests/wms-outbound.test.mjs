@@ -78,16 +78,19 @@ test('date parsing rejects rollover and supplies seconds at the selected day bou
 });
 
 function orderPage(getOutboundPage) {
-  const source = read('pages/outbound/order.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
+  const source = read('components/wms/OutboundOrderPanel.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
   const events = new Map();
   const dependencies = {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {},
+    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
+    defineEmits: () => () => {},
     errorMessage: (error, fallback) => error.message || fallback, router: { push: () => {}, to: () => {} },
     useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }), parseToObject,
     getOutboundPage, outboundQuery: service().outboundQuery,
     companyNameValue: value => value, formatDateValue: value => value, formatMoneyValue: value => value,
     uni: { $on: (name, callback) => events.set(name, callback), $off: name => events.delete(name) },
-    onShow: () => {}, onUnload: () => {},
+    onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
+    dismissActivePopup: () => false, clearPopupBackForPage: () => {},
   };
   const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, orders, total, error, currentPage, loading, refreshing, load, searchNow, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, events: null };`);
   return factory(dependencies);
@@ -158,7 +161,7 @@ test('debounced typing preserves existing list without empty flash and reset sup
 });
 
 test('outbound order header omits redundant label and count while date utilities parse local dates cleanly', () => {
-  const orderTemplate = read('pages/outbound/order.uvue').split('<script')[0];
+  const orderTemplate = read('components/wms/OutboundOrderPanel.uvue').split('<script')[0];
   assert.doesNotMatch(orderTemplate, /出库单号/);
   assert.doesNotMatch(orderTemplate, /张单据/);
 

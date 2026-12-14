@@ -1,25 +1,30 @@
 <template>
-	<WmsPage title="关于双喜 WMS">
+	<WmsPage title="关于双喜 WMS" :badge="versionLabel">
 		<view class="wms-content">
-			<view class="wms-card">
+			<view class="wms-card about-brand">
+				<view class="about-logo">
+					<cl-icon name="box-3-line" :size="30" color="#ffffff" />
+				</view>
 				<text class="wms-title">双喜 WMS</text>
-				<text class="wms-muted" style="margin-top: 8px">当前版本 {{ versionLabel }}</text>
-				<text class="wms-text" style="margin-top: 20px"
-					>面向企业仓储工作的移动查询工具。物料、出库单、客户和供应商资料在一个工作空间中查看。</text
+				<text class="wms-muted" style="margin-top: 4px">当前版本 {{ versionLabel }}</text>
+				<text class="wms-text about-desc"
+					>面向企业仓储工作的移动查询工具。物料、出库单、客户票据和往来资料在一个工作空间中高效查阅。</text
 				>
 			</view>
 
 			<view class="wms-card">
 				<view class="wms-between">
 					<view style="flex: 1">
-						<text class="wms-value">版本更新</text>
+						<text class="wms-card-title">版本更新</text>
 						<text class="wms-muted" style="margin-top: 4px">{{ updateHint }}</text>
 					</view>
 					<text v-if="updateState.hasUpdate" class="about-new-tag">新版本</text>
 				</view>
-				<view style="margin-top: 16px">
+				<view style="margin-top: 14px">
 					<cl-button
 						type="primary"
+						size="large"
+						fluid
 						:loading="updateState.checking"
 						@tap="handleCheckUpdate"
 						>{{ updateState.hasUpdate ? "立即更新" : "检查更新" }}</cl-button
@@ -27,11 +32,14 @@
 				</view>
 			</view>
 
-			<view class="wms-card">
-				<text class="wms-value">账号与支持</text>
-				<text class="wms-text" style="margin-top: 12px"
-					>账号开通、业务权限和数据问题，请联系企业系统管理员。</text
-				>
+			<view class="wms-card wms-record">
+				<view class="wms-spine wms-spine-success" />
+				<view class="wms-record-main">
+					<text class="wms-card-title">账号与支持</text>
+					<text class="wms-text" style="margin-top: 8px"
+						>账号开通、业务权限和数据问题，请联系企业系统管理员。</text
+					>
+				</view>
 			</view>
 		</view>
 	</WmsPage>
@@ -61,12 +69,30 @@ function handleCheckUpdate() {
 }
 </script>
 <style scoped>
+.about-brand {
+	align-items: center;
+	padding: 22px 18px;
+}
+.about-logo {
+	width: 60px;
+	height: 60px;
+	border-radius: 18px;
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+	box-shadow: 0 6px 16px rgba(0, 168, 107, 0.28);
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 12px;
+}
+.about-desc {
+	margin-top: 14px;
+	text-align: center;
+}
 .about-new-tag {
-	padding: 3px 10px;
+	padding: 4px 10px;
 	border-radius: 999px;
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 700;
 	color: #ffffff;
-	background-color: #b42318;
+	background-color: #ea580c;
 }
 </style>

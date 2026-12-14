@@ -1,4 +1,4 @@
-import { join } from "node:path";
+﻿import { join } from "node:path";
 import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
 
@@ -456,9 +456,11 @@ export default {
 	theme: {
 		extend: {
 			colors: {
-				...getPrimary("green"),
-                "primary-500": "#166534", "primary-600": "#14532d", "primary-700": "#14532d",
-				...getSurface("zinc")
+				...getPrimary("emerald"),
+				"primary-500": "#00a86b",
+				"primary-600": "#008f68",
+				"primary-700": "#007554",
+				...getSurface("slate")
 			},
 			fontSize: {
 				md: ["1rem", "1.5rem"]

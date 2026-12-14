@@ -1,16 +1,37 @@
 <template>
 	<view class="material-model-select">
-		<cl-button type="light" border fluid :disabled="disabled" @tap="open">{{
-			modelValue == "" ? "选择物料编号" : modelValue
-		}}</cl-button>
-		<view class="material-model-hint">
-			<cl-text :size="12" color="#526170">{{
-				modelValue == ""
-					? "选择物料后，查询包含该物料的出库单"
-					: "已按所选物料编号筛选，点击可更换"
-			}}</cl-text>
+		<view
+			v-if="!popupOnly && compact"
+			class="model-pill"
+			:class="{ 'model-pill-active': modelValue != '', 'model-pill-disabled': disabled }"
+			hover-class="model-pill-pressed"
+			@tap="open"
+		>
+			<text
+				class="model-pill-text"
+				:class="{ 'model-pill-text-active': modelValue != '' }"
+				>{{ modelValue == "" ? "物料编号" : modelValue }}</text
+			>
+			<cl-icon
+				name="arrow-down-s-line"
+				:size="16"
+				:color="modelValue != '' ? '#047857' : '#536c61'"
+			/>
 		</view>
+		<template v-else-if="!popupOnly">
+			<cl-button type="light" border fluid :disabled="disabled" @tap="open">{{
+				modelValue == "" ? "选择物料编号" : modelValue
+			}}</cl-button>
+			<view class="material-model-hint">
+				<cl-text :size="12" color="#536c61">{{
+					modelValue == ""
+						? "选择物料后，查询包含该物料的出库单"
+						: "已按所选物料编号筛选，点击可更换"
+				}}</cl-text>
+			</view>
+		</template>
 		<cl-popup
+			v-if="!externalPopup"
 			v-model="visible"
 			title="选择物料编号"
 			direction="bottom"
@@ -66,7 +87,7 @@
 									<view class="material-model-option"
 										><cl-text
 											:size="16"
-											:color="option == modelValue ? '#166534' : '#17212b'"
+											:color="option == modelValue ? '#00a86b' : '#10241b'"
 											>{{ option }}</cl-text
 										></view
 									>
@@ -74,7 +95,7 @@
 										v-if="option == modelValue"
 										name="check-line"
 										:size="20"
-										color="#166534"
+										color="#00a86b"
 									/>
 								</cl-list-item>
 								<view
@@ -103,9 +124,13 @@ import { findMaterialModels } from "@/services/material";
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
 	modelValue: { type: String, default: "" },
-	disabled: { type: Boolean, default: false }
+	disabled: { type: Boolean, default: false },
+	compact: { type: Boolean, default: false },
+	externalPopup: { type: Boolean, default: false },
+	popupOnly: { type: Boolean, default: false },
+	openTick: { type: Number, default: 0 }
 });
-const emit = defineEmits(["update:modelValue", "change"]);
+const emit = defineEmits(["update:modelValue", "change", "request-open"]);
 const keyword = ref(props.modelValue);
 const options = ref<string[]>([]);
 const visible = ref(false),
@@ -161,7 +186,12 @@ function editKeyword(value: string): void {
 	}, 600);
 }
 function open(): void {
-	if (!alive || props.disabled || visible.value) return;
+	if (!alive || props.disabled) return;
+	if (props.externalPopup) {
+		emit("request-open");
+		return;
+	}
+	if (visible.value) return;
 	stopSearch();
 	keyword.value = props.modelValue;
 	visible.value = true;
@@ -202,6 +232,12 @@ watch(
 		if (value) cancel();
 	}
 );
+watch(
+	computed((): number => props.openTick),
+	(value: number) => {
+		if (props.popupOnly && value > 0) open();
+	}
+);
 uni.$on("wms.session.changed", clearSession);
 onUnmounted(() => {
 	alive = false;
@@ -211,6 +247,40 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+.model-pill {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 36px;
+	padding: 6px 10px;
+	background-color: #f2f9f5;
+	border: 1px solid #d5eae0;
+	border-radius: 10px;
+}
+.model-pill-active {
+	background-color: #e2f7ee;
+	border-color: #7dd3ae;
+}
+.model-pill-disabled {
+	opacity: 0.5;
+}
+.model-pill-pressed {
+	background-color: #d9f3e7;
+}
+.model-pill-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 20px;
+	color: #374f44;
+	margin-right: 4px;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.model-pill-text-active {
+	color: #047857;
+	font-weight: 700;
+}
 .material-model-body {
 	flex: 1;
 	min-height: 0;

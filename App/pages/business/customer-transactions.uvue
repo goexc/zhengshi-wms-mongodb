@@ -1,89 +1,119 @@
 <template>
 	<WmsPage
 		title="客户流水"
+		:subtitle="customerName"
+		:badge="total > 0 ? total + ' 笔' : ''"
 		:refresher-enabled="allowed"
 		:refresher-triggered="refreshing"
 		@refresherrefresh="refresh"
 	>
-		<template #header
-			><view v-if="allowed" class="ledger-header"
-				><text class="wms-muted">{{ customerName }} · 共 {{ total }} 笔</text
-				><text class="wms-muted"
-					>金额方向以流水记录为准，当前余额请查看客户资料。</text
-				></view
-			></template
-		>
-
 		<view class="wms-content">
-			<view v-if="!allowed" class="wms-empty"
-				><text class="wms-title">暂无访问权限</text
-				><text class="wms-muted">请联系管理员开通客户查询权限。</text></view
-			>
+			<view v-if="!allowed" class="wms-empty-card">
+				<text class="wms-title">暂无访问权限</text>
+				<text class="wms-muted" style="margin-top: 6px"
+					>请联系管理员开通客户查询权限。</text
+				>
+			</view>
 			<template v-else>
-				<view v-for="(item, index) in items" :key="index" class="wms-card wms-record"
-					><view class="wms-record-header"
-						><view class="wms-record-heading"
-							><text class="wms-record-title">{{
+				<view class="wms-info-strip">
+					<cl-icon name="information-line" :size="17" color="#00a86b" />
+					<text class="wms-info-strip-text"
+						>金额方向以流水记录为准，当前余额请查看客户资料。</text
+					>
+				</view>
+
+				<view v-for="(item, index) in items" :key="index" class="wms-card wms-record">
+					<view class="wms-spine" :class="'wms-spine-' + ledgerTone(item)" />
+					<view class="wms-record-main">
+						<view class="wms-record-top">
+							<text class="wms-record-title">{{
 								item.type != null && item.type != "" ? item.type! : "往来记录"
-							}}</text
-							><text class="wms-record-badge">{{
+							}}</text>
+							<text class="wms-badge" :class="'wms-badge-' + ledgerTone(item)">{{
 								transactionStatus(
 									item.status != null && item.status != "" ? item.status! : ""
 								)
-							}}</text></view
-						></view
-					><view class="wms-record-body"
-						><view class="wms-record-meta"
-							><text class="wms-label">{{ transactionDirection(item) }}</text>
-							<text class="wms-value">￥{{ formatMoney(item.amount ?? null) }}</text>
-							<text class="wms-muted">{{ transactionTime(item.time) }}</text></view
-						><view class="ledger-field"
-							><text class="wms-label">来源</text
-							><text class="wms-text">{{
+							}}</text>
+						</view>
+						<view class="wms-between wms-record-meta">
+							<view style="flex: 1; min-width: 0; padding-right: 8px">
+								<text class="wms-label">{{ transactionDirection(item) }}</text>
+								<text class="wms-muted" style="margin-top: 2px">{{
+									transactionTime(item.time)
+								}}</text>
+							</view>
+							<text
+								:class="
+									ledgerTone(item) == 'success'
+										? 'ledger-money-in'
+										: 'wms-money'
+								"
+								>¥ {{ formatMoney(item.amount ?? null) }}</text
+							>
+						</view>
+						<view class="ledger-source-row">
+							<text class="wms-tag">{{
 								transactionSource(
 									item.source_type != null && item.source_type != ""
 										? item.source_type!
 										: ""
 								)
-							}}</text
-							><text class="wms-text" selectable>{{
+							}}</text>
+							<text class="wms-muted ledger-source-code" selectable>{{
 								item.source_code != null && item.source_code != ""
 									? item.source_code!
 									: "未记录单号"
-							}}</text></view
-						>
-						<view v-if="item.remark != ''" class="ledger-field"
-							><text class="wms-label">备注</text
-							><text class="wms-text" selectable>{{ item.remark }}</text></view
-						>
+							}}</text>
+						</view>
+						<view v-if="item.remark != ''" class="ledger-field">
+							<text class="wms-label">备注</text>
+							<text class="wms-text" selectable>{{ item.remark }}</text>
+						</view>
 						<view
-							v-if="(item.annex != null && item.annex != '' ? item.annex! : '') != ''"
+							v-if="
+								(item.annex != null && item.annex != '' ? item.annex! : '') != ''
+							"
 							class="ledger-field"
-							><text class="wms-label">附件</text
-							><view class="wms-actions"
-								><cl-button
-									type="light"
+						>
+							<text class="wms-label">附件</text>
+							<view class="wms-actions">
+								<view
 									v-for="(attachment, attachmentIndex) in attachments(item.annex)"
 									:key="attachmentIndex"
-									@tap="openAttachment(attachment)"
-									>{{ imageAttachment(attachment) ? "预览图片 " : "复制附件链接 "
-									}}{{ attachmentIndex + 1 }}</cl-button
-								></view
-							></view
-						></view
-					></view
-				>
-				<view v-if="error != ''" class="wms-card"
-					><text class="wms-error">{{ error }}</text
-					><cl-button type="light" @tap="retry">重试</cl-button></view
-				>
-				<view v-if="loading" class="wms-empty"
-					><text class="wms-muted">正在加载流水…</text></view
-				>
-				<view v-else-if="items.length == 0 && error == ''" class="wms-empty"
-					><text class="wms-title">暂无客户流水</text
-					><text class="wms-muted">后续应收、回款与调整记录会在此显示。</text></view
-				>
+									class="ledger-attach-item"
+								>
+									<cl-button
+										type="light"
+										border
+										@tap="openAttachment(attachment)"
+										>{{
+											imageAttachment(attachment)
+												? "预览图片 "
+												: "复制附件链接 "
+										}}{{ attachmentIndex + 1 }}</cl-button
+									>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<view v-if="error != ''" class="wms-error-card">
+					<text class="wms-error">{{ error }}</text>
+					<view style="margin-top: 12px">
+						<cl-button type="light" @tap="retry">重试</cl-button>
+					</view>
+				</view>
+				<view v-if="loading" class="wms-empty-card">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 10px">正在加载流水…</text>
+				</view>
+				<view v-else-if="items.length == 0 && error == ''" class="wms-empty-card">
+					<text class="wms-title">暂无客户流水</text>
+					<text class="wms-muted" style="margin-top: 6px"
+						>后续应收、回款与调整记录会在此显示。</text
+					>
+				</view>
 				<view v-if="total > 0" class="wms-pagination">
 					<text class="wms-muted"
 						>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
@@ -128,6 +158,14 @@ function transactionSource(value: string): string {
 function transactionStatus(value: string): string {
 	return transactionStatusValue(value);
 }
+function ledgerTone(item: CustomerTransaction): string {
+	const st = (item.status ?? "").trim();
+	if (st == "voided" || st == "reversed" || st == "draft") return "muted";
+	const dir = transactionDirection(item);
+	if (dir.includes("减少") || dir.includes("回款") || dir.includes("冲减")) return "success";
+	if (dir.includes("增加") || dir.includes("应收")) return "warn";
+	return "info";
+}
 
 const { user } = useStore();
 const allowed = computed((): boolean => user.canAccess("customer"));
@@ -160,7 +198,6 @@ async function load(targetPage: number = 1) {
 			load(lastPage);
 			return;
 		}
-		// 每页保留接口返回的全部记录，不按金额、时间等业务字段去重。
 		items.value = result.list ?? [];
 	} catch (err) {
 		if (current == serial) error.value = errorMessage(err, "流水加载失败，请检查网络后重试");
@@ -240,10 +277,27 @@ onUnload(() => {
 </script>
 
 <style lang="scss" scoped>
-.ledger-header {
-	padding: 0 16px 12px;
+.ledger-money-in {
+	font-size: 19px;
+	line-height: 26px;
+	font-weight: 700;
+	color: #047857;
+	flex-shrink: 0;
+}
+.ledger-source-row {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-top: 10px;
+}
+.ledger-source-code {
+	margin-left: 4px;
 }
 .ledger-field {
-	margin-top: 12px;
+	margin-top: 10px;
+}
+.ledger-attach-item {
+	margin-right: 8px;
+	margin-bottom: 6px;
 }
 </style>

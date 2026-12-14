@@ -1,5 +1,30 @@
 <template>
+	<WmsTabPanel
+		v-if="embedded"
+		:title="title"
+		:subtitle="subtitle"
+		:badge="badge"
+		:feature="feature"
+		:public-page="publicPage"
+		:hero-banner="heroBanner"
+		:docked-header="dockedHeader"
+		:refresher-enabled="refresherEnabled"
+		:refresher-triggered="refresherTriggered"
+		:lower-threshold="lowerThreshold"
+		:required-permission="requiredPermission"
+		@refresherrefresh="refresh"
+		@scrolltolower="reachBottom"
+	>
+		<template #hero>
+			<slot name="hero"></slot>
+		</template>
+		<template #header>
+			<slot name="header"></slot>
+		</template>
+		<slot></slot>
+	</WmsTabPanel>
 	<cl-page
+		v-else
 		:refresher-enabled="accessible && refresherEnabled"
 		:refresher-triggered="refresherTriggered"
 		:lower-threshold="lowerThreshold"
@@ -9,58 +34,109 @@
 		<view class="wms-page" :class="{ 'wms-large': largeText }">
 			<cl-sticky ref="stickyRef">
 				<view class="shell-header">
-					<cl-topbar
-						:title="title"
-						:show-back="back && active == ''"
-						:custom-back="customBack"
-						safe-area-top
-						:height="56"
-						background-color="#166534"
-						color="#ffffff"
-						@back="emit('back')"
+					<view
+						class="shell-hero"
+						:class="{
+							'shell-hero-docked': accessible && dockedHeader,
+							'shell-hero-tall': heroBanner
+						}"
 					>
-						<view class="shell-heading"
-							><text class="shell-title">{{ title }}</text></view
-						>
-					</cl-topbar>
-					<slot v-if="accessible" name="header"></slot>
+						<image
+							class="shell-hero-art"
+							:src="
+								heroBanner
+									? '/static/banners/emerald-hero.jpg'
+									: '/static/banners/emerald-header.jpg'
+							"
+							mode="aspectFill"
+						/>
+						<view class="shell-hero-inner">
+							<cl-topbar
+								:title="title"
+								:show-back="showBackBtn"
+								:custom-back="customBack"
+								safe-area-top
+								:height="54"
+								background-color="transparent"
+								color="#ffffff"
+								@back="emit('back')"
+							>
+								<view
+									class="shell-heading"
+									:class="{ 'shell-heading-left': !showBackBtn }"
+								>
+									<text class="shell-title">{{ title }}</text>
+									<text v-if="subtitle != ''" class="shell-subtitle">{{
+										subtitle
+									}}</text>
+								</view>
+								<template #append>
+									<view v-if="badge != ''" class="shell-badge-wrap">
+										<text class="shell-badge-text">{{ badge }}</text>
+									</view>
+								</template>
+							</cl-topbar>
+							<slot v-if="accessible || publicPage" name="hero"></slot>
+						</view>
+					</view>
+					<view v-if="accessible && dockedHeader" class="shell-dock">
+						<slot name="header"></slot>
+					</view>
+					<slot v-else-if="accessible" name="header"></slot>
 				</view>
 			</cl-sticky>
 			<slot v-if="accessible"></slot>
-			<view v-else class="wms-empty">
-				<text class="wms-title">{{ accessTitle }}</text>
-				<text class="wms-muted" style="margin-top: 12px; margin-bottom: 20px">{{
-					accessMessage
-				}}</text>
-				<cl-button v-if="!authenticated" @tap="signIn">前往登录</cl-button>
-				<cl-button v-else :loading="user.loading.value" @tap="retryAccess"
-					>重新加载权限</cl-button
-				>
+			<view v-else class="wms-content">
+				<view class="wms-empty-card">
+					<view class="shell-lock-icon">
+						<cl-icon
+							:name="!authenticated ? 'lock-2-line' : 'shield-keyhole-line'"
+							:size="30"
+							color="#00a86b"
+						/>
+					</view>
+					<text class="wms-title">{{ accessTitle }}</text>
+					<text class="wms-muted shell-access-msg">{{ accessMessage }}</text>
+					<cl-button v-if="!authenticated" size="large" @tap="signIn">前往登录</cl-button>
+					<cl-button v-else size="large" :loading="user.loading.value" @tap="retryAccess"
+						>重新加载权限</cl-button
+					>
+				</view>
 			</view>
 			<cl-footer
 				v-if="active != ''"
-				:height="76"
-				background-color="#ffffff"
-				:pt="{ content: { className: '!p-0' } }"
+				:height="84"
+				background-color="transparent"
+				:pt="{
+					wrapper: { className: 'wms-float-footer-wrapper' },
+					className: 'wms-float-footer',
+					content: { className: '!p-0 wms-float-footer-content' }
+				}"
 			>
-				<view class="shell-tabs">
-					<view
-						v-for="item in tabs"
-						:key="item.path"
-						class="shell-tab"
-						hover-class="shell-pressed"
-						@tap="openTab(item.path)"
-					>
-						<view :class="active == item.path ? 'shell-icon-active' : 'shell-icon'"
-							><cl-icon
-								:name="item.icon"
-								:size="22"
-								:color="active == item.path ? '#166534' : '#526170'"
-						/></view>
-						<text
-							:class="active == item.path ? 'shell-tab-active' : 'shell-tab-label'"
-							>{{ item.name }}</text
+				<view class="shell-nav-wrap">
+					<view class="shell-nav-pill">
+						<view
+							v-for="item in visibleTabs"
+							:key="item.path"
+							class="shell-nav-item"
+							:class="{ 'shell-nav-item-active': active == item.path }"
+							:hover-class="active == item.path ? '' : 'shell-nav-pressed'"
+							@tap="openTab(item.path)"
 						>
+							<cl-icon
+								:name="item.icon"
+								:size="21"
+								:color="active == item.path ? '#ffffff' : '#536c61'"
+							/>
+							<text
+								:class="
+									active == item.path
+										? 'shell-nav-label-active'
+										: 'shell-nav-label'
+								"
+								>{{ item.name }}</text
+							>
+						</view>
 					</view>
 				</view>
 			</cl-footer>
@@ -71,32 +147,53 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { router, useStore } from "@/.cool";
+import WmsTabPanel from "@/components/wms/TabPanel.uvue";
+import { setPendingMainTab } from "@/utils/main-tabs";
 import { largeText } from "@/utils/wms-display";
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
 	title: { type: String, default: "双喜 WMS" },
+	subtitle: { type: String, default: "" },
+	badge: { type: String, default: "" },
 	active: { type: String, default: "" },
+	embedded: { type: Boolean, default: false },
 	back: { type: Boolean, default: true },
 	customBack: { type: Boolean, default: false },
 	publicPage: { type: Boolean, default: false },
+	heroBanner: { type: Boolean, default: false },
+	dockedHeader: { type: Boolean, default: false },
 	refresherEnabled: { type: Boolean, default: false },
 	refresherTriggered: { type: Boolean, default: false },
 	lowerThreshold: { type: Number, default: 180 },
- requiredPermission: { type: String, default: "" }
+	requiredPermission: { type: String, default: "" }
 });
 const emit = defineEmits(["refresherrefresh", "scrolltolower", "back"]);
 const { user } = useStore();
 const stickyRef = ref<ClStickyComponentPublicInstance | null>(null);
 const tick = ref(0);
-type TabItem = { name: string; path: string; icon: string };
-const tabs: TabItem[] = [
-	{ name: "工作台", path: "/pages/index/home", icon: "home-5-line" },
-	{ name: "我的", path: "/pages/index/my", icon: "user-3-line" }
+type TabItem = { name: string; path: string; icon: string; feature: string };
+const allTabs: TabItem[] = [
+	{ name: "工作台", path: "/pages/index/home", icon: "home-5-line", feature: "" },
+	{ name: "出库", path: "/pages/outbound/order", icon: "truck-line", feature: "outbound" },
+	{ name: "物料", path: "/pages/material/index", icon: "box-3-line", feature: "material" },
+	{ name: "我的", path: "/pages/index/my", icon: "user-3-line", feature: "" }
 ];
 const authenticated = computed((): boolean => {
 	const revision = user.revision.value + tick.value;
 	return revision >= 0 && user.token != null;
 });
+const visibleTabs = computed((): TabItem[] => {
+	const revision = user.revision.value + tick.value;
+	if (revision < 0) return allTabs;
+	return allTabs.filter((item: TabItem): boolean => {
+		if (item.feature == "") return true;
+		return user.canAccess(item.feature);
+	});
+});
+const showBackBtn = computed(
+	(): boolean =>
+		props.back && props.active != "/pages/index/home" && props.active != "/pages/index/my"
+);
 const feature = computed((): string => {
 	const path = props.active != "" ? props.active : router.path();
 	if (path.includes("/material/")) return "material";
@@ -109,7 +206,10 @@ const feature = computed((): string => {
 const accessible = computed(
 	(): boolean =>
 		props.publicPage ||
-		(authenticated.value && (props.requiredPermission != null && props.requiredPermission != "" ? user.hasPermission(props.requiredPermission) : (feature.value == "" || user.canAccess(feature.value))))
+		(authenticated.value &&
+			(props.requiredPermission != null && props.requiredPermission != ""
+				? user.hasPermission(props.requiredPermission)
+				: feature.value == "" || user.canAccess(feature.value)))
 );
 const accessTitle = computed((): string =>
 	!authenticated.value
@@ -128,7 +228,9 @@ const accessMessage = computed((): string =>
 			: "请确认账号已分配对应业务权限。可联系管理员后重新加载。"
 );
 function hideNativeTabs() {
-	if (props.active != "") uni.hideTabBar({ animation: false });
+	if (!props.embedded && (props.active == "/pages/index/home" || props.active == "/pages/index/my")) {
+		uni.hideTabBar({ animation: false });
+	}
 }
 function refresh() {
 	if (accessible.value && props.refresherEnabled) emit("refresherrefresh");
@@ -137,7 +239,9 @@ function reachBottom() {
 	if (accessible.value) emit("scrolltolower");
 }
 function openTab(path: string) {
-	router.to(path);
+	if (path == props.active) return;
+	setPendingMainTab(path);
+	router.to("/pages/index/home");
 }
 function signIn() {
 	router.login();
@@ -149,12 +253,13 @@ function refreshSession() {
 	tick.value++;
 }
 function updateSticky() {
+	if (props.embedded) return;
 	nextTick(() => {
 		stickyRef.value?.getRect();
 	});
 }
 watch(
-	computed(() => `${accessible.value}:${largeText.value}`),
+	computed(() => `${accessible.value}:${largeText.value}:${props.dockedHeader}`),
 	updateSticky
 );
 onResize((_options: OnResizeOptions) => {
@@ -164,7 +269,7 @@ onMounted(() => {
 	hideNativeTabs();
 	updateSticky();
 	uni.$on("wms.session.changed", refreshSession);
-	if (!props.publicPage && !user.hasCredential()) router.login();
+	if (!props.embedded && !props.publicPage && !user.hasCredential()) router.login();
 });
 onUnmounted(() => {
 	uni.$off("wms.session.changed", refreshSession);
@@ -172,53 +277,146 @@ onUnmounted(() => {
 </script>
 <style scoped>
 .shell-header {
-	background-color: #ffffff;
-	border-bottom: 1px solid #9bb3a3;
+	background-color: #eaf5f0;
+}
+.shell-hero {
+	position: relative;
+	overflow: hidden;
+	background-image: linear-gradient(135deg, #007e5d, #00b078, #2cd49b);
+	border-bottom-left-radius: 22px;
+	border-bottom-right-radius: 22px;
+	padding-bottom: 10px;
+}
+.shell-hero-tall {
+	border-bottom-left-radius: 26px;
+	border-bottom-right-radius: 26px;
+	padding-bottom: 16px;
+}
+.shell-hero-docked {
+	padding-bottom: 30px;
+}
+.shell-hero-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+}
+.shell-hero-inner {
+	position: relative;
+	z-index: 1;
 }
 .shell-heading {
 	align-items: center;
-	padding: 0 44px;
+	justify-content: center;
+	padding: 0 42px;
 	width: 100%;
 }
+.shell-heading-left {
+	align-items: flex-start;
+	padding: 0 16px;
+}
 .shell-title {
-	font-size: 22px;
-	line-height: 30px;
+	font-size: 20px;
+	line-height: 26px;
 	font-weight: 700;
 	color: #ffffff;
 }
-.shell-tabs {
-	height: 76px;
-	flex-direction: row;
-	background-color: #ffffff;
-	border-top: 1px solid #9bb3a3;
+.shell-subtitle {
+	font-size: 12px;
+	line-height: 16px;
+	color: #dcfce7;
+	margin-top: 2px;
 }
-.shell-tab {
-	flex: 1;
+.shell-badge-wrap {
+	margin-right: 14px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.2);
+	border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.shell-badge-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.shell-dock {
+	position: relative;
+	z-index: 2;
+	margin-top: -20px;
+	margin-left: 14px;
+	margin-right: 14px;
+	margin-bottom: 8px;
+	padding: 12px;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 16px;
+	box-shadow: 0 10px 22px rgba(16, 36, 27, 0.11);
+}
+.shell-lock-icon {
+	width: 60px;
+	height: 60px;
+	border-radius: 18px;
+	background-color: #e2f7ee;
 	align-items: center;
 	justify-content: center;
-	padding: 8px 0;
-	min-height: 60px;
+	margin-bottom: 14px;
 }
-.shell-icon {
-	padding: 3px 16px;
+.shell-access-msg {
+	margin-top: 8px;
+	margin-bottom: 20px;
+	text-align: center;
 }
-.shell-icon-active {
-	padding: 3px 16px;
-	border-radius: 12px;
-	background-color: #eaf5ee;
+
+/* 融合方案三：悬浮圆角胶囊底部导航栏（外层 100% 透明不遮挡列表；Android 禁止父容器设 pointer-events: none 以免截断子按钮点击） */
+.shell-nav-wrap {
+	padding: 6px 12px 10px;
+	background-color: transparent;
+	/* #ifdef H5 */
+	pointer-events: none;
+	/* #endif */
 }
-.shell-tab-label {
-	margin-top: 3px;
-	font-size: 13px;
-	color: #526170;
+.shell-nav-pill {
+	height: 66px;
+	flex-direction: row;
+	align-items: center;
+	padding: 5px;
+	background-color: #ffffff;
+	border: 1px solid #cce3d6;
+	border-radius: 22px;
+	box-shadow: 0 10px 26px rgba(16, 36, 27, 0.16);
+	/* #ifdef H5 */
+	pointer-events: auto;
+	/* #endif */
 }
-.shell-tab-active {
-	margin-top: 3px;
-	font-size: 13px;
+.shell-nav-item {
+	flex: 1;
+	height: 54px;
+	border-radius: 16px;
+	align-items: center;
+	justify-content: center;
+	margin: 0 2px;
+}
+.shell-nav-item-active {
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+	box-shadow: 0 4px 12px rgba(0, 168, 107, 0.3);
+}
+.shell-nav-pressed {
+	background-color: #e2f7ee;
+}
+.shell-nav-label {
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 500;
+	color: #536c61;
+}
+.shell-nav-label-active {
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 16px;
 	font-weight: 700;
-	color: #166534;
-}
-.shell-pressed {
-	background-color: #eaf5ee;
+	color: #ffffff;
 }
 </style>

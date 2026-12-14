@@ -1,0 +1,524 @@
+<template>
+	<WmsPage
+		title="物料查询"
+		active="/pages/material/index"
+		:embedded="embedded"
+		:docked-header="true"
+		:badge="total > 0 ? total + ' 种' : ''"
+		:refresher-enabled="true"
+		:refresher-triggered="refreshing"
+		@refresherrefresh="refresh"
+	>
+		<template #header>
+			<view class="wms-row">
+				<view class="material-search-input">
+					<cl-input
+						v-model="keyword"
+						placeholder="输入型号搜索"
+						prefix-icon="search-line"
+						clearable
+						confirm-type="search"
+						@confirm="search"
+						@clear="search"
+					/>
+				</view>
+				<view class="material-search-btn">
+					<cl-button fluid @tap="search">搜索</cl-button>
+				</view>
+			</view>
+		</template>
+
+		<view class="wms-content">
+			<view v-if="items.length > 0" class="wms-section-head">
+				<text class="wms-title">物料清单</text>
+				<text class="wms-muted">本页 {{ items.length }} 条 / 共 {{ total }} 条</text>
+			</view>
+			<view v-if="loading && items.length == 0" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在加载物料…</text>
+			</view>
+			<view
+				v-for="item in items"
+				:key="item.id"
+				class="wms-card wms-record material-card"
+			>
+				<view class="wms-spine wms-spine-success" />
+				<view class="wms-record-main">
+					<view class="wms-record-top">
+						<text class="wms-record-title">{{
+							item.model != null && item.model != "" ? item.model! : "未填写型号"
+						}}</text>
+						<text
+							v-if="item.image.length > 0 && !failedImages.includes(item.id)"
+							class="wms-badge wms-badge-success"
+							>含图纸</text
+						>
+					</view>
+					<view class="wms-row material-main-row">
+						<view
+							v-if="item.image.length > 0 && !failedImages.includes(item.id)"
+							class="material-thumbnail"
+							aria-label="预览物料图纸"
+							@tap.stop
+						>
+							<cl-image
+								:src="materialImageUrl(item.image)"
+								:width="76"
+								:height="80"
+								mode="aspectFit"
+								preview
+								lazy-load
+								@error="imageFailed(item.id)"
+							/>
+						</view>
+						<view v-else class="material-placeholder">
+							<cl-icon name="image-line" :size="26" color="#7e968b" />
+							<text class="material-image-label">{{
+								item.image.length > 0 ? "加载失败" : "暂无图纸"
+							}}</text>
+						</view>
+						<view style="flex: 1; min-width: 0">
+							<text class="wms-text material-name">{{
+								item.name != null && item.name != "" ? item.name! : "未填写名称"
+							}}</text>
+							<view class="material-tags">
+								<text class="wms-tag"
+									>规格
+									{{
+										item.specification != null && item.specification != ""
+											? item.specification!
+											: "未填写"
+									}}</text
+								>
+								<text class="wms-tag"
+									>材质
+									{{
+										item.material != null && item.material != ""
+											? item.material!
+											: "未填写"
+									}}</text
+								>
+							</view>
+						</view>
+					</view>
+					<text v-if="item.remark.length > 0" class="material-remark"
+						>备注：{{ item.remark }}</text
+					>
+					<view v-if="priceCount(item) > 0" class="material-prices" @tap.stop>
+						<view class="wms-between material-prices-heading">
+							<text class="material-prices-title">客户历史报价</text>
+							<text class="wms-muted">{{ priceCount(item) }} 条</text>
+						</view>
+						<view
+							v-for="(price, index) in item.prices"
+							:key="index"
+							class="material-price-row"
+							:class="{ 'material-price-row-sep': index > 0 }"
+						>
+							<view class="material-price-customer">
+								<text class="wms-text material-customer-name" selectable>{{
+									materialPriceCustomerName(price.customer_name)
+								}}</text>
+								<text class="wms-muted">{{ formatDate(price.since) }} 生效</text>
+							</view>
+							<text class="wms-money material-price-num" selectable
+								>¥ {{ formatMoney(price.price) }}</text
+							>
+						</view>
+					</view>
+					<view v-if="canEdit || item.image.length > 0" class="material-card-footer">
+						<cl-button
+							v-if="item.image.length > 0"
+							type="light"
+							border
+							:loading="savingImageId == item.id"
+							:disabled="savingImageId != ''"
+							@tap="saveImage(item)"
+							>保存图纸</cl-button
+						>
+						<cl-button
+							v-if="canEdit"
+							type="primary"
+							:pt="{ className: item.image.length > 0 ? 'ml-3' : '' }"
+							@tap="edit(item)"
+							>编辑物料</cl-button
+						>
+					</view>
+				</view>
+			</view>
+			<view v-if="loadError.length > 0" class="wms-error-card">
+				<text class="wms-error">{{ loadError }}</text>
+				<view style="margin-top: 12px">
+					<cl-button type="light" @tap="retry">重新加载</cl-button>
+				</view>
+			</view>
+			<view v-else-if="!loading && items.length == 0" class="wms-empty-card">
+				<cl-icon name="search-line" :size="36" color="#7e968b" />
+				<text class="wms-title" style="margin-top: 10px">没有找到物料</text>
+				<text class="wms-muted" style="margin-top: 6px">{{
+					appliedKeyword.length > 0
+						? "请调整型号或清空搜索条件"
+						: "物料录入后会显示在这里"
+				}}</text>
+				<view v-if="appliedKeyword.length > 0" style="margin-top: 14px">
+					<cl-button type="light" border @tap="clearSearch">清空搜索</cl-button>
+				</view>
+			</view>
+			<view v-if="total > 0 && !pendingSearch" class="wms-pagination">
+				<text class="wms-muted"
+					>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
+				>
+				<cl-pagination
+					:model-value="currentPage"
+					:total="total"
+					:size="20"
+					@change="changePage"
+				/>
+			</view>
+		</view>
+	</WmsPage>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import WmsPage from "@/components/wms/Page.uvue";
+import { errorMessage, router, storage, useStore } from "@/.cool";
+import { getMaterials } from "@/services/material";
+import type { Material } from "@/types/material";
+import {
+	materialImageUrl as materialImageUrlValue,
+	saveMaterialImage
+} from "@/utils/material-image";
+import {
+	formatMoney as formatMoneyValue,
+	formatDate as formatDateValue,
+	materialPriceCustomerName as materialPriceCustomerNameValue
+} from "@/utils/wms-format";
+
+defineOptions({ styleIsolation: "app" });
+const props = defineProps({
+	embedded: { type: Boolean, default: false },
+	active: { type: Boolean, default: true },
+	showTick: { type: Number, default: 0 },
+	initialModel: { type: String, default: "" }
+});
+
+function materialPriceCustomerName(value: string | null): string {
+	return materialPriceCustomerNameValue(value);
+}
+function materialImageUrl(value: string, thumbnail: boolean = false): string {
+	return materialImageUrlValue(value, thumbnail);
+}
+function formatMoney(value: number | null): string {
+	return formatMoneyValue(value);
+}
+function formatDate(value: number): string {
+	return formatDateValue(value);
+}
+
+const { user } = useStore();
+const canEdit = computed((): boolean => user.hasPermission("material:material:edit"));
+const savingImageId = ref("");
+let imageSequence = 0;
+const keyword = ref(props.initialModel);
+const appliedKeyword = ref(props.initialModel);
+const items = ref<Material[]>([]);
+const failedImages = ref<string[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const refreshing = ref(false);
+const currentPage = ref(1);
+const loadError = ref("");
+let sequence = 0;
+let loaded = false;
+let changed = false;
+let searchTimer = 0;
+const pendingSearch = ref(false);
+let interruptedQuery = false;
+
+async function load(targetPage: number = 1, reset: boolean = false) {
+	if (!user.hasCredential() || !user.canAccess("material")) {
+		refreshing.value = false;
+		return;
+	}
+	const serial = ++sequence;
+	currentPage.value = targetPage;
+	interruptedQuery = false;
+	items.value = [];
+	failedImages.value = [];
+	if (reset) total.value = 0;
+	loading.value = true;
+	loadError.value = "";
+	try {
+		const result = await getMaterials({
+			page: targetPage,
+			size: 20,
+			model: appliedKeyword.value
+		});
+		if (serial != sequence) return;
+		total.value = result.total;
+		const lastPage = Math.max(1, Math.ceil(result.total / 20));
+		if (targetPage > lastPage) {
+			load(lastPage);
+			return;
+		}
+		items.value = result.list;
+		loaded = true;
+	} catch (error) {
+		if (serial == sequence) loadError.value = errorMessage(error, "物料加载失败，请重试");
+	} finally {
+		if (serial == sequence) {
+			loading.value = false;
+			refreshing.value = false;
+		}
+	}
+}
+
+function cancelSearchTimer() {
+	if (searchTimer > 0) {
+		clearTimeout(searchTimer);
+		searchTimer = 0;
+	}
+	pendingSearch.value = false;
+}
+function search() {
+	cancelSearchTimer();
+	appliedKeyword.value = keyword.value.trim();
+	load(1, true);
+}
+function clearSearch() {
+	keyword.value = "";
+	search();
+}
+function refresh() {
+	refreshing.value = true;
+	if (pendingSearch.value || keyword.value.trim() != appliedKeyword.value) search();
+	else load(currentPage.value);
+}
+function changePage(value: number) {
+	if (value != currentPage.value) load(value);
+}
+function retry() {
+	load(currentPage.value);
+}
+function imageFailed(id: string) {
+	if (!failedImages.value.includes(id)) failedImages.value.push(id);
+}
+function priceCount(item: Material): number {
+	return item.prices?.length ?? 0;
+}
+function edit(item: Material) {
+	if (!canEdit.value || item.id == "") return;
+	router.push({ path: "/pages/material/edit", query: { id: item.id } });
+}
+async function saveImage(item: Material) {
+	if (item.image.length == 0 || savingImageId.value != "") return;
+	const ticket = ++imageSequence;
+	savingImageId.value = item.id;
+	try {
+		const message = await saveMaterialImage(materialImageUrl(item.image));
+		if (ticket == imageSequence) uni.showToast({ title: message, icon: "none" });
+	} catch (error) {
+		if (ticket == imageSequence)
+			uni.showToast({ title: errorMessage(error, "图片保存失败，请重试"), icon: "none" });
+	} finally {
+		if (ticket == imageSequence) savingImageId.value = "";
+	}
+}
+function markChanged() {
+	changed = true;
+}
+function permissionsReady() {
+	if (props.active && !loaded && !loading.value) load(1, true);
+}
+function clearSession() {
+	imageSequence++;
+	savingImageId.value = "";
+	cancelSearchTimer();
+	interruptedQuery = false;
+	sequence++;
+	items.value = [];
+	failedImages.value = [];
+	keyword.value = "";
+	appliedKeyword.value = "";
+	total.value = 0;
+	currentPage.value = 1;
+	loaded = false;
+	loading.value = false;
+	refreshing.value = false;
+	loadError.value = "";
+}
+function activate() {
+	if (!props.active) return;
+	const params = router.params();
+	if (params["materialModel"] != null) {
+		keyword.value = `${params["materialModel"]}`;
+		storage.remove("router-params");
+		search();
+		return;
+	}
+	if (!loaded || changed) {
+		changed = false;
+		load(1, true);
+	}
+}
+
+watch(keyword, () => {
+	cancelSearchTimer();
+	if (keyword.value.trim() == appliedKeyword.value) {
+		if (interruptedQuery) load(1, true);
+		return;
+	}
+	interruptedQuery = interruptedQuery || loading.value || !loaded;
+	sequence++;
+	loading.value = false;
+	refreshing.value = false;
+	pendingSearch.value = true;
+	searchTimer = setTimeout(() => {
+		search();
+	}, 350);
+});
+watch(
+	computed((): boolean => props.active),
+	(val: boolean) => {
+		if (val) activate();
+	}
+);
+watch(
+	computed((): number => props.showTick),
+	() => {
+		if (props.active) activate();
+	}
+);
+watch(
+	computed((): string => props.initialModel),
+	(val: string) => {
+		if (val != keyword.value || val != appliedKeyword.value) {
+			cancelSearchTimer();
+			appliedKeyword.value = val;
+			keyword.value = val;
+			if (props.active) load(1, true);
+		}
+	}
+);
+
+onMounted(() => {
+	uni.$on("wms.material.changed", markChanged);
+	uni.$on("wms.session.changed", clearSession);
+	uni.$on("wms.permissions.ready", permissionsReady);
+	if (props.active) activate();
+});
+onUnmounted(() => {
+	imageSequence++;
+	cancelSearchTimer();
+	sequence++;
+	uni.$off("wms.material.changed", markChanged);
+	uni.$off("wms.session.changed", clearSession);
+	uni.$off("wms.permissions.ready", permissionsReady);
+});
+</script>
+
+<style lang="scss" scoped>
+.material-search-input {
+	flex: 1;
+	min-width: 0;
+	margin-right: 8px;
+}
+.material-search-btn {
+	width: 68px;
+	flex-shrink: 0;
+}
+.material-card {
+	margin-bottom: 12px;
+}
+.material-main-row {
+	margin-top: 10px;
+	align-items: flex-start;
+}
+.material-thumbnail {
+	width: 76px;
+	height: 80px;
+	margin-right: 12px;
+	border-radius: 12px;
+	background-color: #f2f9f5;
+	border: 1px solid #d5eae0;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+.material-placeholder {
+	width: 76px;
+	height: 80px;
+	margin-right: 12px;
+	align-items: center;
+	justify-content: center;
+	background-color: #f2f9f5;
+	border: 1px solid #d5eae0;
+	border-radius: 12px;
+	flex-shrink: 0;
+}
+.material-image-label {
+	font-size: 12px;
+	color: #536c61;
+	margin-top: 4px;
+}
+.material-name {
+	font-weight: 600;
+}
+.material-tags {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+.material-remark {
+	font-size: 13px;
+	color: #b45309;
+	line-height: 20px;
+	margin-top: 8px;
+	padding: 6px 10px;
+	background-color: #fffbeb;
+	border-radius: 8px;
+}
+.material-prices {
+	margin-top: 12px;
+	padding: 10px 12px;
+	background-image: linear-gradient(90deg, #f2fbf7, #eaf7f1);
+	border: 1px solid #d5eae0;
+	border-radius: 12px;
+}
+.material-prices-heading {
+	margin-bottom: 8px;
+}
+.material-prices-title {
+	font-size: 13px;
+	font-weight: 700;
+	color: #10241b;
+}
+.material-price-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.material-price-row-sep {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid #d5eae0;
+}
+.material-price-customer {
+	flex: 1;
+	min-width: 0;
+	padding-right: 10px;
+}
+.material-customer-name {
+	font-weight: 600;
+}
+.material-price-num {
+	flex-shrink: 0;
+}
+.material-card-footer {
+	flex-direction: row;
+	justify-content: flex-end;
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
+}
+</style>

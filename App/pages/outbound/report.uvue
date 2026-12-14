@@ -1,9 +1,9 @@
 <template>
-	<WmsPage title="出库签收报表">
+	<WmsPage title="出库签收报表" subtitle="按客户与签收日期汇总" :badge="queried ? rows.length + ' 项' : ''">
 		<view class="wms-content">
 			<view class="wms-card">
-				<text class="wms-label">客户</text
-				><CustomerPicker
+				<text class="wms-label report-field-label">选择客户</text>
+				<CustomerPicker
 					:selected-id="customerID"
 					:selected-name="customerName"
 					:allow-all="false"
@@ -11,128 +11,159 @@
 					@select="selectCustomer"
 				/>
 				<view class="report-dates">
-					<view class="report-date report-date-start"
-						><text class="wms-label">签收起始日期</text
-						><cl-select-date
+					<view class="report-date report-date-start">
+						<text class="wms-label report-field-label">签收起始日期</text>
+						<cl-select-date
 							v-model="startDate"
 							type="date"
 							value-format="YYYY-MM-DD"
 							label-format="YYYY-MM-DD"
 							placeholder="请选择起始日期"
 							title="签收起始日期"
-						></cl-select-date
-					></view>
-					<view class="report-date"
-						><text class="wms-label">签收截止日期</text
-						><cl-select-date
+						></cl-select-date>
+					</view>
+					<view class="report-date">
+						<text class="wms-label report-field-label">签收截止日期</text>
+						<cl-select-date
 							v-model="endDate"
 							type="date"
 							value-format="YYYY-MM-DD"
 							label-format="YYYY-MM-DD"
 							placeholder="请选择截止日期"
 							title="签收截止日期"
-						></cl-select-date
-					></view>
-				</view>
-				<text class="wms-muted">包含起止当天已签收的单据。</text>
-				<cl-button fluid :loading="loading" @tap="queryReport">查询报表</cl-button>
-			</view>
-			<view v-if="error != ''" class="wms-card"
-				><text class="wms-error">{{ error }}</text
-				><cl-button v-if="!loading" @tap="queryReport">重新查询</cl-button></view
-			>
-			<view v-if="loading" class="wms-empty"
-				><text class="wms-muted">正在查询签收记录…</text></view
-			>
-			<view v-else-if="!queried && error == ''" class="wms-empty"
-				><text class="wms-title">选择客户与日期</text
-				><text class="wms-muted">查询该客户在签收期间的出库物料记录。</text></view
-			>
-			<view v-if="queried && !loading" class="report-summary">
-				<text class="wms-label">客户名称</text>
-				<text class="wms-title report-summary-customer">{{ customerName }}</text>
-				<view class="report-summary-metrics">
-					<view class="report-summary-count">
-						<text class="wms-label">单据总数</text>
-						<text class="wms-value">{{ totals.orderCount }} 张</text>
-					</view>
-					<view class="report-summary-amount">
-						<text class="wms-label">物料金额合计（元）</text>
-						<text class="wms-value">{{ formatMoney(totals.amount) }}</text>
+						></cl-select-date>
 					</view>
 				</view>
-				<text class="wms-label">{{
-					totals.hasMissingQuantity ? "物料数量合计（部分未提供）" : "物料数量合计"
-				}}</text>
-				<view class="report-summary-quantities">
-					<text
-						v-for="item in totals.units"
-						:key="item.unit"
-						class="wms-value report-summary-quantity"
-						>{{ formatQuantity(item.quantity) }}{{ item.unit }}</text
-					>
-					<text v-if="totals.units.length == 0" class="wms-value">{{
-						totals.hasMissingQuantity ? "未提供" : "0"
-					}}</text>
-				</view>
-			</view>
-			<view v-if="queried && rows.length == 0" class="wms-empty"
-				><text class="wms-muted">此签收日期范围内没有出库物料记录</text></view
-			>
-			<view v-for="(item, index) in visibleRows" :key="item.id" class="wms-card wms-record"
-				><view class="wms-record-header"
-					><text class="wms-record-title">{{
-						item.model != null && item.model != "" ? item.model! : "型号未提供"
-					}}</text></view
-				><view class="wms-record-body"
-					><view class="wms-between"
-						><text class="wms-label">明细 {{ (currentPage - 1) * 20 + index + 1 }}</text
-						><cl-button type="light" text @tap="openOrder(item.order_code)"
-							>{{ item.order_code }} →</cl-button
-						></view
-					><text class="wms-text">{{ item.name }}</text>
-					<text class="wms-text">{{ item.specification }}</text>
-					<view class="wms-between"
-						><text class="wms-label">数量</text
-						><text class="wms-text"
-							>{{ quantityText(item.quantity) }}{{
-								item.unit != null && item.unit != "" ? item.unit! : "单位"
-							}}</text
-						></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">单价（元）</text
-						><text class="wms-text">{{ formatMoney(item.price) }}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">行小计（元）</text
-						><text class="wms-value">{{
-							formatMoney(outboundLineAmount(item))
-						}}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">签收日期</text
-						><text class="wms-text">{{ formatDate(item.receipt_date) }}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">出库日期</text
-						><text class="wms-text">{{
-							item.departure_date > 0 ? formatDate(item.departure_date) : "未提供"
-						}}</text></view
-					></view
-				></view
-			>
-			<view v-if="rows.length > 0" class="wms-pagination">
-				<text class="wms-muted"
-					>第 {{ currentPage }} 页 · 共 {{ rows.length }} 条 · 每页 20 条</text
+				<text class="wms-muted" style="margin-bottom: 12px">包含起止当天已签收的单据。</text>
+				<cl-button fluid size="large" :loading="loading" @tap="queryReport"
+					>查询报表</cl-button
 				>
-				<cl-pagination
-					:model-value="currentPage"
-					:total="rows.length"
-					:size="20"
-					@change="changePage"
-				/>
 			</view>
+
+			<view v-if="error != ''" class="wms-error-card">
+				<text class="wms-error">{{ error }}</text>
+				<view v-if="!loading" style="margin-top: 12px">
+					<cl-button type="light" @tap="queryReport">重新查询</cl-button>
+				</view>
+			</view>
+			<view v-if="loading" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在查询签收记录…</text>
+			</view>
+			<view v-else-if="!queried && error == ''" class="wms-empty-card">
+				<cl-icon name="bar-chart-box-line" :size="36" color="#00a86b" />
+				<text class="wms-title" style="margin-top: 10px">选择客户与日期</text>
+				<text class="wms-muted" style="margin-top: 6px; text-align: center"
+					>查询该客户在签收期间的出库物料汇总与明细记录。</text
+				>
+			</view>
+
+			<template v-if="queried && !loading">
+				<view class="wms-card report-summary-card">
+					<text class="wms-label">汇总客户</text>
+					<text class="wms-title report-summary-customer">{{ customerName }}</text>
+					<view class="wms-kpi-row" style="margin-top: 12px; margin-bottom: 10px">
+						<view class="wms-kpi-card wms-kpi-info">
+							<text class="wms-kpi-label wms-kpi-label-info">单据总数</text>
+							<text class="wms-kpi-value wms-kpi-value-info"
+								>{{ totals.orderCount }} 张</text
+							>
+						</view>
+						<view class="wms-kpi-card wms-kpi-warn wms-kpi-gap" style="flex: 1.6">
+							<text class="wms-kpi-label wms-kpi-label-warn">物料金额合计（元）</text>
+							<text class="wms-kpi-value wms-kpi-value-warn"
+								>¥ {{ formatMoney(totals.amount) }}</text
+							>
+						</view>
+					</view>
+					<text class="wms-label">{{
+						totals.hasMissingQuantity ? "物料数量合计（部分未提供）" : "物料数量合计"
+					}}</text>
+					<view class="report-summary-quantities">
+						<text
+							v-for="item in totals.units"
+							:key="item.unit"
+							class="wms-tag wms-tag-primary report-qty-tag"
+							>{{ formatQuantity(item.quantity) }}{{ item.unit }}</text
+						>
+						<text v-if="totals.units.length == 0" class="wms-value">{{
+							totals.hasMissingQuantity ? "未提供" : "0"
+						}}</text>
+					</view>
+				</view>
+
+				<view v-if="rows.length == 0" class="wms-empty-card">
+					<text class="wms-muted">此签收日期范围内没有出库物料记录</text>
+				</view>
+
+				<view
+					v-for="(item, index) in visibleRows"
+					:key="item.id"
+					class="wms-card wms-record"
+				>
+					<view class="wms-spine wms-spine-success" />
+					<view class="wms-record-main">
+						<view class="wms-record-top">
+							<text class="wms-record-title">{{
+								item.model != null && item.model != "" ? item.model! : "型号未提供"
+							}}</text>
+							<text class="wms-muted" style="margin-left: 8px; flex-shrink: 0"
+								>#{{ (currentPage - 1) * 20 + index + 1 }}</text
+							>
+						</view>
+						<text class="wms-text report-item-name">{{ item.name }}</text>
+						<view v-if="item.specification != ''" class="report-spec-row">
+							<text class="wms-tag">{{ item.specification }}</text>
+						</view>
+						<view class="wms-tri-strip">
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">数量</text>
+								<text class="wms-tri-value"
+									>{{ quantityText(item.quantity)
+									}}{{
+										item.unit != null && item.unit != "" ? item.unit! : "单位"
+									}}</text
+								>
+							</view>
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">单价（元）</text>
+								<text class="wms-tri-value">{{ formatMoney(item.price) }}</text>
+							</view>
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">行小计（元）</text>
+								<text class="wms-tri-accent">{{
+									formatMoney(outboundLineAmount(item))
+								}}</text>
+							</view>
+						</view>
+						<view class="wms-between report-dates-footer">
+							<text class="wms-muted"
+								>签收 {{ formatDate(item.receipt_date) }} · 出库
+								{{
+									item.departure_date > 0
+										? formatDate(item.departure_date)
+										: "未提供"
+								}}</text
+							>
+							<text class="wms-link-text" @tap="openOrder(item.order_code)"
+								>{{ item.order_code }} ›</text
+							>
+						</view>
+					</view>
+				</view>
+
+				<view v-if="rows.length > 0" class="wms-pagination">
+					<text class="wms-muted"
+						>第 {{ currentPage }} 页 · 共 {{ rows.length }} 条 · 每页 20 条</text
+					>
+					<cl-pagination
+						:model-value="currentPage"
+						:total="rows.length"
+						:size="20"
+						@change="changePage"
+					/>
+				</view>
+			</template>
 		</view>
 	</WmsPage>
 </template>
@@ -148,6 +179,7 @@ import {
 	outboundDateTimestamp,
 	outboundLineAmount as outboundLineAmountValue
 } from "@/services/outbound";
+import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import {
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue,
@@ -244,14 +276,23 @@ function clearSession(): void {
 watch(startDate, invalidate);
 watch(endDate, invalidate);
 uni.$on("wms.session.changed", clearSession);
+onBackPress((): boolean => {
+	return dismissActivePopup("/pages/outbound/report");
+});
 onUnload(() => {
 	alive = false;
 	sequence += 1;
+	clearPopupBackForPage("/pages/outbound/report");
 	uni.$off("wms.session.changed", clearSession);
 });
 </script>
 
 <style scoped lang="scss">
+.report-field-label {
+	font-weight: 600;
+	color: #374f44;
+	margin-bottom: 4px;
+}
 .report-dates {
 	flex-direction: row;
 	margin-top: 12px;
@@ -262,43 +303,41 @@ onUnload(() => {
 	min-width: 0;
 }
 .report-date-start {
-	margin-right: 12px;
+	margin-right: 10px;
 }
-.report-summary {
-	padding: 4px 4px 20px;
-	margin-bottom: 20px;
-	border-bottom: 1px solid #9bb3a3;
+.report-summary-card {
+	margin-bottom: 14px;
 }
 .report-summary-customer {
-	color: #14532d;
-	margin-top: 4px;
-}
-.report-summary-metrics {
-	flex-direction: row;
-	align-items: flex-start;
-	margin-top: 16px;
-	margin-bottom: 12px;
-}
-.report-summary-count {
-	flex: 1;
-	min-width: 0;
-	margin-right: 16px;
-}
-.report-summary-amount {
-	flex: 2;
-	min-width: 0;
+	color: #008564;
+	margin-top: 2px;
 }
 .report-summary-quantities {
 	flex-direction: row;
 	flex-wrap: wrap;
+	margin-top: 6px;
 }
-.report-summary-quantity {
-	margin-right: 16px;
+.report-qty-tag {
+	font-size: 14px;
+	padding: 4px 10px;
+}
+.report-item-name {
+	font-weight: 600;
+	margin-top: 6px;
+}
+.report-spec-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+.report-dates-footer {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
+	flex-wrap: wrap;
 }
 /* #ifdef H5 */
-.report-summary-customer,
-.report-summary-amount,
-.report-summary-quantity {
+.report-summary-customer {
 	overflow-wrap: anywhere;
 }
 /* #endif */

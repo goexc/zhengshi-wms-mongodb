@@ -28,9 +28,11 @@ function pageContext(overrides = {}) {
 	const events = [];
 	return {
 		ref: (value) => ({ value }), computed: (get) => ({ get value() { return get(); } }), watch: () => {},
+		defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, initialModel: "" }),
 		setTimeout, clearTimeout,
 		useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
-		onLoad: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
+		onMounted: () => {}, onUnmounted: () => {}, onLoad: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
+		dismissActivePopup: () => false, clearPopupBackForPage: () => {},
 		errorMessage: (error, fallback) => error?.message || fallback,
 		uni: { $on: () => {}, $off: () => {}, $emit: (name) => events.push(name), showToast: () => {}, showModal: () => {} },
 		router: { back: () => {}, push: () => {}, params: () => ({}) },
@@ -69,7 +71,7 @@ test("material services normalize null collections and use the WMS contracts", a
 
 test("new material searches supersede in-flight results and page changes replace rows", async () => {
 	const calls = [];
-	const page = executable("pages/material/index.uvue", "load, search, items, total, keyword, loading, clearSession, currentPage", pageContext({
+	const page = executable("components/wms/MaterialPanel.uvue", "load, search, items, total, keyword, loading, clearSession, currentPage", pageContext({
 		getMaterials: (query) => { const call = { query, ...deferred() }; calls.push(call); return call.promise; }
 	}));
 	page.keyword.value = "old";
@@ -97,7 +99,7 @@ test("new material searches supersede in-flight results and page changes replace
 
 test("failed page loading retries the same page and logout discards a late response", async () => {
 	const calls = [];
-	const page = executable("pages/material/index.uvue", "load, items, loadError, clearSession, retry", pageContext({
+	const page = executable("components/wms/MaterialPanel.uvue", "load, items, loadError, clearSession, retry", pageContext({
 		getMaterials: (query) => { const call = { query, ...deferred() }; calls.push(call); return call.promise; }
 	}));
 	const first = page.load(1, true);
@@ -116,8 +118,8 @@ test("typing invalidates an old response before debounce and blocks old-query pa
 	let onInput;
 	let fireTimer;
 	const calls = [];
-	const page = executable("pages/material/index.uvue", "load, items, keyword, changePage", pageContext({
-		watch: (_ref, callback) => { onInput = callback; },
+	const page = executable("components/wms/MaterialPanel.uvue", "load, items, keyword, changePage", pageContext({
+		watch: (_source, callback) => { if (onInput == null) onInput = callback; },
 		setTimeout: (callback) => { fireTimer = callback; return 1; }, clearTimeout: () => {},
 		getMaterials: (query) => { const call = { query, ...deferred() }; calls.push(call); return call.promise; }
 	}));
@@ -142,8 +144,8 @@ test("returning to the applied search restarts a query interrupted by typing", a
 	let onInput;
 	let timer = null;
 	const calls = [];
-	const page = executable("pages/material/index.uvue", "load, items, keyword, loading", pageContext({
-		watch: (_ref, callback) => { onInput = callback; },
+	const page = executable("components/wms/MaterialPanel.uvue", "load, items, keyword, loading", pageContext({
+		watch: (_source, callback) => { if (onInput == null) onInput = callback; },
 		setTimeout: (callback) => { timer = callback; return 1; }, clearTimeout: () => { timer = null; },
 		getMaterials: (query) => { const call = { query, ...deferred() }; calls.push(call); return call.promise; }
 	}));
@@ -168,7 +170,7 @@ test("returning to the applied search restarts a query interrupted by typing", a
 test("material list editing preserves the selected identity and checks current permissions", () => {
 	const calls = [];
 	let allowed = true;
-	const page = executable("pages/material/index.uvue", "edit, canEdit", pageContext({
+	const page = executable("components/wms/MaterialPanel.uvue", "edit, canEdit", pageContext({
 		useStore: () => ({ user: { hasPermission: () => allowed } }),
 		router: { push: options => calls.push(JSON.parse(JSON.stringify(options))) }
 	}));
@@ -206,7 +208,7 @@ test("list drawing saves suppress duplicates, recover from failure and ignore ol
 		saveMaterialImage: url => { const call = { url, ...deferred() }; calls.push(call); return call.promise; }
 	});
 	context.uni.showToast = options => messages.push(options.title);
-	const page = executable("pages/material/index.uvue", "saveImage, savingImageId, clearSession", context);
+	const page = executable("components/wms/MaterialPanel.uvue", "saveImage, savingImageId, clearSession", context);
 	const item = { id: "m1", image: "drawing.png" };
 	const first = page.saveImage(item);
 	await page.saveImage(item);

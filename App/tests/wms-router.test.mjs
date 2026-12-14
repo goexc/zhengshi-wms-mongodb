@@ -64,6 +64,17 @@ test("material and outbound are ordinary pages while home and profile remain tab
 	assert.equal(navigations.at(-1).mode, "switchTab");
 });
 
+test("router push forwards animationType and animationDuration for no-animation tab switches", () => {
+	const { router, navigations } = harness();
+	for (const path of ["/pages/outbound/order", "/pages/material/index"]) {
+		router.push({ path, animationType: "none", animationDuration: 0 });
+		assert.equal(navigations.at(-1).mode, "navigateTo");
+		assert.equal(navigations.at(-1).url, path);
+		assert.equal(navigations.at(-1).animationType, "none");
+		assert.equal(navigations.at(-1).animationDuration, 0);
+	}
+});
+
 test("non-object stored params fall back to an empty object", () => {
 	const { router, storage } = harness();
 	for (const value of ["", "stale", '{"materialModel":"A"}', 0, 123, false, true, [], ["A"], null, undefined]) {

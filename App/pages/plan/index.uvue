@@ -1,76 +1,113 @@
 <template>
 	<WmsPage
 		title="计划任务"
+		:badge="total > 0 ? total + ' 项' : ''"
+		:docked-header="allowed"
 		:refresher-enabled="allowed"
 		:refresher-triggered="refreshing"
 		@refresherrefresh="refresh"
 	>
 		<template #header>
-			<view v-if="allowed" class="plan-header">
-				<view class="wms-actions"
-					><cl-button :type="status == '' ? 'primary' : 'light'" @tap="filter('')"
-						>全部</cl-button
-					><cl-button
-						:type="status == '执行中' ? 'primary' : 'light'"
+			<view v-if="allowed" class="plan-dock">
+				<view class="plan-tabs">
+					<view
+						class="plan-pill"
+						:class="{ 'plan-pill-active': status == '' }"
+						@tap="filter('')"
+					>
+						<text
+							class="plan-pill-text"
+							:class="{ 'plan-pill-text-active': status == '' }"
+							>全部</text
+						>
+					</view>
+					<view
+						class="plan-pill"
+						:class="{ 'plan-pill-active': status == '执行中' }"
 						@tap="filter('执行中')"
-						>执行中</cl-button
-					><cl-button
-						:type="status == '已完成' ? 'primary' : 'light'"
+					>
+						<text
+							class="plan-pill-text"
+							:class="{ 'plan-pill-text-active': status == '执行中' }"
+							>执行中</text
+						>
+					</view>
+					<view
+						class="plan-pill"
+						:class="{ 'plan-pill-active': status == '已完成' }"
 						@tap="filter('已完成')"
-						>已完成</cl-button
-					></view
-				>
-				<text class="wms-muted">{{
+					>
+						<text
+							class="plan-pill-text"
+							:class="{ 'plan-pill-text-active': status == '已完成' }"
+							>已完成</text
+						>
+					</view>
+				</view>
+				<text class="wms-muted" style="margin-top: 8px">{{
 					total == null
 						? "已加载 " + items.length + " 项"
-						: "共 " + total + " 项 · 已加载 " + items.length + " 项"
+						: "共 " + total + " 项 · 本页 " + items.length + " 项"
 				}}</text>
 			</view>
 		</template>
 
 		<view class="wms-content">
-			<view v-if="!allowed" class="wms-empty"
-				><text class="wms-title">暂无访问权限</text
-				><text class="wms-muted">请联系管理员开通计划查询权限。</text></view
-			>
+			<view v-if="!allowed" class="wms-empty-card">
+				<text class="wms-title">暂无访问权限</text>
+				<text class="wms-muted" style="margin-top: 6px"
+					>请联系管理员开通计划查询权限。</text
+				>
+			</view>
 			<template v-else>
-				<view v-for="item in items" :key="item.id" class="wms-card wms-record"
-					><view class="wms-record-header"
-						><view class="wms-record-heading"
-							><text class="wms-record-title" selectable>{{
+				<view v-for="item in items" :key="item.id" class="wms-card wms-record">
+					<view class="wms-spine" :class="'wms-spine-' + planTone(item)" />
+					<view class="wms-record-main">
+						<view class="wms-record-top">
+							<text class="wms-record-title" selectable>{{
 								item.material_model != null && item.material_model != ""
 									? item.material_model!
 									: "未填写型号"
-							}}</text
-							><text class="plan-status">{{
-								item.status != null && item.status != ""
-									? item.status!
-									: "状态未记录"
-							}}</text></view
-						></view
-					><view class="wms-record-body"
-						><text class="wms-label">{{
-							item.type != null && item.type != "" ? item.type! : "计划"
-						}}</text
-						><text class="wms-text" selectable>{{
-							item.material_name != null && item.material_name != ""
-								? item.material_name!
-								: "未填写物料名称"
-						}}</text>
-						<view class="plan-field"
-							><text class="wms-label">计划数量</text
-							><text class="wms-value"
-								>{{ formatQuantity(item.material_quantity) }}
-								{{ item.material_unit }}</text
-							></view
+							}}</text>
+							<text class="wms-badge" :class="'wms-badge-' + planTone(item)">{{
+								overdue(item)
+									? "已逾期"
+									: item.status != null && item.status != ""
+										? item.status!
+										: "状态未记录"
+							}}</text>
+						</view>
+						<view class="plan-name-row">
+							<text class="wms-text plan-name" selectable>{{
+								item.material_name != null && item.material_name != ""
+									? item.material_name!
+									: "未填写物料名称"
+							}}</text>
+							<text class="wms-tag" style="margin-right: 0; margin-bottom: 0">{{
+								item.type != null && item.type != "" ? item.type! : "计划"
+							}}</text>
+						</view>
+						<view class="wms-between wms-record-meta">
+							<view>
+								<text class="wms-label">计划数量</text>
+								<text class="wms-value"
+									>{{ formatQuantity(item.material_quantity) }}
+									{{ item.material_unit }}</text
+								>
+							</view>
+							<view style="align-items: flex-end">
+								<text class="wms-label">截止时间</text>
+								<text
+									:class="
+										overdue(item) ? 'plan-deadline-over' : 'plan-deadline-ok'
+									"
+									>{{ formatDate(item.deadline ?? 0) }}</text
+								>
+							</view>
+						</view>
+						<text v-if="overdue(item)" class="wms-error" style="margin-top: 8px"
+							>已超过计划截止时间</text
 						>
-						<view class="plan-field"
-							><text class="wms-label">截止时间</text
-							><text class="wms-text">{{
-								formatDate(item.deadline ?? 0)
-							}}</text></view
-						>
-						<text v-if="overdue(item)" class="wms-error">已超过计划截止时间</text>
 						<view v-if="expanded.indexOf(item.id) >= 0" class="plan-details">
 							<image
 								v-if="
@@ -83,51 +120,62 @@
 								mode="aspectFit"
 								@tap="previewFileImage(fileImageUrl(item.material_image))"
 							/>
-							<view class="plan-field"
-								><text class="wms-label">客户</text
-								><text class="wms-text" selectable>{{
+							<view class="plan-field">
+								<text class="wms-label">客户</text>
+								<text class="wms-text" selectable>{{
 									item.customer_name != null && item.customer_name != ""
 										? item.customer_name!
 										: "未关联客户"
-								}}</text></view
-							>
-							<view class="plan-field"
-								><text class="wms-label">供应商</text
-								><text class="wms-text" selectable>{{
+								}}</text>
+							</view>
+							<view class="plan-field">
+								<text class="wms-label">供应商</text>
+								<text class="wms-text" selectable>{{
 									item.supplier_name != null && item.supplier_name != ""
 										? item.supplier_name!
 										: "未关联供应商"
-								}}</text></view
-							>
-							<view class="plan-field"
-								><text class="wms-label">计划标识</text
-								><text class="wms-muted" selectable>{{ item.id }}</text></view
-							>
+								}}</text>
+							</view>
+							<view class="plan-field">
+								<text class="wms-label">计划标识</text>
+								<text class="wms-muted" selectable>{{ item.id }}</text>
+							</view>
 						</view>
-						<view class="wms-actions"
-							><cl-button type="light" @tap="toggleDetails(item.id)">{{
-								expanded.indexOf(item.id) >= 0 ? "收起详情" : "计划详情"
-							}}</cl-button
-							><cl-button
+						<view class="wms-actions plan-actions">
+							<view class="plan-action-item">
+								<cl-button type="light" border @tap="toggleDetails(item.id)">{{
+									expanded.indexOf(item.id) >= 0 ? "收起详情" : "计划详情"
+								}}</cl-button>
+							</view>
+							<view
 								v-if="item.material_model != '' && user.canAccess('material')"
-								type="primary"
-								@tap="openMaterial(item)"
-								>查询物料</cl-button
-							></view
-						></view
-					></view
-				>
-				<view v-if="error != ''" class="wms-card"
-					><text class="wms-error">{{ error }}</text
-					><cl-button type="light" @tap="retry">重试</cl-button></view
-				>
-				<view v-if="loading" class="wms-empty"
-					><text class="wms-muted">正在加载计划…</text></view
-				>
-				<view v-else-if="items.length == 0 && error == ''" class="wms-empty"
-					><text class="wms-title">暂无{{ status }}计划</text
-					><text class="wms-muted">可切换状态查看其他计划。</text></view
-				>
+								class="plan-action-item"
+							>
+								<cl-button type="primary" @tap="openMaterial(item)"
+									>查询物料</cl-button
+								>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<view v-if="error != ''" class="wms-error-card">
+					<text class="wms-error">{{ error }}</text>
+					<view style="margin-top: 12px">
+						<cl-button type="light" @tap="retry">重试</cl-button>
+					</view>
+				</view>
+				<view v-if="loading" class="wms-empty-card">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 10px">正在加载计划…</text>
+				</view>
+				<view v-else-if="items.length == 0 && error == ''" class="wms-empty-card">
+					<cl-icon name="calendar-check-line" :size="34" color="#7e968b" />
+					<text class="wms-title" style="margin-top: 10px">暂无{{ status }}计划</text>
+					<text class="wms-muted" style="margin-top: 6px"
+						>可切换状态查看其他计划。</text
+					>
+				</view>
 				<view v-if="total > 0" class="wms-pagination">
 					<text class="wms-muted"
 						>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
@@ -200,7 +248,6 @@ async function load(targetPage: number = 1) {
 			load(lastPage);
 			return;
 		}
-		// 每页保留接口返回的全部记录，不按金额、时间等业务字段去重。
 		items.value = result.list ?? [];
 	} catch (err) {
 		if (current == serial) error.value = errorMessage(err, "计划加载失败，请检查网络后重试");
@@ -240,6 +287,12 @@ function overdue(item: Plan): boolean {
 	const deadline = item.deadline ?? 0;
 	return item.status == "执行中" && deadline > 0 && deadline < Math.floor(Date.now() / 1000);
 }
+function planTone(item: Plan): string {
+	if (overdue(item)) return "danger";
+	if (item.status == "已完成") return "success";
+	if (item.status == "执行中") return "info";
+	return "muted";
+}
 function openMaterial(item: Plan) {
 	if (item.material_model == "" || !user.canAccess("material")) return;
 	router.push({ path: "/pages/material/index", query: { model: item.material_model } });
@@ -271,26 +324,81 @@ onUnload(() => {
 </script>
 
 <style lang="scss" scoped>
-.plan-header {
-	padding: 0 16px 12px;
+.plan-dock {
+	flex-direction: column;
+}
+.plan-tabs {
+	flex-direction: row;
+	align-items: center;
+}
+.plan-pill {
+	flex: 1;
+	min-height: 36px;
+	border-radius: 999px;
+	background-color: #edf7f2;
+	align-items: center;
+	justify-content: center;
+	margin-right: 8px;
+}
+.plan-pill-active {
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+}
+.plan-pill-text {
+	font-size: 14px;
+	font-weight: 600;
+	color: #374f44;
+}
+.plan-pill-text-active {
+	color: #ffffff;
+	font-weight: 700;
+}
+.plan-name-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 8px;
+}
+.plan-name {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	margin-right: 8px;
+}
+.plan-deadline-ok {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 600;
+	color: #10241b;
+	margin-top: 2px;
+}
+.plan-deadline-over {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #dc2626;
+	margin-top: 2px;
 }
 .plan-field {
-	margin-top: 12px;
+	margin-top: 10px;
 }
 .plan-details {
-	margin-top: 4px;
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
 }
 .plan-image {
 	width: 100%;
 	height: 180px;
-	margin-top: 12px;
+	margin-bottom: 8px;
+	border-radius: 12px;
 }
-.plan-status {
-	font-size: 14px;
-	color: #166534;
-	padding: 6px 10px;
-	background-color: #dcfce7;
-	border-radius: 6px;
-	margin-left: 8px;
+.plan-actions {
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
+}
+.plan-action-item {
+	margin-right: 8px;
+	margin-bottom: 6px;
 }
 </style>

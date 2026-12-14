@@ -1,0 +1,465 @@
+<template>
+	<WmsPage
+		title="出库单"
+		active="/pages/outbound/order"
+		:embedded="embedded"
+		:docked-header="true"
+		:badge="total > 0 ? total + ' 条' : ''"
+		:refresher-enabled="true"
+		:refresher-triggered="refreshing"
+		@refresherrefresh="refresh"
+	>
+		<template #header>
+			<view class="order-dock">
+				<view class="order-search-row">
+					<view class="order-search-input">
+						<cl-input
+							v-model="code"
+							clearable
+							placeholder="输入单号搜索"
+							prefix-icon="search-line"
+							confirm-type="search"
+							@confirm="searchNow"
+							@clear="clearCode"
+						/>
+					</view>
+					<view class="order-search-action">
+						<cl-button fluid :pt="{ label: { size: 15 } }" @tap="searchNow"
+							>搜索</cl-button
+						>
+					</view>
+				</view>
+				<view class="order-filter-row">
+					<view class="order-filter-pill">
+						<CustomerPicker
+							:selected-id="customerID"
+							:selected-name="customerName"
+							:compact="true"
+							:external-popup="embedded"
+							placeholder="全部客户"
+							@select="selectCustomer"
+							@request-open="emit('request-customer-picker')"
+						/>
+					</view>
+					<view class="order-filter-pill order-filter-pill-gap">
+						<MaterialModelSelect
+							:key="materialPickerKey"
+							v-model="materialModel"
+							:compact="true"
+							:external-popup="embedded"
+							@change="searchNow"
+							@request-open="emit('request-material-picker')"
+						/>
+					</view>
+					<view class="order-reset-btn" hover-class="order-reset-pressed" @tap="reset">
+						<text class="order-reset-text">重置</text>
+					</view>
+				</view>
+			</view>
+		</template>
+
+		<view class="wms-content">
+			<view v-if="error != ''" class="wms-error-card">
+				<text class="wms-error">{{ error }}</text>
+				<view style="margin-top: 12px">
+					<cl-button type="light" @tap="retry">重试</cl-button>
+				</view>
+			</view>
+			<view v-if="loading && orders.length == 0" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在加载出库单…</text>
+			</view>
+			<view v-else-if="orders.length == 0 && error == ''" class="wms-empty-card">
+				<cl-icon name="truck-line" :size="34" color="#7e968b" />
+				<text class="wms-title" style="margin-top: 10px">暂无出库单</text>
+				<text class="wms-muted" style="margin-top: 6px; text-align: center"
+					>尝试其他单号、客户或物料编号，或点击重置筛选。</text
+				>
+			</view>
+			<view
+				v-for="order in orders"
+				:key="order.id"
+				class="wms-card wms-record"
+				hover-class="wms-record-pressed"
+				@tap="openOrder(order)"
+			>
+				<view class="wms-spine" :class="'wms-spine-' + orderTone(order.status)" />
+				<view class="wms-record-main">
+					<view class="wms-record-top">
+						<text class="wms-record-title">{{ order.code }}</text>
+						<text class="wms-badge" :class="'wms-badge-' + orderTone(order.status)">{{
+							order.status != null && order.status != "" ? order.status! : "状态未提供"
+						}}</text>
+					</view>
+					<view class="order-partner-row">
+						<text v-if="order.customer_name != ''" class="wms-text order-partner">{{
+							companyName(order.customer_name)
+						}}</text>
+						<text v-else-if="order.supplier_name != ''" class="wms-text order-partner"
+							>供应商 · {{ companyName(order.supplier_name) }}</text
+						>
+						<text class="wms-tag order-type-tag">{{
+							order.type != null && order.type != "" ? order.type! : "类型未提供"
+						}}</text>
+					</view>
+					<text
+						v-if="order.customer_name != '' && order.supplier_name != ''"
+						class="wms-muted"
+						style="margin-top: 4px"
+						>供应商 · {{ companyName(order.supplier_name) }}</text
+					>
+					<view class="wms-between wms-record-meta">
+						<view style="flex: 1; min-width: 0; padding-right: 8px">
+							<text class="wms-label">单据金额（元）</text>
+							<text class="wms-money">¥ {{ formatMoney(order.total_amount) }}</text>
+						</view>
+						<view class="order-date-col">
+							<text class="wms-label">签收日期</text>
+							<text class="wms-text order-date-val">{{
+								order.receipt_time > 0 ? formatDate(order.receipt_time) : "未签收"
+							}}</text>
+						</view>
+					</view>
+					<view class="wms-card-footer-link">
+						<text class="wms-muted">点击查看开单物料与价格快照</text>
+						<text class="wms-link-text">物料明细 ›</text>
+					</view>
+				</view>
+			</view>
+			<view v-if="total > 0" class="wms-pagination">
+				<text class="wms-muted"
+					>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
+				>
+				<cl-pagination
+					:model-value="currentPage"
+					:total="total"
+					:size="20"
+					@change="changePage"
+				/>
+			</view>
+		</view>
+	</WmsPage>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { errorMessage, router, useStore, parseToObject } from "@/.cool";
+import WmsPage from "@/components/wms/Page.uvue";
+import CustomerPicker from "@/components/wms/CustomerPicker.uvue";
+import MaterialModelSelect from "@/components/wms/MaterialModelSelect.uvue";
+import { getOutboundPage, outboundQuery } from "@/services/outbound";
+import {
+	companyName as companyNameValue,
+	formatDate as formatDateValue,
+	formatMoney as formatMoneyValue
+} from "@/utils/wms-format";
+import type { OutboundOrder, CustomerChoice } from "@/types/outbound";
+
+defineOptions({ styleIsolation: "app" });
+const props = defineProps({
+	embedded: { type: Boolean, default: false },
+	active: { type: Boolean, default: true },
+	showTick: { type: Number, default: 0 },
+	externalCustomerTick: { type: Number, default: 0 },
+	externalCustomerId: { type: String, default: "" },
+	externalCustomerName: { type: String, default: "" },
+	externalMaterialTick: { type: Number, default: 0 },
+	externalMaterialModel: { type: String, default: "" }
+});
+const emit = defineEmits(["request-customer-picker", "request-material-picker", "filters-reset"]);
+
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
+function formatDate(value: number): string {
+	return formatDateValue(value);
+}
+function formatMoney(value: number | null): string {
+	return formatMoneyValue(value);
+}
+function orderTone(status: string | null): string {
+	const value = (status ?? "").trim();
+	if (value == "已签收") return "success";
+	if (value == "预发货") return "warn";
+	if (
+		value == "待拣货" ||
+		value == "已拣货" ||
+		value == "已打包" ||
+		value == "已称重" ||
+		value == "已出库"
+	) {
+		return "info";
+	}
+	return "muted";
+}
+
+const { user } = useStore();
+const code = ref(""),
+	customerID = ref(""),
+	customerName = ref(""),
+	materialModel = ref("");
+const materialPickerKey = ref(0);
+const loading = ref(false),
+	refreshing = ref(false),
+	error = ref(""),
+	total = ref(0),
+	currentPage = ref(1);
+const orders = ref<OutboundOrder[]>([]);
+let sequence = 0,
+	timer = 0,
+	initialized = false,
+	alive = true;
+let ignoredWatchCode: string | null = null;
+
+function stopTimer(): void {
+	if (timer > 0) {
+		clearTimeout(timer);
+		timer = 0;
+	}
+}
+async function load(targetPage: number = 1): Promise<void> {
+	if (!alive || !user.hasCredential() || !user.canAccess("outbound")) {
+		refreshing.value = false;
+		return;
+	}
+	const ticket = ++sequence;
+	currentPage.value = targetPage;
+	if (!refreshing.value) orders.value = [];
+	const query = outboundQuery(targetPage);
+	query.code = code.value.trim();
+	query.customer_id = customerID.value;
+	query.model = materialModel.value;
+	loading.value = true;
+	error.value = "";
+	try {
+		const result = await getOutboundPage(query);
+		if (!alive || ticket != sequence) return;
+		total.value = result.total;
+		const lastPage = Math.max(1, Math.ceil(result.total / query.size));
+		if (targetPage > lastPage) {
+			load(lastPage);
+			return;
+		}
+		orders.value = result.list;
+		initialized = true;
+	} catch (cause) {
+		if (alive && ticket == sequence)
+			error.value = errorMessage(cause, "出库单加载失败，请重试");
+	} finally {
+		if (ticket == sequence) {
+			loading.value = false;
+			refreshing.value = false;
+		}
+	}
+}
+function invalidate(): void {
+	sequence += 1;
+	loading.value = false;
+	refreshing.value = false;
+	currentPage.value = 1;
+	total.value = 0;
+	orders.value = [];
+	error.value = "";
+}
+function searchNow(): void {
+	stopTimer();
+	invalidate();
+	load();
+}
+function clearCode(): void {
+	ignoredWatchCode = "";
+	code.value = "";
+	searchNow();
+}
+function refresh(): void {
+	stopTimer();
+	refreshing.value = true;
+	load(currentPage.value);
+}
+function changePage(value: number): void {
+	stopTimer();
+	if (value != currentPage.value) load(value);
+}
+function retry(): void {
+	load(currentPage.value);
+}
+function scheduleSearch(): void {
+	stopTimer();
+	sequence += 1;
+	loading.value = false;
+	refreshing.value = false;
+	error.value = "";
+	timer = setTimeout(() => {
+		timer = 0;
+		load();
+	}, 350);
+}
+function onCodeChange(value: string): void {
+	if (ignoredWatchCode != null) {
+		const ignored = ignoredWatchCode;
+		ignoredWatchCode = null;
+		if (value == ignored) return;
+	}
+	scheduleSearch();
+}
+function selectCustomer(item: CustomerChoice): void {
+	customerID.value = item.id;
+	customerName.value = item.name;
+	searchNow();
+}
+function reset(): void {
+	if (code.value != "") ignoredWatchCode = "";
+	code.value = "";
+	customerID.value = "";
+	customerName.value = "";
+	materialModel.value = "";
+	materialPickerKey.value += 1;
+	emit("filters-reset");
+	searchNow();
+}
+function openOrder(order: OutboundOrder): void {
+	const query = { code: order.code } as UTSJSONObject;
+	if (materialModel.value != "") query["model"] = materialModel.value;
+	router.push({
+		path: "/pages/outbound/detail",
+		query,
+		params: { outboundOrder: parseToObject(order) }
+	});
+}
+function clearSession(): void {
+	stopTimer();
+	invalidate();
+	initialized = false;
+	if (code.value != "") ignoredWatchCode = "";
+	code.value = "";
+	customerID.value = "";
+	customerName.value = "";
+	materialModel.value = "";
+	materialPickerKey.value += 1;
+	emit("filters-reset");
+}
+function ensureLoaded(): void {
+	if (props.active && !initialized && !loading.value) load();
+}
+
+watch(code, onCodeChange);
+watch(
+	computed((): boolean => props.active),
+	(val: boolean) => {
+		if (val) ensureLoaded();
+	}
+);
+watch(
+	computed((): number => props.showTick),
+	() => {
+		if (props.active) ensureLoaded();
+	}
+);
+watch(
+	computed((): number => props.externalCustomerTick),
+	(val: number) => {
+		if (val > 0) {
+			selectCustomer({
+				id: props.externalCustomerId,
+				name: props.externalCustomerName,
+				code: ""
+			});
+		}
+	}
+);
+watch(
+	computed((): number => props.externalMaterialTick),
+	(val: number) => {
+		if (val > 0) {
+			materialModel.value = props.externalMaterialModel;
+			searchNow();
+		}
+	}
+);
+
+onMounted(() => {
+	uni.$on("wms.session.changed", clearSession);
+	uni.$on("wms.permissions.ready", ensureLoaded);
+	if (props.active) ensureLoaded();
+});
+onUnmounted(() => {
+	alive = false;
+	sequence += 1;
+	stopTimer();
+	uni.$off("wms.session.changed", clearSession);
+	uni.$off("wms.permissions.ready", ensureLoaded);
+});
+</script>
+
+<style scoped lang="scss">
+.order-dock {
+	flex-direction: column;
+}
+.order-search-row {
+	flex-direction: row;
+	align-items: center;
+}
+.order-search-input {
+	flex: 1;
+	min-width: 0;
+}
+.order-search-action {
+	width: 68px;
+	flex-shrink: 0;
+	margin-left: 8px;
+}
+.order-filter-row {
+	flex-direction: row;
+	align-items: center;
+	margin-top: 10px;
+}
+.order-filter-pill {
+	flex: 1;
+	min-width: 0;
+}
+.order-filter-pill-gap {
+	margin-left: 8px;
+}
+.order-reset-btn {
+	min-height: 36px;
+	padding: 0 10px;
+	margin-left: 8px;
+	border-radius: 10px;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+.order-reset-pressed {
+	background-color: #e2f7ee;
+}
+.order-reset-text {
+	font-size: 13px;
+	font-weight: 600;
+	color: #00a86b;
+}
+.order-partner-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 8px;
+}
+.order-partner {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	margin-right: 8px;
+}
+.order-type-tag {
+	margin-right: 0;
+	margin-bottom: 0;
+	flex-shrink: 0;
+}
+.order-date-col {
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.order-date-val {
+	font-weight: 600;
+	margin-top: 2px;
+}
+</style>

@@ -1,160 +1,585 @@
-$primary: #166534;
+/* 双喜 WMS 移动端设计系统 — 青岚山谷（Emerald Horizon）+ 悬浮胶囊导航 */
+$primary: #00a86b;
+$primary-deep: #008564;
+$primary-bright: #2cd49b;
+$primary-soft: #e2f7ee;
+$accent-warm: #ff7a2f;
+$accent-warm-text: #ea580c;
+$canvas: #eaf5f0;
+$surface: #ffffff;
+$border-soft: #d5eae0;
+$ink: #10241b;
+$ink-secondary: #374f44;
+$ink-muted: #536c61;
+$danger: #dc2626;
+
 .wms-page {
-	background-color: #dfe8e1;
+	background-color: $canvas;
 }
+
+/* 悬浮底部胶囊导航：外层 100% 透明不遮挡列表卡片。
+ * 注意：uni-app x Android 原生 UniView.dispatchTouchEvent 遇到 pointer-events: none
+ * 会直接短路并返回 false，导致所有子级按钮点击失灵；而 Android 原生无事件透明容器默认
+ * 即可将空白区触摸穿透到底层列表，因此仅在 H5 端启用 CSS pointer-events 穿透。 */
+.wms-float-footer-wrapper {
+	background-color: transparent;
+	z-index: 20;
+	/* #ifdef H5 */
+	pointer-events: none;
+	/* #endif */
+}
+.wms-float-footer,
+.wms-float-footer-content {
+	background-color: transparent;
+	/* #ifdef H5 */
+	pointer-events: none;
+	/* #endif */
+}
+
 .wms-content {
-	padding: 16px;
+	padding: 14px 14px 20px;
 }
+
 .wms-card {
 	padding: 16px;
 	margin-bottom: 12px;
-	background-color: #ffffff;
-	border: 1px solid #9bb3a3;
-	border-radius: 12px;
+	background-color: $surface;
+	border: 1px solid $border-soft;
+	border-radius: 16px;
+	box-shadow: 0 4px 14px rgba(16, 36, 27, 0.05);
 }
+
 .wms-row {
 	flex-direction: row;
 	align-items: center;
 }
+
 .wms-between {
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 }
+
 .wms-title {
-	font-size: 20px;
-	line-height: 28px;
-	font-weight: 700;
-	color: #17212b;
-}
-.wms-text {
-	font-size: 16px;
-	line-height: 25px;
-	color: #17212b;
-}
-.wms-muted {
-	font-size: 14px;
-	line-height: 22px;
-	color: #526170;
-}
-.wms-label {
-	font-size: 14px;
-	line-height: 22px;
-	color: #526170;
-}
-.wms-value {
 	font-size: 18px;
-	line-height: 27px;
-	font-weight: 600;
-	color: #17212b;
+	line-height: 26px;
+	font-weight: 700;
+	color: $ink;
 }
-.wms-error {
-	font-size: 15px;
+
+.wms-card-title {
+	font-size: 17px;
 	line-height: 24px;
-	color: #b42318;
+	font-weight: 700;
+	color: $ink;
 }
+
+.wms-text {
+	font-size: 15px;
+	line-height: 23px;
+	color: $ink;
+}
+
+.wms-muted {
+	font-size: 13px;
+	line-height: 20px;
+	color: $ink-muted;
+}
+
+.wms-label {
+	font-size: 13px;
+	line-height: 20px;
+	color: $ink-muted;
+}
+
+.wms-value {
+	font-size: 17px;
+	line-height: 25px;
+	font-weight: 700;
+	color: $ink;
+}
+
+.wms-money {
+	font-size: 19px;
+	line-height: 26px;
+	font-weight: 700;
+	color: $accent-warm-text;
+}
+
+.wms-money-lg {
+	font-size: 22px;
+	line-height: 30px;
+	font-weight: 700;
+	color: $accent-warm-text;
+}
+
+.wms-error {
+	font-size: 14px;
+	line-height: 22px;
+	color: $danger;
+}
+
 .wms-primary {
 	color: $primary;
 }
+
 .wms-section {
-	margin-bottom: 16px;
+	margin-bottom: 12px;
 }
-.wms-empty {
-	padding: 32px 20px;
+
+.wms-section-head {
+	flex-direction: row;
 	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+	padding: 0 2px;
 }
+
+.wms-empty {
+	padding: 36px 20px;
+	align-items: center;
+	justify-content: center;
+}
+
+.wms-empty-card {
+	padding: 32px 20px;
+	margin-bottom: 12px;
+	background-color: $surface;
+	border: 1px solid $border-soft;
+	border-radius: 16px;
+	align-items: center;
+	justify-content: center;
+}
+
+.wms-error-card {
+	padding: 16px;
+	margin-bottom: 12px;
+	background-color: #fff5f5;
+	border: 1px solid #fecaca;
+	border-radius: 16px;
+}
+
 .wms-actions {
 	flex-direction: row;
 	align-items: center;
 	flex-wrap: wrap;
 	margin-top: 12px;
 }
-.wms-large .wms-text {
-	font-size: 19px;
-	line-height: 29px;
-}
-.wms-large .wms-muted {
-	font-size: 17px;
-	line-height: 26px;
-}
-.wms-large .wms-label {
-	font-size: 17px;
-	line-height: 26px;
-}
-.wms-large .wms-value {
-	font-size: 21px;
-	line-height: 31px;
-}
-.wms-large .wms-title {
-	font-size: 23px;
-	line-height: 33px;
-}
 
 .wms-pagination {
 	align-items: center;
-	padding: 16px 0 24px;
-}
-.wms-pagination .wms-muted {
-	margin-bottom: 12px;
+	padding: 14px 0 22px;
 }
 
-/* B 方案：记录身份使用深绿标题栏，内容保持浅底。 */
+.wms-pagination .wms-muted {
+	margin-bottom: 10px;
+}
+
+/* 方案二标志：左侧 5px 渐变语义色脊卡片，替代厚重深色顶栏 */
 .wms-record {
 	padding: 0;
 	overflow: hidden;
+	flex-direction: row;
+	align-items: stretch;
 }
-.wms-record-header {
-	padding: 12px 16px;
-	background-color: $primary;
+
+.wms-record-pressed {
+	background-color: #f4fbf8;
 }
-.wms-record-heading {
+
+.wms-spine {
+	width: 5px;
+	flex-shrink: 0;
+	background-image: linear-gradient(180deg, #00a86b, #34d399);
+}
+
+.wms-spine-success {
+	background-image: linear-gradient(180deg, #00a86b, #34d399);
+}
+
+.wms-spine-info {
+	background-image: linear-gradient(180deg, #0284c7, #38bdf8);
+}
+
+.wms-spine-warn {
+	background-image: linear-gradient(180deg, #f97316, #fb923c);
+}
+
+.wms-spine-danger {
+	background-image: linear-gradient(180deg, #ef4444, #fb7185);
+}
+
+.wms-spine-muted {
+	background-image: linear-gradient(180deg, #94a3b8, #cbd5e1);
+}
+
+.wms-record-main {
+	flex: 1;
+	min-width: 0;
+	padding: 14px 14px 14px 13px;
+}
+
+.wms-record-top {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+
+.wms-record-title {
+	flex: 1;
+	min-width: 0;
+	font-size: 16px;
+	line-height: 24px;
+	font-weight: 700;
+	color: $ink;
+}
+
+.wms-record-subtitle {
+	font-size: 13px;
+	line-height: 20px;
+	color: $ink-muted;
+	margin-top: 2px;
+}
+
+/* 语义状态胶囊 */
+.wms-badge {
+	padding: 4px 10px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	margin-left: 8px;
+	flex-shrink: 0;
+	color: #047857;
+	background-color: #dcfce7;
+}
+
+.wms-badge-success {
+	color: #047857;
+	background-color: #dcfce7;
+}
+
+.wms-badge-info {
+	color: #0369a1;
+	background-color: #e0f2fe;
+}
+
+.wms-badge-warn {
+	color: #c2410c;
+	background-color: #ffedd5;
+}
+
+.wms-badge-danger {
+	color: #dc2626;
+	background-color: #fee2e2;
+}
+
+.wms-badge-muted {
+	color: #475569;
+	background-color: #f1f5f9;
+}
+
+/* 柔和属性小标签 */
+.wms-tag {
+	padding: 3px 8px;
+	border-radius: 6px;
+	font-size: 12px;
+	line-height: 18px;
+	color: $ink-secondary;
+	background-color: #edf7f2;
+	margin-right: 6px;
+	margin-bottom: 4px;
+}
+
+.wms-tag-primary {
+	color: #047857;
+	background-color: #e2f7ee;
+	font-weight: 600;
+}
+
+.wms-tag-warm {
+	color: #c2410c;
+	background-color: #ffedd5;
+	font-weight: 600;
+}
+
+/* 柔和薄荷底数据汇总带 */
+.wms-record-meta {
+	padding: 10px 12px;
+	background-image: linear-gradient(90deg, #f4fbf8, #edf7f2);
+	border: 1px solid #d9efe4;
+	border-radius: 12px;
+	margin-top: 10px;
+}
+
+/* 三列紧凑数据条（数量/单价/小计等） */
+.wms-tri-strip {
 	flex-direction: row;
 	align-items: center;
-	flex-wrap: wrap;
+	background-color: #f2f9f5;
+	border: 1px solid #dceddf;
+	border-radius: 12px;
+	padding: 10px 8px;
+	margin-top: 10px;
 }
-.wms-record-title {
+
+.wms-tri-cell {
+	flex: 1;
 	min-width: 0;
-	font-size: 20px;
-	line-height: 28px;
+	align-items: center;
+	padding: 0 4px;
+}
+
+.wms-tri-label {
+	font-size: 12px;
+	line-height: 18px;
+	color: $ink-muted;
+}
+
+.wms-tri-value {
+	font-size: 14px;
+	line-height: 21px;
+	font-weight: 700;
+	color: $ink;
+	margin-top: 2px;
+}
+
+.wms-tri-accent {
+	font-size: 14px;
+	line-height: 21px;
+	font-weight: 700;
+	color: $accent-warm-text;
+	margin-top: 2px;
+}
+
+/* KPI 渐变指标卡行 */
+.wms-kpi-row {
+	flex-direction: row;
+	align-items: stretch;
+	margin-bottom: 12px;
+}
+
+.wms-kpi-card {
+	flex: 1;
+	min-width: 0;
+	padding: 11px 10px;
+	border-radius: 14px;
+	border: 1px solid $border-soft;
+	box-shadow: 0 3px 10px rgba(16, 36, 27, 0.05);
+}
+
+.wms-kpi-gap {
+	margin-left: 8px;
+}
+
+.wms-kpi-warn {
+	background-image: linear-gradient(155deg, #fffdf5, #fef3c7);
+	border-color: #fcd34d;
+}
+
+.wms-kpi-danger {
+	background-image: linear-gradient(155deg, #fff5f5, #fee2e2);
+	border-color: #fca5a5;
+}
+
+.wms-kpi-success {
+	background-image: linear-gradient(155deg, #f2fdf8, #d1fae5);
+	border-color: #6ee7b7;
+}
+
+.wms-kpi-info {
+	background-image: linear-gradient(155deg, #f4faff, #dbeafe);
+	border-color: #93c5fd;
+}
+
+.wms-kpi-label {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: $ink-muted;
+}
+
+.wms-kpi-label-warn {
+	color: #b45309;
+}
+
+.wms-kpi-label-danger {
+	color: #dc2626;
+}
+
+.wms-kpi-label-success {
+	color: #047857;
+}
+
+.wms-kpi-label-info {
+	color: #0369a1;
+}
+
+.wms-kpi-value {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 700;
+	margin-top: 4px;
+	color: $ink;
+}
+
+.wms-kpi-value-warn {
+	color: #92400e;
+}
+
+.wms-kpi-value-danger {
+	color: #991b1b;
+}
+
+.wms-kpi-value-success {
+	color: #065f46;
+}
+
+.wms-kpi-value-info {
+	color: #0c4a6e;
+}
+
+/* 轻量信息提示条 */
+.wms-info-strip {
+	flex-direction: row;
+	align-items: center;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+	background-color: $surface;
+	border: 1px solid $border-soft;
+	border-radius: 12px;
+}
+
+.wms-info-strip-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 19px;
+	color: $ink-muted;
+	margin-left: 8px;
+}
+
+/* 渐变主操作按钮容器 */
+.wms-primary-btn {
+	min-height: 44px;
+	padding: 10px 16px;
+	border-radius: 12px;
+	align-items: center;
+	justify-content: center;
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+	box-shadow: 0 4px 12px rgba(0, 168, 107, 0.28);
+}
+
+.wms-primary-btn-text {
+	font-size: 15px;
+	line-height: 22px;
 	font-weight: 700;
 	color: #ffffff;
 }
-.wms-record-heading .wms-record-title {
-	flex: 1;
+
+.wms-divider {
+	height: 1px;
+	background-color: #e4f0ea;
+	margin-top: 10px;
+	margin-bottom: 10px;
 }
-.wms-record-caption {
+
+/* 底部链接引导行 */
+.wms-card-footer-link {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
+}
+
+.wms-link-text {
 	font-size: 14px;
-	line-height: 22px;
-	color: #dcfce7;
+	line-height: 20px;
+	font-weight: 700;
+	color: $primary;
 }
-.wms-record-body {
-	padding: 16px;
+
+/* 大字模式（wms-large）全量适配 */
+.wms-large .wms-title {
+	font-size: 21px;
+	line-height: 30px;
 }
-.wms-record-meta {
-	padding: 12px;
-	background-color: #e7f0e9;
-	border-radius: 8px;
-}
-.wms-record-badge {
-	font-size: 14px;
-	line-height: 22px;
-	color: #14532d;
-	background-color: #dcfce7;
-	padding: 4px 8px;
-	border-radius: 6px;
-	margin-left: 8px;
+.wms-large .wms-card-title {
+	font-size: 20px;
+	line-height: 28px;
 }
 .wms-large .wms-record-title {
-	font-size: 23px;
-	line-height: 33px;
+	font-size: 19px;
+	line-height: 28px;
 }
-.wms-large .wms-record-caption {
+.wms-large .wms-record-subtitle {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .wms-text {
+	font-size: 18px;
+	line-height: 27px;
+}
+.wms-large .wms-muted {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .wms-label {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .wms-value {
+	font-size: 20px;
+	line-height: 29px;
+}
+.wms-large .wms-money {
+	font-size: 22px;
+	line-height: 30px;
+}
+.wms-large .wms-money-lg {
+	font-size: 25px;
+	line-height: 34px;
+}
+.wms-large .wms-badge {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .wms-tag {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .wms-tri-label {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .wms-tri-value,
+.wms-large .wms-tri-accent {
 	font-size: 17px;
+	line-height: 25px;
+}
+.wms-large .wms-kpi-label {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .wms-kpi-value {
+	font-size: 18px;
 	line-height: 26px;
 }
+.wms-large .wms-info-strip-text {
+	font-size: 15px;
+	line-height: 23px;
+}
+.wms-large .wms-link-text {
+	font-size: 17px;
+	line-height: 24px;
+}
+
 /* #ifdef H5 */
 .wms-record-title,
-.wms-record-caption {
+.wms-record-subtitle,
+.wms-card-title {
 	overflow-wrap: anywhere;
 }
 /* #endif */

@@ -1,14 +1,16 @@
 <template>
 	<WmsPage
 		:title="title"
+		:subtitle="customerName"
+		:badge="total > 0 ? total + ' 笔' : ''"
+		:docked-header="allowed"
 		:required-permission="'finance:' + kind + ':list'"
 		:refresher-enabled="allowed"
 		:refresher-triggered="refreshing"
 		@refresherrefresh="refresh"
 	>
 		<template #header>
-			<view v-if="allowed" class="document-header">
-				<text class="wms-muted document-meta">{{ customerName }} · 共 {{ total }} 条</text>
+			<view v-if="allowed" class="document-dock">
 				<view class="document-search-row">
 					<view class="document-search-input">
 						<cl-input
@@ -21,95 +23,159 @@
 							@clear="search"
 						/>
 					</view>
-					<cl-button size="large" @tap="search">搜索</cl-button>
+					<view class="document-search-btn">
+						<cl-button fluid @tap="search">搜索</cl-button>
+					</view>
 				</view>
 				<view class="document-status-row">
-					<view v-for="option in statusOptions" :key="option.code" class="document-status-item">
-						<cl-button
-							:type="status == option.code ? 'primary' : 'light'"
-							:border="status != option.code"
-							@tap="selectStatus(option.code)"
-							>{{ option.label }}</cl-button
+					<view
+						v-for="option in statusOptions"
+						:key="option.code"
+						class="document-pill"
+						:class="{ 'document-pill-active': status == option.code }"
+						@tap="selectStatus(option.code)"
+					>
+						<text
+							class="document-pill-text"
+							:class="{ 'document-pill-text-active': status == option.code }"
+							>{{ option.label }}</text
 						>
 					</view>
 				</view>
 			</view>
 		</template>
+
 		<view class="wms-content">
-			<view v-if="!allowed" class="wms-empty">
+			<view v-if="!allowed" class="wms-empty-card">
 				<text class="wms-title">暂无访问权限</text>
-				<text class="wms-muted">请联系管理员开通{{ title }}查询权限。</text>
+				<text class="wms-muted" style="margin-top: 6px"
+					>请联系管理员开通{{ title }}查询权限。</text
+				>
 			</view>
 			<template v-else>
-				<view class="wms-card">
-					<text class="wms-muted">{{
+				<template v-if="!loading && error == ''">
+					<view v-if="kind == 'acceptance'" class="wms-kpi-row">
+						<view class="wms-kpi-card wms-kpi-warn">
+							<text class="wms-kpi-label wms-kpi-label-warn">待兑付</text>
+							<text class="wms-kpi-value wms-kpi-value-warn"
+								>¥{{ money(summary.pending_amount) }}</text
+							>
+						</view>
+						<view class="wms-kpi-card wms-kpi-danger wms-kpi-gap">
+							<text class="wms-kpi-label wms-kpi-label-danger">已逾期</text>
+							<text class="wms-kpi-value wms-kpi-value-danger"
+								>¥{{ money(summary.overdue_amount) }}</text
+							>
+						</view>
+						<view class="wms-kpi-card wms-kpi-success wms-kpi-gap">
+							<text class="wms-kpi-label wms-kpi-label-success">已到账</text>
+							<text class="wms-kpi-value wms-kpi-value-success"
+								>¥{{ money(summary.redeemed_amount) }}</text
+							>
+						</view>
+					</view>
+					<view v-else class="wms-kpi-row">
+						<view class="wms-kpi-card wms-kpi-success">
+							<text class="wms-kpi-label wms-kpi-label-success">有效开票</text>
+							<text class="wms-kpi-value wms-kpi-value-success"
+								>¥{{ money(summary.total_amount) }}</text
+							>
+						</view>
+						<view class="wms-kpi-card wms-kpi-info wms-kpi-gap">
+							<text class="wms-kpi-label wms-kpi-label-info">税额合计</text>
+							<text class="wms-kpi-value wms-kpi-value-info"
+								>¥{{ money(summary.tax_amount) }}</text
+							>
+						</view>
+					</view>
+					<view v-if="summary.voided_amount > 0" class="wms-info-strip">
+						<cl-icon name="error-warning-line" :size="16" color="#536c61" />
+						<text class="wms-info-strip-text"
+							>当前筛选作废金额 ¥{{ money(summary.voided_amount) }}</text
+						>
+					</view>
+				</template>
+
+				<view class="wms-info-strip">
+					<cl-icon name="information-line" :size="17" color="#00a86b" />
+					<text class="wms-info-strip-text">{{
 						kind == "acceptance"
-							? "收票不影响应收，确认实际到账后才计入回款。"
-							: "开票与作废不改变客户应收。"
+							? "收票不影响应收，确认到账后计入回款；登记与修改请使用桌面端或 Web。"
+							: "开票与作废不改变客户应收；登记与作废请使用桌面端或 Web。"
 					}}</text>
-					<text class="wms-muted"
-						>App 支持查询及附件查看；登记、修改、到账与作废请使用 Windows 客户端或 Web。</text
-					>
-					<template v-if="!loading && error == ''">
-						<text v-if="kind == 'acceptance'" class="wms-text"
-							>待兑付 ￥{{ money(summary.pending_amount) }} · 逾期 ￥{{
-								money(summary.overdue_amount)
-							}}
-							· 已到账 ￥{{ money(summary.redeemed_amount) }}</text
-						>
-						<text v-else class="wms-text"
-							>有效开票 ￥{{ money(summary.total_amount) }} · 税额 ￥{{
-								money(summary.tax_amount)
-							}}</text
-						>
-						<text class="wms-muted"
-							>当前筛选作废金额 ￥{{ money(summary.voided_amount) }}</text
-						>
-					</template>
 				</view>
+
 				<view
 					v-for="item in items"
 					:key="item.id"
 					class="wms-card wms-record"
+					hover-class="wms-record-pressed"
 					@tap="openDetail(item.id)"
 				>
-					<view class="wms-record-header wms-record-heading">
-						<text class="wms-record-title">{{ item.customer_name }}</text>
-						<text class="wms-record-badge">{{ statusLabel(item) }}</text>
-					</view>
-					<view class="wms-record-body">
-						<text class="wms-text" selectable>{{
+					<view class="wms-spine" :class="'wms-spine-' + itemTone(item)" />
+					<view class="wms-record-main">
+						<view class="wms-record-top">
+							<text class="wms-record-title">{{ item.customer_name }}</text>
+							<text class="wms-badge" :class="'wms-badge-' + itemTone(item)">{{
+								statusLabel(item)
+							}}</text>
+						</view>
+						<text class="wms-record-subtitle" selectable>{{
 							kind == "acceptance" ? item.bill_number : item.invoice_number
 						}}</text>
-						<text class="wms-value"
-							>￥{{ money(kind == "acceptance" ? item.amount : item.total_amount) }}</text
-						>
-						<text class="wms-muted"
-							>{{ kind == "acceptance" ? "收票" : "开票" }}：{{
-								date(kind == "acceptance" ? item.received_date : item.invoice_date)
-							}}</text
-						>
-						<text v-if="kind == 'acceptance'" class="wms-muted"
-							>到期：{{ date(item.due_date) }}</text
-						>
-						<view class="document-card-action">
-							<cl-button type="light" border @tap.stop="openDetail(item.id)"
-								>查看详情及附件</cl-button
-							>
+						<view class="wms-between wms-record-meta">
+							<view style="flex: 1; min-width: 0; padding-right: 8px">
+								<text class="wms-muted"
+									>{{ kind == "acceptance" ? "收票" : "开票" }}：{{
+										date(
+											kind == "acceptance"
+												? item.received_date
+												: item.invoice_date
+										)
+									}}</text
+								>
+								<text
+									v-if="kind == 'acceptance'"
+									:class="
+										itemTone(item) == 'danger'
+											? 'doc-due-danger'
+											: 'wms-muted'
+									"
+									>到期：{{ date(item.due_date) }}</text
+								>
+							</view>
+							<view class="doc-amount-col">
+								<text class="wms-money"
+									>¥ {{
+										money(kind == "acceptance" ? item.amount : item.total_amount)
+									}}</text
+								>
+							</view>
+						</view>
+						<view class="wms-card-footer-link">
+							<text class="wms-muted">查看完整台账与附件凭证</text>
+							<text class="wms-link-text">详情及附件 ›</text>
 						</view>
 					</view>
 				</view>
-				<view v-if="error != ''" class="wms-card">
+
+				<view v-if="error != ''" class="wms-error-card">
 					<text class="wms-error">{{ error }}</text>
-					<cl-button type="light" @tap="retry">重试</cl-button>
+					<view style="margin-top: 12px">
+						<cl-button type="light" @tap="retry">重试</cl-button>
+					</view>
 				</view>
-				<view v-if="loading" class="wms-empty">
-					<text class="wms-muted">正在查询台账…</text>
+				<view v-if="loading" class="wms-empty-card">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 10px">正在查询台账…</text>
 				</view>
-				<view v-else-if="items.length == 0 && error == ''" class="wms-empty">
-					<text class="wms-title">暂无符合条件的记录</text>
-					<text class="wms-muted"
-						>可调整{{ kind == "acceptance" ? "票据号码" : "发票号码" }}或状态筛选。</text
+				<view v-else-if="items.length == 0 && error == ''" class="wms-empty-card">
+					<cl-icon name="file-list-3-line" :size="34" color="#7e968b" />
+					<text class="wms-title" style="margin-top: 10px">暂无符合条件的记录</text>
+					<text class="wms-muted" style="margin-top: 6px"
+						>可调整{{
+							kind == "acceptance" ? "票据号码" : "发票号码"
+						}}或状态筛选。</text
 					>
 				</view>
 				<view v-if="total > 0" class="wms-pagination">
@@ -183,6 +249,13 @@ function date(value: number): string {
 }
 function statusLabel(item: CustomerDocument): string {
 	return documentStatus(item.status, item.due_date ?? 0);
+}
+function itemTone(item: CustomerDocument): string {
+	const label = statusLabel(item);
+	if (label.includes("逾期")) return "danger";
+	if (label == "待兑付") return "warn";
+	if (label == "已到账" || label == "有效") return "success";
+	return "muted";
 }
 async function load(page: number) {
 	if (disposed || !allowed.value) {
@@ -285,11 +358,8 @@ onUnload(() => {
 });
 </script>
 <style scoped lang="scss">
-.document-header {
-	padding: 10px 16px 6px;
-}
-.document-meta {
-	margin-bottom: 8px;
+.document-dock {
+	flex-direction: column;
 }
 .document-search-row {
 	flex-direction: row;
@@ -300,17 +370,44 @@ onUnload(() => {
 	min-width: 0;
 	margin-right: 8px;
 }
+.document-search-btn {
+	width: 68px;
+	flex-shrink: 0;
+}
 .document-status-row {
 	flex-direction: row;
 	align-items: center;
 	flex-wrap: wrap;
 	margin-top: 10px;
 }
-.document-status-item {
+.document-pill {
+	padding: 5px 14px;
+	border-radius: 999px;
+	background-color: #edf7f2;
 	margin-right: 8px;
-	margin-bottom: 6px;
+	margin-bottom: 4px;
 }
-.document-card-action {
-	margin-top: 10px;
+.document-pill-active {
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+}
+.document-pill-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #374f44;
+}
+.document-pill-text-active {
+	color: #ffffff;
+	font-weight: 700;
+}
+.doc-due-danger {
+	font-size: 13px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #dc2626;
+}
+.doc-amount-col {
+	align-items: flex-end;
+	flex-shrink: 0;
 }
 </style>

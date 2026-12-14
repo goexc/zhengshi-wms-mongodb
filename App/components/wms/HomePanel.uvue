@@ -1,0 +1,413 @@
+<template>
+	<WmsPage
+		title="工作台"
+		active="/pages/index/home"
+		:embedded="embedded"
+		:back="false"
+		:hero-banner="true"
+		:badge="badgeText"
+	>
+		<template #hero>
+			<view class="home-hero">
+				<view class="home-hero-copy">
+					<text class="home-hero-eyebrow">双喜 WMS · 今日在线</text>
+					<text class="home-hero-name"
+						>你好，{{ user.info.value?.name ?? "同事" }}</text
+					>
+					<text class="home-hero-dept">{{
+						user.info.value?.department_name ?? "仓储工作空间"
+					}}</text>
+				</view>
+				<view class="home-hero-emblem">
+					<cl-icon name="box-3-line" :size="26" color="#ffffff" />
+				</view>
+			</view>
+		</template>
+
+		<view class="wms-content home-content">
+			<view v-if="user.permissionError.value != ''" class="wms-error-card">
+				<text class="wms-error">{{ user.permissionError.value }}</text>
+				<view style="margin-top: 12px">
+					<cl-button @tap="retry">重试权限加载</cl-button>
+				</view>
+			</view>
+			<view v-else-if="!user.permissionsReady.value" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在加载你的业务权限…</text>
+			</view>
+			<view v-else-if="items.length == 0" class="wms-empty-card">
+				<text class="wms-title">尚未分配业务权限</text>
+				<text class="wms-muted" style="margin-top: 8px"
+					>请联系管理员分配权限后重新加载。</text
+				>
+				<view style="margin-top: 16px">
+					<cl-button @tap="retry">重新加载</cl-button>
+				</view>
+			</view>
+			<template v-else>
+				<view v-if="coreItems.length > 0" class="home-core-row">
+					<view
+						v-for="(item, index) in coreItems"
+						:key="item.path"
+						class="home-core-card"
+						:class="[
+							item.tone == 'warm' ? 'home-core-warm' : 'home-core-emerald',
+							index > 0 ? 'home-core-gap' : ''
+						]"
+						hover-class="home-card-pressed"
+						@tap="open(item.path)"
+					>
+						<view class="wms-between home-core-top">
+							<view
+								class="home-core-icon"
+								:class="
+									item.tone == 'warm'
+										? 'home-icon-warm'
+										: 'home-icon-emerald'
+								"
+							>
+								<cl-icon :name="item.icon" :size="22" color="#ffffff" />
+							</view>
+							<text
+								class="home-core-pill"
+								:class="
+									item.tone == 'warm'
+										? 'home-pill-warm'
+										: 'home-pill-emerald'
+								"
+								>{{ item.tag }}</text
+							>
+						</view>
+						<text class="wms-card-title home-core-title">{{ item.title }}</text>
+						<text class="wms-muted home-core-desc">{{ item.desc }}</text>
+					</view>
+				</view>
+
+				<view v-if="toolItems.length > 0" class="wms-card home-deck">
+					<view class="wms-between home-deck-head">
+						<text class="wms-card-title">全部业务功能</text>
+						<text class="wms-muted">按权限展示</text>
+					</view>
+					<view class="home-grid">
+						<view
+							v-for="item in toolItems"
+							:key="item.path"
+							class="home-grid-cell"
+							hover-class="home-grid-pressed"
+							@tap="open(item.path)"
+						>
+							<view class="home-grid-icon" :class="'home-icon-' + item.tone">
+								<cl-icon :name="item.icon" :size="22" color="#ffffff" />
+							</view>
+							<text class="home-grid-label">{{ item.title }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="wms-info-strip">
+					<cl-icon name="information-line" :size="18" color="#00a86b" />
+					<text class="wms-info-strip-text"
+						>数据以业务系统当前查询结果为准；单据明细保留开单时的名称、规格与价格。</text
+					>
+				</view>
+			</template>
+		</view>
+	</WmsPage>
+</template>
+<script setup lang="ts">
+import { computed } from "vue";
+import { router, useStore } from "@/.cool";
+import WmsPage from "@/components/wms/Page.uvue";
+
+defineOptions({ styleIsolation: "app" });
+const props = defineProps({
+	embedded: { type: Boolean, default: true }
+});
+const emit = defineEmits(["select-tab"]);
+const { user } = useStore();
+
+type Entry = {
+	feature: string;
+	path: string;
+	title: string;
+	desc: string;
+	tag: string;
+	icon: string;
+	tone: string;
+	core: boolean;
+};
+const all: Entry[] = [
+	{
+		feature: "outbound",
+		path: "/pages/outbound/order",
+		title: "出库单",
+		desc: "查单据 · 看明细",
+		tag: "高频",
+		icon: "truck-line",
+		tone: "emerald",
+		core: true
+	},
+	{
+		feature: "material",
+		path: "/pages/material/index",
+		title: "物料查询",
+		desc: "型号 · 图纸 · 报价",
+		tag: "图纸价",
+		icon: "box-3-line",
+		tone: "warm",
+		core: true
+	},
+	{
+		feature: "outbound",
+		path: "/pages/outbound/report",
+		title: "出库报表",
+		desc: "签收汇总",
+		tag: "",
+		icon: "bar-chart-box-line",
+		tone: "sky",
+		core: false
+	},
+	{
+		feature: "acceptance",
+		path: "/pages/business/customer-documents?kind=acceptance",
+		title: "客户承兑",
+		desc: "兑付台账",
+		tag: "",
+		icon: "bank-card-line",
+		tone: "warm",
+		core: false
+	},
+	{
+		feature: "invoice",
+		path: "/pages/business/customer-documents?kind=invoice",
+		title: "销售开票",
+		desc: "发票记录",
+		tag: "",
+		icon: "file-list-3-line",
+		tone: "coral",
+		core: false
+	},
+	{
+		feature: "customer",
+		path: "/pages/business/customer",
+		title: "客户",
+		desc: "客户资料",
+		tag: "",
+		icon: "team-line",
+		tone: "emerald",
+		core: false
+	},
+	{
+		feature: "supplier",
+		path: "/pages/business/supplier",
+		title: "供应商",
+		desc: "往来单位",
+		tag: "",
+		icon: "building-line",
+		tone: "teal",
+		core: false
+	},
+	{
+		feature: "plan",
+		path: "/pages/plan/index",
+		title: "计划任务",
+		desc: "进度追踪",
+		tag: "",
+		icon: "calendar-check-line",
+		tone: "violet",
+		core: false
+	}
+];
+const items = computed((): Entry[] =>
+	all.filter((item: Entry): boolean => user.canAccess(item.feature))
+);
+const coreItems = computed((): Entry[] =>
+	items.value.filter((item: Entry): boolean => item.core)
+);
+const toolItems = computed((): Entry[] =>
+	items.value.filter((item: Entry): boolean => !item.core)
+);
+const badgeText = computed((): string =>
+	items.value.length > 0 ? `${items.value.length} 项可用` : "双喜 WMS"
+);
+function open(path: string) {
+	if (
+		props.embedded &&
+		(path == "/pages/outbound/order" || path == "/pages/material/index")
+	) {
+		emit("select-tab", path);
+		return;
+	}
+	router.to(path);
+}
+function retry() {
+	user.get();
+}
+</script>
+<style scoped>
+.home-hero {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 16px 14px;
+}
+.home-hero-copy {
+	flex: 1;
+	min-width: 0;
+	padding-right: 12px;
+}
+.home-hero-eyebrow {
+	font-size: 12px;
+	line-height: 18px;
+	color: #d1fae5;
+}
+.home-hero-name {
+	font-size: 24px;
+	line-height: 32px;
+	font-weight: 700;
+	color: #ffffff;
+	margin-top: 4px;
+}
+.home-hero-dept {
+	font-size: 14px;
+	line-height: 20px;
+	color: #ecfdf5;
+	margin-top: 2px;
+}
+.home-hero-emblem {
+	width: 48px;
+	height: 48px;
+	border-radius: 16px;
+	background-color: rgba(255, 255, 255, 0.2);
+	border: 1px solid rgba(255, 255, 255, 0.34);
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+.home-content {
+	padding-top: 14px;
+}
+.home-core-row {
+	flex-direction: row;
+	align-items: stretch;
+	margin-bottom: 12px;
+}
+.home-core-card {
+	flex: 1;
+	min-width: 0;
+	padding: 15px 14px;
+	border-radius: 18px;
+	border-width: 1px;
+	border-style: solid;
+	box-shadow: 0 6px 16px rgba(16, 36, 27, 0.06);
+}
+.home-core-gap {
+	margin-left: 10px;
+}
+.home-core-emerald {
+	background-image: linear-gradient(155deg, #ffffff, #e8fbf3);
+	border-color: #b4e8d2;
+}
+.home-core-warm {
+	background-image: linear-gradient(155deg, #ffffff, #fff4eb);
+	border-color: #fed4b0;
+}
+.home-card-pressed {
+	opacity: 0.9;
+}
+.home-core-top {
+	margin-bottom: 12px;
+}
+.home-core-icon {
+	width: 44px;
+	height: 44px;
+	border-radius: 14px;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 4px 10px rgba(16, 36, 27, 0.14);
+}
+.home-core-pill {
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+}
+.home-pill-emerald {
+	background-color: #dcfce7;
+	color: #047857;
+}
+.home-pill-warm {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.home-core-title {
+	margin-bottom: 3px;
+}
+.home-core-desc {
+	font-size: 13px;
+	line-height: 19px;
+}
+.home-deck {
+	padding: 16px 12px 8px;
+}
+.home-deck-head {
+	padding: 0 4px 12px;
+}
+.home-grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+}
+.home-grid-cell {
+	width: 33.33%;
+	align-items: center;
+	justify-content: center;
+	padding: 10px 4px 14px;
+	border-radius: 14px;
+}
+.home-grid-pressed {
+	background-color: #f0faf5;
+}
+.home-grid-icon {
+	width: 46px;
+	height: 46px;
+	border-radius: 16px;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 8px;
+	box-shadow: 0 4px 10px rgba(16, 36, 27, 0.12);
+}
+.home-grid-label {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 600;
+	color: #10241b;
+	text-align: center;
+}
+.home-icon-emerald {
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+}
+.home-icon-warm {
+	background-image: linear-gradient(135deg, #f97316, #fb923c);
+}
+.home-icon-sky {
+	background-image: linear-gradient(135deg, #0284c7, #38bdf8);
+}
+.home-icon-coral {
+	background-image: linear-gradient(135deg, #dc2626, #f87171);
+}
+.home-icon-teal {
+	background-image: linear-gradient(135deg, #0d9488, #2dd4bf);
+}
+.home-icon-violet {
+	background-image: linear-gradient(135deg, #7c3aed, #a78bfa);
+}
+.wms-large .home-hero-name {
+	font-size: 27px;
+	line-height: 36px;
+}
+.wms-large .home-grid-label {
+	font-size: 16px;
+	line-height: 24px;
+}
+</style>

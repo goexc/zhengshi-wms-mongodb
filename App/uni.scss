@@ -15,43 +15,43 @@
 /* 颜色变量 */
 
 /* 行为相关颜色 */
-$uni-color-primary: #166534;
-$uni-color-success: #16a34a;
-$uni-color-warning: #d97706;
+$uni-color-primary: #00a86b;
+$uni-color-success: #00a86b;
+$uni-color-warning: #ff7a2f;
 $uni-color-error: #dc2626;
 
 /* 文字基本颜色 */
-$uni-text-color:#0f172a;//基本色
-$uni-text-color-inverse:#fff;//反色
-$uni-text-color-grey:#64748b;//辅助灰色，如加载更多的提示信息
-$uni-text-color-placeholder: #94a3b8;
-$uni-text-color-disable:#cbd5e1;
+$uni-text-color: #10241b; //基本色
+$uni-text-color-inverse: #fff; //反色
+$uni-text-color-grey: #536c61; //辅助灰色，如加载更多的提示信息
+$uni-text-color-placeholder: #7e968b;
+$uni-text-color-disable: #cbd5e1;
 
 /* 背景颜色 */
-$uni-bg-color:#ffffff;
-$uni-bg-color-grey:#dfe8e1;
-$uni-bg-color-hover:#f1f5f9;//点击状态颜色
-$uni-bg-color-mask:rgba(0, 0, 0, 0.4);//遮罩颜色
+$uni-bg-color: #ffffff;
+$uni-bg-color-grey: #eaf5f0;
+$uni-bg-color-hover: #e2f7ee; //点击状态颜色
+$uni-bg-color-mask: rgba(16, 36, 27, 0.45); //遮罩颜色
 
 /* 边框颜色 */
-$uni-border-color:#9bb3a3;
+$uni-border-color: #d5eae0;
 
 /* 尺寸变量 */
 
 /* 文字尺寸 */
-$uni-font-size-sm:12px;
-$uni-font-size-base:14px;
-$uni-font-size-lg:16px;
+$uni-font-size-sm: 12px;
+$uni-font-size-base: 14px;
+$uni-font-size-lg: 16px;
 
 /* 图片尺寸 */
-$uni-img-size-sm:20px;
-$uni-img-size-base:26px;
-$uni-img-size-lg:40px;
+$uni-img-size-sm: 20px;
+$uni-img-size-base: 26px;
+$uni-img-size-lg: 40px;
 
 /* Border Radius */
 $uni-border-radius-sm: 6px;
-$uni-border-radius-base: 10px;
-$uni-border-radius-lg: 12px;
+$uni-border-radius-base: 12px;
+$uni-border-radius-lg: 16px;
 $uni-border-radius-circle: 50%;
 
 /* 水平间距 */
@@ -68,9 +68,9 @@ $uni-spacing-col-lg: 16px;
 $uni-opacity-disabled: 0.3; // 组件禁用态的透明度
 
 /* 文章场景相关 */
-$uni-color-title: #2C405A; // 文章标题颜色
-$uni-font-size-title:20px;
-$uni-color-subtitle: #555555; // 二级标题颜色
-$uni-font-size-subtitle:26px;
-$uni-color-paragraph: #3F536E; // 文章段落颜色
-$uni-font-size-paragraph:15px;
+$uni-color-title: #10241b; // 文章标题颜色
+$uni-font-size-title: 20px;
+$uni-color-subtitle: #374f44; // 二级标题颜色
+$uni-font-size-subtitle: 26px;
+$uni-color-paragraph: #374f44; // 文章段落颜色
+$uni-font-size-paragraph: 15px;

@@ -41,7 +41,10 @@ function component(path, platform, props, dependencies = {}) {
 		},
 		...dependencies
 	});
-	vm.runInContext(source + "\nthis.subject = { refresh, reachBottom };", context);
+	vm.runInContext(
+		source + '\nthis.subject = { refresh, reachBottom, openTab: typeof openTab === "function" ? openTab : undefined };',
+		context
+	);
 	return { ...context.subject, events, hooks, stop: () => stops.forEach((stop) => stop()) };
 }
 
@@ -98,7 +101,41 @@ test("shared page only forwards list events when the current session has access"
 	page.stop();
 });
 
-test("all routes allow Web document scrolling and keep the main scroll owner in cl-page", () => {
+test("standalone Page bottom navigation switches cleanly back into the main swiper shell", () => {
+	const user = { revision: ref(0), token: "test", canAccess: () => true };
+	const calls = [];
+	const pending = [];
+	const router = {
+		path: () => "/pages/material/index",
+		to: (path) => calls.push({ fn: "to", path }),
+		push: (options) => calls.push({ fn: "push", ...options })
+	};
+	const props = reactive({ active: "/pages/material/index" });
+	const page = component("components/wms/Page.uvue", "APP", props, {
+		useStore: () => ({ user }),
+		router,
+		setPendingMainTab: (path) => pending.push(path)
+	});
+
+	page.openTab("/pages/material/index");
+	assert.equal(calls.length, 0);
+	assert.equal(pending.length, 0);
+
+	page.openTab("/pages/outbound/order");
+	assert.equal(pending.at(-1), "/pages/outbound/order");
+	assert.deepEqual(calls.at(-1), { fn: "to", path: "/pages/index/home" });
+
+	page.openTab("/pages/index/my");
+	assert.equal(pending.at(-1), "/pages/index/my");
+	assert.deepEqual(calls.at(-1), { fn: "to", path: "/pages/index/home" });
+
+	page.openTab("/pages/index/home");
+	assert.equal(pending.at(-1), "/pages/index/home");
+	assert.deepEqual(calls.at(-1), { fn: "to", path: "/pages/index/home" });
+	page.stop();
+});
+
+test("all routes follow the shared shell contract and keep main swiper tabs isolated", () => {
 	const config = JSON.parse(read("pages.json").replace(/^\s*\/\/.*$/gm, ""));
 	const frame = read("components/wms/Page.uvue").split("<script")[0];
 	assert.match(frame, /<cl-page\b/);
@@ -113,10 +150,30 @@ test("all routes allow Web document scrolling and keep the main scroll owner in 
 		}
 		assert.notEqual(route.style.disableScroll, true, route.path);
 		const template = read(route.path + ".uvue").split("<script")[0];
-		assert.match(template, /<(WmsPage|PartnerList)\b/, route.path);
+		if (route.path === "pages/index/home") {
+			assert.match(template, /<swiper\b/, route.path);
+			assert.match(template, /:duration="0"/, route.path);
+			assert.match(template, /<swiper-item\b/, route.path);
+			assert.match(template, /<HomePanel\b/, route.path);
+			assert.match(template, /<OutboundOrderPanel\b/, route.path);
+			assert.match(template, /<MaterialPanel\b/, route.path);
+			assert.match(template, /<MyPanel\b/, route.path);
+			assert.doesNotMatch(template, /<scroll-view\b/, route.path);
+			continue;
+		}
+		assert.match(
+			template,
+			/<(WmsPage|PartnerList|OutboundOrderPanel|MaterialPanel|MyPanel)\b/,
+			route.path
+		);
 		assert.doesNotMatch(template, /<scroll-view\b/, route.path);
 	}
 	assert.doesNotMatch(read("pages/business/components/PartnerList.uvue").split("<script")[0], /<scroll-view\b/);
+	for (const panel of ["HomePanel", "OutboundOrderPanel", "MaterialPanel", "MyPanel"]) {
+		const panelTemplate = read(`components/wms/${panel}.uvue`).split("<script")[0];
+		assert.match(panelTemplate, /<WmsPage\b/, panel);
+		assert.doesNotMatch(panelTemplate, /<scroll-view\b/, panel);
+	}
 	for (const path of ["pages/material/index", "pages/outbound/order", "pages/business/customer", "pages/business/supplier", "pages/business/customer-transactions", "pages/plan/index"]) {
 		assert.equal(config.pages.find((route) => route.path === path).style.enablePullDownRefresh, true, path);
 	}

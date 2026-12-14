@@ -1,129 +1,172 @@
 <template>
-	<WmsPage title="出库单详情">
+	<WmsPage
+		title="出库单详情"
+		:subtitle="order != null ? order!.code : code"
+		:badge="order != null && order!.status != '' ? order!.status : ''"
+	>
 		<view class="wms-content">
-			<view v-if="loading" class="wms-card"
-				><text class="wms-muted">正在加载单据与物料…</text></view
-			>
-			<view v-if="error != ''" class="wms-card"
-				><text class="wms-error">{{ error }}</text
-				><cl-button @tap="load">重新加载</cl-button></view
-			>
-			<view v-if="order != null" class="wms-card wms-record"
-				><view class="wms-record-header detail-order-header"
-					><view class="wms-record-heading"
-						><text class="wms-record-title">{{ order!.code }}</text
-						><text class="detail-status">{{ order!.status }}</text></view
-					></view
-				><view class="wms-record-body"
-					><text class="wms-muted">{{ order!.type }}</text>
-					<view v-if="order!.customer_name != ''" class="wms-section"
-						><text class="wms-label">客户</text
-						><text class="wms-text">{{ order!.customer_name }}</text></view
+			<view v-if="loading" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在加载单据与物料…</text>
+			</view>
+			<view v-if="error != ''" class="wms-error-card">
+				<text class="wms-error">{{ error }}</text>
+				<view style="margin-top: 12px">
+					<cl-button type="light" @tap="load">重新加载</cl-button>
+				</view>
+			</view>
+			<view v-if="order != null" class="wms-card wms-record">
+				<view class="wms-spine" :class="'wms-spine-' + orderTone(order!.status)" />
+				<view class="wms-record-main">
+					<view class="wms-record-top">
+						<text class="wms-record-title">{{ order!.code }}</text>
+						<text class="wms-badge" :class="'wms-badge-' + orderTone(order!.status)">{{
+							order!.status != "" ? order!.status : "状态未提供"
+						}}</text>
+					</view>
+					<view class="detail-partner-row">
+						<text v-if="order!.customer_name != ''" class="wms-text detail-partner">{{
+							order!.customer_name
+						}}</text>
+						<text v-else-if="order!.supplier_name != ''" class="wms-text detail-partner"
+							>供应商 · {{ order!.supplier_name }}</text
+						>
+						<text class="wms-tag detail-type-tag">{{ order!.type }}</text>
+					</view>
+					<text
+						v-if="order!.customer_name != '' && order!.supplier_name != ''"
+						class="wms-muted"
+						style="margin-top: 4px"
+						>供应商 · {{ order!.supplier_name }}</text
 					>
-					<view v-if="order!.supplier_name != ''" class="wms-section"
-						><text class="wms-label">供应商</text
-						><text class="wms-text">{{ order!.supplier_name }}</text></view
-					>
-					<view class="wms-section"
-						><text class="wms-label">单据金额（元）</text
-						><text class="wms-value">{{ formatMoney(order!.total_amount) }}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">出库日期</text
-						><text class="wms-text">{{
-							order!.departure_time > 0 ? formatDate(order!.departure_time) : "未出库"
-						}}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">签收日期</text
-						><text class="wms-text">{{
-							order!.receipt_time > 0 ? formatDate(order!.receipt_time) : "未签收"
-						}}</text></view
-					>
-					<view v-if="order!.carrier_name != ''" class="wms-between"
-						><text class="wms-label">承运商</text
-						><text class="wms-text">{{ order!.carrier_name }}</text></view
-					>
-					<view v-if="order!.remark != ''" class="wms-section"
-						><text class="wms-label">备注</text
-						><text class="wms-text">{{ order!.remark }}</text></view
-					></view
-				></view
-			>
-			<view class="wms-section"
-				><text class="wms-title">物料明细 · {{ materials.length }} 项</text
-				><text class="wms-muted">展示开单时的物料和价格记录。</text></view
-			>
+					<view class="wms-record-meta detail-amount-box">
+						<text class="wms-label">单据总金额（元）</text>
+						<text class="wms-money-lg">¥ {{ formatMoney(order!.total_amount) }}</text>
+					</view>
+					<view class="detail-date-grid">
+						<view class="detail-date-cell">
+							<text class="wms-label">出库日期</text>
+							<text class="wms-text detail-date-text">{{
+								order!.departure_time > 0
+									? formatDate(order!.departure_time)
+									: "未出库"
+							}}</text>
+						</view>
+						<view class="detail-date-cell detail-date-gap">
+							<text class="wms-label">签收日期</text>
+							<text class="wms-text detail-date-text">{{
+								order!.receipt_time > 0 ? formatDate(order!.receipt_time) : "未签收"
+							}}</text>
+						</view>
+					</view>
+					<view v-if="order!.carrier_name != ''" class="wms-between detail-extra-row">
+						<text class="wms-label">承运商</text>
+						<text class="wms-text">{{ order!.carrier_name }}</text>
+					</view>
+					<view v-if="order!.remark != ''" class="detail-remark-box">
+						<text class="wms-label">备注</text>
+						<text class="wms-text" style="margin-top: 2px">{{ order!.remark }}</text>
+					</view>
+				</view>
+			</view>
+
 			<view
 				v-if="highlightModel != '' && !loading && error == ''"
 				class="detail-match-summary"
 			>
-				<text class="wms-label">筛选物料编号</text>
+				<view class="wms-between">
+					<text class="detail-match-label">筛选物料编号</text>
+					<text class="detail-match-count">{{
+						matchedCount > 0 ? "命中 " + matchedCount + " 项" : "未命中"
+					}}</text>
+				</view>
 				<text class="detail-filter-model">{{ highlightModel }}</text>
-				<text class="wms-muted">{{
+				<text class="detail-match-desc">{{
 					matchedCount > 0
 						? `已突出显示 ${matchedCount} 项匹配明细，其他明细仍完整保留。`
 						: "当前明细中未找到该编号，已保留完整单据内容。"
 				}}</text>
 			</view>
-			<view v-if="!loading && materials.length == 0 && error == ''" class="wms-empty"
-				><text class="wms-muted">此单据暂无物料明细</text></view
-			>
+
+			<view class="wms-section-head">
+				<text class="wms-title">物料明细 · {{ materials.length }} 项</text>
+				<text class="wms-muted">开单价格快照</text>
+			</view>
+
+			<view v-if="!loading && materials.length == 0 && error == ''" class="wms-empty-card">
+				<text class="wms-muted">此单据暂无物料明细</text>
+			</view>
+
 			<view
 				v-for="(item, index) in materials"
 				:key="item.id"
-				class="wms-card wms-record detail-material"
+				class="wms-card wms-record"
 				:class="{ 'detail-material-match': matchesMaterial(item) }"
-				><view
-					class="wms-record-header detail-material-header"
-					:class="{ 'detail-header-match': matchesMaterial(item) }"
-					><text
-						class="wms-record-title detail-material-title"
-						:class="{ 'detail-model-match': matchesMaterial(item) }"
-						>{{
-							item.model != null && item.model != "" ? item.model! : "型号未提供"
-						}}</text
-					></view
-				><view class="wms-record-body"
-					><view class="wms-between">
-						<text class="wms-label">{{ index + 1 }} / {{ materials.length }}</text>
-						<view v-if="matchesMaterial(item)" class="detail-match-badge">
-							<cl-icon name="search-line" :size="14" color="#b42318" />
-							<cl-text :size="12" color="#b42318">筛选物料</cl-text>
-						</view> </view
-					><text class="wms-text">{{ item.name }}</text>
-					<text class="detail-spec">{{
-						item.specification != null && item.specification != ""
-							? item.specification!
-							: "规格未提供"
-					}}</text>
-					<view class="wms-between"
-						><text class="wms-label">数量</text
-						><text class="wms-value"
-							>{{ quantityText(item.quantity)
-							}}{{ item.unit != null && item.unit != "" ? item.unit! : "单位" }}</text
-						></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">单价（元）</text
-						><text class="wms-text">{{ formatMoney(item.price) }}</text></view
-					>
-					<view class="wms-between"
-						><text class="wms-label">行小计（元）</text
-						><text class="wms-text">{{
-							formatMoney(outboundLineAmount(item))
-						}}</text></view
-					>
-					<cl-button
-						v-if="item.model != '' && user.canAccess('material')"
-						type="light"
-						border
-						fluid
-						@tap="openMaterial(item)"
-						>查询物料</cl-button
-					></view
-				></view
 			>
+				<view
+					class="wms-spine"
+					:class="matchesMaterial(item) ? 'wms-spine-warn' : 'wms-spine-success'"
+				/>
+				<view class="wms-record-main">
+					<view class="wms-record-top">
+						<text
+							class="wms-record-title"
+							:class="{ 'detail-model-match': matchesMaterial(item) }"
+							>{{
+								item.model != null && item.model != "" ? item.model! : "型号未提供"
+							}}</text
+						>
+						<view v-if="matchesMaterial(item)" class="detail-match-badge">
+							<cl-icon name="search-line" :size="13" color="#c2410c" />
+							<text class="detail-match-badge-text">筛选物料</text>
+						</view>
+						<text v-else class="wms-muted detail-index"
+							>{{ index + 1 }} / {{ materials.length }}</text
+						>
+					</view>
+					<text class="wms-text detail-name">{{ item.name }}</text>
+					<view class="detail-spec-row">
+						<text class="wms-tag">{{
+							item.specification != null && item.specification != ""
+								? item.specification!
+								: "规格未提供"
+						}}</text>
+					</view>
+					<view class="wms-tri-strip">
+						<view class="wms-tri-cell">
+							<text class="wms-tri-label">数量</text>
+							<text class="wms-tri-value"
+								>{{ quantityText(item.quantity)
+								}}{{
+									item.unit != null && item.unit != "" ? item.unit! : "单位"
+								}}</text
+							>
+						</view>
+						<view class="wms-tri-cell">
+							<text class="wms-tri-label">单价（元）</text>
+							<text class="wms-tri-value">{{ formatMoney(item.price) }}</text>
+						</view>
+						<view class="wms-tri-cell">
+							<text class="wms-tri-label">行小计（元）</text>
+							<text class="wms-tri-accent">{{
+								formatMoney(outboundLineAmount(item))
+							}}</text>
+						</view>
+					</view>
+					<view
+						v-if="item.model != '' && user.canAccess('material')"
+						class="detail-action-row"
+					>
+						<view
+							class="detail-material-btn"
+							hover-class="detail-material-btn-pressed"
+							@tap="openMaterial(item)"
+						>
+							<text class="detail-material-btn-text">查询物料档案 ›</text>
+						</view>
+					</view>
+				</view>
+			</view>
 		</view>
 	</WmsPage>
 </template>
@@ -152,6 +195,21 @@ function formatMoney(value: number | null): string {
 }
 function outboundLineAmount(value: OutboundMaterial): number | null {
 	return outboundLineAmountValue(value);
+}
+function orderTone(status: string | null): string {
+	const value = (status ?? "").trim();
+	if (value == "已签收") return "success";
+	if (value == "预发货") return "warn";
+	if (
+		value == "待拣货" ||
+		value == "已拣货" ||
+		value == "已打包" ||
+		value == "已称重" ||
+		value == "已出库"
+	) {
+		return "info";
+	}
+	return "muted";
 }
 
 const { user } = useStore();
@@ -243,44 +301,141 @@ onUnload(() => {
 </script>
 
 <style scoped lang="scss">
-$match-accent: #b42318;
-$match-surface: #fff5f3;
-$match-border: #efb1a9;
-
-.detail-order-header {
-	background-color: #103f2b;
+.detail-partner-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 8px;
 }
-.detail-material-header {
-	background-color: #cfe4d5;
+.detail-partner {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	margin-right: 8px;
 }
-.detail-material-title {
-	color: #14532d;
+.detail-type-tag {
+	margin-right: 0;
+	margin-bottom: 0;
+	flex-shrink: 0;
+}
+.detail-amount-box {
+	margin-top: 12px;
+}
+.detail-date-grid {
+	flex-direction: row;
+	margin-top: 10px;
+}
+.detail-date-cell {
+	flex: 1;
+	min-width: 0;
+	padding: 8px 10px;
+	background-color: #f4faf7;
+	border-radius: 10px;
+}
+.detail-date-gap {
+	margin-left: 8px;
+}
+.detail-date-text {
+	font-weight: 600;
+	margin-top: 2px;
+}
+.detail-extra-row {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #e7f1ec;
+}
+.detail-remark-box {
+	margin-top: 10px;
+	padding: 8px 10px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+	border-radius: 10px;
 }
 .detail-match-summary {
-	padding: 12px 16px;
-	margin-bottom: 16px;
-	background-color: #f0f4f2;
-	border-radius: 8px;
+	padding: 12px 14px;
+	margin-bottom: 14px;
+	background-image: linear-gradient(90deg, #fffbeb, #fef3c7);
+	border: 1px solid #fcd34d;
+	border-radius: 14px;
+}
+.detail-match-label {
+	font-size: 12px;
+	font-weight: 700;
+	color: #b45309;
+}
+.detail-match-count {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: #ffffff;
+	font-size: 12px;
+	font-weight: 700;
+	color: #c2410c;
 }
 .detail-filter-model {
 	font-size: 16px;
 	line-height: 24px;
-	font-weight: 600;
-	color: #17212b;
+	font-weight: 700;
+	color: #92400e;
 	margin-top: 4px;
-	margin-bottom: 4px;
+	margin-bottom: 2px;
+}
+.detail-match-desc {
+	font-size: 13px;
+	line-height: 20px;
+	color: #92400e;
 }
 .detail-material-match {
-	background-color: $match-surface;
-	border-color: $match-border;
-	border-left-width: 4px;
+	background-color: #fffaf5;
+	border-color: #fb923c;
 }
 .detail-model-match {
-	color: $match-accent;
+	color: #c2410c;
 }
-.detail-header-match {
-	background-color: #ffe4df;
-	border-bottom: 1px solid $match-border;
+.detail-match-badge {
+	flex-direction: row;
+	align-items: center;
+	padding: 3px 8px;
+	background-color: #ffedd5;
+	border-radius: 999px;
+	margin-left: 8px;
+	flex-shrink: 0;
+}
+.detail-match-badge-text {
+	font-size: 12px;
+	font-weight: 700;
+	color: #c2410c;
+	margin-left: 3px;
+}
+.detail-index {
+	margin-left: 8px;
+	flex-shrink: 0;
+}
+.detail-name {
+	font-weight: 600;
+	margin-top: 6px;
+}
+.detail-spec-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+.detail-action-row {
+	flex-direction: row;
+	justify-content: flex-end;
+	margin-top: 10px;
+}
+.detail-material-btn {
+	padding: 7px 14px;
+	border-radius: 10px;
+	background-color: #e2f7ee;
+}
+.detail-material-btn-pressed {
+	background-color: #c6f0dc;
+}
+.detail-material-btn-text {
+	font-size: 13px;
+	font-weight: 700;
+	color: #047857;
 }
 /* #ifdef H5 */
 .detail-filter-model,
@@ -288,26 +443,4 @@ $match-border: #efb1a9;
 	overflow-wrap: anywhere;
 }
 /* #endif */
-.detail-match-badge {
-	flex-direction: row;
-	align-items: center;
-	padding: 4px 8px;
-	background-color: #ffe4df;
-	border-radius: 6px;
-}
-.detail-status {
-	color: #166534;
-	font-size: 15px;
-	padding: 6px 8px;
-	background-color: #dcfce7;
-	border-radius: 6px;
-	margin-left: 8px;
-}
-.detail-spec {
-	font-size: 18px;
-	font-weight: 600;
-	color: #17212b;
-	margin-top: 8px;
-	margin-bottom: 16px;
-}
 </style>

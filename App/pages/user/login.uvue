@@ -1,44 +1,63 @@
 <template>
-	<WmsPage title="双喜 WMS" :back="false" :public-page="true">
+	<WmsPage title="双喜 WMS" subtitle="企业仓储移动端" :back="false" :public-page="true" :hero-banner="true">
+		<template #hero>
+			<view class="login-hero">
+				<view class="login-mark">
+					<cl-icon name="box-3-line" :size="30" color="#ffffff" />
+				</view>
+				<view class="login-hero-copy">
+					<text class="login-title">欢迎回来</text>
+					<text class="login-sub">使用企业账号，连接你的仓储工作空间。</text>
+				</view>
+			</view>
+		</template>
+
 		<view class="login-content">
-			<view class="login-mark"><cl-icon name="box-3-line" :size="42" color="#166534" /></view>
-			<text class="login-title">欢迎回来</text
-			><text class="wms-muted">使用企业账号，连接你的仓储工作。</text>
-			<view class="login-form">
-				<text class="wms-label">手机号码</text>
+			<view class="wms-card login-form">
+				<text class="wms-card-title login-form-heading">账号登录</text>
+				<text class="wms-label login-field-label">手机号码</text>
 				<cl-input
 					v-model="mobile"
 					type="tel"
-					placeholder="请输入手机号码"
+					placeholder="请输入 11 位手机号码"
+					prefix-icon="smartphone-line"
 					:maxlength="11"
 					:disabled="loading"
-					style="margin-top: 8px; margin-bottom: 20px"
+					style="margin-top: 8px; margin-bottom: 18px"
 				/>
-				<text class="wms-label" style="margin-bottom: 8px">登录密码</text>
+				<text class="wms-label login-field-label" style="margin-bottom: 8px">登录密码</text>
 				<cl-input
 					v-model="password"
 					password
 					placeholder="请输入密码"
+					prefix-icon="lock-2-line"
 					:maxlength="100"
 					:disabled="loading"
 					:clearable="false"
 					@confirm="signIn"
 				/>
-				<text v-if="error != ''" class="wms-error" style="margin-top: 16px">{{
-					error
-				}}</text>
+				<view v-if="error != ''" class="login-error-box">
+					<text class="wms-error">{{ error }}</text>
+				</view>
 				<cl-button
+					size="large"
+					fluid
 					:loading="loading"
 					:disabled="loading || mobile.trim() == '' || password == ''"
-					style="margin-top: 24px"
+					style="margin-top: 22px"
 					@tap="signIn"
 					>登录</cl-button
 				>
 			</view>
-			<text class="wms-muted">账号由企业管理员开通。登录遇到问题，请联系管理员。</text>
-			<view class="login-link" @tap="openPrivacy"
-				><text class="toggle-label">使用与数据说明</text></view
-			>
+			<view class="wms-info-strip">
+				<cl-icon name="information-line" :size="18" color="#00a86b" />
+				<text class="wms-info-strip-text"
+					>账号由企业管理员开通，登录遇到问题请联系系统管理员。</text
+				>
+			</view>
+			<view class="login-link" @tap="openPrivacy">
+				<text class="toggle-label">查看使用与数据说明 ›</text>
+			</view>
 		</view>
 	</WmsPage>
 </template>
@@ -47,6 +66,7 @@ import { ref } from "vue";
 import { request, errorMessage, parse, useStore, router } from "@/.cool";
 import type { LoginData } from "@/.cool/store/user";
 import WmsPage from "@/components/wms/Page.uvue";
+import { isMainTabPath, setPendingMainTab } from "@/utils/main-tabs";
 // #ifdef APP-ANDROID
 import { ensureForceUpdateGuard } from "@/services/update";
 // #endif
@@ -113,7 +133,12 @@ async function signIn() {
 			SAFE_RETURN_ROUTES.includes(candidate) && canAccessReturnTarget(candidate)
 				? candidate
 				: "/pages/index/home";
-		router.push({ path: target, mode: "reLaunch" });
+		if (isMainTabPath(target)) {
+			setPendingMainTab(target);
+			router.push({ path: "/pages/index/home", mode: "reLaunch" });
+		} else {
+			router.push({ path: target, mode: "reLaunch" });
+		}
 		// #ifdef APP-ANDROID
 		setTimeout(() => { ensureForceUpdateGuard(); }, 200);
 		// #endif
@@ -128,46 +153,68 @@ function openPrivacy() {
 }
 </script>
 <style scoped>
-.login-content {
-	padding: 28px 24px;
+.login-hero {
+	flex-direction: row;
+	align-items: center;
+	padding: 8px 18px 20px;
 }
 .login-mark {
-	width: 76px;
-	height: 76px;
-	border-radius: 20px;
-	background-color: #eaf5ee;
+	width: 58px;
+	height: 58px;
+	border-radius: 18px;
+	background-color: rgba(255, 255, 255, 0.22);
+	border: 1px solid rgba(255, 255, 255, 0.36);
 	justify-content: center;
 	align-items: center;
-	margin-bottom: 24px;
+	margin-right: 14px;
+	flex-shrink: 0;
+}
+.login-hero-copy {
+	flex: 1;
+	min-width: 0;
 }
 .login-title {
-	font-size: 30px;
-	line-height: 40px;
-	color: #17212b;
+	font-size: 26px;
+	line-height: 34px;
+	color: #ffffff;
 	font-weight: 700;
-	margin-bottom: 8px;
+}
+.login-sub {
+	font-size: 13px;
+	line-height: 20px;
+	color: #d1fae5;
+	margin-top: 4px;
+}
+.login-content {
+	padding: 18px 16px 28px;
 }
 .login-form {
-	margin-top: 28px;
-	margin-bottom: 24px;
-	padding: 20px;
-	border: 1px solid #d7dee3;
-	border-radius: 16px;
-	background-color: #ffffff;
+	padding: 20px 18px;
+	margin-bottom: 14px;
 }
-.password-toggle {
-	min-height: 48px;
-	justify-content: center;
-	padding-left: 12px;
+.login-form-heading {
+	margin-bottom: 16px;
+}
+.login-field-label {
+	font-weight: 600;
+	color: #374f44;
+}
+.login-error-box {
+	margin-top: 14px;
+	padding: 10px 12px;
+	background-color: #fff5f5;
+	border: 1px solid #fecaca;
+	border-radius: 10px;
 }
 .toggle-label {
-	font-size: 15px;
-	color: #166534;
+	font-size: 14px;
+	font-weight: 600;
+	color: #00a86b;
 }
 .login-link {
-	min-height: 48px;
+	min-height: 44px;
 	justify-content: center;
 	align-items: center;
-	margin-top: 16px;
+	margin-top: 8px;
 }
 </style>

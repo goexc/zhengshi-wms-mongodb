@@ -1,0 +1,264 @@
+<template>
+	<view class="tab-panel" :class="{ 'wms-large': largeText }">
+		<view class="shell-header">
+			<view
+				class="shell-hero"
+				:class="{
+					'shell-hero-docked': accessible && dockedHeader,
+					'shell-hero-tall': heroBanner
+				}"
+			>
+				<image
+					class="shell-hero-art"
+					:src="
+						heroBanner
+							? '/static/banners/emerald-hero.jpg'
+							: '/static/banners/emerald-header.jpg'
+					"
+					mode="aspectFill"
+				/>
+				<view class="shell-hero-inner">
+					<cl-topbar
+						:title="title"
+						:show-back="false"
+						safe-area-top
+						:height="54"
+						background-color="transparent"
+						color="#ffffff"
+					>
+						<view class="shell-heading shell-heading-left">
+							<text class="shell-title">{{ title }}</text>
+							<text v-if="subtitle != ''" class="shell-subtitle">{{ subtitle }}</text>
+						</view>
+						<template #append>
+							<view v-if="badge != ''" class="shell-badge-wrap">
+								<text class="shell-badge-text">{{ badge }}</text>
+							</view>
+						</template>
+					</cl-topbar>
+					<slot v-if="accessible || publicPage" name="hero"></slot>
+				</view>
+			</view>
+			<view v-if="accessible && dockedHeader" class="shell-dock">
+				<slot name="header"></slot>
+			</view>
+			<slot v-else-if="accessible" name="header"></slot>
+		</view>
+
+		<scroll-view
+			class="tab-panel-scroll"
+			direction="vertical"
+			:refresher-enabled="accessible && refresherEnabled"
+			:refresher-triggered="refresherTriggered"
+			:lower-threshold="lowerThreshold"
+			@refresherrefresh="refresh"
+			@scrolltolower="reachBottom"
+		>
+			<slot v-if="accessible"></slot>
+			<view v-else class="wms-content">
+				<view class="wms-empty-card">
+					<view class="shell-lock-icon">
+						<cl-icon
+							:name="!authenticated ? 'lock-2-line' : 'shield-keyhole-line'"
+							:size="30"
+							color="#00a86b"
+						/>
+					</view>
+					<text class="wms-title">{{ accessTitle }}</text>
+					<text class="wms-muted shell-access-msg">{{ accessMessage }}</text>
+					<cl-button v-if="!authenticated" size="large" @tap="signIn">前往登录</cl-button>
+					<cl-button v-else size="large" :loading="user.loading.value" @tap="retryAccess"
+						>重新加载权限</cl-button
+					>
+				</view>
+			</view>
+			<view class="tab-panel-bottom-spacer" />
+			<cl-safe-area type="bottom" />
+		</scroll-view>
+	</view>
+</template>
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted } from "vue";
+import { router, useStore } from "@/.cool";
+import { largeText } from "@/utils/wms-display";
+
+defineOptions({ styleIsolation: "app" });
+const props = defineProps({
+	title: { type: String, default: "双喜 WMS" },
+	subtitle: { type: String, default: "" },
+	badge: { type: String, default: "" },
+	feature: { type: String, default: "" },
+	publicPage: { type: Boolean, default: false },
+	heroBanner: { type: Boolean, default: false },
+	dockedHeader: { type: Boolean, default: false },
+	refresherEnabled: { type: Boolean, default: false },
+	refresherTriggered: { type: Boolean, default: false },
+	lowerThreshold: { type: Number, default: 180 },
+	requiredPermission: { type: String, default: "" }
+});
+const emit = defineEmits(["refresherrefresh", "scrolltolower"]);
+const { user } = useStore();
+const tick = ref(0);
+
+const authenticated = computed((): boolean => {
+	const revision = user.revision.value + tick.value;
+	return revision >= 0 && user.token != null;
+});
+const accessible = computed(
+	(): boolean =>
+		props.publicPage ||
+		(authenticated.value &&
+			(props.requiredPermission != null && props.requiredPermission != ""
+				? user.hasPermission(props.requiredPermission)
+				: props.feature == "" || user.canAccess(props.feature)))
+);
+const accessTitle = computed((): string =>
+	!authenticated.value
+		? "请先登录"
+		: user.permissionError.value != ""
+			? "权限加载失败"
+			: !user.permissionsReady.value
+				? "正在确认访问权限"
+				: "暂无访问权限"
+);
+const accessMessage = computed((): string =>
+	!authenticated.value
+		? "使用企业账号登录后继续查询。"
+		: user.permissionError.value != ""
+			? user.permissionError.value
+			: "请确认账号已分配对应业务权限。可联系管理员后重新加载。"
+);
+
+function refresh() {
+	if (accessible.value && props.refresherEnabled) emit("refresherrefresh");
+}
+function reachBottom() {
+	if (accessible.value) emit("scrolltolower");
+}
+function signIn() {
+	router.login();
+}
+function retryAccess() {
+	user.get();
+}
+function refreshSession() {
+	tick.value++;
+}
+onMounted(() => {
+	uni.$on("wms.session.changed", refreshSession);
+});
+onUnmounted(() => {
+	uni.$off("wms.session.changed", refreshSession);
+});
+</script>
+<style scoped>
+.tab-panel {
+	flex: 1;
+	width: 100%;
+	height: 100%;
+	flex-direction: column;
+	background-color: #eaf5f0;
+}
+.tab-panel-scroll {
+	flex: 1;
+	width: 100%;
+	min-height: 0;
+}
+.tab-panel-bottom-spacer {
+	height: 92px;
+	width: 100%;
+}
+.shell-header {
+	background-color: #eaf5f0;
+	flex-shrink: 0;
+}
+.shell-hero {
+	position: relative;
+	overflow: hidden;
+	background-image: linear-gradient(135deg, #007e5d, #00b078, #2cd49b);
+	border-bottom-left-radius: 22px;
+	border-bottom-right-radius: 22px;
+	padding-bottom: 10px;
+}
+.shell-hero-tall {
+	border-bottom-left-radius: 26px;
+	border-bottom-right-radius: 26px;
+	padding-bottom: 16px;
+}
+.shell-hero-docked {
+	padding-bottom: 30px;
+}
+.shell-hero-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+}
+.shell-hero-inner {
+	position: relative;
+	z-index: 1;
+}
+.shell-heading {
+	align-items: center;
+	justify-content: center;
+	padding: 0 42px;
+	width: 100%;
+}
+.shell-heading-left {
+	align-items: flex-start;
+	padding: 0 16px;
+}
+.shell-title {
+	font-size: 20px;
+	line-height: 26px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.shell-subtitle {
+	font-size: 12px;
+	line-height: 16px;
+	color: #dcfce7;
+	margin-top: 2px;
+}
+.shell-badge-wrap {
+	margin-right: 14px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.2);
+	border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.shell-badge-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.shell-dock {
+	position: relative;
+	z-index: 2;
+	margin-top: -20px;
+	margin-left: 14px;
+	margin-right: 14px;
+	margin-bottom: 8px;
+	padding: 12px;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 16px;
+	box-shadow: 0 10px 22px rgba(16, 36, 27, 0.11);
+}
+.shell-lock-icon {
+	width: 60px;
+	height: 60px;
+	border-radius: 18px;
+	background-color: #e2f7ee;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 14px;
+}
+.shell-access-msg {
+	margin-top: 8px;
+	margin-bottom: 20px;
+	text-align: center;
+}
+</style>

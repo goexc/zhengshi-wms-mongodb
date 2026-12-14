@@ -129,11 +129,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive, ref, watch, type PropType } from "vue";
+import { computed, onUnmounted, reactive, ref, watch, type PropType } from "vue";
 import { getSafeAreaHeight, isAppIOS, parseClass, parsePt, getUnit } from "@/.cool";
 import type { ClPopupDirection, PassThroughProps } from "../../types";
 import { isDark, router } from "@/.cool";
 import { config } from "../../config";
+import { registerPopupBack, unregisterPopupBack } from "@/utils/popup-back";
 
 defineOptions({
 	name: "cl-popup"
@@ -312,44 +313,21 @@ const isSwipeClose = computed(() => {
 // 动画定时器
 let timer: number = 0;
 
-// 打开弹出层
-function open() {
-	// 递增z-index,保证多个弹出层次序
-	zIndex.value = config.zIndex++;
+// 返回键拦截令牌
+let backEntryId: number = 0;
 
-	if (!visible.value) {
-		if (timer != 0) {
-			clearTimeout(timer);
-			timer = 0;
-		}
-		// 显示弹出层
-		visible.value = true;
-
-		// 触发事件
-		emit("update:modelValue", true);
-		emit("open");
-
-		// 等待DOM更新后开始动画
-		// @ts-ignore
-		timer = setTimeout(
-			() => {
-				// 设置打开状态
-				status.value = 1;
-
-				// 动画结束后触发opened事件
-				// @ts-ignore
-				timer = setTimeout(() => {
-					isOpened.value = true;
-					emit("opened");
-				}, 350);
-			},
-			isAppIOS() ? 100 : 50
-		);
+function releaseBackEntry() {
+	if (backEntryId > 0) {
+		const id = backEntryId;
+		backEntryId = 0;
+		unregisterPopupBack(id);
 	}
 }
 
 // 关闭弹出层
 function close() {
+	releaseBackEntry();
+
 	if (!visible.value || status.value == 2) {
 		return;
 	}
@@ -390,6 +368,51 @@ function close() {
 		emit("update:modelValue", false);
 		emit("closed");
 	}, 350);
+}
+
+function bindBackEntry() {
+	if (backEntryId == 0) {
+		backEntryId = registerPopupBack(() => {
+			close();
+		}, router.path());
+	}
+}
+
+// 打开弹出层
+function open() {
+	// 递增z-index,保证多个弹出层次序
+	zIndex.value = config.zIndex++;
+
+	if (!visible.value) {
+		if (timer != 0) {
+			clearTimeout(timer);
+			timer = 0;
+		}
+		// 显示弹出层
+		visible.value = true;
+		bindBackEntry();
+
+		// 触发事件
+		emit("update:modelValue", true);
+		emit("open");
+
+		// 等待DOM更新后开始动画
+		// @ts-ignore
+		timer = setTimeout(
+			() => {
+				// 设置打开状态
+				status.value = 1;
+
+				// 动画结束后触发opened事件
+				// @ts-ignore
+				timer = setTimeout(() => {
+					isOpened.value = true;
+					emit("opened");
+				}, 350);
+			},
+			isAppIOS() ? 100 : 50
+		);
+	}
 }
 
 // 点击遮罩层关闭
@@ -515,6 +538,14 @@ watch(
 // 监听状态变化
 watch(status, (val: number) => {
 	isOpen.value = val == 1;
+});
+
+onUnmounted(() => {
+	releaseBackEntry();
+	if (timer != 0) {
+		clearTimeout(timer);
+		timer = 0;
+	}
 });
 
 defineExpose({

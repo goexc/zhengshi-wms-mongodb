@@ -113,11 +113,14 @@ test('candidate failures are retryable and closing, resetting or unmounting disc
 test('order requests combine the selected model with customer and code through paging, refresh and reset', async () => {
   const requests = [], navigations = [];
   const service = executable('services/outbound.ts', {});
-  const run = executable('pages/outbound/order.uvue', {
-    ref: value => ({ value }), watch: () => {}, useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+  const run = executable('components/wms/OutboundOrderPanel.uvue', {
+    ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {}, useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
+    defineEmits: () => () => {},
     outboundQuery: page => service(`outboundQuery(${page})`),
     getOutboundPage: async query => { requests.push(plain(query)); return { total: 40, list: [{ id: 'matching-order' }] }; },
-    onShow: () => {}, onUnload: () => {}, setTimeout, clearTimeout,
+    onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {}, setTimeout, clearTimeout,
+    dismissActivePopup: () => false, clearPopupBackForPage: () => {},
     uni: { $on: () => {}, $off: () => {} }, router: { push: options => navigations.push(plain(options)) },
     parseToObject: plain, errorMessage: error => error.message
   });

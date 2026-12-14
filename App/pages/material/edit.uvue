@@ -1,22 +1,27 @@
 <template>
-	<WmsPage title="编辑物料" :custom-back="true" @back="handleTopbarBack">
+	<WmsPage title="编辑物料" subtitle="维护基础资料" :custom-back="true" @back="handleTopbarBack">
 		<view class="wms-content">
-			<view v-if="!canEdit" class="wms-empty"
+			<view v-if="!canEdit" class="wms-empty-card"
 				><text class="wms-title">没有物料编辑权限</text
-				><text class="wms-muted">请联系管理员确认账号权限</text></view
+				><text class="wms-muted" style="margin-top: 6px">请联系管理员确认账号权限</text></view
 			>
-			<view v-else-if="loading" class="wms-empty"
-				><cl-loading :loading="true" /><text class="wms-muted"
+			<view v-else-if="loading" class="wms-empty-card"
+				><cl-loading :loading="true" /><text class="wms-muted" style="margin-top: 10px"
 					>正在读取当前物料资料…</text
 				></view
 			>
-			<view v-else-if="loadError.length > 0" class="wms-card"
+			<view v-else-if="loadError.length > 0" class="wms-error-card"
 				><text class="wms-error">{{ loadError }}</text
-				><cl-button size="large" @tap="load">重新加载</cl-button></view
+				><view style="margin-top: 12px"
+					><cl-button size="large" @tap="load">重新加载</cl-button></view
+				></view
 			>
 			<template v-else-if="form != null">
 				<view class="wms-card">
-					<text class="wms-title">物料身份</text>
+					<view class="wms-row form-section-head">
+						<view class="form-section-bar" />
+						<text class="wms-card-title">物料身份</text>
+					</view>
 					<view class="material-form-field">
 						<text class="wms-label">物料分类 *</text>
 						<cl-select
@@ -59,7 +64,10 @@
 					>
 				</view>
 				<view class="wms-card">
-					<text class="wms-title">规格与属性</text>
+					<view class="wms-row form-section-head">
+						<view class="form-section-bar" />
+						<text class="wms-card-title">规格与属性</text>
+					</view>
 					<view class="material-form-field"
 						><text class="wms-label">规格 / 尺寸</text
 						><cl-input
@@ -115,20 +123,23 @@
 							:disabled="saving"
 					/></view>
 				</view>
-				<view class="wms-card">
-					<text class="wms-muted"
+				<view class="wms-info-strip">
+					<cl-icon name="information-line" :size="18" color="#00a86b" />
+					<text class="wms-info-strip-text"
 						>客户价格通过正式价格业务维护。本页保存基础资料，历史单据仍按原记录展示。</text
 					>
-					<text v-if="saveError.length > 0" class="wms-error">{{ saveError }}</text>
-					<view class="material-form-field"
-						><cl-button
-							size="large"
-							fluid
-							:loading="saving"
-							:disabled="saving || categoriesLoading"
-							@tap="submit"
-							>保存修改</cl-button
-						></view
+				</view>
+				<view class="wms-card">
+					<text v-if="saveError.length > 0" class="wms-error" style="margin-bottom: 12px">{{
+						saveError
+					}}</text>
+					<cl-button
+						size="large"
+						fluid
+						:loading="saving"
+						:disabled="saving || categoriesLoading"
+						@tap="submit"
+						>保存修改</cl-button
 					>
 				</view>
 			</template>
@@ -141,6 +152,7 @@ import { computed, ref } from "vue";
 import WmsPage from "@/components/wms/Page.uvue";
 import { errorMessage, router, useStore } from "@/.cool";
 import { getMaterial, getMaterialCategories, updateMaterial } from "@/services/material";
+import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import type { MaterialCategory, MaterialRequest } from "@/types/material";
 import type { ClSelectOption } from "@/uni_modules/cool-ui/types";
 
@@ -347,23 +359,36 @@ function interceptLeave(): boolean {
 	return true;
 }
 function handleTopbarBack(): void {
+	if (dismissActivePopup("/pages/material/edit")) return;
 	if (!interceptLeave()) {
 		router.back();
 	}
 }
 onBackPress((): boolean => {
+	if (dismissActivePopup("/pages/material/edit")) return true;
 	return interceptLeave();
 });
 onUnload(() => {
 	sequence++;
 	categorySequence++;
+	clearPopupBackForPage("/pages/material/edit");
 	uni.$off("wms.session.changed", clearSession);
 	uni.$off("wms.permissions.ready", permissionsReady);
 });
 </script>
 
 <style lang="scss" scoped>
+.form-section-head {
+	margin-bottom: 4px;
+}
+.form-section-bar {
+	width: 4px;
+	height: 18px;
+	border-radius: 999px;
+	background-image: linear-gradient(180deg, #009a66, #16c485);
+	margin-right: 8px;
+}
 .material-form-field {
-	margin-top: 16px;
+	margin-top: 14px;
 }
 </style>

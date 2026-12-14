@@ -1,9 +1,39 @@
 <template>
 	<view>
-		<cl-button type="light" border fluid :disabled="disabled" @tap="open">{{
-			selectedName == "" ? placeholder : selectedName
-		}}</cl-button>
+		<view
+			v-if="!popupOnly && compact"
+			class="picker-pill"
+			:class="{ 'picker-pill-active': selectedName != '', 'picker-pill-disabled': disabled }"
+			hover-class="picker-pill-pressed"
+			@tap="open"
+		>
+			<text
+				class="picker-pill-text"
+				:class="{ 'picker-pill-text-active': selectedName != '' }"
+				>{{ selectedName == "" ? placeholder : selectedName }}</text
+			>
+			<cl-icon
+				name="arrow-down-s-line"
+				:size="16"
+				:color="selectedName != '' ? '#047857' : '#536c61'"
+			/>
+		</view>
+		<view
+			v-else-if="!popupOnly"
+			class="picker-field"
+			:class="{ 'picker-field-active': selectedName != '', 'picker-pill-disabled': disabled }"
+			hover-class="picker-pill-pressed"
+			@tap="open"
+		>
+			<text
+				class="picker-field-text"
+				:class="{ 'picker-field-placeholder': selectedName == '' }"
+				>{{ selectedName == "" ? placeholder : selectedName }}</text
+			>
+			<cl-icon name="arrow-down-s-line" :size="20" color="#00a86b" />
+		</view>
 		<cl-popup
+			v-if="!externalPopup"
 			v-model="visible"
 			title="选择客户"
 			direction="bottom"
@@ -57,11 +87,11 @@
 									<view class="picker-choice">
 										<cl-text
 											:size="16"
-											:color="item.id == selectedId ? '#166534' : '#17212b'"
+											:color="item.id == selectedId ? '#00a86b' : '#10241b'"
 											>{{ item.name }}</cl-text
 										>
 										<view class="picker-code"
-											><cl-text :size="13" color="#526170">{{
+											><cl-text :size="13" color="#536c61">{{
 												item.code == ""
 													? "未填写客户编号"
 													: "客户编号 · " + item.code
@@ -69,8 +99,8 @@
 										>
 									</view>
 									<view v-if="item.id == selectedId" class="picker-selected">
-										<cl-icon name="check-line" :size="22" color="#166534" />
-										<cl-text :size="12" color="#166534">已选择</cl-text>
+										<cl-icon name="check-line" :size="22" color="#00a86b" />
+										<cl-text :size="12" color="#00a86b">已选择</cl-text>
 									</view>
 								</cl-list-item>
 								<view v-if="index < choices.length - 1" class="picker-divider" />
@@ -85,7 +115,7 @@
 
 <script setup lang="ts">
 defineOptions({ styleIsolation: "app" });
-import { ref, watch, onUnmounted } from "vue";
+import { computed, ref, watch, onUnmounted } from "vue";
 import { errorMessage } from "@/.cool";
 import { findCustomerChoices } from "@/services/customer-picker";
 import type { CustomerChoice } from "@/types/outbound";
@@ -95,9 +125,13 @@ const props = defineProps({
 	selectedName: { type: String, default: "" },
 	placeholder: { type: String, default: "全部客户" },
 	allowAll: { type: Boolean, default: true },
-	disabled: { type: Boolean, default: false }
+	disabled: { type: Boolean, default: false },
+	compact: { type: Boolean, default: false },
+	externalPopup: { type: Boolean, default: false },
+	popupOnly: { type: Boolean, default: false },
+	openTick: { type: Number, default: 0 }
 });
-const emit = defineEmits(["select"]);
+const emit = defineEmits(["select", "request-open"]);
 const visible = ref(false),
 	keyword = ref(""),
 	loading = ref(false),
@@ -132,6 +166,10 @@ async function searchNow(): Promise<void> {
 }
 function open(): void {
 	if (props.disabled) return;
+	if (props.externalPopup) {
+		emit("request-open");
+		return;
+	}
 	visible.value = true;
 	searchNow();
 }
@@ -163,6 +201,12 @@ watch(keyword, () => {
 watch(visible, (value: boolean) => {
 	if (!value) cancel();
 });
+watch(
+	computed((): number => props.openTick),
+	(value: number) => {
+		if (props.popupOnly && value > 0) open();
+	}
+);
 uni.$on("wms.session.changed", cancel);
 onUnmounted(() => {
 	cancel();
@@ -171,6 +215,67 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+.picker-pill {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 36px;
+	padding: 6px 10px;
+	background-color: #f2f9f5;
+	border: 1px solid #d5eae0;
+	border-radius: 10px;
+}
+.picker-pill-active {
+	background-color: #e2f7ee;
+	border-color: #7dd3ae;
+}
+.picker-pill-disabled {
+	opacity: 0.5;
+}
+.picker-pill-pressed {
+	background-color: #d9f3e7;
+}
+.picker-pill-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 20px;
+	color: #374f44;
+	margin-right: 4px;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.picker-pill-text-active {
+	color: #047857;
+	font-weight: 700;
+}
+.picker-field {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 44px;
+	padding: 10px 12px;
+	background-color: #f4fbf8;
+	border: 1px solid #d5eae0;
+	border-radius: 12px;
+	margin-top: 6px;
+}
+.picker-field-active {
+	background-color: #ffffff;
+	border-color: #00a86b;
+}
+.picker-field-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	line-height: 22px;
+	color: #10241b;
+	font-weight: 600;
+}
+.picker-field-placeholder {
+	color: #536c61;
+	font-weight: 400;
+}
 .picker-body {
 	flex: 1;
 	min-height: 0;

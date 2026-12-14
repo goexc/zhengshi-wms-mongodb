@@ -187,16 +187,16 @@
   "globalStyle": {
     "navigationBarTitleText": "双喜 WMS",
     "navigationBarTextStyle": "white",
-    "navigationBarBackgroundColor": "#166534",
-    "backgroundColor": "#dfe8e1",
-    "backgroundColorContent": "#dfe8e1",
+    "navigationBarBackgroundColor": "#008f68",
+    "backgroundColor": "#eaf5f0",
+    "backgroundColorContent": "#eaf5f0",
     "onReachBottomDistance": 180
   },
   "tabBar": {
     "custom": true,
-    "color": "#526170",
-    "selectedColor": "#166534",
-    "backgroundColor": "#ffffff",
+    "color": "#536c61",
+    "selectedColor": "#00a86b",
+    "backgroundColor": "#eaf5f0",
     "list": [
       {
         "pagePath": "pages/index/home",

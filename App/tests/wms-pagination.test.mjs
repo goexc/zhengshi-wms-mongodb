@@ -17,7 +17,8 @@ function harness(path, props = {}) {
     findCustomerChoices: request, getOutboundSummary: request,
     summarizeOutbound: rows => ({ lineCount: rows.length, amount: rows.reduce((sum, row) => sum + row.quantity * row.price, 0) }),
     outboundDateTimestamp: () => 100, outboundQuery: page => ({ page, size: 20 }),
-    onMounted: () => {}, onUnmounted: () => {}, onLoad: () => {}, onShow: () => {}, onUnload: () => {},
+    onMounted: () => {}, onUnmounted: () => {}, onLoad: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
+    dismissActivePopup: () => false, clearPopupBackForPage: () => {},
     uni: { $on: () => {}, $off: () => {} }, router: {}, setTimeout, clearTimeout,
     errorMessage: error => error.message
   });
@@ -26,15 +27,15 @@ function harness(path, props = {}) {
   return { pending, selected, run: code => vm.runInContext(code, context) };
 }
 const targets = [
-  ['pages/material/index.uvue', 'items', 'loadError'],
-  ['pages/outbound/order.uvue', 'orders', 'error'],
+  ['components/wms/MaterialPanel.uvue', 'items', 'loadError'],
+  ['components/wms/OutboundOrderPanel.uvue', 'orders', 'error'],
   ['pages/business/components/PartnerList.uvue', 'items', 'error'],
   ['pages/business/customer-transactions.uvue', 'items', 'error'],
   ['pages/plan/index.uvue', 'items', 'error']
 ];
 for (const [path, rows, error] of targets) {
   test(`${path}: latest page wins, failed page retries, shrinking totals clamp the page`, async () => {
-    const h = harness(path, { kind: 'customer' });
+    const h = harness(path, { kind: 'customer', embedded: false, active: true, showTick: 0, initialModel: '' });
     const first = h.run('load(1)');
     h.pending[0].resolve({ total: 60, list: [{ id: 'first' }] }); await first;
     const second = h.run('load(2)');
