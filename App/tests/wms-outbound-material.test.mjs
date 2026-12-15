@@ -180,3 +180,36 @@ test('detail without a valid model has no highlight and unmatched routes retain 
     assert.equal(h.run('highlightModel.value'), model === 'MISSING' ? 'MISSING' : '');
   }
 });
+
+test('detail handles concurrent material/order promise rejections without rethrowing non-Error values', async () => {
+  function failingDetail({ materialsFail = null, orderFail = null, rows = [{ id: 'line1', model: 'RGV-01' }] } = {}) {
+    let mount;
+    const run = executable('pages/outbound/detail.uvue', {
+      ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }),
+      useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+      getOutboundMaterials: () => materialsFail != null ? Promise.reject(materialsFail.value) : Promise.resolve(rows),
+      getExactOutboundOrder: code => orderFail != null ? Promise.reject(orderFail.value) : Promise.resolve({ code }),
+      normalizeOutboundOrder: value => value,
+      router: { params: () => ({}) }, storage: { remove: () => {} },
+      onLoad: callback => { mount = callback; }, onUnload: () => {},
+      uni: { $on: () => {}, $off: () => {} },
+      errorMessage: (err, fallback) => (err && typeof err === 'object' && err.message ? err.message : (typeof err === 'string' && err ? err : fallback))
+    });
+    return { run, mount: query => mount(query) };
+  }
+
+  // Materials request fails with Error while order succeeds -> shows error, clears loading, does not mark loaded
+  const h1 = failingDetail({ materialsFail: { value: new Error('明细接口超时') } });
+  h1.mount({ code: 'OUT-123' }); await tick();
+  assert.equal(h1.run('error.value'), '明细接口超时');
+  assert.equal(h1.run('loading.value'), false);
+  assert.equal(h1.run('materials.value.length'), 0);
+
+  // Order request fails with null rejection while materials succeed -> keeps materials, shows fallback error
+  const h2 = failingDetail({ orderFail: { value: null } });
+  h2.mount({ code: 'OUT-123' }); await tick();
+  assert.equal(h2.run('error.value'), '出库单详情加载失败');
+  assert.equal(h2.run('loading.value'), false);
+  assert.equal(h2.run('materials.value.length'), 1);
+  assert.equal(h2.run('order.value'), null);
+});

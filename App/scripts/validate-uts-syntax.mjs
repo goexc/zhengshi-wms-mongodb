@@ -53,6 +53,19 @@ function visit(node, file, lineOffset = 0) {
 		errors.push(`${file}:${(node.loc?.start.line ?? 1) + lineOffset} charCodeAt 在 UTS 中返回 Number?，参与运算前必须使用 ?? 0 消除空值`);
 	}
 
+	if (
+		node.type === "CallExpression" &&
+		node.callee?.type === "MemberExpression" &&
+		node.callee.property?.type === "Identifier" &&
+		node.callee.property.name === "catch"
+	) {
+		const callback = node.arguments?.[0];
+		const parameter = callback?.params?.[0];
+		if (parameter?.typeAnnotation?.typeAnnotation?.type === "TSAnyKeyword") {
+			errors.push(`${file}:${(parameter.loc?.start.line ?? node.loc?.start.line ?? 1) + lineOffset} Promise.catch 回调参数在 UTS Kotlin 中为 Any?，请声明为 any | null 而不是 any`);
+		}
+	}
+
 	for (const [key, value] of Object.entries(node)) {
 		if (key === "loc" || key === "start" || key === "end") continue;
 		if (Array.isArray(value)) {
