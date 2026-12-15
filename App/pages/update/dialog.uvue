@@ -57,17 +57,19 @@
 					>
 					<cl-button
 						v-if="updateState.needsInstallPermission && !isWorking"
-						type="warning"
-						plain
+						type="warn"
+						text
+						border
+						color="#c2410c"
 						size="large"
-						style="margin-top: 10px"
+						style="margin-top: 10px; background-color: #fff7ed"
 						@tap="handleOpenInstallPermission"
 						>前往授权安装权限</cl-button
 					>
 					<cl-button
 						v-if="!updateState.isForce && updateState.stage == 'downloading'"
-						type="info"
-						plain
+						type="light"
+						border
 						size="large"
 						style="margin-top: 10px"
 						@tap="handleCancelDownload"
@@ -75,8 +77,8 @@
 					>
 					<cl-button
 						v-else-if="!updateState.isForce"
-						type="info"
-						plain
+						type="light"
+						border
 						size="large"
 						style="margin-top: 10px"
 						@tap="handleDismissUpdate"
@@ -102,6 +104,7 @@ import { formatUpdateBytes, getLocalAppVersion, splitReleaseNotes } from "@/util
 import {
 	cancelApkDownload,
 	dismissOptionalUpdate,
+	handleInstallPermissionReturn,
 	markUpdateDialogClosed,
 	openBrowserDownloadFallback,
 	openInstallPermissionSettings,
@@ -156,6 +159,7 @@ const primaryButtonLabel = computed((): string => {
 	if (updateState.stage == "downloading") return `下载中 ${updateState.progress}%`;
 	if (updateState.stage == "verifying") return "正在校验安装包…";
 	if (updateState.stage == "installing") return "正在打开安装器…";
+	if (updateState.needsInstallPermission) return "继续安装";
 	if (updateState.stage == "failed") return "重试更新";
 	return "立即更新";
 });
@@ -179,6 +183,10 @@ function handleBrowserFallback() {
 function handleOpenInstallPermission() {
 	openInstallPermissionSettings();
 }
+
+onShow(() => {
+	handleInstallPermissionReturn();
+});
 
 onBackPress((): boolean => {
 	if (updateState.isForce || isWorking.value) {

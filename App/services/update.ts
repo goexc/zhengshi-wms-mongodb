@@ -37,6 +37,8 @@ export const updateState = reactive<UpdateStateSnapshot>({
 let lastAutoCheckAt = 0;
 let lastAutoCheckFailedAt = 0;
 let activeDialogPage: UniPage | null = null;
+let blockedByInstallPermission = false;
+let awaitingInstallPermissionGrant = false;
 // #ifdef APP-ANDROID
 let activeDownloadTask: DownloadTask | null = null;
 let activeDownloadSeq = 0;
@@ -61,7 +63,7 @@ export function isValidSha256(value: string): boolean {
 	return /^[0-9a-f]{64}$/.test(value.trim().toLowerCase());
 }
 
-export function normalizeAppUpdateInfo(raw: any, baseUrl: string): AppUpdateInfo {
+export function normalizeAppUpdateInfo(raw: any | null, baseUrl: string): AppUpdateInfo {
 	const row = parseToObject(raw);
 	const rawMode = stringField(row, "update_mode").trim().toLowerCase();
 	const mode = rawMode == "force" || rawMode == "optional" ? rawMode : "none";
@@ -157,8 +159,12 @@ function readForceGateRecord(): AppUpdateInfo | null {
 	try {
 		const raw = uni.getStorageSync(STORAGE_KEY_FORCE_GATE);
 		if (raw == null || typeof raw != "string" || (raw as string).trim() == "") return null;
+		const parsedRaw = JSON.parse(raw as string);
+		if (parsedRaw == null || typeof parsedRaw != "object" || Array.isArray(parsedRaw)) {
+			return null;
+		}
 		const baseUrl = config.baseUrl.replace(/\/+$/, "");
-		const parsed = normalizeAppUpdateInfo(JSON.parse(raw as string), baseUrl);
+		const parsed = normalizeAppUpdateInfo(parsedRaw, baseUrl);
 		if (!parsed.has_update || parsed.update_mode != "force" || parsed.latest_version_code <= 0) {
 			return null;
 		}
@@ -323,11 +329,14 @@ function buildApkDownloadPath(versionCode: number): string {
 function installLocalApk(filePath: string): Promise<string> {
 	// #ifdef APP-ANDROID
 	if (!canRequestPackageInstalls()) {
+		blockedByInstallPermission = true;
 		updateState.needsInstallPermission = true;
 		return Promise.resolve(
-			"尚未开启「安装未知应用」权限。请点击下方「前往授权安装权限」开启后，再次点击「立即更新」（已下载安装包将直接复用）。"
+			"尚未开启「安装未知应用」权限。请点击下方「前往授权安装权限」开启后返回本页（将自动继续安装），或再次点击「继续安装」（已下载安装包将直接复用）。"
 		);
 	}
+	blockedByInstallPermission = false;
+	awaitingInstallPermissionGrant = false;
 	updateState.needsInstallPermission = false;
 	return new Promise<string>((resolve) => {
 		try {
@@ -339,11 +348,11 @@ function installLocalApk(filePath: string): Promise<string> {
 					const msg = (err.errMsg ?? "").trim();
 					if (msg != "") {
 						resolve(
-							`调起安装器失败（${msg}）。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「立即更新」（已下载安装包将直接复用），或改用浏览器下载安装。`
+							`调起安装器失败（${msg}）。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「继续安装」（已下载安装包将直接复用），或改用浏览器下载安装。`
 						);
 					} else {
 						resolve(
-							"调起系统安装器失败。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「立即更新」（已下载安装包将直接复用），或点击下方用浏览器下载安装。"
+							"调起系统安装器失败。请在系统设置中允许「双喜 WMS」安装未知来源应用后，再次点击「继续安装」（已下载安装包将直接复用），或点击下方用浏览器下载安装。"
 						);
 					}
 				}
@@ -360,10 +369,47 @@ function installLocalApk(filePath: string): Promise<string> {
 
 export function openInstallPermissionSettings(): boolean {
 	const opened = openUnknownSourcesSettings();
-	if (!opened) {
+	if (opened) {
+		awaitingInstallPermissionGrant = true;
+	} else {
 		uni.showToast({ title: "请在系统设置中手动允许「安装未知应用」", icon: "none" });
 	}
 	return opened;
+}
+
+export function handleInstallPermissionReturn(): boolean {
+	// #ifdef APP-ANDROID
+	if (!updateState.needsInstallPermission && !awaitingInstallPermissionGrant) {
+		return false;
+	}
+	if (
+		updateState.stage == "downloading" ||
+		updateState.stage == "verifying" ||
+		updateState.stage == "installing"
+	) {
+		return false;
+	}
+	const shouldAutoResume = awaitingInstallPermissionGrant;
+	awaitingInstallPermissionGrant = false;
+	if (!canRequestPackageInstalls()) {
+		return false;
+	}
+	if (!blockedByInstallPermission && !shouldAutoResume) {
+		return false;
+	}
+	blockedByInstallPermission = false;
+	updateState.needsInstallPermission = false;
+	updateState.error = "";
+	updateState.stage = "prompt";
+	if (shouldAutoResume && updateState.hasUpdate && updateState.info != null) {
+		startApkDownloadAndInstall();
+		return true;
+	}
+	return false;
+	// #endif
+	// #ifndef APP-ANDROID
+	return false;
+	// #endif
 }
 
 export function openUpdateDialog(): void {
@@ -425,6 +471,9 @@ export function dismissOptionalUpdate(): void {
 	if (updateState.info != null && updateState.info.latest_version_code > 0) {
 		writeDismissedRecord(updateState.info.latest_version_code, Date.now());
 	}
+	blockedByInstallPermission = false;
+	awaitingInstallPermissionGrant = false;
+	updateState.needsInstallPermission = false;
 	updateState.error = "";
 	updateState.stage = "idle";
 	closeUpdateDialog(false);
@@ -472,6 +521,8 @@ export async function startApkDownloadAndInstall(): Promise<void> {
 		return;
 	}
 
+	blockedByInstallPermission = false;
+	awaitingInstallPermissionGrant = false;
 	updateState.error = "";
 	updateState.needsInstallPermission = false;
 
@@ -711,6 +762,8 @@ export async function checkForAppUpdate(manual: boolean = false): Promise<AppUpd
 		const newer = info.has_update && info.latest_version_code > local.versionCode;
 		if (!newer) {
 			clearForceGateRecord();
+			blockedByInstallPermission = false;
+			awaitingInstallPermissionGrant = false;
 			updateState.hasUpdate = false;
 			updateState.isForce = false;
 			updateState.needsInstallPermission = false;

@@ -1,6 +1,11 @@
 <script lang="ts">
 import { useStore, setTheme } from "./.cool";
-import { checkForAppUpdate, cleanupStaleCachedApk, restorePersistedForceUpdate } from "./services/update";
+import {
+	checkForAppUpdate,
+	cleanupStaleCachedApk,
+	handleInstallPermissionReturn,
+	restorePersistedForceUpdate
+} from "./services/update";
 let lastBack = 0;
 export default {
  onLaunch() {
@@ -14,6 +19,7 @@ export default {
   const { user } = useStore();
   if (user.hasCredential()) user.get();
   // #ifdef APP-ANDROID
+  handleInstallPermissionReturn();
   checkForAppUpdate(false);
   // #endif
  },

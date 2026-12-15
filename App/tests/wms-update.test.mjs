@@ -113,7 +113,7 @@ function buildUpdateHarness({ platform = 'android', versionCode = 203, versionNa
     `${compile(source)}
      return {
        updateState, normalizeAppUpdateInfo, shouldSuppressOptionalPrompt, cleanupStaleCachedApk,
-       restorePersistedForceUpdate, openInstallPermissionSettings,
+       restorePersistedForceUpdate, openInstallPermissionSettings, handleInstallPermissionReturn,
        isValidSha256, isDigestAndSizeValid, checkForAppUpdate, openUpdateDialog, closeUpdateDialog,
        markUpdateDialogClosed, ensureForceUpdateGuard,
        dismissOptionalUpdate, cancelApkDownload, openBrowserDownloadFallback, startApkDownloadAndInstall,
@@ -688,6 +688,14 @@ test('persisted force-update gate blocks offline cold start and clears once upgr
   h3.storage.set(h3.mod.STORAGE_KEY_FORCE_GATE, savedGate);
   assert.equal(h3.mod.restorePersistedForceUpdate(), false);
   assert.equal(h3.storage.has(h3.mod.STORAGE_KEY_FORCE_GATE), false);
+
+  // Corrupted/non-object JSON in force gate storage and null normalize input are safely ignored
+  for (const raw of ['null', '[]', '"str"', '123']) {
+    const h4 = buildUpdateHarness({ versionCode: 203 });
+    h4.storage.set(h4.mod.STORAGE_KEY_FORCE_GATE, raw);
+    assert.equal(h4.mod.restorePersistedForceUpdate(), false);
+  }
+  assert.equal(h3.mod.normalizeAppUpdateInfo(null, 'https://wmsx.api.goexc.cn:1443').has_update, false);
 });
 
 test('missing unknown-sources install permission guides user to settings while keeping verified APK cache', async () => {
@@ -732,4 +740,126 @@ test('missing unknown-sources install permission guides user to settings while k
   assert.equal(h.downloads.length, 1);
   assert.deepEqual(h.installed, ['/sandbox/cache/wms-update-v207.apk']);
   assert.equal(h.mod.updateState.needsInstallPermission, false);
+});
+
+test('returning from install permission settings auto-resumes cached APK once and respects ungranted or manual states', async () => {
+  const h = buildUpdateHarness({ versionCode: 207, versionName: '2.0.7' });
+  h.setCanInstallPackages(false);
+  const expectedSha = '1'.repeat(64);
+  const p = h.mod.checkForAppUpdate(true);
+  h.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'optional',
+        latest_version_name: '2.0.8',
+        latest_version_code: 208,
+        title: '精简页面元素',
+        release_notes: '突出重点元素',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439015&v=208',
+        file_size: 4096,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p;
+
+  h.setFileInfo(() => ({ digest: expectedSha, size: 4096 }));
+  const run1 = h.mod.startApkDownloadAndInstall();
+  h.downloads[0].succeed('/sandbox/cache/wms-update-v208.apk');
+  await run1;
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.equal(h.mod.updateState.needsInstallPermission, true);
+  assert.match(h.mod.updateState.error, /继续安装/);
+
+  // Returning without granting permission keeps error & button visible
+  assert.equal(h.mod.openInstallPermissionSettings(), true);
+  assert.equal(h.mod.handleInstallPermissionReturn(), false);
+  assert.equal(h.mod.updateState.needsInstallPermission, true);
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.equal(h.installed.length, 0);
+
+  // Returning after granting permission via settings button auto-resumes install once (reusing cached APK)
+  assert.equal(h.mod.openInstallPermissionSettings(), true);
+  h.setCanInstallPackages(true);
+  assert.equal(h.mod.handleInstallPermissionReturn(), true);
+  // Second onShow (e.g. App.onShow + dialog.onShow firing back-to-back) must be idempotent
+  assert.equal(h.mod.handleInstallPermissionReturn(), false);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(h.downloads.length, 1);
+  assert.deepEqual(h.installed, ['/sandbox/cache/wms-update-v208.apk']);
+  assert.equal(h.mod.updateState.needsInstallPermission, false);
+  assert.equal(h.mod.updateState.error, '');
+  assert.equal(h.mod.updateState.stage, 'prompt');
+
+  // Manual permission grant without clicking settings button clears stale permission error without unsolicited install
+  h.setCanInstallPackages(false);
+  await h.mod.startApkDownloadAndInstall();
+  assert.equal(h.mod.updateState.needsInstallPermission, true);
+  assert.equal(h.mod.updateState.stage, 'failed');
+  h.setCanInstallPackages(true);
+  assert.equal(h.mod.handleInstallPermissionReturn(), false);
+  assert.equal(h.mod.updateState.needsInstallPermission, false);
+  assert.equal(h.mod.updateState.error, '');
+  assert.equal(h.mod.updateState.stage, 'prompt');
+  assert.equal(h.installed.length, 1);
+});
+
+test('non-permission installApk failure does not auto-clear or loop on unrelated onShow', async () => {
+  const h = buildUpdateHarness({ versionCode: 207, versionName: '2.0.7' });
+  h.setCanInstallPackages(true);
+  h.setInstallResult({ ok: false, errMsg: 'FileProvider error' });
+  const expectedSha = '2'.repeat(64);
+  const p = h.mod.checkForAppUpdate(true);
+  h.requests[0].success({
+    statusCode: 200,
+    data: {
+      code: 200,
+      msg: '成功',
+      data: {
+        has_update: true,
+        update_mode: 'optional',
+        latest_version_name: '2.0.8',
+        latest_version_code: 208,
+        title: '安装失败保护',
+        release_notes: '验证防循环',
+        download_url: '/app/version/download?id=507f1f77bcf86cd799439016&v=208',
+        file_size: 4096,
+        sha256: expectedSha,
+      },
+    },
+  });
+  await p;
+
+  h.setFileInfo(() => ({ digest: expectedSha, size: 4096 }));
+  const run = h.mod.startApkDownloadAndInstall();
+  h.downloads[0].succeed('/sandbox/cache/wms-update-v208.apk');
+  await run;
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.equal(h.mod.updateState.needsInstallPermission, true);
+  assert.match(h.mod.updateState.error, /FileProvider error/);
+
+  // Unrelated onShow must preserve the real error message and not loop
+  assert.equal(h.mod.handleInstallPermissionReturn(), false);
+  assert.equal(h.mod.updateState.stage, 'failed');
+  assert.match(h.mod.updateState.error, /FileProvider error/);
+  assert.equal(h.installed.length, 1);
+});
+
+test('update dialog uses valid Cool UI button props and Android install helper includes settings fallbacks', () => {
+  const dialogSource = read('pages/update/dialog.uvue');
+  assert.doesNotMatch(dialogSource, /type="warning"/, 'cl-button only supports type="warn", not "warning"');
+  assert.doesNotMatch(dialogSource, /<cl-button[^>]*\bplain\b/, 'cl-button does not support plain prop');
+  assert.match(dialogSource, /type="warn"/);
+  assert.match(dialogSource, /type="light"/);
+  assert.match(dialogSource, /onShow\(\(\)\s*=>\s*\{\s*handleInstallPermissionReturn\(\);/);
+  assert.match(dialogSource, /继续安装/);
+
+  const androidInstallSource = read('utils/android-install.ts');
+  assert.match(androidInstallSource, /ACTION_MANAGE_UNKNOWN_APP_SOURCES/);
+  assert.match(androidInstallSource, /ACTION_APPLICATION_DETAILS_SETTINGS/);
+  assert.match(androidInstallSource, /ACTION_SECURITY_SETTINGS/);
 });

@@ -26,17 +26,35 @@ export function openUnknownSourcesSettings(): boolean {
 	try {
 		const activity = UTSAndroid.getUniActivity();
 		if (activity == null) return false;
+		const pkgUri = Uri.parse(`package:${activity.getPackageName()}`);
+
+		const tryStart = (intent: Intent): boolean => {
+			try {
+				intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+				activity.startActivity(intent);
+				return true;
+			} catch (_) {
+				return false;
+			}
+		};
+
 		if (Build.VERSION.SDK_INT >= 26) {
-			const pkgUri = Uri.parse(`package:${activity.getPackageName()}`);
-			const intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri);
-			intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-			activity.startActivity(intent);
+			if (tryStart(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))) {
+				return true;
+			}
+			if (tryStart(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))) {
+				return true;
+			}
+			if (tryStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))) {
+				return true;
+			}
+			return tryStart(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+		}
+
+		if (tryStart(new Intent(Settings.ACTION_SECURITY_SETTINGS))) {
 			return true;
 		}
-		const fallback = new Intent(Settings.ACTION_SECURITY_SETTINGS);
-		fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-		activity.startActivity(fallback);
-		return true;
+		return tryStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri));
 	} catch (_) {
 		return false;
 	}
