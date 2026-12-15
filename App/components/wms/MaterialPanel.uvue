@@ -42,106 +42,106 @@
 				:key="item.id"
 				class="wms-card wms-record material-card"
 			>
-				<view class="wms-spine wms-spine-success" />
-				<view class="wms-record-main">
-					<view class="wms-record-top">
-						<text class="wms-record-title">{{
+				<view class="wms-row material-head-row">
+					<view
+						v-if="item.image.length > 0 && !failedImages.includes(item.id)"
+						class="material-thumbnail"
+						aria-label="预览物料图纸"
+						@tap.stop="previewDrawing(item.image)"
+					>
+						<cl-image
+							:src="materialImageUrl(item.image, true)"
+							:width="62"
+							:height="62"
+							mode="aspectFit"
+							lazy-load
+							@error="imageFailed(item.id)"
+						/>
+					</view>
+					<view v-else class="material-placeholder">
+						<cl-icon name="image-line" :size="22" color="#7e968b" />
+						<text class="material-image-label">{{
+							item.image.length > 0 ? "加载失败" : "无图纸"
+						}}</text>
+					</view>
+					<view class="material-identity">
+						<text class="wms-record-title" selectable>{{
 							item.model != null && item.model != "" ? item.model! : "未填写型号"
 						}}</text>
-						<text
-							v-if="item.image.length > 0 && !failedImages.includes(item.id)"
-							class="wms-badge wms-badge-success"
-							>含图纸</text
-						>
+						<text class="wms-record-name material-name" selectable>{{
+							item.name != null && item.name != "" ? item.name! : "未填写名称"
+						}}</text>
 					</view>
-					<view class="wms-row material-main-row">
-						<view
-							v-if="item.image.length > 0 && !failedImages.includes(item.id)"
-							class="material-thumbnail"
-							aria-label="预览物料图纸"
-							@tap.stop="previewDrawing(item.image)"
-						>
-							<cl-image
-								:src="materialImageUrl(item.image, true)"
-								:width="76"
-								:height="80"
-								mode="aspectFit"
-								lazy-load
-								@error="imageFailed(item.id)"
-							/>
-						</view>
-						<view v-else class="material-placeholder">
-							<cl-icon name="image-line" :size="26" color="#7e968b" />
-							<text class="material-image-label">{{
-								item.image.length > 0 ? "加载失败" : "暂无图纸"
-							}}</text>
-						</view>
-						<view style="flex: 1; min-width: 0">
-							<text class="wms-text material-name">{{
-								item.name != null && item.name != "" ? item.name! : "未填写名称"
-							}}</text>
-							<view class="material-tags">
-								<text class="wms-tag"
-									>规格
-									{{
-										item.specification != null && item.specification != ""
-											? item.specification!
-											: "未填写"
-									}}</text
-								>
-								<text class="wms-tag"
-									>材质
-									{{
-										item.material != null && item.material != ""
-											? item.material!
-											: "未填写"
-									}}</text
-								>
-							</view>
-						</view>
+				</view>
+
+				<view class="wms-kv-list">
+					<view class="wms-kv-row">
+						<text class="wms-kv-key">规格</text>
+						<text class="wms-kv-val" selectable>{{
+							item.specification != null && item.specification != ""
+								? item.specification!
+								: "未填写"
+						}}</text>
 					</view>
-					<text v-if="item.remark.length > 0" class="material-remark"
-						>备注：{{ item.remark }}</text
+					<view class="wms-kv-row wms-kv-row-gap">
+						<text class="wms-kv-key">材质</text>
+						<text class="wms-kv-val" selectable>{{
+							item.material != null && item.material != ""
+								? item.material!
+								: "未填写"
+						}}</text>
+					</view>
+					<view v-if="item.remark.length > 0" class="material-remark-box">
+						<text class="material-remark-text">备注：{{ item.remark }}</text>
+					</view>
+				</view>
+
+				<view v-if="priceCount(item) > 0" class="material-prices" @tap.stop>
+					<view class="wms-between material-prices-heading">
+						<text class="material-prices-title">客户历史报价</text>
+						<text class="material-prices-count">{{ priceCount(item) }} 条</text>
+					</view>
+					<view
+						v-for="(price, index) in item.prices"
+						:key="index"
+						class="material-price-row"
+						:class="{ 'material-price-row-sep': index > 0 }"
 					>
-					<view v-if="priceCount(item) > 0" class="material-prices" @tap.stop>
-						<view class="wms-between material-prices-heading">
-							<text class="material-prices-title">客户历史报价</text>
-							<text class="wms-muted">{{ priceCount(item) }} 条</text>
+						<view class="material-price-customer">
+							<text class="material-customer-name" selectable>{{
+								materialPriceCustomerName(price.customer_name)
+							}}</text>
+							<text class="material-price-date">{{ formatDate(price.since) }} 生效</text>
 						</view>
-						<view
-							v-for="(price, index) in item.prices"
-							:key="index"
-							class="material-price-row"
-							:class="{ 'material-price-row-sep': index > 0 }"
+						<text class="wms-money material-price-num" selectable
+							>¥ {{ formatMoney(price.price) }}</text
 						>
-							<view class="material-price-customer">
-								<text class="wms-text material-customer-name" selectable>{{
-									materialPriceCustomerName(price.customer_name)
-								}}</text>
-								<text class="wms-muted">{{ formatDate(price.since) }} 生效</text>
-							</view>
-							<text class="wms-money material-price-num" selectable
-								>¥ {{ formatMoney(price.price) }}</text
-							>
-						</view>
 					</view>
-					<view v-if="canEdit || item.image.length > 0" class="material-card-footer">
-						<cl-button
-							v-if="item.image.length > 0"
-							type="light"
-							border
-							:loading="savingImageId == item.id"
-							:disabled="savingImageId != ''"
-							@tap="saveImage(item)"
-							>保存图纸</cl-button
-						>
-						<cl-button
-							v-if="canEdit"
-							type="primary"
-							:pt="{ className: item.image.length > 0 ? 'ml-3' : '' }"
-							@tap="edit(item)"
-							>编辑物料</cl-button
-						>
+				</view>
+
+				<view
+					v-if="canEdit || item.image.length > 0"
+					class="wms-card-actions wms-card-actions-end"
+				>
+					<view
+						v-if="item.image.length > 0"
+						class="wms-btn-sm"
+						:class="{ 'wms-btn-sm-disabled': savingImageId != '' }"
+						hover-class="wms-btn-sm-pressed"
+						@tap="saveImage(item)"
+					>
+						<text class="wms-btn-sm-text">{{
+							savingImageId == item.id ? "保存中…" : "保存图纸"
+						}}</text>
+					</view>
+					<view
+						v-if="canEdit"
+						class="wms-btn-sm wms-btn-sm-primary"
+						:class="item.image.length > 0 ? 'material-action-gap' : ''"
+						hover-class="wms-btn-sm-primary-pressed"
+						@tap="edit(item)"
+					>
+						<text class="wms-btn-sm-text wms-btn-sm-text-primary">编辑物料</text>
 					</view>
 				</view>
 			</view>
@@ -435,13 +435,16 @@ onUnmounted(() => {
 .material-card {
 	margin-bottom: 12px;
 }
-.material-main-row {
-	margin-top: 10px;
-	align-items: flex-start;
+.material-head-row {
+	align-items: center;
+}
+.material-identity {
+	flex: 1;
+	min-width: 0;
 }
 .material-thumbnail {
-	width: 76px;
-	height: 80px;
+	width: 62px;
+	height: 62px;
 	margin-right: 12px;
 	border-radius: 12px;
 	background-color: #f2f9f5;
@@ -450,8 +453,8 @@ onUnmounted(() => {
 	flex-shrink: 0;
 }
 .material-placeholder {
-	width: 76px;
-	height: 80px;
+	width: 62px;
+	height: 62px;
 	margin-right: 12px;
 	align-items: center;
 	justify-content: center;
@@ -461,41 +464,44 @@ onUnmounted(() => {
 	flex-shrink: 0;
 }
 .material-image-label {
-	font-size: 12px;
+	font-size: 11px;
+	line-height: 15px;
 	color: #536c61;
-	margin-top: 4px;
+	margin-top: 3px;
 }
 .material-name {
-	font-weight: 600;
+	margin-top: 3px;
 }
-.material-tags {
-	flex-direction: row;
-	flex-wrap: wrap;
-	margin-top: 6px;
-}
-.material-remark {
-	font-size: 13px;
-	color: #b45309;
-	line-height: 20px;
+.material-remark-box {
 	margin-top: 8px;
-	padding: 6px 10px;
-	background-color: #fffbeb;
+	padding: 6px 9px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
 	border-radius: 8px;
 }
+.material-remark-text {
+	font-size: 13px;
+	line-height: 19px;
+	color: #7c4d0f;
+}
 .material-prices {
-	margin-top: 12px;
-	padding: 10px 12px;
-	background-image: linear-gradient(90deg, #f2fbf7, #eaf7f1);
-	border: 1px solid #d5eae0;
-	border-radius: 12px;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
 }
 .material-prices-heading {
-	margin-bottom: 8px;
+	margin-bottom: 6px;
 }
 .material-prices-title {
-	font-size: 13px;
-	font-weight: 700;
-	color: #10241b;
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #536c61;
+}
+.material-prices-count {
+	font-size: 12px;
+	line-height: 18px;
+	color: #7b9387;
 }
 .material-price-row {
 	flex-direction: row;
@@ -503,9 +509,9 @@ onUnmounted(() => {
 	justify-content: space-between;
 }
 .material-price-row-sep {
-	margin-top: 8px;
-	padding-top: 8px;
-	border-top: 1px solid #d5eae0;
+	margin-top: 7px;
+	padding-top: 7px;
+	border-top: 1px solid #eff6f2;
 }
 .material-price-customer {
 	flex: 1;
@@ -513,16 +519,35 @@ onUnmounted(() => {
 	padding-right: 10px;
 }
 .material-customer-name {
+	font-size: 15px;
+	line-height: 22px;
 	font-weight: 600;
+	color: #10241b;
+}
+.material-price-date {
+	font-size: 12px;
+	line-height: 17px;
+	color: #6d8579;
+	margin-top: 1px;
 }
 .material-price-num {
 	flex-shrink: 0;
 }
-.material-card-footer {
-	flex-direction: row;
-	justify-content: flex-end;
-	margin-top: 12px;
-	padding-top: 10px;
-	border-top: 1px solid #e7f1ec;
+.material-action-gap {
+	margin-left: 8px;
+}
+.wms-large .material-prices-title,
+.wms-large .material-prices-count,
+.wms-large .material-price-date {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .material-customer-name {
+	font-size: 18px;
+	line-height: 25px;
+}
+.wms-large .material-remark-text {
+	font-size: 15px;
+	line-height: 22px;
 }
 </style>

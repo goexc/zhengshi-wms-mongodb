@@ -175,48 +175,13 @@ $danger: #dc2626;
 	margin-bottom: 10px;
 }
 
-/* 方案二标志：左侧 5px 渐变语义色脊卡片，替代厚重深色顶栏 */
+/* 业务明细记录卡片：洁净白卡，状态由右上角语义胶囊表达 */
 .wms-record {
-	padding: 0;
-	overflow: hidden;
-	flex-direction: row;
-	align-items: stretch;
+	padding: 14px 15px;
 }
 
 .wms-record-pressed {
 	background-color: #f4fbf8;
-}
-
-.wms-spine {
-	width: 5px;
-	flex-shrink: 0;
-	background-image: linear-gradient(180deg, #00a86b, #34d399);
-}
-
-.wms-spine-success {
-	background-image: linear-gradient(180deg, #00a86b, #34d399);
-}
-
-.wms-spine-info {
-	background-image: linear-gradient(180deg, #0284c7, #38bdf8);
-}
-
-.wms-spine-warn {
-	background-image: linear-gradient(180deg, #f97316, #fb923c);
-}
-
-.wms-spine-danger {
-	background-image: linear-gradient(180deg, #ef4444, #fb7185);
-}
-
-.wms-spine-muted {
-	background-image: linear-gradient(180deg, #94a3b8, #cbd5e1);
-}
-
-.wms-record-main {
-	flex: 1;
-	min-width: 0;
-	padding: 14px 14px 14px 13px;
 }
 
 .wms-record-top {
@@ -228,10 +193,17 @@ $danger: #dc2626;
 .wms-record-title {
 	flex: 1;
 	min-width: 0;
-	font-size: 16px;
-	line-height: 24px;
+	font-size: 18px;
+	line-height: 25px;
 	font-weight: 700;
 	color: $ink;
+}
+
+.wms-record-name {
+	font-size: 16px;
+	line-height: 23px;
+	font-weight: 600;
+	color: #234033;
 }
 
 .wms-record-subtitle {
@@ -239,6 +211,102 @@ $danger: #dc2626;
 	line-height: 20px;
 	color: $ink-muted;
 	margin-top: 2px;
+}
+
+/* 全宽核心属性行（规格、材质、负责人、电话、地址等独占一行） */
+.wms-kv-list {
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
+}
+
+.wms-kv-row {
+	flex-direction: row;
+	align-items: flex-start;
+}
+
+.wms-kv-row-gap {
+	margin-top: 6px;
+}
+
+.wms-kv-key {
+	font-size: 13px;
+	line-height: 22px;
+	color: $ink-muted;
+	width: 42px;
+	flex-shrink: 0;
+}
+
+.wms-kv-key-wide {
+	width: 52px;
+}
+
+.wms-kv-val {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 600;
+	color: $ink;
+}
+
+.wms-kv-val-normal {
+	font-weight: 400;
+	color: #2c453a;
+}
+
+/* 卡片内紧凑轻按钮（30px 高，避免大号实心按钮盖过核心数据） */
+.wms-card-actions {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-top: 11px;
+	padding-top: 9px;
+	border-top: 1px solid #ecf4f0;
+}
+
+.wms-card-actions-end {
+	justify-content: flex-end;
+}
+
+.wms-btn-sm {
+	height: 30px;
+	padding: 0 12px;
+	border-radius: 8px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+}
+
+.wms-btn-sm-pressed {
+	background-color: #f2faf6;
+}
+
+.wms-btn-sm-primary {
+	background-color: #e2f7ee;
+	border-color: #b8e3d0;
+}
+
+.wms-btn-sm-primary-pressed {
+	background-color: #cdeee0;
+}
+
+.wms-btn-sm-disabled {
+	opacity: 0.55;
+}
+
+.wms-btn-sm-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 500;
+	color: $ink-secondary;
+}
+
+.wms-btn-sm-text-primary {
+	font-weight: 600;
+	color: #047857;
 }
 
 /* 语义状态胶囊 */
@@ -511,12 +579,36 @@ $danger: #dc2626;
 	line-height: 28px;
 }
 .wms-large .wms-record-title {
+	font-size: 21px;
+	line-height: 29px;
+}
+.wms-large .wms-record-name {
 	font-size: 19px;
-	line-height: 28px;
+	line-height: 27px;
 }
 .wms-large .wms-record-subtitle {
 	font-size: 16px;
 	line-height: 24px;
+}
+.wms-large .wms-kv-key {
+	font-size: 15px;
+	line-height: 25px;
+	width: 48px;
+}
+.wms-large .wms-kv-key-wide {
+	width: 62px;
+}
+.wms-large .wms-kv-val {
+	font-size: 18px;
+	line-height: 26px;
+}
+.wms-large .wms-btn-sm {
+	height: 34px;
+	padding: 0 14px;
+}
+.wms-large .wms-btn-sm-text {
+	font-size: 15px;
+	line-height: 20px;
 }
 .wms-large .wms-text {
 	font-size: 18px;
@@ -578,7 +670,9 @@ $danger: #dc2626;
 
 /* #ifdef H5 */
 .wms-record-title,
+.wms-record-name,
 .wms-record-subtitle,
+.wms-kv-val,
 .wms-card-title {
 	overflow-wrap: anywhere;
 }

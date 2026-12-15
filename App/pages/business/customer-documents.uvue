@@ -112,49 +112,45 @@
 					hover-class="wms-record-pressed"
 					@tap="openDetail(item.id)"
 				>
-					<view class="wms-spine" :class="'wms-spine-' + itemTone(item)" />
-					<view class="wms-record-main">
-						<view class="wms-record-top">
-							<text class="wms-record-title">{{ item.customer_name }}</text>
-							<text class="wms-badge" :class="'wms-badge-' + itemTone(item)">{{
-								statusLabel(item)
-							}}</text>
-						</view>
-						<text class="wms-record-subtitle" selectable>{{
-							kind == "acceptance" ? item.bill_number : item.invoice_number
+					<view class="wms-record-top">
+						<text class="wms-record-title">{{ item.customer_name }}</text>
+						<text class="wms-badge" :class="'wms-badge-' + itemTone(item)">{{
+							statusLabel(item)
 						}}</text>
-						<view class="wms-between wms-record-meta">
-							<view style="flex: 1; min-width: 0; padding-right: 8px">
-								<text class="wms-muted"
-									>{{ kind == "acceptance" ? "收票" : "开票" }}：{{
-										date(
-											kind == "acceptance"
-												? item.received_date
-												: item.invoice_date
-										)
-									}}</text
-								>
-								<text
-									v-if="kind == 'acceptance'"
-									:class="
-										itemTone(item) == 'danger'
-											? 'doc-due-danger'
-											: 'wms-muted'
-									"
-									>到期：{{ date(item.due_date) }}</text
-								>
-							</view>
-							<view class="doc-amount-col">
-								<text class="wms-money"
-									>¥ {{
-										money(kind == "acceptance" ? item.amount : item.total_amount)
-									}}</text
-								>
-							</view>
+					</view>
+					<text class="doc-number-text" selectable>{{
+						kind == "acceptance" ? item.bill_number : item.invoice_number
+					}}</text>
+
+					<view class="doc-bottom-row">
+						<view class="doc-dates-col">
+							<text class="doc-date-line"
+								>{{ kind == "acceptance" ? "收票" : "开票" }}
+								{{
+									date(
+										kind == "acceptance"
+											? item.received_date
+											: item.invoice_date
+									)
+								}}</text
+							>
+							<text
+								v-if="kind == 'acceptance'"
+								:class="
+									itemTone(item) == 'danger'
+										? 'doc-due-danger'
+										: 'doc-date-line'
+								"
+								>到期 {{ date(item.due_date) }}</text
+							>
 						</view>
-						<view class="wms-card-footer-link">
-							<text class="wms-muted">查看完整台账与附件凭证</text>
-							<text class="wms-link-text">详情及附件 ›</text>
+						<view class="doc-amount-col">
+							<text class="wms-money"
+								>¥ {{
+									money(kind == "acceptance" ? item.amount : item.total_amount)
+								}}</text
+							>
+							<text class="doc-chevron">›</text>
 						</view>
 					</view>
 				</view>
@@ -400,14 +396,52 @@ onUnload(() => {
 	color: #ffffff;
 	font-weight: 700;
 }
-.doc-due-danger {
+.doc-number-text {
 	font-size: 13px;
 	line-height: 20px;
+	color: #536c61;
+	margin-top: 3px;
+}
+.doc-bottom-row {
+	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
+}
+.doc-dates-col {
+	flex: 1;
+	min-width: 0;
+	padding-right: 10px;
+}
+.doc-date-line {
+	font-size: 13px;
+	line-height: 19px;
+	color: #536c61;
+}
+.doc-due-danger {
+	font-size: 13px;
+	line-height: 19px;
 	font-weight: 700;
 	color: #dc2626;
 }
 .doc-amount-col {
-	align-items: flex-end;
+	flex-direction: row;
+	align-items: center;
 	flex-shrink: 0;
+}
+.doc-chevron {
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #008564;
+	margin-left: 6px;
+}
+.wms-large .doc-number-text,
+.wms-large .doc-date-line,
+.wms-large .doc-due-danger {
+	font-size: 15px;
+	line-height: 22px;
 }
 </style>

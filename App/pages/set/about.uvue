@@ -32,14 +32,11 @@
 				</view>
 			</view>
 
-			<view class="wms-card wms-record">
-				<view class="wms-spine wms-spine-success" />
-				<view class="wms-record-main">
-					<text class="wms-card-title">账号与支持</text>
-					<text class="wms-text" style="margin-top: 8px"
-						>账号开通、业务权限和数据问题，请联系企业系统管理员。</text
-					>
-				</view>
+			<view class="wms-card">
+				<text class="wms-card-title">账号与支持</text>
+				<text class="wms-text" style="margin-top: 8px"
+					>账号开通、业务权限和数据问题，请联系企业系统管理员。</text
+				>
 			</view>
 		</view>
 	</WmsPage>

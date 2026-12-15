@@ -15,57 +15,83 @@
 					<cl-button type="light" @tap="load">重新加载</cl-button>
 				</view>
 			</view>
-			<view v-if="order != null" class="wms-card wms-record">
-				<view class="wms-spine" :class="'wms-spine-' + orderTone(order!.status)" />
-				<view class="wms-record-main">
-					<view class="wms-record-top">
-						<text class="wms-record-title">{{ order!.code }}</text>
-						<text class="wms-badge" :class="'wms-badge-' + orderTone(order!.status)">{{
-							order!.status != "" ? order!.status : "状态未提供"
+			<view v-if="order != null" class="detail-summary-card">
+				<view class="detail-summary-top">
+					<view class="detail-eyebrow-row">
+						<text v-if="order!.type != ''" class="detail-type-text">{{
+							order!.type
 						}}</text>
+						<text v-if="order!.type != ''" class="detail-eyebrow-dot">·</text>
+						<text class="detail-code-text" selectable>{{ order!.code }}</text>
 					</view>
-					<view class="detail-partner-row">
-						<text v-if="order!.customer_name != ''" class="wms-text detail-partner">{{
-							order!.customer_name
-						}}</text>
-						<text v-else-if="order!.supplier_name != ''" class="wms-text detail-partner"
-							>供应商 · {{ order!.supplier_name }}</text
+					<text class="wms-badge" :class="'wms-badge-' + orderTone(order!.status)">{{
+						order!.status != "" ? order!.status : "状态未提供"
+					}}</text>
+				</view>
+
+				<text v-if="order!.customer_name != ''" class="detail-partner-title">{{
+					order!.customer_name
+				}}</text>
+				<text v-else-if="order!.supplier_name != ''" class="detail-partner-title"
+					>供应商 · {{ order!.supplier_name }}</text
+				>
+				<text
+					v-if="order!.customer_name != '' && order!.supplier_name != ''"
+					class="wms-muted detail-sub-partner"
+					>供应商 · {{ order!.supplier_name }}</text
+				>
+
+				<view class="detail-amount-row">
+					<view class="detail-amount-main">
+						<text class="detail-amount-prefix">合计</text>
+						<text v-if="hasMoney(order!.total_amount)" class="detail-amount-yen"
+							>¥</text
 						>
-						<text class="wms-tag detail-type-tag">{{ order!.type }}</text>
+						<text class="detail-amount-num">{{
+							formatMoney(order!.total_amount)
+						}}</text>
 					</view>
-					<text
-						v-if="order!.customer_name != '' && order!.supplier_name != ''"
-						class="wms-muted"
-						style="margin-top: 4px"
-						>供应商 · {{ order!.supplier_name }}</text
+					<text class="wms-tag wms-tag-primary detail-count-pill"
+						>共 {{ materials.length }} 项</text
 					>
-					<view class="wms-record-meta detail-amount-box">
-						<text class="wms-label">单据总金额（元）</text>
-						<text class="wms-money-lg">¥ {{ formatMoney(order!.total_amount) }}</text>
-					</view>
-					<view class="detail-date-grid">
-						<view class="detail-date-cell">
-							<text class="wms-label">出库日期</text>
-							<text class="wms-text detail-date-text">{{
+				</view>
+
+				<view class="detail-meta-section">
+					<view class="detail-date-inline">
+						<view class="detail-meta-pair">
+							<text class="detail-meta-key">出库</text>
+							<text class="detail-meta-val">{{
 								order!.departure_time > 0
 									? formatDate(order!.departure_time)
 									: "未出库"
 							}}</text>
 						</view>
-						<view class="detail-date-cell detail-date-gap">
-							<text class="wms-label">签收日期</text>
-							<text class="wms-text detail-date-text">{{
-								order!.receipt_time > 0 ? formatDate(order!.receipt_time) : "未签收"
-							}}</text>
+						<view class="detail-date-sep" />
+						<view class="detail-meta-pair">
+							<text class="detail-meta-key">签收</text>
+							<text
+								class="detail-meta-val"
+								:class="
+									order!.receipt_time > 0
+										? 'detail-meta-val-signed'
+										: 'detail-meta-val-pending'
+								"
+								>{{
+									order!.receipt_time > 0
+										? formatDate(order!.receipt_time)
+										: "未签收"
+								}}</text
+							>
 						</view>
 					</view>
-					<view v-if="order!.carrier_name != ''" class="wms-between detail-extra-row">
-						<text class="wms-label">承运商</text>
-						<text class="wms-text">{{ order!.carrier_name }}</text>
+					<view v-if="order!.carrier_name != ''" class="detail-meta-pair detail-carrier-row">
+						<text class="detail-meta-key">承运</text>
+						<text class="detail-meta-val detail-carrier-val">{{
+							order!.carrier_name
+						}}</text>
 					</view>
-					<view v-if="order!.remark != ''" class="detail-remark-box">
-						<text class="wms-label">备注</text>
-						<text class="wms-text" style="margin-top: 2px">{{ order!.remark }}</text>
+					<view v-if="order!.remark != ''" class="detail-remark-inline">
+						<text class="detail-remark-text">备注：{{ order!.remark }}</text>
 					</view>
 				</view>
 			</view>
@@ -74,95 +100,96 @@
 				v-if="highlightModel != '' && !loading && error == ''"
 				class="detail-match-summary"
 			>
-				<view class="wms-between">
-					<text class="detail-match-label">筛选物料编号</text>
+				<view class="detail-match-top">
+					<view class="detail-match-left">
+						<text class="detail-match-label">筛选</text>
+						<text class="detail-filter-model">{{ highlightModel }}</text>
+					</view>
 					<text class="detail-match-count">{{
 						matchedCount > 0 ? "命中 " + matchedCount + " 项" : "未命中"
 					}}</text>
 				</view>
-				<text class="detail-filter-model">{{ highlightModel }}</text>
-				<text class="detail-match-desc">{{
-					matchedCount > 0
-						? `已突出显示 ${matchedCount} 项匹配明细，其他明细仍完整保留。`
-						: "当前明细中未找到该编号，已保留完整单据内容。"
-				}}</text>
+				<text v-if="matchedCount == 0" class="detail-match-desc"
+					>当前明细中未找到该编号，已保留完整单据内容。</text
+				>
 			</view>
 
-			<view class="wms-section-head">
-				<text class="wms-title">物料明细 · {{ materials.length }} 项</text>
-				<text class="wms-muted">开单价格快照</text>
-			</view>
+			<view v-if="!loading && error == ''" class="detail-sheet-card">
+				<view class="detail-sheet-head">
+					<view class="detail-sheet-title-wrap">
+						<view class="detail-sheet-bar" />
+						<text class="detail-sheet-title">物料明细</text>
+						<text class="detail-sheet-count">{{ materials.length }} 项</text>
+					</view>
+					<text class="detail-sheet-legend">数量 × 单价 = 小计</text>
+				</view>
 
-			<view v-if="!loading && materials.length == 0 && error == ''" class="wms-empty-card">
-				<text class="wms-muted">此单据暂无物料明细</text>
-			</view>
+				<view v-if="materials.length == 0" class="detail-sheet-empty">
+					<text class="wms-muted">此单据暂无物料明细</text>
+				</view>
 
-			<view
-				v-for="(item, index) in materials"
-				:key="item.id"
-				class="wms-card wms-record"
-				:class="{ 'detail-material-match': matchesMaterial(item) }"
-			>
 				<view
-					class="wms-spine"
-					:class="matchesMaterial(item) ? 'wms-spine-warn' : 'wms-spine-success'"
-				/>
-				<view class="wms-record-main">
-					<view class="wms-record-top">
-						<text
-							class="wms-record-title"
-							:class="{ 'detail-model-match': matchesMaterial(item) }"
-							>{{
-								item.model != null && item.model != "" ? item.model! : "型号未提供"
-							}}</text
-						>
-						<view v-if="matchesMaterial(item)" class="detail-match-badge">
-							<cl-icon name="search-line" :size="13" color="#c2410c" />
-							<text class="detail-match-badge-text">筛选物料</text>
-						</view>
-						<text v-else class="wms-muted detail-index"
-							>{{ index + 1 }} / {{ materials.length }}</text
-						>
-					</view>
-					<text class="wms-text detail-name">{{ item.name }}</text>
-					<view class="detail-spec-row">
-						<text class="wms-tag">{{
-							item.specification != null && item.specification != ""
-								? item.specification!
-								: "规格未提供"
-						}}</text>
-					</view>
-					<view class="wms-tri-strip">
-						<view class="wms-tri-cell">
-							<text class="wms-tri-label">数量</text>
-							<text class="wms-tri-value"
-								>{{ quantityText(item.quantity)
-								}}{{
-									item.unit != null && item.unit != "" ? item.unit! : "单位"
-								}}</text
+					v-for="(item, index) in materials"
+					:key="item.id"
+					class="detail-material"
+					:class="{
+						'detail-material-sep': showRowSeparator(index),
+						'detail-material-match': matchesMaterial(item)
+					}"
+					:hover-class="canOpenMaterial(item) ? 'detail-material-pressed' : ''"
+					@tap="openMaterial(item)"
+				>
+					<view class="detail-item-top">
+						<view class="detail-item-id-row">
+							<text
+								class="detail-seq"
+								:class="{ 'detail-seq-match': matchesMaterial(item) }"
+								>{{ indexLabel(index) }}</text
 							>
+							<text
+								class="detail-item-model"
+								:class="{ 'detail-model-match': matchesMaterial(item) }"
+								>{{ modelText(item) }}</text
+							>
+							<view v-if="matchesMaterial(item)" class="detail-match-badge">
+								<text class="detail-match-badge-text">筛选命中</text>
+							</view>
 						</view>
-						<view class="wms-tri-cell">
-							<text class="wms-tri-label">单价（元）</text>
-							<text class="wms-tri-value">{{ formatMoney(item.price) }}</text>
-						</view>
-						<view class="wms-tri-cell">
-							<text class="wms-tri-label">行小计（元）</text>
-							<text class="wms-tri-accent">{{
-								formatMoney(outboundLineAmount(item))
-							}}</text>
-						</view>
-					</view>
-					<view
-						v-if="item.model != '' && user.canAccess('material')"
-						class="detail-action-row"
-					>
-						<view
-							class="detail-material-btn"
-							hover-class="detail-material-btn-pressed"
-							@tap="openMaterial(item)"
+						<text v-if="canOpenMaterial(item)" class="detail-archive-link"
+							>物料档案 ›</text
 						>
-							<text class="detail-material-btn-text">查询物料档案 ›</text>
+					</view>
+
+					<text class="detail-item-name">{{ itemNameText(item) }}</text>
+
+					<view
+						class="detail-calc-row"
+						:class="{ 'detail-calc-row-match': matchesMaterial(item) }"
+					>
+						<view class="detail-calc-lhs">
+							<template v-if="item.quantity != null">
+								<text class="detail-calc-qty">{{
+									formatQty(item.quantity)
+								}}</text>
+								<text class="detail-calc-unit">{{ unitText(item.unit) }}</text>
+							</template>
+							<text v-else class="detail-calc-missing">数量未提供</text>
+							<text class="detail-calc-op">×</text>
+							<template v-if="hasMoney(item.price)">
+								<text class="detail-calc-yen">¥</text>
+								<text class="detail-calc-price">{{ formatMoney(item.price) }}</text>
+							</template>
+							<text v-else class="detail-calc-missing">—</text>
+						</view>
+						<view class="detail-calc-rhs">
+							<text class="detail-calc-eq">=</text>
+							<template v-if="hasMoney(outboundLineAmount(item))">
+								<text class="detail-calc-sub-yen">¥</text>
+								<text class="detail-calc-sub">{{
+									formatMoney(outboundLineAmount(item))
+								}}</text>
+							</template>
+							<text v-else class="detail-calc-missing">—</text>
 						</view>
 					</view>
 				</view>
@@ -192,6 +219,28 @@ function formatDate(value: number): string {
 }
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
+}
+function hasMoney(value: number | null): boolean {
+	return value != null && Number.isFinite(value);
+}
+function formatQty(value: number | null): string {
+	return value == null ? "—" : formatQuantity(value);
+}
+function unitText(value: string | null): string {
+	const text = (value ?? "").trim();
+	return text != "" ? text : "-";
+}
+function modelText(item: OutboundMaterial): string {
+	const text = (item.model ?? "").trim();
+	return text != "" ? text : "型号未提供";
+}
+function itemNameText(item: OutboundMaterial): string {
+	const text = (item.name ?? "").trim();
+	return text != "" ? text : "名称未提供";
+}
+function indexLabel(index: number): string {
+	const num = index + 1;
+	return num < 10 ? "0" + num : "" + num;
 }
 function outboundLineAmount(value: OutboundMaterial): number | null {
 	return outboundLineAmountValue(value);
@@ -227,13 +276,17 @@ function matchesMaterial(item: OutboundMaterial): boolean {
 	// 与出库单筛选一致，精确匹配开单时记录的完整编号。
 	return highlightModel.value != "" && item.model == highlightModel.value;
 }
+function showRowSeparator(index: number): boolean {
+	if (index <= 0 || index >= materials.value.length) return false;
+	return !matchesMaterial(materials.value[index]) && !matchesMaterial(materials.value[index - 1]);
+}
 const matchedCount = computed((): number => {
 	return materials.value.filter((item: OutboundMaterial): boolean => matchesMaterial(item))
 		.length;
 });
 
-function quantityText(value: number | null): string {
-	return value == null ? "未提供" : formatQuantity(value);
+function canOpenMaterial(item: OutboundMaterial): boolean {
+	return (item.model ?? "") != "" && user.canAccess("material");
 }
 async function load(): Promise<void> {
 	if (!alive || !user.hasCredential() || !user.canAccess("outbound")) return;
@@ -245,26 +298,36 @@ async function load(): Promise<void> {
 	loading.value = true;
 	error.value = "";
 	try {
+		let materialsFailed = false;
 		let materialsErr: any | null = null;
+		let orderFailed = false;
 		let orderErr: any | null = null;
-		const materialsTask = getOutboundMaterials(code.value).catch((err: any): OutboundMaterial[] => {
-			materialsErr = err;
-			return [] as OutboundMaterial[];
-		});
-		const orderTask = getExactOutboundOrder(code.value).catch((err: any): OutboundOrder | null => {
-			orderErr = err;
-			return null;
-		});
+		const materialsTask = getOutboundMaterials(code.value).catch(
+			(err: any | null): OutboundMaterial[] => {
+				materialsFailed = true;
+				materialsErr = err;
+				return [] as OutboundMaterial[];
+			}
+		);
+		const orderTask = getExactOutboundOrder(code.value).catch(
+			(err: any | null): OutboundOrder | null => {
+				orderFailed = true;
+				orderErr = err;
+				return null;
+			}
+		);
 		const rows = await materialsTask;
 		const current = await orderTask;
 		if (!alive || ticket != sequence) return;
-		if (materialsErr != null) {
-			throw materialsErr;
+		if (materialsFailed) {
+			error.value = errorMessage(materialsErr, "出库单详情加载失败");
+			return;
 		}
 		materials.value = rows;
 		loaded = true;
-		if (orderErr != null) {
-			throw orderErr;
+		if (orderFailed) {
+			error.value = errorMessage(orderErr, "出库单详情加载失败");
+			return;
 		}
 		order.value = current;
 		if (current == null) error.value = "未找到此单号的单据概览，请确认权限或返回列表重试";
@@ -275,7 +338,7 @@ async function load(): Promise<void> {
 	}
 }
 function openMaterial(item: OutboundMaterial): void {
-	if (item.model == "" || !user.canAccess("material")) return;
+	if ((item.model ?? "") == "" || !user.canAccess("material")) return;
 	router.push({ path: "/pages/material/index", query: { model: item.model } });
 }
 function clearSession(): void {
@@ -314,145 +377,489 @@ onUnload(() => {
 </script>
 
 <style scoped lang="scss">
-.detail-partner-row {
+.detail-summary-card {
+	padding: 14px 15px;
+	margin-bottom: 12px;
+	background-image: linear-gradient(170deg, #ffffff, #f1faf6);
+	border: 1px solid #bce0cf;
+	border-radius: 18px;
+	box-shadow: 0 8px 22px rgba(0, 110, 74, 0.08);
+}
+.detail-summary-top {
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
-	margin-top: 8px;
 }
-.detail-partner {
+.detail-eyebrow-row {
 	flex: 1;
 	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.detail-type-text {
+	font-size: 12px;
+	line-height: 18px;
 	font-weight: 600;
+	color: #008564;
+}
+.detail-eyebrow-dot {
+	font-size: 12px;
+	line-height: 18px;
+	color: #94b0a3;
+	margin-left: 5px;
+	margin-right: 5px;
+}
+.detail-code-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+}
+.detail-partner-title {
+	font-size: 17px;
+	line-height: 24px;
+	font-weight: 700;
+	color: #10241b;
+	margin-top: 5px;
+}
+.detail-sub-partner {
+	margin-top: 3px;
+}
+.detail-amount-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 10px;
+}
+.detail-amount-main {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
 	margin-right: 8px;
 }
-.detail-type-tag {
+.detail-amount-prefix {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 500;
+	color: #536c61;
+	margin-right: 4px;
+	margin-bottom: 3px;
+}
+.detail-amount-yen {
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
+}
+.detail-amount-num {
+	font-size: 24px;
+	line-height: 30px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.detail-count-pill {
 	margin-right: 0;
-	margin-bottom: 0;
+	margin-bottom: 2px;
 	flex-shrink: 0;
 }
-.detail-amount-box {
-	margin-top: 12px;
-}
-.detail-date-grid {
-	flex-direction: row;
+.detail-meta-section {
 	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #deefe7;
 }
-.detail-date-cell {
+.detail-date-inline {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.detail-meta-pair {
+	flex-direction: row;
+	align-items: center;
+}
+.detail-meta-key {
+	font-size: 12px;
+	line-height: 19px;
+	color: #536c61;
+	margin-right: 4px;
+}
+.detail-meta-val {
+	font-size: 12px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #10241b;
+}
+.detail-meta-val-signed {
+	color: #047857;
+}
+.detail-meta-val-pending {
+	color: #7b9387;
+}
+.detail-date-sep {
+	width: 1px;
+	height: 12px;
+	background-color: #cde3d8;
+	margin-left: 10px;
+	margin-right: 10px;
+	flex-shrink: 0;
+}
+.detail-carrier-row {
+	margin-top: 5px;
+	align-items: flex-start;
+}
+.detail-carrier-val {
 	flex: 1;
 	min-width: 0;
-	padding: 8px 10px;
-	background-color: #f4faf7;
-	border-radius: 10px;
+	font-weight: 500;
 }
-.detail-date-gap {
-	margin-left: 8px;
-}
-.detail-date-text {
-	font-weight: 600;
-	margin-top: 2px;
-}
-.detail-extra-row {
-	margin-top: 10px;
-	padding-top: 10px;
-	border-top: 1px solid #e7f1ec;
-}
-.detail-remark-box {
-	margin-top: 10px;
-	padding: 8px 10px;
+.detail-remark-inline {
+	margin-top: 7px;
+	padding: 6px 9px;
 	background-color: #fffbf2;
 	border: 1px solid #fde68a;
-	border-radius: 10px;
+	border-radius: 8px;
 }
+.detail-remark-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #5c4314;
+}
+
 .detail-match-summary {
-	padding: 12px 14px;
-	margin-bottom: 14px;
+	padding: 8px 12px;
+	margin-bottom: 12px;
 	background-image: linear-gradient(90deg, #fffbeb, #fef3c7);
 	border: 1px solid #fcd34d;
-	border-radius: 14px;
+	border-radius: 12px;
+}
+.detail-match-top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.detail-match-left {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-right: 8px;
 }
 .detail-match-label {
 	font-size: 12px;
+	line-height: 18px;
 	font-weight: 700;
 	color: #b45309;
+	margin-right: 6px;
+	flex-shrink: 0;
+}
+.detail-filter-model {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #92400e;
 }
 .detail-match-count {
 	padding: 2px 8px;
 	border-radius: 999px;
 	background-color: #ffffff;
 	font-size: 12px;
+	line-height: 17px;
 	font-weight: 700;
 	color: #c2410c;
-}
-.detail-filter-model {
-	font-size: 16px;
-	line-height: 24px;
-	font-weight: 700;
-	color: #92400e;
-	margin-top: 4px;
-	margin-bottom: 2px;
+	flex-shrink: 0;
 }
 .detail-match-desc {
-	font-size: 13px;
-	line-height: 20px;
+	font-size: 12px;
+	line-height: 18px;
 	color: #92400e;
+	margin-top: 4px;
+}
+
+.detail-sheet-card {
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 16px;
+	box-shadow: 0 3px 10px rgba(16, 36, 27, 0.04);
+	overflow: hidden;
+	margin-bottom: 12px;
+}
+.detail-sheet-head {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 14px;
+	background-color: #f5fbf8;
+	border-bottom: 1px solid #e2f0e9;
+}
+.detail-sheet-title-wrap {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	margin-right: 8px;
+}
+.detail-sheet-bar {
+	width: 4px;
+	height: 15px;
+	border-radius: 999px;
+	background-color: #00a86b;
+	margin-right: 7px;
+}
+.detail-sheet-title {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #10241b;
+}
+.detail-sheet-count {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 600;
+	color: #047857;
+	margin-left: 7px;
+}
+.detail-sheet-legend {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	flex-shrink: 0;
+}
+.detail-sheet-empty {
+	padding: 28px 16px;
+	align-items: center;
+	justify-content: center;
+}
+
+.detail-material {
+	padding: 12px 14px;
+	background-color: #ffffff;
+}
+.detail-material-pressed {
+	background-color: #f5fbf8;
+}
+.detail-material-sep {
+	border-top: 1px solid #e7f2ec;
 }
 .detail-material-match {
-	background-color: #fffaf5;
-	border-color: #fb923c;
+	background-color: #fffaf2;
+	border-top: 1px solid #fed7aa;
+	border-bottom: 1px solid #fed7aa;
+}
+.detail-item-top {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+.detail-item-id-row {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.detail-seq {
+	padding: 2px 6px;
+	border-radius: 6px;
+	background-color: #edf7f2;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #047857;
+	margin-right: 6px;
+	flex-shrink: 0;
+}
+.detail-seq-match {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.detail-item-model {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #10241b;
+	margin-right: 6px;
 }
 .detail-model-match {
 	color: #c2410c;
 }
 .detail-match-badge {
-	flex-direction: row;
-	align-items: center;
-	padding: 3px 8px;
-	background-color: #ffedd5;
+	padding: 2px 7px;
 	border-radius: 999px;
-	margin-left: 8px;
+	background-color: #ffedd5;
 	flex-shrink: 0;
 }
 .detail-match-badge-text {
 	font-size: 12px;
+	line-height: 16px;
 	font-weight: 700;
 	color: #c2410c;
-	margin-left: 3px;
 }
-.detail-index {
-	margin-left: 8px;
-	flex-shrink: 0;
-}
-.detail-name {
+.detail-archive-link {
+	font-size: 12px;
+	line-height: 20px;
 	font-weight: 600;
-	margin-top: 6px;
+	color: #008564;
+	flex-shrink: 0;
+	padding-top: 1px;
 }
-.detail-spec-row {
+.detail-item-name {
+	font-size: 14px;
+	line-height: 20px;
+	color: #374f44;
+	margin-top: 4px;
+}
+
+.detail-calc-row {
 	flex-direction: row;
 	flex-wrap: wrap;
-	margin-top: 6px;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 8px;
+	padding-top: 7px;
+	border-top: 1px solid #edf5f1;
 }
-.detail-action-row {
+.detail-calc-row-match {
+	border-top-color: #fde2c4;
+}
+.detail-calc-lhs {
 	flex-direction: row;
-	justify-content: flex-end;
-	margin-top: 10px;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-right: 8px;
 }
-.detail-material-btn {
-	padding: 7px 14px;
-	border-radius: 10px;
-	background-color: #e2f7ee;
+.detail-calc-rhs {
+	flex-direction: row;
+	align-items: flex-end;
+	margin-left: auto;
 }
-.detail-material-btn-pressed {
-	background-color: #c6f0dc;
-}
-.detail-material-btn-text {
-	font-size: 13px;
+.detail-calc-qty {
+	font-size: 14px;
+	line-height: 20px;
 	font-weight: 700;
-	color: #047857;
+	color: #10241b;
 }
+.detail-calc-unit {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 500;
+	color: #7b9387;
+	margin-left: 3px;
+}
+.detail-calc-op {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 500;
+	color: #8ca398;
+	margin-left: 6px;
+	margin-right: 6px;
+}
+.detail-calc-yen {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #536c61;
+	margin-right: 1px;
+}
+.detail-calc-price {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 600;
+	color: #374f44;
+}
+.detail-calc-eq {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 500;
+	color: #8ca398;
+	margin-right: 5px;
+}
+.detail-calc-sub-yen {
+	font-size: 12px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 1px;
+}
+.detail-calc-sub {
+	font-size: 15px;
+	line-height: 21px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.detail-calc-missing {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+	color: #7b9387;
+}
+
+/* 大字模式适配 */
+.wms-large .detail-type-text,
+.wms-large .detail-code-text,
+.wms-large .detail-amount-prefix,
+.wms-large .detail-meta-key,
+.wms-large .detail-meta-val,
+.wms-large .detail-remark-text,
+.wms-large .detail-sheet-legend {
+	font-size: 14px;
+	line-height: 21px;
+}
+.wms-large .detail-partner-title {
+	font-size: 20px;
+	line-height: 28px;
+}
+.wms-large .detail-amount-yen {
+	font-size: 17px;
+	line-height: 22px;
+}
+.wms-large .detail-amount-num {
+	font-size: 27px;
+	line-height: 34px;
+}
+.wms-large .detail-sheet-title {
+	font-size: 18px;
+	line-height: 26px;
+}
+.wms-large .detail-item-model {
+	font-size: 18px;
+	line-height: 26px;
+}
+.wms-large .detail-item-name {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .detail-archive-link {
+	font-size: 14px;
+	line-height: 22px;
+}
+.wms-large .detail-calc-qty,
+.wms-large .detail-calc-price,
+.wms-large .detail-calc-missing {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .detail-calc-unit,
+.wms-large .detail-calc-yen,
+.wms-large .detail-calc-sub-yen {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .detail-calc-sub {
+	font-size: 18px;
+	line-height: 25px;
+}
+
 /* #ifdef H5 */
+.detail-partner-title,
 .detail-filter-model,
-.detail-model-match {
+.detail-item-model {
 	overflow-wrap: anywhere;
 }
 /* #endif */

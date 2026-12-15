@@ -73,62 +73,63 @@
 					</view>
 				</view>
 				<view v-for="item in items" :key="item.id" class="wms-card wms-record">
-					<view
-						class="wms-spine"
-						:class="item.status == '启用' || item.status == '正常' ? 'wms-spine-success' : 'wms-spine-info'"
-					/>
-					<view class="wms-record-main">
-						<view class="wms-record-top">
-							<text class="wms-record-title" selectable>{{
-								item.name != null && item.name != "" ? item.name! : "未填写名称"
-							}}</text>
-							<text
-								class="wms-badge"
-								:class="item.status == '启用' || item.status == '正常' ? 'wms-badge-success' : 'wms-badge-muted'"
-								>{{
-									item.status != null && item.status != ""
-										? item.status!
-										: "状态未记录"
-								}}</text
-							>
-						</view>
-						<text class="wms-record-subtitle" selectable>{{
-							item.code != null && item.code != "" ? "编号 · " + item.code! : "未填写编号"
+					<view class="wms-record-top">
+						<text class="wms-record-title" selectable>{{
+							item.name != null && item.name != "" ? item.name! : "未填写名称"
 						}}</text>
-						<view class="partner-info-grid">
-							<view class="partner-info-cell">
-								<text class="wms-label">负责人</text>
-								<text class="wms-text partner-info-val" selectable>{{
-									item.manager != null && item.manager != "" ? item.manager! : "—"
-								}}</text>
-							</view>
-							<view class="partner-info-cell partner-info-gap">
-								<text class="wms-label">电话</text>
-								<text class="wms-text partner-info-val" selectable>{{
-									item.contact != null && item.contact != "" ? item.contact! : "—"
-								}}</text>
-							</view>
+						<text
+							class="wms-badge"
+							:class="
+								item.status == '启用' || item.status == '正常'
+									? 'wms-badge-success'
+									: 'wms-badge-muted'
+							"
+							>{{
+								item.status != null && item.status != ""
+									? item.status!
+									: "状态未记录"
+							}}</text
+						>
+					</view>
+					<text class="wms-record-subtitle" selectable>{{
+						item.code != null && item.code != "" ? "编号 · " + item.code! : "未填写编号"
+					}}</text>
+
+					<view class="wms-kv-list">
+						<view class="wms-kv-row">
+							<text class="wms-kv-key wms-kv-key-wide">负责人</text>
+							<text class="wms-kv-val" selectable>{{
+								item.manager != null && item.manager != "" ? item.manager! : "—"
+							}}</text>
 						</view>
-						<view class="partner-field">
-							<text class="wms-label">地址</text>
-							<text class="wms-text" selectable>{{
+						<view class="wms-kv-row wms-kv-row-gap">
+							<text class="wms-kv-key wms-kv-key-wide">电话</text>
+							<text class="wms-kv-val" selectable>{{
+								item.contact != null && item.contact != "" ? item.contact! : "—"
+							}}</text>
+						</view>
+						<view class="wms-kv-row wms-kv-row-gap">
+							<text class="wms-kv-key wms-kv-key-wide">地址</text>
+							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
 								item.address != null && item.address != "" ? item.address! : "—"
 							}}</text>
 						</view>
-						<view v-if="kind == 'customer'" class="wms-between wms-record-meta">
-							<view style="flex: 1; min-width: 0; padding-right: 8px">
-								<text class="wms-label">应收余额</text>
-								<text class="wms-money"
-									>¥ {{ formatMoney(item.receivable_balance ?? null) }}</text
-								>
-							</view>
-							<view style="align-items: flex-end; flex-shrink: 0">
-								<text class="wms-label">贷项余额</text>
-								<text class="wms-text" style="font-weight: 600"
-									>¥ {{ formatMoney(item.credit_balance ?? null) }}</text
-								>
-							</view>
+					</view>
+
+					<view v-if="kind == 'customer'" class="partner-balance-row">
+						<view class="partner-balance-left">
+							<text class="partner-balance-label">应收余额</text>
+							<text class="wms-money partner-balance-money"
+								>¥ {{ formatMoney(item.receivable_balance ?? null) }}</text
+							>
 						</view>
+						<view class="partner-balance-right">
+							<text class="partner-balance-label">贷项余额</text>
+							<text class="partner-credit-val"
+								>¥ {{ formatMoney(item.credit_balance ?? null) }}</text
+							>
+						</view>
+					</view>
 						<view v-if="expanded.indexOf(item.id) >= 0" class="partner-details">
 							<image
 								v-if="
@@ -201,45 +202,45 @@
 								}}</text></view
 							>
 						</view>
-						<view class="wms-actions partner-actions">
-							<view class="partner-action-item">
-								<cl-button type="light" border @tap="toggleDetails(item.id)">{{
-									expanded.indexOf(item.id) >= 0 ? "收起资料" : "工商资料"
-								}}</cl-button>
-							</view>
-							<view v-if="kind == 'customer'" class="partner-action-item">
-								<cl-button type="primary" @tap="openTransactions(item)"
-									>查看流水</cl-button
-								>
-							</view>
-							<view
-								v-if="
-									kind == 'customer' &&
-									user.hasPermission('finance:acceptance:list')
-								"
-								class="partner-action-item"
-							>
-								<cl-button
-									type="light"
-									border
-									@tap="openDocuments(item, 'acceptance')"
-									>客户承兑</cl-button
-								>
-							</view>
-							<view
-								v-if="
-									kind == 'customer' &&
-									user.hasPermission('finance:invoice:list')
-								"
-								class="partner-action-item"
-							>
-								<cl-button
-									type="light"
-									border
-									@tap="openDocuments(item, 'invoice')"
-									>销售开票</cl-button
-								>
-							</view>
+					<view class="wms-card-actions partner-actions">
+						<view
+							v-if="kind == 'customer'"
+							class="wms-btn-sm wms-btn-sm-primary partner-action-item"
+							hover-class="wms-btn-sm-primary-pressed"
+							@tap="openTransactions(item)"
+						>
+							<text class="wms-btn-sm-text wms-btn-sm-text-primary">查看流水</text>
+						</view>
+						<view
+							v-if="
+								kind == 'customer' &&
+								user.hasPermission('finance:acceptance:list')
+							"
+							class="wms-btn-sm partner-action-item"
+							hover-class="wms-btn-sm-pressed"
+							@tap="openDocuments(item, 'acceptance')"
+						>
+							<text class="wms-btn-sm-text">客户承兑</text>
+						</view>
+						<view
+							v-if="
+								kind == 'customer' &&
+								user.hasPermission('finance:invoice:list')
+							"
+							class="wms-btn-sm partner-action-item"
+							hover-class="wms-btn-sm-pressed"
+							@tap="openDocuments(item, 'invoice')"
+						>
+							<text class="wms-btn-sm-text">销售开票</text>
+						</view>
+						<view
+							class="wms-btn-sm partner-action-item"
+							hover-class="wms-btn-sm-pressed"
+							@tap="toggleDetails(item.id)"
+						>
+							<text class="wms-btn-sm-text">{{
+								expanded.indexOf(item.id) >= 0 ? "收起资料" : "工商资料"
+							}}</text>
 						</view>
 					</view>
 				</view>
@@ -534,22 +535,36 @@ onUnmounted(() => {
 	color: #047857;
 	margin-right: 2px;
 }
-.partner-info-grid {
+.partner-balance-row {
 	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
 	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
 }
-.partner-info-cell {
+.partner-balance-left {
 	flex: 1;
 	min-width: 0;
-	padding: 8px 10px;
-	background-color: #f4faf7;
-	border-radius: 10px;
+	padding-right: 10px;
 }
-.partner-info-gap {
-	margin-left: 8px;
+.partner-balance-right {
+	align-items: flex-end;
+	flex-shrink: 0;
 }
-.partner-info-val {
+.partner-balance-label {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+}
+.partner-balance-money {
+	margin-top: 1px;
+}
+.partner-credit-val {
+	font-size: 15px;
+	line-height: 22px;
 	font-weight: 600;
+	color: #10241b;
 	margin-top: 2px;
 }
 .partner-field {
@@ -567,12 +582,18 @@ onUnmounted(() => {
 	border-top: 1px solid #e7f1ec;
 }
 .partner-actions {
-	margin-top: 12px;
-	padding-top: 10px;
-	border-top: 1px solid #e7f1ec;
+	padding-bottom: 0;
 }
 .partner-action-item {
 	margin-right: 8px;
 	margin-bottom: 6px;
+}
+.wms-large .partner-balance-label {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .partner-credit-val {
+	font-size: 18px;
+	line-height: 25px;
 }
 </style>

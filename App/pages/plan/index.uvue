@@ -61,100 +61,106 @@
 			</view>
 			<template v-else>
 				<view v-for="item in items" :key="item.id" class="wms-card wms-record">
-					<view class="wms-spine" :class="'wms-spine-' + planTone(item)" />
-					<view class="wms-record-main">
-						<view class="wms-record-top">
-							<text class="wms-record-title" selectable>{{
+					<view class="wms-record-top">
+						<view class="plan-head-left">
+							<text class="plan-type-eyebrow">{{
+								item.type != null && item.type != "" ? item.type! : "计划"
+							}}</text>
+							<text class="wms-record-title plan-model-title" selectable>{{
 								item.material_model != null && item.material_model != ""
 									? item.material_model!
 									: "未填写型号"
 							}}</text>
-							<text class="wms-badge" :class="'wms-badge-' + planTone(item)">{{
-								overdue(item)
-									? "已逾期"
-									: item.status != null && item.status != ""
-										? item.status!
-										: "状态未记录"
-							}}</text>
 						</view>
-						<view class="plan-name-row">
-							<text class="wms-text plan-name" selectable>{{
-								item.material_name != null && item.material_name != ""
-									? item.material_name!
-									: "未填写物料名称"
-							}}</text>
-							<text class="wms-tag" style="margin-right: 0; margin-bottom: 0">{{
-								item.type != null && item.type != "" ? item.type! : "计划"
-							}}</text>
-						</view>
-						<view class="wms-between wms-record-meta">
-							<view>
-								<text class="wms-label">计划数量</text>
-								<text class="wms-value"
-									>{{ formatQuantity(item.material_quantity) }}
-									{{ item.material_unit }}</text
-								>
-							</view>
-							<view style="align-items: flex-end">
-								<text class="wms-label">截止时间</text>
-								<text
-									:class="
-										overdue(item) ? 'plan-deadline-over' : 'plan-deadline-ok'
-									"
-									>{{ formatDate(item.deadline ?? 0) }}</text
-								>
-							</view>
-						</view>
-						<text v-if="overdue(item)" class="wms-error" style="margin-top: 8px"
-							>已超过计划截止时间</text
-						>
-						<view v-if="expanded.indexOf(item.id) >= 0" class="plan-details">
-							<image
-								v-if="
-									(item.material_image != null && item.material_image != ''
-										? item.material_image!
-										: '') != ''
-								"
-								class="plan-image"
-								:src="fileImageUrl(item.material_image)"
-								mode="aspectFit"
-								@tap="previewFileImage(fileImageUrl(item.material_image))"
-							/>
-							<view class="plan-field">
-								<text class="wms-label">客户</text>
-								<text class="wms-text" selectable>{{
-									item.customer_name != null && item.customer_name != ""
-										? item.customer_name!
-										: "未关联客户"
+						<text class="wms-badge" :class="'wms-badge-' + planTone(item)">{{
+							overdue(item)
+								? "已逾期"
+								: item.status != null && item.status != ""
+									? item.status!
+									: "状态未记录"
+						}}</text>
+					</view>
+					<text class="wms-record-name plan-name" selectable>{{
+						item.material_name != null && item.material_name != ""
+							? item.material_name!
+							: "未填写物料名称"
+					}}</text>
+
+					<view class="plan-metrics-row">
+						<view class="plan-metric-left">
+							<text class="plan-metric-label">计划数量</text>
+							<view class="plan-qty-line">
+								<text class="plan-qty-num">{{
+									formatQuantity(item.material_quantity)
+								}}</text>
+								<text class="plan-qty-unit">{{
+									item.material_unit != null && item.material_unit.trim() != ""
+										? item.material_unit.trim()
+										: "-"
 								}}</text>
 							</view>
-							<view class="plan-field">
-								<text class="wms-label">供应商</text>
-								<text class="wms-text" selectable>{{
-									item.supplier_name != null && item.supplier_name != ""
-										? item.supplier_name!
-										: "未关联供应商"
-								}}</text>
-							</view>
-							<view class="plan-field">
-								<text class="wms-label">计划标识</text>
-								<text class="wms-muted" selectable>{{ item.id }}</text>
-							</view>
 						</view>
-						<view class="wms-actions plan-actions">
-							<view class="plan-action-item">
-								<cl-button type="light" border @tap="toggleDetails(item.id)">{{
-									expanded.indexOf(item.id) >= 0 ? "收起详情" : "计划详情"
-								}}</cl-button>
-							</view>
-							<view
-								v-if="item.material_model != '' && user.canAccess('material')"
-								class="plan-action-item"
+						<view class="plan-metric-right">
+							<text class="plan-metric-label">截止时间</text>
+							<text
+								:class="overdue(item) ? 'plan-deadline-over' : 'plan-deadline-ok'"
+								>{{ formatDate(item.deadline ?? 0)
+								}}{{ overdue(item) ? "（已超期）" : "" }}</text
 							>
-								<cl-button type="primary" @tap="openMaterial(item)"
-									>查询物料</cl-button
-								>
-							</view>
+						</view>
+					</view>
+
+					<view v-if="expanded.indexOf(item.id) >= 0" class="plan-details">
+						<image
+							v-if="
+								(item.material_image != null && item.material_image != ''
+									? item.material_image!
+									: '') != ''
+							"
+							class="plan-image"
+							:src="fileImageUrl(item.material_image)"
+							mode="aspectFit"
+							@tap="previewFileImage(fileImageUrl(item.material_image))"
+						/>
+						<view class="wms-kv-row">
+							<text class="wms-kv-key wms-kv-key-wide">客户</text>
+							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
+								item.customer_name != null && item.customer_name != ""
+									? item.customer_name!
+									: "未关联客户"
+							}}</text>
+						</view>
+						<view class="wms-kv-row wms-kv-row-gap">
+							<text class="wms-kv-key wms-kv-key-wide">供应商</text>
+							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
+								item.supplier_name != null && item.supplier_name != ""
+									? item.supplier_name!
+									: "未关联供应商"
+							}}</text>
+						</view>
+						<view class="wms-kv-row wms-kv-row-gap">
+							<text class="wms-kv-key wms-kv-key-wide">计划ID</text>
+							<text class="wms-muted plan-id-val" selectable>{{ item.id }}</text>
+						</view>
+					</view>
+
+					<view class="wms-card-actions wms-card-actions-end">
+						<view
+							class="wms-btn-sm"
+							hover-class="wms-btn-sm-pressed"
+							@tap="toggleDetails(item.id)"
+						>
+							<text class="wms-btn-sm-text">{{
+								expanded.indexOf(item.id) >= 0 ? "收起详情" : "计划详情"
+							}}</text>
+						</view>
+						<view
+							v-if="item.material_model != '' && user.canAccess('material')"
+							class="wms-btn-sm wms-btn-sm-primary plan-action-gap"
+							hover-class="wms-btn-sm-primary-pressed"
+							@tap="openMaterial(item)"
+						>
+							<text class="wms-btn-sm-text wms-btn-sm-text-primary">查询物料</text>
 						</view>
 					</view>
 				</view>
@@ -354,17 +360,62 @@ onUnload(() => {
 	color: #ffffff;
 	font-weight: 700;
 }
-.plan-name-row {
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	margin-top: 8px;
-}
-.plan-name {
+.plan-head-left {
 	flex: 1;
 	min-width: 0;
+}
+.plan-type-eyebrow {
+	font-size: 12px;
+	line-height: 17px;
 	font-weight: 600;
-	margin-right: 8px;
+	color: #008564;
+}
+.plan-model-title {
+	margin-top: 2px;
+}
+.plan-name {
+	margin-top: 4px;
+}
+.plan-metrics-row {
+	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
+}
+.plan-metric-left {
+	flex: 1;
+	min-width: 0;
+	padding-right: 10px;
+}
+.plan-metric-right {
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.plan-metric-label {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+}
+.plan-qty-line {
+	flex-direction: row;
+	align-items: flex-end;
+	margin-top: 2px;
+}
+.plan-qty-num {
+	font-size: 19px;
+	line-height: 25px;
+	font-weight: 700;
+	color: #10241b;
+}
+.plan-qty-unit {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 500;
+	color: #7b9387;
+	margin-left: 4px;
+	margin-bottom: 1px;
 }
 .plan-deadline-ok {
 	font-size: 15px;
@@ -380,12 +431,9 @@ onUnload(() => {
 	color: #dc2626;
 	margin-top: 2px;
 }
-.plan-field {
-	margin-top: 10px;
-}
 .plan-details {
 	margin-top: 10px;
-	padding-top: 10px;
+	padding-top: 9px;
 	border-top: 1px solid #e7f1ec;
 }
 .plan-image {
@@ -394,13 +442,29 @@ onUnload(() => {
 	margin-bottom: 8px;
 	border-radius: 12px;
 }
-.plan-actions {
-	margin-top: 12px;
-	padding-top: 10px;
-	border-top: 1px solid #e7f1ec;
+.plan-id-val {
+	flex: 1;
+	min-width: 0;
 }
-.plan-action-item {
-	margin-right: 8px;
-	margin-bottom: 6px;
+.plan-action-gap {
+	margin-left: 8px;
+}
+.wms-large .plan-type-eyebrow,
+.wms-large .plan-metric-label {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .plan-qty-num {
+	font-size: 22px;
+	line-height: 29px;
+}
+.wms-large .plan-qty-unit {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .plan-deadline-ok,
+.wms-large .plan-deadline-over {
+	font-size: 17px;
+	line-height: 25px;
 }
 </style>

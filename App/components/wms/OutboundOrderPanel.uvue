@@ -83,46 +83,49 @@
 				hover-class="wms-record-pressed"
 				@tap="openOrder(order)"
 			>
-				<view class="wms-spine" :class="'wms-spine-' + orderTone(order.status)" />
-				<view class="wms-record-main">
-					<view class="wms-record-top">
-						<text class="wms-record-title">{{ order.code }}</text>
-						<text class="wms-badge" :class="'wms-badge-' + orderTone(order.status)">{{
-							order.status != null && order.status != "" ? order.status! : "状态未提供"
+				<view class="order-top-row">
+					<view class="order-eyebrow-row">
+						<text class="order-type-text">{{
+							order.type != null && order.type != "" ? order.type! : "出库"
 						}}</text>
+						<text class="order-eyebrow-dot">·</text>
+						<text class="order-code-text">{{ order.code }}</text>
 					</view>
-					<view class="order-partner-row">
-						<text v-if="order.customer_name != ''" class="wms-text order-partner">{{
-							companyName(order.customer_name)
-						}}</text>
-						<text v-else-if="order.supplier_name != ''" class="wms-text order-partner"
-							>供应商 · {{ companyName(order.supplier_name) }}</text
+					<text class="wms-badge" :class="'wms-badge-' + orderTone(order.status)">{{
+						order.status != null && order.status != "" ? order.status! : "状态未提供"
+					}}</text>
+				</view>
+
+				<text v-if="order.customer_name != ''" class="wms-record-title order-partner">{{
+					companyName(order.customer_name)
+				}}</text>
+				<text
+					v-else-if="order.supplier_name != ''"
+					class="wms-record-title order-partner"
+					>供应商 · {{ companyName(order.supplier_name) }}</text
+				>
+				<text
+					v-if="order.customer_name != '' && order.supplier_name != ''"
+					class="wms-muted order-sub-partner"
+					>供应商 · {{ companyName(order.supplier_name) }}</text
+				>
+
+				<view class="order-bottom-row">
+					<view class="order-amount-main">
+						<text v-if="hasMoney(order.total_amount)" class="order-amount-yen">¥</text>
+						<text class="order-amount-num">{{ formatMoney(order.total_amount) }}</text>
+					</view>
+					<view class="order-date-right">
+						<text
+							class="order-date-val"
+							:class="order.receipt_time > 0 ? '' : 'order-date-pending'"
+							>{{
+								order.receipt_time > 0
+									? "签收 " + formatDate(order.receipt_time)
+									: "未签收"
+							}}</text
 						>
-						<text class="wms-tag order-type-tag">{{
-							order.type != null && order.type != "" ? order.type! : "类型未提供"
-						}}</text>
-					</view>
-					<text
-						v-if="order.customer_name != '' && order.supplier_name != ''"
-						class="wms-muted"
-						style="margin-top: 4px"
-						>供应商 · {{ companyName(order.supplier_name) }}</text
-					>
-					<view class="wms-between wms-record-meta">
-						<view style="flex: 1; min-width: 0; padding-right: 8px">
-							<text class="wms-label">单据金额（元）</text>
-							<text class="wms-money">¥ {{ formatMoney(order.total_amount) }}</text>
-						</view>
-						<view class="order-date-col">
-							<text class="wms-label">签收日期</text>
-							<text class="wms-text order-date-val">{{
-								order.receipt_time > 0 ? formatDate(order.receipt_time) : "未签收"
-							}}</text>
-						</view>
-					</view>
-					<view class="wms-card-footer-link">
-						<text class="wms-muted">点击查看开单物料与价格快照</text>
-						<text class="wms-link-text">物料明细 ›</text>
+						<text class="order-chevron">›</text>
 					</view>
 				</view>
 			</view>
@@ -176,6 +179,9 @@ function formatDate(value: number): string {
 }
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
+}
+function hasMoney(value: number | null): boolean {
+	return value != null && Number.isFinite(value);
 }
 function orderTone(status: string | null): string {
 	const value = (status ?? "").trim();
@@ -437,29 +443,107 @@ onUnmounted(() => {
 	font-weight: 600;
 	color: #00a86b;
 }
-.order-partner-row {
+.order-top-row {
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
-	margin-top: 8px;
 }
-.order-partner {
+.order-eyebrow-row {
 	flex: 1;
 	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.order-type-text {
+	font-size: 12px;
+	line-height: 18px;
 	font-weight: 600;
+	color: #008564;
+	flex-shrink: 0;
+}
+.order-eyebrow-dot {
+	font-size: 12px;
+	line-height: 18px;
+	color: #94b0a3;
+	margin-left: 5px;
+	margin-right: 5px;
+}
+.order-code-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+}
+.order-partner {
+	margin-top: 5px;
+}
+.order-sub-partner {
+	margin-top: 3px;
+}
+.order-bottom-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #e8f3ee;
+}
+.order-amount-main {
+	flex-direction: row;
+	align-items: flex-end;
 	margin-right: 8px;
 }
-.order-type-tag {
-	margin-right: 0;
-	margin-bottom: 0;
-	flex-shrink: 0;
+.order-amount-yen {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
 }
-.order-date-col {
-	align-items: flex-end;
+.order-amount-num {
+	font-size: 21px;
+	line-height: 27px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.order-date-right {
+	flex-direction: row;
+	align-items: center;
 	flex-shrink: 0;
+	margin-left: auto;
 }
 .order-date-val {
-	font-weight: 600;
-	margin-top: 2px;
+	font-size: 13px;
+	line-height: 19px;
+	color: #536c61;
+}
+.order-date-pending {
+	color: #7b9387;
+}
+.order-chevron {
+	font-size: 15px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #008564;
+	margin-left: 6px;
+}
+.wms-large .order-type-text,
+.wms-large .order-code-text {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .order-amount-yen {
+	font-size: 16px;
+	line-height: 22px;
+}
+.wms-large .order-amount-num {
+	font-size: 24px;
+	line-height: 31px;
+}
+.wms-large .order-date-val {
+	font-size: 15px;
+	line-height: 22px;
 }
 </style>

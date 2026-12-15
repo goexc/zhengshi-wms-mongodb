@@ -26,133 +26,122 @@
 					</view>
 				</view>
 				<template v-if="ready">
-					<view class="wms-card wms-record">
-						<view class="wms-spine" :class="'wms-spine-' + detailTone" />
-						<view class="wms-record-main">
-							<view class="wms-record-top">
-								<text class="wms-record-title">{{ record.customer_name }}</text>
-								<text class="wms-badge" :class="'wms-badge-' + detailTone">{{
-									statusLabel
-								}}</text>
-							</view>
-							<text class="wms-record-subtitle" selectable>{{
-								kind == "acceptance" ? record.bill_number : record.invoice_number
+					<view class="doc-summary-card">
+						<view class="wms-record-top">
+							<text class="wms-record-title">{{ record.customer_name }}</text>
+							<text class="wms-badge" :class="'wms-badge-' + detailTone">{{
+								statusLabel
 							}}</text>
-							<view class="wms-record-meta">
-								<text class="wms-label">{{
-									kind == "acceptance" ? "票面金额（元）" : "价税合计（元）"
-								}}</text>
-								<text class="wms-money-lg"
-									>¥ {{
-										money(
-											kind == "acceptance"
-												? record.amount
-												: record.total_amount
-										)
-									}}</text
-								>
+						</view>
+						<text class="doc-summary-no" selectable>{{
+							kind == "acceptance" ? record.bill_number : record.invoice_number
+						}}</text>
+
+						<view class="doc-amount-row">
+							<text class="doc-amount-prefix">{{
+								kind == "acceptance" ? "票面金额" : "价税合计"
+							}}</text>
+							<text class="doc-amount-yen">¥</text>
+							<text class="doc-amount-num">{{
+								money(kind == "acceptance" ? record.amount : record.total_amount)
+							}}</text>
+						</view>
+
+						<view v-if="kind == 'acceptance'" class="doc-meta-section">
+							<view class="doc-inline-pair-row">
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">出票</text>
+									<text class="doc-kv-v">{{ date(record.issue_date) }}</text>
+								</view>
+								<view class="doc-pair-sep" />
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">收票</text>
+									<text class="doc-kv-v">{{ date(record.received_date) }}</text>
+								</view>
 							</view>
-							<view v-if="kind == 'acceptance'" class="doc-grid">
-								<view class="doc-grid-row">
-									<view class="doc-cell">
-										<text class="wms-label">出票日期</text>
-										<text class="wms-text doc-cell-val">{{
-											date(record.issue_date)
-										}}</text>
-									</view>
-									<view class="doc-cell doc-cell-gap">
-										<text class="wms-label">收票日期</text>
-										<text class="wms-text doc-cell-val">{{
-											date(record.received_date)
-										}}</text>
-									</view>
-								</view>
-								<view class="doc-grid-row" style="margin-top: 8px">
-									<view class="doc-cell">
-										<text class="wms-label">到期日期</text>
-										<text class="wms-text doc-cell-val">{{
-											date(record.due_date)
-										}}</text>
-									</view>
-									<view class="doc-cell doc-cell-gap">
-										<text class="wms-label">到账日期</text>
-										<text class="wms-text doc-cell-val">{{
-											date(record.redemption_date)
-										}}</text>
-									</view>
-								</view>
-								<view class="doc-extra">
-									<text class="wms-muted" selectable
-										>关联回款：{{
-											record.transaction_id != ""
-												? record.transaction_id
-												: "未到账 / 未关联"
-										}}</text
+							<view class="doc-inline-pair-row doc-row-gap">
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">到期</text>
+									<text
+										class="doc-kv-v"
+										:class="detailTone == 'danger' ? 'doc-kv-v-danger' : ''"
+										>{{ date(record.due_date) }}</text
 									>
 								</view>
-							</view>
-							<view v-else class="doc-grid">
-								<view class="doc-grid-row">
-									<view class="doc-cell">
-										<text class="wms-label">开票日期</text>
-										<text class="wms-text doc-cell-val">{{
-											date(record.invoice_date)
-										}}</text>
-									</view>
-									<view class="doc-cell doc-cell-gap">
-										<text class="wms-label">税率</text>
-										<text class="wms-text doc-cell-val"
-											>{{ record.tax_rate }}%</text
-										>
-									</view>
-								</view>
-								<view class="doc-grid-row" style="margin-top: 8px">
-									<view class="doc-cell">
-										<text class="wms-label">未税金额</text>
-										<text class="wms-text doc-cell-val"
-											>¥{{ money(record.amount_excluding_tax) }}</text
-										>
-									</view>
-									<view class="doc-cell doc-cell-gap">
-										<text class="wms-label">税额</text>
-										<text class="wms-text doc-cell-val"
-											>¥{{ money(record.tax_amount) }}</text
-										>
-									</view>
+								<view class="doc-pair-sep" />
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">到账</text>
+									<text class="doc-kv-v">{{ date(record.redemption_date) }}</text>
 								</view>
 							</view>
-							<view class="wms-divider" />
-							<text class="wms-label">备注</text>
-							<text class="wms-text" style="margin-top: 4px" selectable>{{
-								record.remark != "" ? record.remark : "—"
-							}}</text>
-							<text class="wms-muted" style="margin-top: 8px"
-								>登记人：{{ record.creator_name }} ·
-								{{ date(record.created_at) }}</text
-							>
+							<view class="doc-kv-pair doc-row-gap">
+								<text class="doc-kv-k">回款</text>
+								<text class="doc-kv-v doc-kv-v-muted" selectable>{{
+									record.transaction_id != ""
+										? record.transaction_id
+										: "未到账 / 未关联"
+								}}</text>
+							</view>
 						</view>
+						<view v-else class="doc-meta-section">
+							<view class="doc-inline-pair-row">
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">开票</text>
+									<text class="doc-kv-v">{{ date(record.invoice_date) }}</text>
+								</view>
+								<view class="doc-pair-sep" />
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">税率</text>
+									<text class="doc-kv-v">{{ record.tax_rate }}%</text>
+								</view>
+							</view>
+							<view class="doc-inline-pair-row doc-row-gap">
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">未税</text>
+									<text class="doc-kv-v"
+										>¥{{ money(record.amount_excluding_tax) }}</text
+									>
+								</view>
+								<view class="doc-pair-sep" />
+								<view class="doc-kv-pair">
+									<text class="doc-kv-k">税额</text>
+									<text class="doc-kv-v">¥{{ money(record.tax_amount) }}</text>
+								</view>
+							</view>
+						</view>
+
+						<view v-if="record.remark != ''" class="doc-remark-inline">
+							<text class="doc-remark-text" selectable>备注：{{ record.remark }}</text>
+						</view>
+						<text class="doc-creator-text"
+							>登记人：{{ record.creator_name }} · {{ date(record.created_at) }}</text
+						>
 					</view>
 
 					<view class="wms-card">
 						<view class="wms-between">
 							<text class="wms-card-title">票据附件</text>
-							<text class="wms-tag wms-tag-primary">{{ attachments.length }} 份</text>
+							<text class="wms-tag wms-tag-primary doc-count-tag"
+								>{{ attachments.length }} 份</text
+							>
 						</view>
 						<text v-if="attachments.length == 0" class="wms-muted" style="margin-top: 8px"
 							>未上传附件</text
 						>
-						<view v-else class="wms-actions">
+						<view v-else class="doc-attach-list">
 							<view
 								v-for="(attachment, index) in attachments"
 								:key="attachment"
-								class="doc-attach-wrap"
+								class="wms-btn-sm doc-attach-wrap"
+								hover-class="wms-btn-sm-pressed"
+								@tap="openAttachment(attachment)"
 							>
-								<cl-button type="light" border @tap="openAttachment(attachment)"
-									>{{ attachmentLabel(attachment) }} {{ index + 1 }}</cl-button
+								<text class="wms-btn-sm-text"
+									>{{ attachmentLabel(attachment) }} {{ index + 1 }}</text
 								>
 							</view>
 						</view>
-						<text class="wms-muted" style="margin-top: 10px"
+						<text class="wms-muted" style="margin-top: 8px"
 							>PDF 和其他文件由系统浏览器打开或下载。</text
 						>
 					</view>
@@ -160,7 +149,7 @@
 					<view v-if="kind == 'acceptance'" class="wms-card">
 						<view class="wms-between">
 							<text class="wms-card-title">到账凭证</text>
-							<text class="wms-tag wms-tag-primary"
+							<text class="wms-tag wms-tag-primary doc-count-tag"
 								>{{ redemptionAttachments.length }} 份</text
 							>
 						</view>
@@ -170,14 +159,16 @@
 							style="margin-top: 8px"
 							>未上传到账凭证</text
 						>
-						<view v-else class="wms-actions">
+						<view v-else class="doc-attach-list">
 							<view
 								v-for="(attachment, index) in redemptionAttachments"
 								:key="attachment"
-								class="doc-attach-wrap"
+								class="wms-btn-sm doc-attach-wrap"
+								hover-class="wms-btn-sm-pressed"
+								@tap="openAttachment(attachment)"
 							>
-								<cl-button type="light" border @tap="openAttachment(attachment)"
-									>{{ attachmentLabel(attachment) }} {{ index + 1 }}</cl-button
+								<text class="wms-btn-sm-text"
+									>{{ attachmentLabel(attachment) }} {{ index + 1 }}</text
 								>
 							</view>
 						</view>
@@ -332,32 +323,123 @@ onUnload(() => {
 });
 </script>
 <style scoped>
-.doc-grid {
-	margin-top: 12px;
+.doc-summary-card {
+	padding: 14px 15px;
+	margin-bottom: 12px;
+	background-image: linear-gradient(170deg, #ffffff, #f1faf6);
+	border: 1px solid #bce0cf;
+	border-radius: 18px;
+	box-shadow: 0 8px 22px rgba(0, 110, 74, 0.08);
 }
-.doc-grid-row {
+.doc-summary-no {
+	font-size: 13px;
+	line-height: 20px;
+	color: #536c61;
+	margin-top: 3px;
+}
+.doc-amount-row {
 	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-top: 10px;
 }
-.doc-cell {
-	flex: 1;
-	min-width: 0;
-	padding: 8px 10px;
-	background-color: #f4faf7;
-	border-radius: 10px;
+.doc-amount-prefix {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	margin-right: 6px;
+	margin-bottom: 3px;
 }
-.doc-cell-gap {
-	margin-left: 8px;
+.doc-amount-yen {
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
 }
-.doc-cell-val {
+.doc-amount-num {
+	font-size: 24px;
+	line-height: 30px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.doc-meta-section {
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #deefe7;
+}
+.doc-inline-pair-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.doc-row-gap {
+	margin-top: 6px;
+}
+.doc-kv-pair {
+	flex-direction: row;
+	align-items: center;
+}
+.doc-kv-k {
+	font-size: 12px;
+	line-height: 19px;
+	color: #536c61;
+	margin-right: 5px;
+	flex-shrink: 0;
+}
+.doc-kv-v {
+	font-size: 13px;
+	line-height: 19px;
 	font-weight: 600;
-	margin-top: 2px;
+	color: #10241b;
 }
-.doc-extra {
+.doc-kv-v-danger {
+	color: #dc2626;
+}
+.doc-kv-v-muted {
+	font-weight: 400;
+	color: #374f44;
+}
+.doc-pair-sep {
+	width: 1px;
+	height: 12px;
+	background-color: #cde3d8;
+	margin-left: 10px;
+	margin-right: 10px;
+	flex-shrink: 0;
+}
+.doc-remark-inline {
+	margin-top: 8px;
+	padding: 6px 9px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+	border-radius: 8px;
+}
+.doc-remark-text {
+	font-size: 13px;
+	line-height: 19px;
+	color: #5c4314;
+}
+.doc-creator-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #6d8579;
+	margin-top: 8px;
+}
+.doc-count-tag {
+	margin-right: 0;
+	margin-bottom: 0;
+}
+.doc-attach-list {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
 	margin-top: 10px;
 }
 .doc-attach-wrap {
 	margin-right: 8px;
-	margin-bottom: 8px;
+	margin-bottom: 6px;
 }
 .history-item {
 	padding-top: 10px;
@@ -368,5 +450,25 @@ onUnload(() => {
 }
 .history-action {
 	font-weight: 600;
+}
+.wms-large .doc-summary-no,
+.wms-large .doc-amount-prefix,
+.wms-large .doc-kv-k,
+.wms-large .doc-creator-text {
+	font-size: 14px;
+	line-height: 21px;
+}
+.wms-large .doc-kv-v,
+.wms-large .doc-remark-text {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .doc-amount-yen {
+	font-size: 17px;
+	line-height: 22px;
+}
+.wms-large .doc-amount-num {
+	font-size: 27px;
+	line-height: 34px;
 }
 </style>

@@ -101,54 +101,58 @@
 					:key="item.id"
 					class="wms-card wms-record"
 				>
-					<view class="wms-spine wms-spine-success" />
-					<view class="wms-record-main">
-						<view class="wms-record-top">
-							<text class="wms-record-title">{{
-								item.model != null && item.model != "" ? item.model! : "型号未提供"
-							}}</text>
-							<text class="wms-muted" style="margin-left: 8px; flex-shrink: 0"
-								>#{{ (currentPage - 1) * 20 + index + 1 }}</text
-							>
+					<view class="wms-record-top">
+						<text class="wms-record-title">{{
+							item.model != null && item.model != "" ? item.model! : "型号未提供"
+						}}</text>
+						<text class="report-row-index"
+							>#{{ (currentPage - 1) * 20 + index + 1 }}</text
+						>
+					</view>
+					<text class="wms-record-name report-item-name">{{
+						item.name != "" ? item.name : "名称未提供"
+					}}</text>
+
+					<view class="report-calc-row">
+						<view class="report-calc-lhs">
+							<template v-if="item.quantity != null">
+								<text class="report-calc-qty">{{
+									formatQty(item.quantity)
+								}}</text>
+								<text class="report-calc-unit">{{ unitText(item.unit) }}</text>
+							</template>
+							<text v-else class="report-calc-missing">数量未提供</text>
+							<text class="report-calc-op">×</text>
+							<template v-if="hasMoney(item.price)">
+								<text class="report-calc-yen">¥</text>
+								<text class="report-calc-price">{{ formatMoney(item.price) }}</text>
+							</template>
+							<text v-else class="report-calc-missing">—</text>
 						</view>
-						<text class="wms-text report-item-name">{{ item.name }}</text>
-						<view v-if="item.specification != ''" class="report-spec-row">
-							<text class="wms-tag">{{ item.specification }}</text>
-						</view>
-						<view class="wms-tri-strip">
-							<view class="wms-tri-cell">
-								<text class="wms-tri-label">数量</text>
-								<text class="wms-tri-value"
-									>{{ quantityText(item.quantity)
-									}}{{
-										item.unit != null && item.unit != "" ? item.unit! : "单位"
-									}}</text
-								>
-							</view>
-							<view class="wms-tri-cell">
-								<text class="wms-tri-label">单价（元）</text>
-								<text class="wms-tri-value">{{ formatMoney(item.price) }}</text>
-							</view>
-							<view class="wms-tri-cell">
-								<text class="wms-tri-label">行小计（元）</text>
-								<text class="wms-tri-accent">{{
+						<view class="report-calc-rhs">
+							<text class="report-calc-eq">=</text>
+							<template v-if="hasMoney(outboundLineAmount(item))">
+								<text class="report-calc-sub-yen">¥</text>
+								<text class="report-calc-sub">{{
 									formatMoney(outboundLineAmount(item))
 								}}</text>
-							</view>
+							</template>
+							<text v-else class="report-calc-missing">—</text>
 						</view>
-						<view class="wms-between report-dates-footer">
-							<text class="wms-muted"
-								>签收 {{ formatDate(item.receipt_date) }} · 出库
-								{{
-									item.departure_date > 0
-										? formatDate(item.departure_date)
-										: "未提供"
-								}}</text
-							>
-							<text class="wms-link-text" @tap="openOrder(item.order_code)"
-								>{{ item.order_code }} ›</text
-							>
-						</view>
+					</view>
+
+					<view class="wms-between report-dates-footer">
+						<text class="report-dates-text"
+							>签收 {{ formatDate(item.receipt_date) }} · 出库
+							{{
+								item.departure_date > 0
+									? formatDate(item.departure_date)
+									: "未提供"
+							}}</text
+						>
+						<text class="report-order-link" @tap="openOrder(item.order_code)"
+							>{{ item.order_code }} ›</text
+						>
 					</view>
 				</view>
 
@@ -193,8 +197,15 @@ function formatDate(value: number): string {
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
 }
+function hasMoney(value: number | null): boolean {
+	return value != null && Number.isFinite(value);
+}
 function formatQuantity(value: number): string {
 	return formatQuantityValue(value);
+}
+function unitText(value: string | null): string {
+	const text = (value ?? "").trim();
+	return text != "" ? text : "-";
 }
 function outboundLineAmount(value: OutboundMaterial): number | null {
 	return outboundLineAmountValue(value);
@@ -221,8 +232,8 @@ const visibleRows = computed<OutboundMaterial[]>(() =>
 let sequence = 0,
 	alive = true;
 
-function quantityText(value: number | null): string {
-	return value == null ? "未提供" : formatQuantity(value);
+function formatQty(value: number | null): string {
+	return value == null ? "—" : formatQuantityValue(value);
 }
 function invalidate(): void {
 	sequence += 1;
@@ -322,20 +333,139 @@ onUnload(() => {
 	font-size: 14px;
 	padding: 4px 10px;
 }
-.report-item-name {
-	font-weight: 600;
-	margin-top: 6px;
+.report-row-index {
+	font-size: 12px;
+	line-height: 20px;
+	color: #7b9387;
+	margin-left: 8px;
+	flex-shrink: 0;
 }
-.report-spec-row {
+.report-item-name {
+	margin-top: 4px;
+}
+.report-calc-row {
 	flex-direction: row;
 	flex-wrap: wrap;
-	margin-top: 6px;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 9px;
+	padding-top: 8px;
+	border-top: 1px solid #edf5f1;
+}
+.report-calc-lhs {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.report-calc-rhs {
+	flex-direction: row;
+	align-items: flex-end;
+	margin-left: auto;
+}
+.report-calc-qty {
+	font-size: 15px;
+	line-height: 21px;
+	font-weight: 700;
+	color: #10241b;
+}
+.report-calc-unit {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 500;
+	color: #7b9387;
+	margin-left: 3px;
+}
+.report-calc-op {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 500;
+	color: #8ca398;
+	margin-left: 6px;
+	margin-right: 6px;
+}
+.report-calc-yen {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #536c61;
+	margin-right: 1px;
+}
+.report-calc-price {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 600;
+	color: #374f44;
+}
+.report-calc-eq {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 500;
+	color: #8ca398;
+	margin-right: 5px;
+}
+.report-calc-sub-yen {
+	font-size: 12px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 1px;
+}
+.report-calc-sub {
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.report-calc-missing {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+	color: #7b9387;
 }
 .report-dates-footer {
-	margin-top: 10px;
-	padding-top: 10px;
-	border-top: 1px solid #e7f1ec;
+	margin-top: 9px;
+	padding-top: 8px;
+	border-top: 1px solid #ecf4f0;
 	flex-wrap: wrap;
+}
+.report-dates-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	margin-right: 8px;
+}
+.report-order-link {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #008564;
+	flex-shrink: 0;
+}
+.wms-large .report-row-index,
+.wms-large .report-dates-text {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .report-order-link {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .report-calc-qty,
+.wms-large .report-calc-price,
+.wms-large .report-calc-missing {
+	font-size: 17px;
+	line-height: 24px;
+}
+.wms-large .report-calc-unit,
+.wms-large .report-calc-yen,
+.wms-large .report-calc-sub-yen {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .report-calc-sub {
+	font-size: 19px;
+	line-height: 26px;
 }
 /* #ifdef H5 */
 .report-summary-customer {
