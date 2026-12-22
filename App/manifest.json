@@ -2,8 +2,8 @@
 	"name": "双喜 WMS",
 	"appid": "__UNI__F188260",
 	"description": "双喜 WMS 企业仓储移动端",
-	"versionName": "2.0.9",
-	"versionCode": "209",
+	"versionName": "2.1.0",
+	"versionCode": "210",
 	"uni-app-x": {
 		"styleIsolationVersion": "2"
 	},
