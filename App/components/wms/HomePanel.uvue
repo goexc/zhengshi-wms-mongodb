@@ -168,6 +168,16 @@ const all: Entry[] = [
 		core: false
 	},
 	{
+		feature: "material_quote",
+		path: "/pages/material/quote",
+		title: "新增物料报价",
+		desc: "首交报价查询",
+		tag: "",
+		icon: "price-tag-3-line",
+		tone: "emerald",
+		core: false
+	},
+	{
 		feature: "acceptance",
 		path: "/pages/business/customer-documents?kind=acceptance",
 		title: "客户承兑",

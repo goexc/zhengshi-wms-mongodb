@@ -196,6 +196,7 @@ const showBackBtn = computed(
 );
 const feature = computed((): string => {
 	const path = props.active != "" ? props.active : router.path();
+	if (path.includes("/material/quote")) return "material_quote";
 	if (path.includes("/material/")) return "material";
 	if (path.includes("/outbound/")) return "outbound";
 	if (path.includes("/business/customer")) return "customer";

@@ -1,0 +1,821 @@
+<template>
+	<WmsPage
+		title="客户新增物料报价"
+		:subtitle="appliedCustomerName"
+		:badge="queried ? total + ' 项' : ''"
+		:refresher-enabled="allowed"
+		:refresher-triggered="refreshing"
+		@refresherrefresh="refresh"
+	>
+		<view class="wms-content">
+			<view v-if="!allowed" class="wms-empty-card">
+				<text class="wms-title">暂无访问权限</text>
+				<text class="wms-muted" style="margin-top: 6px"
+					>请联系管理员开通客户新增物料报价查询权限。</text
+				>
+			</view>
+			<template v-else>
+				<view class="wms-card quote-filter-card">
+					<view class="wms-between quote-filter-head">
+						<text class="wms-card-title">查询条件</text>
+						<view
+							v-if="queried"
+							class="quote-filter-toggle"
+							@tap="filtersExpanded = !filtersExpanded"
+						>
+							<text class="quote-filter-toggle-text">{{
+								filtersExpanded ? "收起筛选" : "展开筛选"
+							}}</text>
+							<cl-icon
+								:name="filtersExpanded ? 'arrow-up-s-line' : 'arrow-down-s-line'"
+								:size="16"
+								color="#008564"
+							/>
+						</view>
+					</view>
+
+					<view v-if="!filtersExpanded && queried" class="quote-filter-summary">
+						<text class="quote-filter-summary-text">{{ appliedSummaryText }}</text>
+					</view>
+
+					<template v-if="filtersExpanded">
+						<text class="wms-label quote-field-label">客户（必选）</text>
+						<CustomerPicker
+							:selected-id="customerId"
+							:selected-name="customerName"
+							:allow-all="false"
+							placeholder="请选择客户"
+							@select="selectCustomer"
+						/>
+
+						<view class="quote-dates">
+							<view class="quote-date quote-date-start">
+								<text class="wms-label quote-field-label">首次交付起始</text>
+								<cl-select-date
+									v-model="startDate"
+									type="date"
+									value-format="YYYY-MM-DD"
+									label-format="YYYY-MM-DD"
+									placeholder="起始日期"
+									title="首次交付起始日期"
+								></cl-select-date>
+							</view>
+							<view class="quote-date">
+								<text class="wms-label quote-field-label">首次交付截止</text>
+								<cl-select-date
+									v-model="endDate"
+									type="date"
+									value-format="YYYY-MM-DD"
+									label-format="YYYY-MM-DD"
+									placeholder="截止日期"
+									title="首次交付截止日期"
+								></cl-select-date>
+							</view>
+						</view>
+						<text class="wms-muted quote-date-hint"
+							>默认本月至今，包含起止当天的首次交付记录。</text
+						>
+
+						<text class="wms-label quote-field-label">报价状态</text>
+						<view class="quote-status-row">
+							<view
+								v-for="option in statusOptions"
+								:key="option.code"
+								class="quote-pill"
+								:class="{ 'quote-pill-active': quoteStatus == option.code }"
+								@tap="selectStatus(option.code)"
+							>
+								<text
+									class="quote-pill-text"
+									:class="{
+										'quote-pill-text-active': quoteStatus == option.code
+									}"
+									>{{ option.label }}</text
+								>
+							</view>
+						</view>
+
+						<view class="quote-inputs-row">
+							<view class="quote-input-col quote-input-first">
+								<text class="wms-label quote-field-label">物料名称</text>
+								<cl-input
+									v-model="materialName"
+									placeholder="输入物料名称"
+									clearable
+									confirm-type="search"
+									@confirm="search"
+								/>
+							</view>
+							<view class="quote-input-col">
+								<text class="wms-label quote-field-label">物料型号</text>
+								<cl-input
+									v-model="materialModel"
+									placeholder="输入物料型号"
+									clearable
+									confirm-type="search"
+									@confirm="search"
+								/>
+							</view>
+						</view>
+
+						<view class="quote-action-row">
+							<view class="quote-reset-wrap">
+								<cl-button
+									fluid
+									type="light"
+									border
+									:disabled="loading"
+									@tap="resetSearch"
+									>重置</cl-button
+								>
+							</view>
+							<view class="quote-query-wrap">
+								<cl-button
+									fluid
+									:loading="loading"
+									:disabled="loading"
+									@tap="search"
+									>查询</cl-button
+								>
+							</view>
+						</view>
+					</template>
+				</view>
+
+				<view class="wms-info-strip">
+					<cl-icon name="information-line" :size="17" color="#00a86b" />
+					<text class="wms-info-strip-text"
+						>当前仅支持客户新增物料报价查询与只读查看；新增报价、编辑或导出请使用 Web 端。</text
+					>
+				</view>
+
+				<view v-if="error != ''" class="wms-error-card">
+					<text class="wms-error">{{ error }}</text>
+					<view v-if="!loading" style="margin-top: 12px">
+						<cl-button type="light" @tap="retry">重新查询</cl-button>
+					</view>
+				</view>
+
+				<view v-if="loading && items.length == 0" class="wms-empty-card">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 10px"
+						>正在查询客户新增物料报价…</text
+					>
+				</view>
+
+				<view v-else-if="!queried && error == ''" class="wms-empty-card">
+					<cl-icon name="price-tag-3-line" :size="36" color="#00a86b" />
+					<text class="wms-title" style="margin-top: 10px">选择客户与交付日期</text>
+					<text class="wms-muted quote-empty-desc"
+						>查询该客户在指定首次交付时间范围内的新增物料记录及报价状态。</text
+					>
+				</view>
+
+				<template v-if="queried">
+					<view v-if="items.length > 0" class="wms-section-head">
+						<text class="wms-title">新增物料报价</text>
+						<text class="wms-muted"
+							>本页 {{ items.length }} 条 / 共 {{ total }} 条</text
+						>
+					</view>
+
+					<view
+						v-if="!loading && items.length == 0 && error == ''"
+						class="wms-empty-card"
+					>
+						<cl-icon name="search-line" :size="34" color="#7e968b" />
+						<text class="wms-title" style="margin-top: 10px">暂无符合条件的记录</text>
+						<text class="wms-muted quote-empty-desc"
+							>可调整首次交付日期范围、报价状态或物料名称/型号后重新查询。</text
+						>
+					</view>
+
+					<view
+						v-for="item in items"
+						:key="item.id"
+						class="wms-card wms-record quote-card"
+					>
+						<view class="wms-record-top">
+							<text class="wms-record-title" selectable>{{
+								item.material_model != "" ? item.material_model : "未填写型号"
+							}}</text>
+							<text
+								class="wms-badge"
+								:class="'wms-badge-' + statusTone(item.quote_status)"
+								>{{ statusLabel(item.quote_status) }}</text
+							>
+						</view>
+
+						<text class="wms-record-name quote-material-name" selectable>{{
+							item.material_name != "" ? item.material_name : "未填写物料名称"
+						}}</text>
+						<text class="wms-record-subtitle"
+							>首次交付 {{ formatDate(item.first_delivery_time) }} ·
+							{{ item.customer_name != "" ? item.customer_name : appliedCustomerName }}</text
+						>
+
+						<view class="wms-tri-strip">
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">首次数量</text>
+								<text class="wms-tri-value" selectable
+									>{{ formatQty(item.first_delivery_quantity)
+									}}{{ item.material_unit }}</text
+								>
+							</view>
+							<view class="quote-tri-divider" />
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">首次单价</text>
+								<text class="wms-tri-value" selectable>{{
+									formatMoneyPrice(item.first_delivery_price)
+								}}</text>
+							</view>
+							<view class="quote-tri-divider" />
+							<view class="wms-tri-cell">
+								<text class="wms-tri-label">最新单价</text>
+								<text
+									:class="
+										item.latest_price > 0
+											? 'wms-tri-accent'
+											: 'wms-tri-value'
+									"
+									selectable
+									>{{ formatMoneyPrice(item.latest_price) }}</text
+								>
+							</view>
+						</view>
+
+						<view class="wms-kv-list">
+							<view class="wms-kv-row">
+								<text class="wms-kv-key wms-kv-key-wide">规格</text>
+								<text class="wms-kv-val wms-kv-val-normal" selectable>{{
+									item.material_specification != ""
+										? item.material_specification
+										: "未填写"
+								}}</text>
+							</view>
+							<view class="wms-kv-row wms-kv-row-gap">
+								<text class="wms-kv-key wms-kv-key-wide">单位</text>
+								<text class="wms-kv-val wms-kv-val-normal" selectable>{{
+									item.material_unit != "" ? item.material_unit : "—"
+								}}</text>
+							</view>
+							<view class="wms-kv-row wms-kv-row-gap">
+								<text class="wms-kv-key wms-kv-key-wide">首次单</text>
+								<text
+									v-if="
+										canOpenOutbound && item.first_delivery_order_code != ''
+									"
+									class="quote-inline-link"
+									@tap="openOutboundOrder(item)"
+									>{{ item.first_delivery_order_code }} ›</text
+								>
+								<text v-else class="wms-kv-val wms-kv-val-normal" selectable>{{
+									item.first_delivery_order_code != ""
+										? item.first_delivery_order_code
+										: "—"
+								}}</text>
+							</view>
+							<view class="wms-kv-row wms-kv-row-gap">
+								<text class="wms-kv-key wms-kv-key-wide">报价单</text>
+								<text
+									class="wms-kv-val"
+									:class="
+										item.latest_quote_no != '' ? '' : 'wms-kv-val-normal'
+									"
+									selectable
+									>{{
+										item.latest_quote_no != ""
+											? item.latest_quote_no
+											: "暂无报价单"
+									}}</text
+								>
+							</view>
+						</view>
+
+						<view
+							v-if="item.latest_quote_id != '' || canOpenMaterial(item)"
+							class="wms-card-actions wms-card-actions-end"
+						>
+							<view
+								v-if="canOpenMaterial(item)"
+								class="wms-btn-sm"
+								hover-class="wms-btn-sm-pressed"
+								@tap="openMaterial(item)"
+							>
+								<text class="wms-btn-sm-text">物料档案</text>
+							</view>
+							<view
+								v-if="item.latest_quote_id != ''"
+								class="wms-btn-sm wms-btn-sm-primary"
+								:class="canOpenMaterial(item) ? 'quote-action-gap' : ''"
+								hover-class="wms-btn-sm-primary-pressed"
+								@tap="openQuoteDetail(item)"
+							>
+								<text class="wms-btn-sm-text wms-btn-sm-text-primary"
+									>查看报价详情</text
+								>
+							</view>
+						</view>
+					</view>
+
+					<view v-if="total > 0" class="wms-pagination">
+						<text class="wms-muted"
+							>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
+						>
+						<cl-pagination
+							:model-value="currentPage"
+							:total="total"
+							:size="20"
+							@change="changePage"
+						/>
+					</view>
+				</template>
+			</template>
+		</view>
+	</WmsPage>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { errorMessage, router, useStore } from "@/.cool";
+import WmsPage from "@/components/wms/Page.uvue";
+import CustomerPicker from "@/components/wms/CustomerPicker.uvue";
+import {
+	beijingDateEndTimestamp,
+	beijingDateStartTimestamp,
+	deliveryQuoteStatusLabel,
+	deliveryQuoteStatusTone,
+	fetchNewCustomerMaterials,
+	isValidObjectId,
+	quotePriceText
+} from "@/services/material-quote";
+import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
+import {
+	beijingTodayParts,
+	formatDate as formatDateValue,
+	formatQuantity as formatQuantityValue
+} from "@/utils/wms-format";
+import type {
+	NewCustomerMaterialItem,
+	NewCustomerMaterialRequest
+} from "@/types/material-quote";
+import type { CustomerChoice } from "@/types/outbound";
+
+type QuoteStatusOption = {
+	code: string;
+	label: string;
+};
+
+const statusOptions: QuoteStatusOption[] = [
+	{ code: "", label: "全部" },
+	{ code: "unquoted", label: "未报价" },
+	{ code: "quoting", label: "报价中" },
+	{ code: "quoted", label: "已报价" },
+	{ code: "priced", label: "已定价" }
+];
+
+function dateLabel(year: number, month: number, day: number): string {
+	return `${year}-${month < 10 ? "0" : ""}${month}-${day < 10 ? "0" : ""}${day}`;
+}
+
+function defaultStartDate(): string {
+	const today = beijingTodayParts();
+	return dateLabel(today.year, today.month, 1);
+}
+
+function defaultEndDate(): string {
+	const today = beijingTodayParts();
+	return dateLabel(today.year, today.month, today.day);
+}
+
+function formatDate(value: number): string {
+	return formatDateValue(value);
+}
+
+function formatQty(value: number): string {
+	return formatQuantityValue(value);
+}
+
+function formatMoneyPrice(value: number): string {
+	const text = quotePriceText(value);
+	return text == "—" ? "—" : `¥ ${text}`;
+}
+
+function statusLabel(status: string): string {
+	return deliveryQuoteStatusLabel(status);
+}
+
+function statusTone(status: string): string {
+	return deliveryQuoteStatusTone(status);
+}
+
+const { user } = useStore();
+const allowed = computed((): boolean => user.canAccess("material_quote"));
+const canOpenOutbound = computed((): boolean => user.canAccess("outbound"));
+
+const customerId = ref("");
+const customerName = ref("");
+const appliedCustomerName = ref("");
+const appliedSummaryText = ref("");
+const startDate = ref(defaultStartDate());
+const endDate = ref(defaultEndDate());
+const quoteStatus = ref("");
+const materialName = ref("");
+const materialModel = ref("");
+const filtersExpanded = ref(true);
+
+const items = ref<NewCustomerMaterialItem[]>([]);
+const total = ref(0);
+const currentPage = ref(1);
+const queried = ref(false);
+const loading = ref(false);
+const refreshing = ref(false);
+const error = ref("");
+
+let appliedQuery: NewCustomerMaterialRequest | null = null;
+let serial = 0;
+let disposed = false;
+let autoQueryOnAllow = false;
+
+function clearResults(): void {
+	serial += 1;
+	items.value = [];
+	total.value = 0;
+	currentPage.value = 1;
+	queried.value = false;
+	loading.value = false;
+	refreshing.value = false;
+	error.value = "";
+	appliedQuery = null;
+	appliedCustomerName.value = "";
+	appliedSummaryText.value = "";
+}
+
+function selectCustomer(item: CustomerChoice): void {
+	customerId.value = item.id;
+	customerName.value = item.name;
+	error.value = "";
+}
+
+async function load(targetPage: number = 1, reset: boolean = false): Promise<void> {
+	const base = appliedQuery;
+	if (disposed || !allowed.value || base == null) {
+		refreshing.value = false;
+		return;
+	}
+	const ticket = ++serial;
+	currentPage.value = targetPage;
+	if (!refreshing.value || reset) items.value = [];
+	if (reset) total.value = 0;
+	loading.value = true;
+	error.value = "";
+	try {
+		const result = await fetchNewCustomerMaterials({
+			page: targetPage,
+			size: 20,
+			customer_id: base.customer_id,
+			start_time: base.start_time,
+			end_time: base.end_time,
+			quote_status: base.quote_status,
+			material_name: base.material_name,
+			material_model: base.material_model
+		});
+		if (disposed || ticket != serial) return;
+		total.value = result.total;
+		const lastPage = Math.max(1, Math.ceil(result.total / 20));
+		if (targetPage > lastPage) {
+			load(lastPage);
+			return;
+		}
+		items.value = result.list;
+		queried.value = true;
+	} catch (cause) {
+		if (!disposed && ticket == serial) {
+			error.value = errorMessage(cause, "客户新增物料报价查询失败，请重试");
+		}
+	} finally {
+		if (ticket == serial) {
+			loading.value = false;
+			refreshing.value = false;
+		}
+	}
+}
+
+function search(): void {
+	if (disposed || !allowed.value) {
+		refreshing.value = false;
+		return;
+	}
+	const trimmedCustomerId = customerId.value.trim();
+	if (trimmedCustomerId == "") {
+		clearResults();
+		error.value = "请先选择客户";
+		return;
+	}
+	if (!isValidObjectId(trimmedCustomerId)) {
+		clearResults();
+		error.value = "客户标识无效，请重新选择";
+		return;
+	}
+	const startTime = beijingDateStartTimestamp(startDate.value);
+	const endTime = beijingDateEndTimestamp(endDate.value);
+	if (startTime <= 0 || endTime <= 0 || endTime < startTime) {
+		clearResults();
+		error.value = "请选择有效的首次交付日期范围，截止日期不能早于起始日期";
+		return;
+	}
+	appliedCustomerName.value = customerName.value.trim();
+	const summaryParts: string[] = [
+		appliedCustomerName.value != "" ? appliedCustomerName.value : "已选客户",
+		`${startDate.value} 至 ${endDate.value}`
+	];
+	if (quoteStatus.value.trim() != "") summaryParts.push(statusLabel(quoteStatus.value));
+	if (materialName.value.trim() != "") summaryParts.push(`名称:${materialName.value.trim()}`);
+	if (materialModel.value.trim() != "") summaryParts.push(`型号:${materialModel.value.trim()}`);
+	appliedSummaryText.value = summaryParts.join(" · ");
+	appliedQuery = {
+		page: 1,
+		size: 20,
+		customer_id: trimmedCustomerId,
+		start_time: startTime,
+		end_time: endTime,
+		quote_status: quoteStatus.value.trim(),
+		material_name: materialName.value.trim(),
+		material_model: materialModel.value.trim()
+	};
+	load(1, true);
+}
+
+function selectStatus(code: string): void {
+	quoteStatus.value = code;
+	if (queried.value && customerId.value.trim() != "") {
+		search();
+	}
+}
+
+function resetSearch(): void {
+	customerId.value = "";
+	customerName.value = "";
+	startDate.value = defaultStartDate();
+	endDate.value = defaultEndDate();
+	quoteStatus.value = "";
+	materialName.value = "";
+	materialModel.value = "";
+	filtersExpanded.value = true;
+	autoQueryOnAllow = false;
+	clearResults();
+}
+
+function refresh(): void {
+	if (!allowed.value) {
+		refreshing.value = false;
+		return;
+	}
+	if (appliedQuery != null) {
+		refreshing.value = true;
+		load(currentPage.value);
+		return;
+	}
+	if (customerId.value.trim() != "") {
+		refreshing.value = true;
+		search();
+		return;
+	}
+	refreshing.value = false;
+}
+
+function retry(): void {
+	if (appliedQuery != null) load(currentPage.value);
+	else search();
+}
+
+function changePage(value: number): void {
+	if (value != currentPage.value && appliedQuery != null) load(value);
+}
+
+function canOpenMaterial(item: NewCustomerMaterialItem): boolean {
+	return item.material_model.trim() != "" && user.canAccess("material");
+}
+
+function openMaterial(item: NewCustomerMaterialItem): void {
+	if (disposed || !canOpenMaterial(item)) return;
+	router.push({ path: "/pages/material/index", query: { model: item.material_model } });
+}
+
+function openOutboundOrder(item: NewCustomerMaterialItem): void {
+	if (disposed || !canOpenOutbound.value || item.first_delivery_order_code.trim() == "") return;
+	router.push({
+		path: "/pages/outbound/detail",
+		query: { code: item.first_delivery_order_code, model: item.material_model }
+	});
+}
+
+function openQuoteDetail(item: NewCustomerMaterialItem): void {
+	const quoteId = item.latest_quote_id.trim();
+	if (
+		disposed ||
+		!allowed.value ||
+		quoteId == "" ||
+		!items.value.some(
+			(row: NewCustomerMaterialItem): boolean =>
+				row.id == item.id && row.latest_quote_id == item.latest_quote_id
+		)
+	) {
+		return;
+	}
+	router.to(`/pages/material/quote-detail?id=${encodeURIComponent(quoteId)}`);
+}
+
+function clearSession(): void {
+	resetSearch();
+}
+
+watch(allowed, (value: boolean) => {
+	if (!value) {
+		clearResults();
+		return;
+	}
+	if (autoQueryOnAllow && customerId.value.trim() != "") {
+		autoQueryOnAllow = false;
+		search();
+	}
+});
+
+onLoad((query: UTSJSONObject) => {
+	const initialCustomerId = `${query["customer_id"] ?? ""}`.trim();
+	const initialCustomerName = `${query["name"] ?? ""}`.trim();
+	uni.$on("wms.session.changed", clearSession);
+	if (isValidObjectId(initialCustomerId)) {
+		customerId.value = initialCustomerId;
+		customerName.value = initialCustomerName != "" ? initialCustomerName : "已选客户";
+		if (allowed.value) {
+			search();
+		} else {
+			autoQueryOnAllow = true;
+		}
+	}
+});
+
+onBackPress((): boolean => {
+	return dismissActivePopup("/pages/material/quote");
+});
+
+onUnload(() => {
+	disposed = true;
+	clearSession();
+	clearPopupBackForPage("/pages/material/quote");
+	uni.$off("wms.session.changed", clearSession);
+});
+</script>
+
+<style scoped lang="scss">
+.quote-filter-card {
+	padding: 15px 14px;
+}
+.quote-filter-head {
+	margin-bottom: 10px;
+}
+.quote-filter-toggle {
+	flex-direction: row;
+	align-items: center;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+}
+.quote-filter-toggle-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #047857;
+	margin-right: 2px;
+}
+.quote-filter-summary {
+	padding: 8px 10px;
+	border-radius: 10px;
+	background-color: #f4fbf8;
+	border: 1px solid #d9efe4;
+}
+.quote-filter-summary-text {
+	font-size: 13px;
+	line-height: 19px;
+	color: #374f44;
+}
+.quote-field-label {
+	font-weight: 600;
+	color: #374f44;
+	margin-bottom: 4px;
+}
+.quote-dates {
+	flex-direction: row;
+	margin-top: 12px;
+	margin-bottom: 6px;
+}
+.quote-date {
+	flex: 1;
+	min-width: 0;
+}
+.quote-date-start {
+	margin-right: 10px;
+}
+.quote-date-hint {
+	margin-bottom: 12px;
+}
+.quote-status-row {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-top: 2px;
+	margin-bottom: 8px;
+}
+.quote-pill {
+	padding: 5px 13px;
+	border-radius: 999px;
+	background-color: #edf7f2;
+	margin-right: 8px;
+	margin-bottom: 6px;
+}
+.quote-pill-active {
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+}
+.quote-pill-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #374f44;
+}
+.quote-pill-text-active {
+	color: #ffffff;
+	font-weight: 700;
+}
+.quote-inputs-row {
+	flex-direction: row;
+	margin-top: 4px;
+	margin-bottom: 14px;
+}
+.quote-input-col {
+	flex: 1;
+	min-width: 0;
+}
+.quote-input-first {
+	margin-right: 10px;
+}
+.quote-action-row {
+	flex-direction: row;
+	align-items: center;
+}
+.quote-reset-wrap {
+	width: 96px;
+	margin-right: 10px;
+	flex-shrink: 0;
+}
+.quote-query-wrap {
+	flex: 1;
+	min-width: 0;
+}
+.quote-empty-desc {
+	margin-top: 6px;
+	text-align: center;
+}
+.quote-card {
+	margin-bottom: 12px;
+}
+.quote-material-name {
+	margin-top: 3px;
+}
+.quote-tri-divider {
+	width: 1px;
+	height: 28px;
+	background-color: #d5eae0;
+	flex-shrink: 0;
+}
+.quote-inline-link {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 600;
+	color: #008564;
+}
+.quote-action-gap {
+	margin-left: 8px;
+}
+.wms-large .quote-filter-toggle-text,
+.wms-large .quote-pill-text {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .quote-filter-summary-text {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .quote-inline-link {
+	font-size: 18px;
+	line-height: 26px;
+}
+/* #ifdef H5 */
+.quote-inline-link,
+.quote-filter-summary-text {
+	overflow-wrap: anywhere;
+}
+/* #endif */
+</style>

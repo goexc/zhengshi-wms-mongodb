@@ -134,11 +134,20 @@ test('menu normalization handles nullable lists, nested grants, malformed struct
   h.reply({ code: 200, data: { menus: [{ path: '/outbound', meta: { perms: '' }, children: [{ path: '/outbound/order', meta: { perms: 'outbound:order:list' } }] }], buttons: [{ perms: 'material:material:edit' }] } });
   await first;
   assert.equal(h.user.canAccess('outbound'), true); assert.equal(h.user.hasPermission('material:material:edit'), true);
+  assert.equal(h.user.canAccess('material_quote'), false);
   assert.ok(h.events.includes('wms.permissions.ready'));
+  const quoteByPath = h.user.loadPermissions();
+  h.reply({ code: 200, data: { menus: [{ path: '/material', meta: { perms: '' }, children: [{ path: '/material/quote', component: '/material/quote/index', meta: { perms: '' } }] }], buttons: [] } }, 200, 1);
+  await quoteByPath;
+  assert.equal(h.user.canAccess('material_quote'), true);
+  const quoteByComponent = h.user.loadPermissions();
+  h.reply({ code: 200, data: { menus: [{ path: '/custom-new-mat', component: '/material/quote/index', meta: { perms: '' } }], buttons: [] } }, 200, 2);
+  await quoteByComponent;
+  assert.equal(h.user.canAccess('material_quote'), true);
   const stale = h.user.loadPermissions(), fresh = h.user.loadPermissions();
-  h.reply({ code: 200, data: { menus: null, buttons: null } }, 200, 2); await fresh;
-  h.reply({ code: 200, data: { menus: [{ path: '/outbound' }], buttons: [] } }, 200, 1); await stale;
-  assert.equal(h.user.canAccess('outbound'), false); assert.deepEqual(h.user.menuPaths.value, []);
+  h.reply({ code: 200, data: { menus: null, buttons: null } }, 200, 4); await fresh;
+  h.reply({ code: 200, data: { menus: [{ path: '/outbound' }], buttons: [] } }, 200, 3); await stale;
+  assert.equal(h.user.canAccess('outbound'), false); assert.equal(h.user.canAccess('material_quote'), false); assert.deepEqual(h.user.menuPaths.value, []);
   for (const value of [{}, { menus: {}, buttons: [] }, { menus: [null], buttons: [] }, { menus: [], buttons: 'bad' }]) {
     const pending = h.user.loadPermissions(); h.reply({ code: 200, data: value }, 200, h.requests.length - 1); await pending;
     assert.equal(h.user.permissionsReady.value, false); assert.equal(h.user.canAccess('outbound'), false); assert.notEqual(h.user.permissionError.value, '');

@@ -17,6 +17,7 @@ export const SAFE_RETURN_ROUTES: string[] = [
 	"/pages/index/home",
 	"/pages/index/my",
 	"/pages/material/index",
+	"/pages/material/quote",
 	"/pages/outbound/order",
 	"/pages/outbound/report",
 	"/pages/business/customer",

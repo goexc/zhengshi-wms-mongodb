@@ -234,6 +234,14 @@
 							<text class="wms-btn-sm-text">销售开票</text>
 						</view>
 						<view
+							v-if="kind == 'customer' && user.canAccess('material_quote')"
+							class="wms-btn-sm partner-action-item"
+							hover-class="wms-btn-sm-pressed"
+							@tap="openMaterialQuotes(item)"
+						>
+							<text class="wms-btn-sm-text">新增报价</text>
+						</view>
+						<view
 							class="wms-btn-sm partner-action-item"
 							hover-class="wms-btn-sm-pressed"
 							@tap="toggleDetails(item.id)"
@@ -446,6 +454,9 @@ function toggleDetails(id: string) {
 }
 function openDocuments(item: Partner, documentKind: string) {
  router.to(`/pages/business/customer-documents?kind=${documentKind}&customer_id=${encodeURIComponent(item.id)}&name=${encodeURIComponent(item.name)}`);
+}
+function openMaterialQuotes(item: Partner) {
+ router.to(`/pages/material/quote?customer_id=${encodeURIComponent(item.id)}&name=${encodeURIComponent(item.name)}`);
 }
 function openTransactions(item: Partner) {
 	router.push({

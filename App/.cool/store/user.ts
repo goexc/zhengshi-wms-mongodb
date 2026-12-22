@@ -15,11 +15,16 @@ function profileText(value: UTSJSONObject, key: string): string {
  const field = value[key];
  return typeof field == "string" ? field : "";
 }
+function matchesQuoteRoute(value: string): boolean {
+ const segments = value.trim().split("/");
+ return segments.includes("quote") || segments.includes("new_delivery");
+}
 export class User {
  info = ref<UserInfo | null>(null);
  token: string | null = null;
  permissions = ref<string[]>([]);
  menuPaths = ref<string[]>([]);
+ menuComponents = ref<string[]>([]);
  permissionsReady = ref(false);
  permissionError = ref("");
  loading = ref(false);
@@ -98,6 +103,7 @@ export class User {
    if (!fields.includes("menus") || !fields.includes("buttons")) throw new Error("权限响应不完整");
    const perms: string[] = [];
    const paths: string[] = [];
+   const components: string[] = [];
    function walk(items: any | null) {
     if (items == null) return;
     if (!Array.isArray(items)) throw new Error("权限菜单响应格式异常");
@@ -106,6 +112,8 @@ export class User {
      const item = rawItem as UTSJSONObject;
      const path = item["path"];
      if (typeof path == "string" && !paths.includes(path as string)) paths.push(path as string);
+     const component = item["component"];
+     if (typeof component == "string" && (component as string).trim() != "" && !components.includes(component as string)) components.push(component as string);
      const rawMeta = item["meta"];
      if (rawMeta != null && (typeof rawMeta != "object" || Array.isArray(rawMeta))) throw new Error("权限菜单信息格式异常");
      const meta = (rawMeta ?? {}) as UTSJSONObject;
@@ -124,12 +132,14 @@ export class User {
    });
    this.permissions.value = perms;
    this.menuPaths.value = paths;
+   this.menuComponents.value = components;
    this.permissionsReady.value = true;
    uni.$emit("wms.permissions.ready");
   } catch (err) {
    if (token != this.token || revision != this.revision.value || ticket != this.permissionRequest) return;
    this.permissions.value = [];
    this.menuPaths.value = [];
+   this.menuComponents.value = [];
    this.permissionsReady.value = false;
    this.permissionError.value = errorMessage(err, "权限加载失败，请重试");
   }
@@ -138,6 +148,23 @@ export class User {
  canAccess(feature: string): boolean {
   if (!this.permissionsReady.value) return false;
   if (feature == "acceptance" || feature == "invoice") return this.hasPermission(`finance:${feature}:list`);
+  if (feature == "material_quote") {
+   if (
+    this.permissions.value.some(
+     (value) =>
+      value == "material:quote" ||
+      value.startsWith("material:quote:") ||
+      value == "material:new_delivery" ||
+      value.startsWith("material:new_delivery:")
+    )
+   ) {
+    return true;
+   }
+   return (
+    this.menuPaths.value.some((value: string): boolean => matchesQuoteRoute(value)) ||
+    this.menuComponents.value.some((value: string): boolean => matchesQuoteRoute(value))
+   );
+  }
   const prefix = feature == "material" ? "material:material:" : feature == "outbound" ? "outbound:order:" : feature == "customer" ? "business_partner:customer:" : feature == "supplier" ? "business_partner:supplier:" : "plan:";
   if (this.permissions.value.some((value) => value.startsWith(prefix))) return true;
   const needle = feature == "customer" ? "customer" : feature == "supplier" ? "supplier" : feature;
@@ -146,7 +173,7 @@ export class User {
  isNull(): boolean { return this.info.value == null; }
  clear() {
   storage.remove(tokenKey); storage.remove(userKey); storage.remove("router-params");
-  this.token = null; this.info.value = null; this.permissions.value = []; this.menuPaths.value = [];
+  this.token = null; this.info.value = null; this.permissions.value = []; this.menuPaths.value = []; this.menuComponents.value = [];
   this.permissionsReady.value = false; this.permissionError.value = ""; this.loading.value = false;
   this.profileRequest++; this.permissionRequest++;
   this.revision.value++;

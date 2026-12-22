@@ -1,0 +1,688 @@
+<template>
+	<WmsPage
+		title="报价单详情"
+		:subtitle="ready ? record.quote_no : ''"
+		:badge="ready ? quoteStatusText : ''"
+		:refresher-enabled="allowed"
+		:refresher-triggered="refreshing"
+		@refresherrefresh="refresh"
+	>
+		<view class="wms-content">
+			<view v-if="!allowed" class="wms-empty-card">
+				<text class="wms-title">暂无访问权限</text>
+				<text class="wms-muted" style="margin-top: 6px"
+					>请联系管理员开通客户新增物料报价查询权限。</text
+				>
+			</view>
+			<template v-else>
+				<view v-if="id == ''" class="wms-empty-card">
+					<text class="wms-muted">请返回客户新增物料报价列表重新选择。</text>
+				</view>
+				<view v-if="loading && !ready" class="wms-empty-card">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 10px">正在读取报价单详情…</text>
+				</view>
+				<view v-if="error != ''" class="wms-error-card">
+					<text class="wms-error">{{ error }}</text>
+					<view v-if="!loading && id != ''" style="margin-top: 12px">
+						<cl-button type="light" @tap="load">重试</cl-button>
+					</view>
+				</view>
+
+				<template v-if="ready">
+					<view v-if="!record.source_valid" class="wms-error-card">
+						<text class="wms-error">{{
+							record.source_invalid_reason != ""
+								? "来源异常：" + record.source_invalid_reason
+								: "该报价单关联的首次交付来源已失效，请在 Web 端核对。"
+						}}</text>
+					</view>
+
+					<view class="qd-summary-card">
+						<view class="qd-summary-top">
+							<view class="qd-eyebrow-row">
+								<text class="qd-mode-text">{{ quoteModeText }}</text>
+								<text class="qd-eyebrow-dot">·</text>
+								<text class="qd-quote-no" selectable>{{
+									record.quote_no != "" ? record.quote_no : "未编号"
+								}}</text>
+							</view>
+							<text
+								class="wms-badge"
+								:class="'wms-badge-' + quoteStatusTone"
+								>{{ quoteStatusText }}</text
+							>
+						</view>
+
+						<text class="wms-record-title qd-model-title" selectable>{{
+							record.material_model != "" ? record.material_model : "未填写型号"
+						}}</text>
+						<text class="wms-record-name qd-material-name" selectable>{{
+							record.material_name != "" ? record.material_name : "未填写物料名称"
+						}}</text>
+						<text class="wms-record-subtitle" selectable>{{
+							record.customer_name != "" ? record.customer_name : "未关联客户"
+						}}</text>
+
+						<view class="qd-price-row">
+							<text class="qd-price-prefix">最终报价</text>
+							<text v-if="record.final_price > 0" class="qd-price-yen">{{
+								currencyPrefix
+							}}</text>
+							<text class="qd-price-num" selectable>{{
+								priceText(record.final_price)
+							}}</text>
+							<text
+								v-if="record.final_price > 0 && record.material_unit != ''"
+								class="qd-price-unit"
+								>/{{ record.material_unit }}</text
+							>
+						</view>
+
+						<view class="qd-meta-section">
+							<view class="qd-kv-row">
+								<text class="qd-kv-k">规格</text>
+								<text class="qd-kv-v" selectable>{{
+									record.material_specification != ""
+										? record.material_specification
+										: "未填写"
+								}}</text>
+							</view>
+							<view class="qd-kv-row qd-row-gap">
+								<text class="qd-kv-k">来源单</text>
+								<text
+									v-if="canOpenOutbound && record.source_order_code != ''"
+									class="qd-link-v"
+									@tap="openOutboundOrder"
+									>{{ record.source_order_code }} ›</text
+								>
+								<text v-else class="qd-kv-v" selectable>{{
+									record.source_order_code != "" ? record.source_order_code : "—"
+								}}</text>
+							</view>
+							<view class="qd-kv-row qd-row-gap">
+								<text class="qd-kv-k">有效期</text>
+								<text class="qd-kv-v">{{ validRangeText }}</text>
+							</view>
+						</view>
+
+						<view v-if="record.remark != ''" class="qd-remark-inline">
+							<text class="qd-remark-text" selectable
+								>备注：{{ record.remark }}</text
+							>
+						</view>
+						<text class="qd-creator-text"
+							>创建人：{{
+								record.creator_name != "" ? record.creator_name : "—"
+							}}
+							· {{ formatDateTime(record.created_at) }}</text
+						>
+					</view>
+
+					<view class="wms-card">
+						<view class="wms-between qd-card-head">
+							<text class="wms-card-title">报价汇总</text>
+							<text class="wms-tag wms-tag-primary qd-currency-tag">{{
+								record.currency != "" ? record.currency : "CNY"
+							}}</text>
+						</view>
+
+						<template v-if="record.quote_mode == 'simple'">
+							<view class="wms-kpi-row">
+								<view class="wms-kpi-card wms-kpi-info">
+									<text class="wms-kpi-label wms-kpi-label-info">非税报价</text>
+									<text class="wms-kpi-value wms-kpi-value-info">{{
+										moneyWithCurrency(record.simple_price)
+									}}</text>
+								</view>
+								<view class="wms-kpi-card wms-kpi-success wms-kpi-gap">
+									<text class="wms-kpi-label wms-kpi-label-success"
+										>最终报价</text
+									>
+									<text class="wms-kpi-value wms-kpi-value-success">{{
+										moneyWithCurrency(record.final_price)
+									}}</text>
+								</view>
+							</view>
+							<view class="wms-kv-list qd-summary-kv">
+								<view class="wms-kv-row">
+									<text class="wms-kv-key wms-kv-key-wide">税率</text>
+									<text class="wms-kv-val">{{
+										percentText(record.tax_rate)
+									}}</text>
+								</view>
+								<view class="wms-kv-row wms-kv-row-gap">
+									<text class="wms-kv-key wms-kv-key-wide">税额</text>
+									<text class="wms-kv-val">{{
+										moneyWithCurrency(record.tax_amount)
+									}}</text>
+								</view>
+							</view>
+						</template>
+
+						<template v-else>
+							<view class="wms-kpi-row">
+								<view class="wms-kpi-card wms-kpi-info">
+									<text class="wms-kpi-label wms-kpi-label-info">成本合计</text>
+									<text class="wms-kpi-value wms-kpi-value-info">{{
+										moneyWithCurrency(record.total_cost)
+									}}</text>
+								</view>
+								<view class="wms-kpi-card wms-kpi-warn wms-kpi-gap">
+									<text class="wms-kpi-label wms-kpi-label-warn">利润金额</text>
+									<text class="wms-kpi-value wms-kpi-value-warn">{{
+										moneyWithCurrency(record.profit_amount)
+									}}</text>
+								</view>
+							</view>
+							<view class="wms-kpi-row qd-kpi-row-last">
+								<view class="wms-kpi-card">
+									<text class="wms-kpi-label">税额</text>
+									<text class="wms-kpi-value">{{
+										moneyWithCurrency(record.tax_amount)
+									}}</text>
+								</view>
+								<view class="wms-kpi-card wms-kpi-success wms-kpi-gap">
+									<text class="wms-kpi-label wms-kpi-label-success"
+										>最终报价</text
+									>
+									<text class="wms-kpi-value wms-kpi-value-success">{{
+										moneyWithCurrency(record.final_price)
+									}}</text>
+								</view>
+							</view>
+							<view class="wms-kv-list qd-summary-kv">
+								<view class="wms-kv-row">
+									<text class="wms-kv-key wms-kv-key-wide">利润率</text>
+									<text class="wms-kv-val">{{
+										percentText(record.profit_rate)
+									}}</text>
+								</view>
+								<view class="wms-kv-row wms-kv-row-gap">
+									<text class="wms-kv-key wms-kv-key-wide">税率</text>
+									<text class="wms-kv-val">{{
+										percentText(record.tax_rate)
+									}}</text>
+								</view>
+							</view>
+						</template>
+					</view>
+
+					<view v-if="record.quote_mode != 'simple'" class="wms-card">
+						<view class="wms-between qd-card-head">
+							<text class="wms-card-title">成本构成明细</text>
+							<text class="wms-tag wms-tag-primary qd-currency-tag"
+								>{{ enabledCostCount }} 项启用</text
+							>
+						</view>
+
+						<text v-if="costGroups.length == 0" class="wms-muted"
+							>暂无已启用的成本明细</text
+						>
+
+						<view
+							v-for="(group, groupIndex) in costGroups"
+							:key="group.code"
+							class="qd-cost-group"
+							:class="{ 'qd-cost-group-sep': groupIndex > 0 }"
+						>
+							<view class="wms-between qd-cost-group-head">
+								<text class="qd-cost-group-title">{{ group.name }}</text>
+								<text class="qd-cost-group-sub"
+									>小计 {{ moneyWithCurrency(group.subtotal) }}</text
+								>
+							</view>
+							<view
+								v-for="(cost, itemIndex) in group.items"
+								:key="group.code + '-' + itemIndex"
+								class="qd-cost-item"
+								:class="{ 'qd-cost-item-sep': itemIndex > 0 }"
+							>
+								<view class="qd-cost-item-left">
+									<view class="qd-cost-item-title-row">
+										<text class="qd-cost-item-name" selectable>{{
+											cost.name != "" ? cost.name : "未命名成本项"
+										}}</text>
+										<text v-if="cost.custom" class="qd-custom-tag">定制</text>
+									</view>
+									<text
+										v-if="cost.remark != ''"
+										class="qd-cost-item-remark"
+										selectable
+										>{{ cost.remark }}</text
+									>
+								</view>
+								<text class="qd-cost-item-amount" selectable>{{
+									moneyWithCurrency(cost.amount)
+								}}</text>
+							</view>
+						</view>
+					</view>
+
+					<view class="wms-info-strip">
+						<cl-icon name="information-line" :size="17" color="#00a86b" />
+						<text class="wms-info-strip-text"
+							>当前页面仅支持报价单只读查看；修改、提交、定价或作废请使用 Web 端。</text
+						>
+					</view>
+				</template>
+			</template>
+		</view>
+	</WmsPage>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { errorMessage, router, useStore } from "@/.cool";
+import WmsPage from "@/components/wms/Page.uvue";
+import {
+	fetchMaterialQuoteInfo,
+	groupEnabledQuoteCostItems,
+	materialQuoteStatusLabel,
+	materialQuoteStatusTone,
+	quoteCurrencyPrefix,
+	quoteModeLabel,
+	quotePercentText,
+	quotePriceText
+} from "@/services/material-quote";
+import {
+	formatDate as formatDateValue,
+	formatDateTime as formatDateTimeValue
+} from "@/utils/wms-format";
+import type { MaterialQuote, MaterialQuoteCostGroup } from "@/types/material-quote";
+import { emptyMaterialQuote } from "@/types/material-quote";
+
+const { user } = useStore();
+const allowed = computed((): boolean => user.canAccess("material_quote"));
+const canOpenOutbound = computed((): boolean => user.canAccess("outbound"));
+
+const id = ref("");
+const ready = ref(false);
+const loading = ref(false);
+const refreshing = ref(false);
+const error = ref("");
+const record = ref<MaterialQuote>(emptyMaterialQuote());
+
+let serial = 0;
+let disposed = false;
+
+const quoteStatusText = computed((): string => materialQuoteStatusLabel(record.value.status));
+const quoteStatusTone = computed((): string => materialQuoteStatusTone(record.value.status));
+const quoteModeText = computed((): string => quoteModeLabel(record.value.quote_mode));
+const currencyPrefix = computed((): string => quoteCurrencyPrefix(record.value.currency));
+const costGroups = computed((): MaterialQuoteCostGroup[] =>
+	groupEnabledQuoteCostItems(record.value.cost_items)
+);
+const enabledCostCount = computed((): number => {
+	let count = 0;
+	for (let i = 0; i < costGroups.value.length; i++) {
+		count += costGroups.value[i].items.length;
+	}
+	return count;
+});
+const validRangeText = computed((): string => {
+	const from = record.value.valid_from;
+	const to = record.value.valid_to;
+	if (from <= 0 && to <= 0) return "未设置";
+	const startText = from > 0 ? formatDateValue(from) : "不限";
+	const endText = to > 0 ? formatDateValue(to) : "不限";
+	return `${startText} 至 ${endText}`;
+});
+
+function priceText(value: number): string {
+	return quotePriceText(value);
+}
+
+function moneyWithCurrency(value: number): string {
+	const text = quotePriceText(value);
+	return text == "—" ? "—" : `${currencyPrefix.value}${text}`;
+}
+
+function percentText(value: number): string {
+	return quotePercentText(value);
+}
+
+function formatDateTime(value: number): string {
+	return formatDateTimeValue(value);
+}
+
+function openOutboundOrder(): void {
+	if (
+		disposed ||
+		!canOpenOutbound.value ||
+		!ready.value ||
+		record.value.source_order_code.trim() == ""
+	) {
+		return;
+	}
+	router.push({
+		path: "/pages/outbound/detail",
+		query: {
+			code: record.value.source_order_code,
+			model: record.value.material_model
+		}
+	});
+}
+
+async function load(): Promise<void> {
+	if (disposed || !allowed.value || id.value == "") {
+		refreshing.value = false;
+		return;
+	}
+	const ticket = ++serial;
+	loading.value = true;
+	if (!refreshing.value) ready.value = false;
+	error.value = "";
+	try {
+		const result = await fetchMaterialQuoteInfo(id.value);
+		if (disposed || ticket != serial) return;
+		record.value = result;
+		ready.value = true;
+	} catch (cause) {
+		if (!disposed && ticket == serial) {
+			error.value = errorMessage(cause, "报价单详情加载失败，请重试");
+		}
+	} finally {
+		if (ticket == serial) {
+			loading.value = false;
+			refreshing.value = false;
+		}
+	}
+}
+
+function refresh(): void {
+	refreshing.value = true;
+	load();
+}
+
+function clearData(): void {
+	serial += 1;
+	ready.value = false;
+	record.value = emptyMaterialQuote();
+	loading.value = false;
+	refreshing.value = false;
+	error.value = "";
+}
+
+function clearSession(): void {
+	clearData();
+	id.value = "";
+}
+
+watch(allowed, (value: boolean) => {
+	if (value) load();
+	else clearData();
+});
+
+onLoad((query: UTSJSONObject) => {
+	id.value = `${query["id"] ?? ""}`.trim();
+	uni.$on("wms.session.changed", clearSession);
+	load();
+});
+
+onUnload(() => {
+	disposed = true;
+	clearSession();
+	uni.$off("wms.session.changed", clearSession);
+});
+</script>
+
+<style scoped lang="scss">
+.qd-summary-card {
+	padding: 14px 15px;
+	margin-bottom: 12px;
+	background-image: linear-gradient(170deg, #ffffff, #f1faf6);
+	border: 1px solid #bce0cf;
+	border-radius: 18px;
+	box-shadow: 0 8px 22px rgba(0, 110, 74, 0.08);
+}
+.qd-summary-top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.qd-eyebrow-row {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.qd-mode-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #008564;
+}
+.qd-eyebrow-dot {
+	font-size: 12px;
+	line-height: 18px;
+	color: #94b0a3;
+	margin-left: 5px;
+	margin-right: 5px;
+}
+.qd-quote-no {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+}
+.qd-model-title {
+	margin-top: 6px;
+}
+.qd-material-name {
+	margin-top: 3px;
+}
+.qd-price-row {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-top: 10px;
+}
+.qd-price-prefix {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	margin-right: 6px;
+	margin-bottom: 3px;
+}
+.qd-price-yen {
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
+}
+.qd-price-num {
+	font-size: 24px;
+	line-height: 30px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.qd-price-unit {
+	font-size: 13px;
+	line-height: 18px;
+	color: #536c61;
+	margin-left: 3px;
+	margin-bottom: 3px;
+}
+.qd-meta-section {
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid #deefe7;
+}
+.qd-kv-row {
+	flex-direction: row;
+	align-items: flex-start;
+}
+.qd-row-gap {
+	margin-top: 6px;
+}
+.qd-kv-k {
+	width: 50px;
+	font-size: 12px;
+	line-height: 19px;
+	color: #536c61;
+	margin-right: 6px;
+	flex-shrink: 0;
+}
+.qd-kv-v {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #10241b;
+}
+.qd-link-v {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #008564;
+}
+.qd-remark-inline {
+	margin-top: 8px;
+	padding: 6px 9px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+	border-radius: 8px;
+}
+.qd-remark-text {
+	font-size: 13px;
+	line-height: 19px;
+	color: #5c4314;
+}
+.qd-creator-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #6d8579;
+	margin-top: 8px;
+}
+.qd-card-head {
+	margin-bottom: 10px;
+}
+.qd-currency-tag {
+	margin-right: 0;
+	margin-bottom: 0;
+}
+.qd-kpi-row-last {
+	margin-bottom: 4px;
+}
+.qd-summary-kv {
+	margin-top: 8px;
+}
+.qd-cost-group {
+	padding-top: 2px;
+	padding-bottom: 4px;
+}
+.qd-cost-group-sep {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #e4f0ea;
+}
+.qd-cost-group-head {
+	padding: 6px 10px;
+	border-radius: 8px;
+	background-color: #f2f9f5;
+	margin-bottom: 6px;
+}
+.qd-cost-group-title {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #10241b;
+}
+.qd-cost-group-sub {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #047857;
+}
+.qd-cost-item {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	padding: 6px 4px;
+}
+.qd-cost-item-sep {
+	border-top: 1px solid #eff6f2;
+}
+.qd-cost-item-left {
+	flex: 1;
+	min-width: 0;
+	padding-right: 10px;
+}
+.qd-cost-item-title-row {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.qd-cost-item-name {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+	color: #10241b;
+}
+.qd-custom-tag {
+	margin-left: 6px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background-color: #ffedd5;
+	font-size: 11px;
+	line-height: 15px;
+	font-weight: 600;
+	color: #c2410c;
+}
+.qd-cost-item-remark {
+	font-size: 12px;
+	line-height: 18px;
+	color: #6d8579;
+	margin-top: 2px;
+}
+.qd-cost-item-amount {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #374f44;
+	flex-shrink: 0;
+}
+.wms-large .qd-mode-text,
+.wms-large .qd-quote-no,
+.wms-large .qd-price-prefix,
+.wms-large .qd-kv-k,
+.wms-large .qd-creator-text,
+.wms-large .qd-cost-item-remark {
+	font-size: 14px;
+	line-height: 21px;
+}
+.wms-large .qd-kv-v,
+.wms-large .qd-link-v,
+.wms-large .qd-remark-text,
+.wms-large .qd-cost-group-sub {
+	font-size: 15px;
+	line-height: 22px;
+}
+.wms-large .qd-cost-group-title,
+.wms-large .qd-cost-item-name,
+.wms-large .qd-cost-item-amount {
+	font-size: 16px;
+	line-height: 24px;
+}
+.wms-large .qd-price-yen {
+	font-size: 17px;
+	line-height: 22px;
+}
+.wms-large .qd-price-num {
+	font-size: 27px;
+	line-height: 34px;
+}
+/* #ifdef H5 */
+.qd-kv-v,
+.qd-link-v,
+.qd-cost-item-name {
+	overflow-wrap: anywhere;
+}
+/* #endif */
+</style>
