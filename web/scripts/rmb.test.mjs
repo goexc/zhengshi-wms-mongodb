@@ -53,3 +53,18 @@ test("outbound index2 preserves yellow-paper blue-grid black-ink voucher layout 
   assert.match(source, /openPrint/, "should support A5 laser delivery slip printing");
   assert.match(source, /canViewPrice/, "should respect price visibility permissions");
 });
+
+test("outbound report preserves yellow-paper blue-grid black-ink statement layout with dual grouping and print", () => {
+  const reportPath = path.join(webRoot, "src/views/outbound/report/index.vue");
+  const source = fs.readFileSync(reportPath, "utf8");
+
+  assert.match(source, /report-sheet/, "report page should render paper statement container");
+  assert.match(source, /--voucher-paper:\s*#fdf6d3/i, "should share warm yellow paper palette");
+  assert.match(source, /--voucher-blue:\s*#1b56a8/i, "should share classic blue ledger grid color");
+  assert.match(source, /--voucher-ink:\s*#111827/i, "should share dark carbon ink text color");
+  assert.match(source, /amountToChineseUppercase/, "should show Chinese uppercase total amount");
+  assert.match(source, /viewMode/, "should support material/order dual grouping preview");
+  assert.match(source, /exportByOrder/, "should preserve order Excel export");
+  assert.match(source, /exportByMaterial/, "should preserve material Excel export");
+  assert.match(source, /printReport/, "should support A4 landscape statement printing");
+});
