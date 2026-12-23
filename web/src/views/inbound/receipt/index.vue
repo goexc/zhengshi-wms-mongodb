@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import NP from "number-precision";
 import {
@@ -9,11 +9,18 @@ import {
 } from "@/enums/inbound.ts";
 import { reqInboundReceipts } from "@/api/inbound";
 import type {
+  InboundMaterialItem,
   InboundReceipt,
   InboundReceiptsRequest,
 } from "@/api/inbound/types.ts";
 import { useAuthStore } from "@/store/modules/auth.ts";
-import { DateFormat, TimeFormat } from "@/utils/time.ts";
+import {
+  DateFormat,
+  TimeFormat,
+  parseBeijingDateEndUnix,
+  parseBeijingDateStartUnix,
+} from "@/utils/time.ts";
+import { amountToChineseUppercase } from "@/utils/rmb.ts";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import DocumentLockDialog from "@/components/Finance/DocumentLockDialog.vue";
@@ -29,7 +36,9 @@ defineOptions({ name: "InboundReceiptList" });
 
 const ossDomain = import.meta.env.VITE_OSS_DOMAIN as string;
 const authStore = useAuthStore();
-const permSet = computed(() => new Set((authStore.authButtonListGet || []).map((b) => b.perms)));
+const permSet = computed(
+  () => new Set((authStore.authButtonListGet || []).map((b) => b.perms)),
+);
 const hasPerm = (perm: string) => permSet.value.has(perm);
 
 // 价格与财务操作权限隔离（对齐出库：无价格权限的仓管人员完全不可见单价与金额）
@@ -41,26 +50,39 @@ const canViewPrice = computed(
     hasPerm("inbound:receipt:fast"),
 );
 const canAdd = computed(() => hasPerm("inbound:receipt:add"));
-const canEdit = computed(() => hasPerm("inbound:receipt:edit") || hasPerm("inbound:receipt:add"));
+const canEdit = computed(
+  () => hasPerm("inbound:receipt:edit") || hasPerm("inbound:receipt:add"),
+);
 const canFinanceApprove = computed(
-  () => hasPerm("inbound:receipt:finance_approve") || hasPerm("inbound:receipt:revise"),
+  () =>
+    hasPerm("inbound:receipt:finance_approve") ||
+    hasPerm("inbound:receipt:revise"),
 );
 const canFastAdd = computed(
-  () => hasPerm("inbound:receipt:fast") || hasPerm("inbound:receipt:finance_approve"),
+  () =>
+    hasPerm("inbound:receipt:fast") ||
+    hasPerm("inbound:receipt:finance_approve"),
 );
 const canReviseOrCorrect = computed(
-  () => hasPerm("inbound:receipt:revise") || hasPerm("inbound:receipt:finance_approve"),
+  () =>
+    hasPerm("inbound:receipt:revise") ||
+    hasPerm("inbound:receipt:finance_approve"),
 );
 const canLock = computed(
-  () => hasPerm("inbound:receipt:revise") || hasPerm("inbound:receipt:finance_approve"),
+  () =>
+    hasPerm("inbound:receipt:revise") ||
+    hasPerm("inbound:receipt:finance_approve"),
 );
 const canDelete = computed(() => hasPerm("inbound:receipt:delete"));
-const canViewRecord = computed(() => hasPerm("inbound:receipt:record") || hasPerm("inbound:receipt:list"));
+const canViewRecord = computed(
+  () => hasPerm("inbound:receipt:record") || hasPerm("inbound:receipt:list"),
+);
 
 type TabKey = "pending_finance" | "approved" | "all";
 const activeTab = ref<TabKey>("pending_finance");
 const pendingFinanceCount = ref(0);
-const dateRange = ref<[string, string] | null>(null);
+const startDate = ref<string>("");
+const endDate = ref<string>("");
 
 const initQuery = (): InboundReceiptsRequest => ({
   page: 1,
@@ -88,36 +110,52 @@ const loading = ref(false);
 const total = ref(0);
 const receipts = ref<InboundReceipt[]>([]);
 const currentReceipt = ref<InboundReceipt | undefined>(undefined);
+let listRequest = 0;
 
-const syncDateRange = () => {
-  if (dateRange.value && dateRange.value[0] && dateRange.value[1]) {
-    query.value.start_time = Number(dateRange.value[0]);
-    query.value.end_time = Number(dateRange.value[1]) + 86399;
-  } else {
-    query.value.start_time = 0;
-    query.value.end_time = 0;
-  }
-};
+onBeforeUnmount(() => {
+  listRequest++;
+});
 
 const refreshPendingBadge = async () => {
-  const res = await reqInboundReceipts({ page: 1, size: 5, pending_finance: 1 });
-  if (res.code === 200) {
-    pendingFinanceCount.value = res.data.total || 0;
+  try {
+    const res = await reqInboundReceipts({
+      page: 1,
+      size: 5,
+      pending_finance: 1,
+    });
+    if (res?.code === 200) {
+      pendingFinanceCount.value = res.data?.total || 0;
+    }
+  } catch {
+    // 忽略角标刷新失败
   }
 };
 
 const getReceipts = async () => {
+  const startUnix = parseBeijingDateStartUnix(startDate.value);
+  const endUnix = parseBeijingDateEndUnix(endDate.value);
+  if (startUnix > 0 && endUnix > 0 && startUnix > endUnix) {
+    ElMessage.warning("入库开始日期不能晚于入库结束日期");
+    return;
+  }
+
+  const reqId = ++listRequest;
   loading.value = true;
   try {
-    syncDateRange();
-    query.value.finance_status =
-      activeTab.value === "pending_finance"
-        ? "pending_review"
-        : activeTab.value === "approved"
-          ? "approved"
-          : "";
-    query.value.pending_finance = activeTab.value === "pending_finance" ? 1 : 0;
-    const res = await reqInboundReceipts(query.value);
+    const params: InboundReceiptsRequest = {
+      ...query.value,
+      finance_status:
+        activeTab.value === "pending_finance"
+          ? "pending_review"
+          : activeTab.value === "approved"
+            ? "approved"
+            : "",
+      pending_finance: activeTab.value === "pending_finance" ? 1 : 0,
+      start_time: startUnix,
+      end_time: endUnix,
+    };
+    const res = await reqInboundReceipts(params);
+    if (reqId !== listRequest) return;
     if (res.code === 200) {
       receipts.value = res.data.list || [];
       total.value = res.data.total || 0;
@@ -126,13 +164,21 @@ const getReceipts = async () => {
       total.value = 0;
       ElMessage.error(res.msg || "查询入库单失败");
     }
+  } catch {
+    if (reqId === listRequest) {
+      ElMessage.error("入库单列表刷新失败，请重新查询");
+    }
   } finally {
-    loading.value = false;
+    if (reqId === listRequest) loading.value = false;
   }
+  void refreshPendingBadge();
 };
 
-const handleTabChange = async () => {
-  query.value.page = 1;
+const switchTab = async (tab: TabKey) => {
+  activeTab.value = tab;
+  startDate.value = "";
+  endDate.value = "";
+  query.value = initQuery();
   await getReceipts();
 };
 
@@ -142,13 +188,24 @@ const handleSearch = async () => {
 };
 
 const reset = async () => {
-  dateRange.value = null;
+  startDate.value = "";
+  endDate.value = "";
   query.value = initQuery();
   await getReceipts();
 };
 
 // 弹窗调度
-type DialogAction = "" | "add" | "edit" | "fast" | "approve" | "revise" | "correct" | "remove" | "lock" | "record";
+type DialogAction =
+  | ""
+  | "add"
+  | "edit"
+  | "fast"
+  | "approve"
+  | "revise"
+  | "correct"
+  | "remove"
+  | "lock"
+  | "record";
 const visible = ref(false);
 const title = ref("");
 const action = ref<DialogAction>("");
@@ -226,7 +283,8 @@ const openLock = (row: InboundReceipt, mode: "lock" | "unlock") => {
   currentReceipt.value = row;
   lockMode.value = mode;
   action.value = "lock";
-  title.value = mode === "lock" ? `锁定入库单：${row.code}` : `解锁入库单：${row.code}`;
+  title.value =
+    mode === "lock" ? `锁定入库单：${row.code}` : `解锁入库单：${row.code}`;
   visible.value = true;
 };
 
@@ -239,347 +297,830 @@ const openRecord = (row: InboundReceipt) => {
 
 const handleSuccess = async () => {
   visible.value = false;
-  await Promise.all([getReceipts(), refreshPendingBadge()]);
+  await getReceipts();
 };
 
-const lockFlagLabel = (f: string) => ({ reconciled: "已对账", invoiced: "已开票", paid: "已回款" }[f] || f);
+// 状态与计算辅助
+const lockFlagLabel = (f: string) =>
+  ({ reconciled: "已对账", invoiced: "已开票", paid: "已回款" })[f] || f;
 
-const typeTagType = (t: string) => {
-  switch (t) {
-    case "采购入库":
-      return "primary";
-    case "外协入库":
-      return "success";
-    case "退货入库":
-      return "danger";
-    default:
-      return "info";
-  }
-};
-
-const isPendingFinance = (row: InboundReceipt) => row.finance_status === "pending_review";
-const isLocked = (row: InboundReceipt) => Boolean(row.lock_flags && row.lock_flags.length > 0);
+const isPendingFinance = (row: InboundReceipt) =>
+  row.finance_status === "pending_review";
+const isLocked = (row: InboundReceipt) =>
+  Boolean(row.lock_flags && row.lock_flags.length > 0);
 const isLegacyProduction = (row: InboundReceipt) => row.type === "生产入库";
 
+const materialQty = (m: InboundMaterialItem): number =>
+  Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0);
+
+const sortedMaterials = (item: InboundReceipt): InboundMaterialItem[] => {
+  if (!Array.isArray(item.materials)) return [];
+  return [...item.materials].sort((a, b) => (a.index || 0) - (b.index || 0));
+};
+
+const sumQty = (rows?: InboundMaterialItem[]): number =>
+  NP.strip(
+    (rows || []).reduce((acc, m) => NP.plus(acc, materialQty(m)), 0),
+  );
+
+const hasUnpricedMaterial = (item: InboundReceipt): boolean => {
+  if (isPendingFinance(item) || isLegacyProduction(item)) return false;
+  if (Array.isArray(item.materials) && item.materials.length > 0) {
+    return item.materials.some((m) => Number(m.price || 0) <= 0);
+  }
+  return Number(item.unpriced_line_count || 0) > 0;
+};
+
+const unpricedCount = (item: InboundReceipt): number => {
+  if (Number(item.unpriced_line_count || 0) > 0) {
+    return Number(item.unpriced_line_count);
+  }
+  return (item.materials || []).filter((m) => Number(m.price || 0) <= 0).length;
+};
+
+const formatQty = (value: number | undefined): string => {
+  const num = Number(value || 0);
+  return Number.isFinite(num) ? String(NP.strip(num)) : "0";
+};
+
+const formatMoney = (value: number | undefined): string => {
+  const num = Number(value || 0);
+  if (!Number.isFinite(num)) return "0.00";
+  return num.toLocaleString("zh-CN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+};
+
+const formatUnitPrice = (value: number | undefined): string => {
+  const num = Number(value || 0);
+  if (!Number.isFinite(num)) return "0.00";
+  const stripped = NP.strip(num);
+  const str = String(stripped);
+  const dot = str.indexOf(".");
+  if (dot >= 0 && str.length - dot - 1 > 2) {
+    return str;
+  }
+  return stripped.toFixed(2);
+};
+
+const lineAmount = (row: InboundMaterialItem): number =>
+  NP.times(materialQty(row), Number(row.price || 0));
+
+const partnerLabel = (item: InboundReceipt): string =>
+  item.type === "退货入库" ? "退货客户：" : "供货单位（供应商）：";
+
+const partnerName = (item: InboundReceipt): string =>
+  item.supplier_name || item.customer_name || "—";
+
+const voucherSubtitle = (item: InboundReceipt): string => {
+  if (item.type === "退货入库") {
+    return canViewPrice.value
+      ? "客户退货凭证 · 财务核验联"
+      : "客户退货凭证 · 仓库验收联";
+  }
+  return canViewPrice.value
+    ? "收货入库凭证 · 财务核验联"
+    : "仓库收货凭证 · 无价验收联";
+};
+
+const ledgerChipClass = (status?: string) => {
+  if (status === "posted" || status === "adjusted") return "paper-chip-green";
+  if (status === "pending") return "paper-chip-amber";
+  return "paper-chip-muted";
+};
+
+const stampInfo = (
+  item: InboundReceipt,
+): { text: string; tone: "verified" | "review" | "pending" | "rejected" } => {
+  if (item.reject_reason) {
+    return { text: "已退回待改", tone: "rejected" };
+  }
+  if (isPendingFinance(item)) {
+    return { text: "待财务核价", tone: "pending" };
+  }
+  if (canViewPrice.value && hasUnpricedMaterial(item)) {
+    return { text: "已核验·待补价", tone: "review" };
+  }
+  return { text: "已核验入账", tone: "verified" };
+};
+
+const annexFullUrl = (key: string) =>
+  /^https?:\/\//i.test(key) ? key : `${ossDomain}${key.replace(/^\/+/, "")}`;
+
+const annexThumbUrl = (key: string) => {
+  const base = annexFullUrl(key);
+  return base.toLowerCase().endsWith(".svg") ? base : `${base}_296x148`;
+};
+
+const annexPreviewList = (annex?: string[]) =>
+  (annex || []).map((key) => {
+    const base = annexFullUrl(key);
+    return base.toLowerCase().endsWith(".svg") ? base : `${base}_1024x1024`;
+  });
+
 onMounted(async () => {
-  // 无财务权限的用户（仓管）与财务人员均默认进入待核价队列，清晰查看待处理单据
-  await Promise.all([getReceipts(), refreshPendingBadge()]);
+  await getReceipts();
 });
 </script>
 
 <template>
-  <div class="inbound-page">
-    <!-- 工作队列 Tabs -->
-    <el-card shadow="never" class="mb-3">
-      <div class="top-header">
-        <el-tabs v-model="activeTab" class="queue-tabs" @tab-change="handleTabChange">
-          <el-tab-pane name="pending_finance">
-            <template #label>
-              <span>待财务核价</span>
-              <el-badge v-if="pendingFinanceCount > 0" :value="pendingFinanceCount" type="danger" class="ml-1" />
-            </template>
-          </el-tab-pane>
-          <el-tab-pane label="已核验入账" name="approved" />
-          <el-tab-pane label="全部单据" name="all" />
-        </el-tabs>
+  <div class="inbound-voucher-page">
+    <!-- 工作队列 Tabs（对齐出库纸单视图） -->
+    <el-tabs
+      v-model="activeTab"
+      type="card"
+      class="status-tabs"
+      @tab-change="(val: any) => switchTab(val)"
+    >
+      <el-tab-pane name="pending_finance">
+        <template #label>
+          <span class="tab-label">
+            待财务核价
+            <el-tag
+              v-if="pendingFinanceCount > 0"
+              size="small"
+              type="danger"
+              effect="dark"
+              round
+            >
+              {{ pendingFinanceCount }}
+            </el-tag>
+          </span>
+        </template>
+      </el-tab-pane>
+      <el-tab-pane name="approved" label="已核验入账" />
+      <el-tab-pane name="all" label="全部单据" />
+    </el-tabs>
 
-        <div class="top-actions">
-          <el-button v-if="canAdd" type="primary" icon="DocumentAdd" @click="openAdd">
+    <el-card shadow="never">
+      <!-- 顶部主操作栏 -->
+      <div class="action-bar">
+        <div class="action-left">
+          <el-button
+            v-if="canAdd"
+            type="primary"
+            icon="DocumentAdd"
+            size="default"
+            @click="openAdd"
+          >
             仓库一步入库
           </el-button>
-          <el-button v-if="canFastAdd" type="success" plain icon="Promotion" @click="openFast">
+          <el-button
+            v-if="canFastAdd"
+            type="success"
+            plain
+            icon="Promotion"
+            size="default"
+            @click="openFast"
+          >
             财务一步录单
           </el-button>
         </div>
+        <div class="action-hint">
+          黄联纸单凭证视图：完整展开入库单明细、大写金额与核验印章，支持改单、核价入账、调价与原单修正
+        </div>
       </div>
 
-      <!-- 筛选表单 -->
+      <!-- 查询筛选栏 -->
       <el-form
         v-auth="'inbound:receipt:list'"
         inline
         size="default"
-        class="filter-form"
+        class="search-form"
         @submit.prevent="handleSearch"
       >
         <el-form-item label="入库类型">
           <el-radio-group v-model="query.type" @change="handleSearch">
-            <el-radio-button value="" label="">全部</el-radio-button>
-            <el-radio-button v-for="t in InboundFilterTypes" :key="t" :value="t" :label="t" />
+            <el-radio-button value="">全部</el-radio-button>
+            <el-radio-button
+              v-for="t in InboundFilterTypes"
+              :key="t"
+              :value="t"
+            >
+              {{ t }}
+            </el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item
+          v-if="canViewPrice && activeTab !== 'pending_finance'"
+          label="定价状态"
+        >
+          <el-radio-group v-model="query.price_status" @change="handleSearch">
+            <el-radio-button
+              v-for="opt in InboundPriceStatusOptions"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              {{ opt.label }}
+            </el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="入库单号">
-          <el-input v-model.trim="query.code" clearable placeholder="单号关键字" style="width: 170px" />
+          <el-input
+            v-model.trim="query.code"
+            clearable
+            placeholder="单号关键字"
+            style="width: 170px"
+          />
         </el-form-item>
         <el-form-item label="物料型号">
-          <el-input v-model.trim="query.model" clearable placeholder="型号关键字" style="width: 160px" />
+          <el-input
+            v-model.trim="query.model"
+            clearable
+            placeholder="型号关键字"
+            style="width: 160px"
+          />
         </el-form-item>
         <SupplierPageItem :form="query" />
         <CustomerPageItem :form="query" />
-        <el-form-item label="入库日期">
+        <el-form-item label="入库开始日期">
           <el-date-picker
-            v-model="dateRange"
-            type="daterange"
-            value-format="X"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            style="width: 240px"
+            v-model="startDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择开始日期"
+            clearable
+            style="width: 160px"
+            @change="handleSearch"
           />
         </el-form-item>
-        <el-form-item v-if="canViewPrice && activeTab !== 'pending_finance'" label="定价状态">
-          <el-select v-model="query.price_status" clearable style="width: 140px">
-            <el-option v-for="opt in InboundPriceStatusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-          </el-select>
+        <el-form-item label="入库结束日期">
+          <el-date-picker
+            v-model="endDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择结束日期"
+            clearable
+            style="width: 160px"
+            @change="handleSearch"
+          />
         </el-form-item>
         <el-form-item v-if="activeTab === 'all'">
-          <el-checkbox v-model="query.include_auto_in" @change="handleSearch">含历史 AUTO_IN</el-checkbox>
+          <el-checkbox v-model="query.include_auto_in" @change="handleSearch">
+            含历史 AUTO_IN
+          </el-checkbox>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" plain native-type="submit" icon="Search">查询</el-button>
+          <el-button
+            type="primary"
+            plain
+            native-type="submit"
+            icon="Search"
+          >
+            查询
+          </el-button>
           <el-button plain icon="Refresh" @click="reset">重置</el-button>
         </el-form-item>
       </el-form>
-    </el-card>
 
-    <!-- 入库单主表 -->
-    <el-card shadow="never">
-      <el-table v-loading="loading" border stripe :data="receipts" row-key="id">
-        <template #empty>
-          <el-empty description="暂无符合条件的入库单" />
-        </template>
-
-        <el-table-column type="expand">
-          <template #default="{ row }">
-            <div class="expand-box">
-              <el-alert
-                v-if="row.reject_reason"
-                type="error"
-                :closable="false"
-                show-icon
-                class="mb-2"
-                :title="`财务退回待修改原因：${row.reject_reason}`"
-              />
-              <div v-if="row.annex && row.annex.length > 0" class="expand-annex mb-3">
-                <el-text size="small" type="info" class="mr-2">送货单/回单附件：</el-text>
-                <el-image
-                  v-for="(img, idx) in row.annex"
-                  :key="img"
-                  :src="img.endsWith('.svg') ? `${ossDomain}${img}` : `${ossDomain}${img}_148x148`"
-                  :preview-src-list="row.annex.map((u: string) => `${ossDomain}${u}`)"
-                  :initial-index="idx"
-                  preview-teleported
-                  fit="cover"
-                  class="expand-thumb"
-                />
-              </div>
-
-              <el-table :data="row.materials" size="small" border>
-                <el-table-column label="序号" prop="index" width="60" align="center" />
-                <el-table-column label="物料名称" prop="name" min-width="150" />
-                <el-table-column label="型号" prop="model" min-width="130" />
-                <el-table-column label="规格" prop="specification" min-width="110" />
-                <el-table-column label="实收数量" width="120" align="center">
-                  <template #default="{ row: m }">
-                    <b>{{ m.quantity || m.actual_quantity || m.estimated_quantity }}</b> {{ m.unit }}
-                  </template>
-                </el-table-column>
-                <el-table-column v-if="canViewPrice" label="单价" width="110" align="right">
-                  <template #default="{ row: m }">
-                    <span v-if="m.price > 0">￥{{ Number(m.price).toFixed(3) }}</span>
-                    <el-tag v-else size="small" type="warning">未定价</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column v-if="canViewPrice" label="计税" width="80" align="center">
-                  <template #default="{ row: m }">
-                    <el-tag size="small" :type="m.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
-                      {{ m.tax_mode === "tax_excluded" ? "未税" : "含税" }}
-                    </el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column v-if="canViewPrice" label="小计金额" width="120" align="right">
-                  <template #default="{ row: m }">
-                    ￥{{ NP.times(Number(m.price || 0), Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0)).toFixed(2) }}
-                  </template>
-                </el-table-column>
-              </el-table>
-
-              <div class="expand-meta">
-                <span>录单人：{{ row.creator_name || "—" }}</span>
-                <span>创建时间：{{ TimeFormat(row.created_at) }}</span>
-                <span v-if="row.approved_by">核价人：{{ row.approved_by }}（{{ TimeFormat(row.approved_at) }}）</span>
-                <span v-if="row.carrier_name">承运商：{{ row.carrier_name }}</span>
-                <span v-if="canViewPrice && (row.carrier_cost || row.other_cost)">
-                  运费 ￥{{ Number(row.carrier_cost || 0).toFixed(2) }} / 杂费 ￥{{ Number(row.other_cost || 0).toFixed(2) }}
-                </span>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="code" label="入库单号" min-width="165">
-          <template #default="{ row }">
-            <div class="font-medium">{{ row.code }}</div>
-            <el-tag v-if="row.reject_reason" type="danger" size="small" effect="dark" class="mt-1">已退回待改</el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="type" label="入库类型" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="typeTagType(row.type)">{{ row.type }}</el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="入库日期" width="110" align="center">
-          <template #default="{ row }">{{ DateFormat(row.receiving_date || row.created_at) }}</template>
-        </el-table-column>
-
-        <el-table-column label="往来单位" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.supplier_name || row.customer_name || "—" }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="核验状态" width="115" align="center">
-          <template #default="{ row }">
-            <el-tag v-if="isPendingFinance(row)" type="warning" size="small">待财务核价</el-tag>
-            <el-tag v-else type="success" size="small">已核验</el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column v-if="canViewPrice" label="物料金额" width="120" align="right">
-          <template #default="{ row }">
-            <template v-if="isPendingFinance(row)">
-              <el-text type="info" size="small">待核价</el-text>
-            </template>
-            <template v-else>
-              <el-text :type="row.total_amount >= 0 ? 'primary' : 'danger'" tag="b">
-                ￥{{ Number(row.total_amount || 0).toFixed(2) }}
-              </el-text>
-              <div v-if="row.unpriced_line_count > 0">
-                <el-tag type="warning" size="small">{{ row.unpriced_line_count }}项未定价</el-tag>
-              </div>
-            </template>
-          </template>
-        </el-table-column>
-
-        <el-table-column v-if="canViewPrice" label="计税 / 账务" width="135" align="center">
-          <template #default="{ row }">
-            <template v-if="!isPendingFinance(row)">
-              <el-tag size="small" :type="row.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
-                {{ row.tax_mode === "tax_excluded" ? "未税" : "含税" }}
-              </el-tag>
-              <el-tag
-                v-if="row.ledger_status"
-                size="small"
-                effect="plain"
-                :type="row.ledger_status === 'posted' || row.ledger_status === 'adjusted' ? 'success' : 'warning'"
-                class="ml-1"
-              >
-                {{ InboundLedgerStatusLabels[row.ledger_status] || row.ledger_status }}
-              </el-tag>
-            </template>
-            <span v-else>—</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="附件" width="66" align="center">
-          <template #default="{ row }">
-            <el-tag v-if="row.annex && row.annex.length > 0" size="small" type="info">{{ row.annex.length }}张</el-tag>
-            <span v-else>—</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="锁定" width="120" align="center">
-          <template #default="{ row }">
-            <template v-if="isLocked(row)">
-              <el-tag v-for="f in row.lock_flags" :key="f" type="warning" size="small" class="mr-1">
-                {{ lockFlagLabel(f) }}
-              </el-tag>
-            </template>
-            <el-text v-else type="info" size="small">未锁</el-text>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
-
-        <el-table-column label="操作" width="320" fixed="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <!-- 待财务核价阶段操作 -->
-              <el-button
-                v-if="isPendingFinance(row) && canEdit && !isLocked(row)"
-                type="primary"
-                size="small"
-                plain
-                @click="openEdit(row)"
-              >修改</el-button>
-              <el-button
-                v-if="isPendingFinance(row) && canFinanceApprove && !isLegacyProduction(row)"
-                type="success"
-                size="small"
-                @click="openApprove(row)"
-              >核价入账</el-button>
-
-              <!-- 已核验阶段操作 -->
-              <el-button
-                v-if="!isPendingFinance(row) && canReviseOrCorrect && !isLegacyProduction(row) && !isLocked(row)"
-                type="warning"
-                size="small"
-                plain
-                @click="openRevise(row)"
-              >调价</el-button>
-              <el-button
-                v-if="!isPendingFinance(row) && canReviseOrCorrect && !isLegacyProduction(row) && !row.has_legacy_records && !isLocked(row)"
-                type="primary"
-                size="small"
-                plain
-                @click="openCorrect(row)"
-              >原单修正</el-button>
-
-              <!-- 锁定/解锁 -->
-              <el-button
-                v-if="canLock && !isLocked(row)"
-                type="info"
-                size="small"
-                plain
-                @click="openLock(row, 'lock')"
-              >锁定</el-button>
-              <el-button
-                v-if="canLock && isLocked(row)"
-                type="danger"
-                size="small"
-                plain
-                @click="openLock(row, 'unlock')"
-              >解锁</el-button>
-
-              <!-- 历史旧单分批只读追溯 -->
-              <el-button
-                v-if="row.has_legacy_records && canViewRecord"
-                size="small"
-                plain
-                @click="openRecord(row)"
-              >历史批次</el-button>
-
-              <!-- 安全删除预览 -->
-              <el-button
-                v-if="canDelete && !isLocked(row) && !row.has_legacy_records"
-                type="danger"
-                size="small"
-                plain
-                @click="openRemove(row)"
-              >删除</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="mt-4 flex justify-end">
+      <!-- 顶部分页 -->
+      <div class="pager-bar pager-bar-top">
         <el-pagination
           v-model:current-page="query.page"
           v-model:page-size="query.size"
           :page-sizes="[10, 20, 30, 50]"
           background
-          layout="total, sizes, prev, pager, next, jumper"
+          layout="total, sizes, prev, pager, next, ->, jumper"
+          :pager-count="9"
+          :disabled="loading"
+          :total="total"
+          @size-change="getReceipts"
+          @current-change="getReceipts"
+        />
+      </div>
+
+      <!-- 经典黄底蓝线黑字 · 入库纸单列表 -->
+      <div v-loading="loading" class="voucher-list">
+        <el-empty
+          v-if="!loading && receipts.length === 0"
+          description="当前视图暂无符合条件的入库单"
+        />
+
+        <article
+          v-for="item in receipts"
+          :key="item.id || item.code"
+          class="voucher-sheet"
+        >
+          <!-- 单据顶部操作与异常提示栏（撕边虚线分隔） -->
+          <div class="voucher-toolbar">
+            <div class="voucher-toolbar-flags">
+              <el-tag
+                v-if="item.reject_reason"
+                size="small"
+                type="danger"
+                effect="dark"
+              >
+                已退回待改：{{ item.reject_reason }}
+              </el-tag>
+              <el-tag
+                v-if="canViewPrice && hasUnpricedMaterial(item)"
+                size="small"
+                type="danger"
+                effect="plain"
+              >
+                含未定价物料（{{ unpricedCount(item) }} 项）
+              </el-tag>
+              <template v-if="isLocked(item)">
+                <el-tag
+                  v-for="f in item.lock_flags"
+                  :key="f"
+                  size="small"
+                  type="warning"
+                  effect="plain"
+                >
+                  {{ lockFlagLabel(f) }}
+                </el-tag>
+              </template>
+              <el-tag
+                v-if="item.has_legacy_records"
+                size="small"
+                type="info"
+                effect="plain"
+              >
+                历史分批旧单
+              </el-tag>
+            </div>
+
+            <div class="voucher-toolbar-actions">
+              <!-- 待财务核价阶段操作 -->
+              <el-button
+                v-if="isPendingFinance(item) && canEdit && !isLocked(item)"
+                type="primary"
+                size="small"
+                plain
+                @click="openEdit(item)"
+              >
+                修改
+              </el-button>
+              <el-button
+                v-if="
+                  isPendingFinance(item) &&
+                  canFinanceApprove &&
+                  !isLegacyProduction(item)
+                "
+                type="success"
+                size="small"
+                @click="openApprove(item)"
+              >
+                核价入账
+              </el-button>
+
+              <!-- 已核验阶段操作 -->
+              <el-button
+                v-if="
+                  !isPendingFinance(item) &&
+                  canReviseOrCorrect &&
+                  !isLegacyProduction(item) &&
+                  !isLocked(item)
+                "
+                type="warning"
+                size="small"
+                plain
+                @click="openRevise(item)"
+              >
+                调价
+              </el-button>
+              <el-button
+                v-if="
+                  !isPendingFinance(item) &&
+                  canReviseOrCorrect &&
+                  !isLegacyProduction(item) &&
+                  !item.has_legacy_records &&
+                  !isLocked(item)
+                "
+                type="primary"
+                size="small"
+                plain
+                @click="openCorrect(item)"
+              >
+                原单修正
+              </el-button>
+
+              <!-- 锁定/解锁 -->
+              <el-button
+                v-if="canLock && !isLocked(item)"
+                type="info"
+                size="small"
+                plain
+                @click="openLock(item, 'lock')"
+              >
+                锁定
+              </el-button>
+              <el-button
+                v-if="canLock && isLocked(item)"
+                type="danger"
+                size="small"
+                plain
+                @click="openLock(item, 'unlock')"
+              >
+                解锁
+              </el-button>
+
+              <!-- 历史旧单分批只读追溯 -->
+              <el-button
+                v-if="item.has_legacy_records && canViewRecord"
+                size="small"
+                plain
+                @click="openRecord(item)"
+              >
+                历史批次
+              </el-button>
+
+              <!-- 安全删除预览 -->
+              <el-button
+                v-if="canDelete && !isLocked(item) && !item.has_legacy_records"
+                type="danger"
+                size="small"
+                plain
+                @click="openRemove(item)"
+              >
+                删除
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 纸质入库单本体（暖黄联底 + 蓝线表格 + 碳黑文字） -->
+          <div class="voucher-body">
+            <div class="voucher-main">
+              <!-- 单据抬头区 -->
+              <header class="voucher-masthead">
+                <div class="masthead-left">
+                  <div class="masthead-badges">
+                    <span
+                      class="paper-chip"
+                      :class="
+                        item.type === '退货入库'
+                          ? 'paper-chip-red'
+                          : 'paper-chip-blue'
+                      "
+                    >
+                      {{ item.type || "入库单" }}
+                    </span>
+                    <span
+                      v-if="canViewPrice && !isPendingFinance(item)"
+                      class="paper-chip"
+                      :class="
+                        item.tax_mode === 'tax_excluded'
+                          ? 'paper-chip-muted'
+                          : 'paper-chip-blue'
+                      "
+                    >
+                      {{ item.tax_mode === "tax_excluded" ? "未税" : "含税" }}
+                    </span>
+                    <span
+                      v-if="
+                        canViewPrice &&
+                        !isPendingFinance(item) &&
+                        item.ledger_status
+                      "
+                      class="paper-chip"
+                      :class="ledgerChipClass(item.ledger_status)"
+                    >
+                      {{
+                        InboundLedgerStatusLabels[item.ledger_status] ||
+                        item.ledger_status
+                      }}
+                    </span>
+                  </div>
+                  <div
+                    class="voucher-stamp"
+                    :class="`stamp-${stampInfo(item).tone}`"
+                  >
+                    <span class="stamp-inner">{{ stampInfo(item).text }}</span>
+                  </div>
+                </div>
+
+                <div class="masthead-center">
+                  <h2 class="voucher-title">入 库 单</h2>
+                  <div class="voucher-subtitle">
+                    {{ voucherSubtitle(item) }}
+                  </div>
+                </div>
+
+                <div class="masthead-right">
+                  <div class="voucher-serial-block">
+                    <div class="serial-label">单据编号</div>
+                    <div class="serial-code">No. {{ item.code }}</div>
+                  </div>
+                </div>
+              </header>
+
+              <!-- 蓝线表头元数据区 -->
+              <div class="voucher-frame">
+                <div class="voucher-meta-grid">
+                  <div class="meta-cell meta-cell-partner">
+                    <span class="meta-label">{{ partnerLabel(item) }}</span>
+                    <span class="meta-value meta-value-strong">{{
+                      partnerName(item)
+                    }}</span>
+                  </div>
+                  <div class="meta-cell">
+                    <span class="meta-label">入库日期：</span>
+                    <span class="meta-value meta-num">{{
+                      DateFormat(item.receiving_date || item.created_at || 0)
+                    }}</span>
+                  </div>
+                  <div class="meta-cell">
+                    <span class="meta-label">核验状态：</span>
+                    <span
+                      class="meta-value meta-value-strong"
+                      :class="{
+                        'meta-pending': isPendingFinance(item),
+                      }"
+                    >
+                      {{ isPendingFinance(item) ? "待财务核价" : "已核验入账" }}
+                    </span>
+                  </div>
+
+                  <div class="meta-cell">
+                    <span class="meta-label">承运商：</span>
+                    <span class="meta-value">{{
+                      item.carrier_name || "—"
+                    }}</span>
+                  </div>
+                  <template v-if="canViewPrice">
+                    <div class="meta-cell">
+                      <span class="meta-label">运费 / 杂费：</span>
+                      <span class="meta-value meta-num">
+                        ¥{{ formatMoney(item.carrier_cost) }} / ¥{{
+                          formatMoney(item.other_cost)
+                        }}
+                      </span>
+                    </div>
+                  </template>
+                  <div
+                    class="meta-cell"
+                    :class="{ 'meta-cell-span2': !canViewPrice }"
+                  >
+                    <span class="meta-label">送货单附件：</span>
+                    <span class="meta-value meta-num">
+                      {{
+                        item.annex && item.annex.length > 0
+                          ? `${item.annex.length} 张`
+                          : "无"
+                      }}
+                    </span>
+                    <span v-if="isLocked(item)" class="meta-sub-status">
+                      （已锁定：{{
+                        item.lock_flags!.map(lockFlagLabel).join("、")
+                      }}）
+                    </span>
+                  </div>
+                </div>
+
+                <!-- 蓝线黑字物料明细表 -->
+                <div class="voucher-table-wrap">
+                  <table class="voucher-ledger">
+                    <thead>
+                      <tr>
+                        <th class="col-seq">序号</th>
+                        <th class="col-name">物料名称</th>
+                        <th class="col-model">型号</th>
+                        <th class="col-spec">规格</th>
+                        <th class="col-unit">单位</th>
+                        <th class="col-qty">实收数量</th>
+                        <th v-if="canViewPrice" class="col-price">单价(元)</th>
+                        <th v-if="canViewPrice" class="col-tax">计税</th>
+                        <th v-if="canViewPrice" class="col-amount">金额(元)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-if="sortedMaterials(item).length === 0">
+                        <td
+                          :colspan="canViewPrice ? 9 : 6"
+                          class="cell-empty"
+                        >
+                          暂无入库物料明细
+                        </td>
+                      </tr>
+                      <tr
+                        v-for="(row, idx) in sortedMaterials(item)"
+                        :key="row.id || `${row.model}-${idx}`"
+                      >
+                        <td class="cell-center cell-num">
+                          {{ row.index || idx + 1 }}
+                        </td>
+                        <td class="cell-name">{{ row.name || "-" }}</td>
+                        <td class="cell-model">{{ row.model || "-" }}</td>
+                        <td class="cell-spec">
+                          {{ row.specification || "-" }}
+                        </td>
+                        <td class="cell-center">{{ row.unit || "-" }}</td>
+                        <td class="cell-right cell-qty">
+                          <span class="qty-main">{{
+                            formatQty(materialQty(row))
+                          }}</span>
+                        </td>
+                        <td
+                          v-if="canViewPrice"
+                          class="cell-right cell-num"
+                          :class="{
+                            'cell-unpriced':
+                              !isPendingFinance(item) &&
+                              !isLegacyProduction(item) &&
+                              Number(row.price || 0) <= 0,
+                          }"
+                        >
+                          <span
+                            v-if="isPendingFinance(item)"
+                            class="cell-muted-text"
+                          >
+                            待核价
+                          </span>
+                          <template v-else>
+                            <span>{{ formatUnitPrice(row.price) }}</span>
+                            <span
+                              v-if="
+                                !isLegacyProduction(item) &&
+                                Number(row.price || 0) <= 0
+                              "
+                              class="unpriced-pill"
+                            >
+                              未定价
+                            </span>
+                          </template>
+                        </td>
+                        <td v-if="canViewPrice" class="cell-center">
+                          <span
+                            v-if="!isPendingFinance(item)"
+                            class="paper-chip paper-chip-mini"
+                            :class="
+                              row.tax_mode === 'tax_excluded'
+                                ? 'paper-chip-muted'
+                                : 'paper-chip-blue'
+                            "
+                          >
+                            {{
+                              row.tax_mode === "tax_excluded" ? "未税" : "含税"
+                            }}
+                          </span>
+                          <span v-else class="cell-muted-text">—</span>
+                        </td>
+                        <td
+                          v-if="canViewPrice"
+                          class="cell-right cell-amount"
+                        >
+                          <span
+                            v-if="isPendingFinance(item)"
+                            class="cell-muted-text"
+                          >
+                            —
+                          </span>
+                          <span v-else>{{
+                            formatMoney(lineAmount(row))
+                          }}</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                    <tfoot>
+                      <tr class="summary-row">
+                        <td class="cell-center summary-label">合计</td>
+                        <td colspan="4" class="summary-words">
+                          <span class="summary-count">
+                            共 {{ sortedMaterials(item).length }} 项
+                          </span>
+                          <template
+                            v-if="canViewPrice && !isPendingFinance(item)"
+                          >
+                            <span class="summary-divider">｜</span>
+                            <span class="summary-upper-label">大写金额：</span>
+                            <span class="summary-upper-value">
+                              人民币{{
+                                amountToChineseUppercase(item.total_amount)
+                              }}
+                            </span>
+                          </template>
+                          <template
+                            v-else-if="canViewPrice && isPendingFinance(item)"
+                          >
+                            <span class="summary-divider">｜</span>
+                            <span class="cell-muted-text">
+                              待财务核价后生成入账金额
+                            </span>
+                          </template>
+                        </td>
+                        <td class="cell-right summary-qty">
+                          {{ formatQty(sumQty(item.materials)) }}
+                        </td>
+                        <td
+                          v-if="canViewPrice"
+                          colspan="2"
+                          class="cell-center summary-dash"
+                        >
+                          —
+                        </td>
+                        <td
+                          v-if="canViewPrice"
+                          class="cell-right summary-total"
+                          :class="{
+                            'summary-total-neg':
+                              !isPendingFinance(item) &&
+                              Number(item.total_amount || 0) < 0,
+                          }"
+                        >
+                          <span
+                            v-if="isPendingFinance(item)"
+                            class="summary-pending"
+                          >
+                            待核价
+                          </span>
+                          <span v-else>
+                            ¥{{ formatMoney(item.total_amount) }}
+                          </span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <!-- 纸单底部备注与签认信息栏 -->
+                <div class="voucher-notes-bar">
+                  <div class="note-line">
+                    <span class="meta-label">入库备注：</span>
+                    <span class="meta-value">{{ item.remark || "无" }}</span>
+                  </div>
+                  <div v-if="item.reject_reason" class="note-line">
+                    <span class="meta-label">退回原因：</span>
+                    <span class="meta-value note-danger">{{
+                      item.reject_reason
+                    }}</span>
+                  </div>
+                </div>
+
+                <footer class="voucher-sign-strip">
+                  <div class="sign-item">
+                    <span class="meta-label">制单 / 录单人：</span>
+                    <span class="meta-value">{{
+                      item.creator_name || "—"
+                    }}</span>
+                  </div>
+                  <div class="sign-item">
+                    <span class="meta-label">录单时间：</span>
+                    <span class="meta-value meta-num">{{
+                      item.created_at ? TimeFormat(item.created_at) : "—"
+                    }}</span>
+                  </div>
+                  <div class="sign-item">
+                    <span class="meta-label">财务核验：</span>
+                    <span class="meta-value">
+                      {{
+                        item.approved_by
+                          ? `${item.approved_by}${item.approved_at ? `（${TimeFormat(item.approved_at)}）` : ""}`
+                          : "—"
+                      }}
+                    </span>
+                  </div>
+                </footer>
+              </div>
+
+              <!-- 送货单/回单照片区 -->
+              <section
+                v-if="item.annex && item.annex.length > 0"
+                class="voucher-annex"
+              >
+                <div class="annex-heading">
+                  送货单 / 回单附件（{{ item.annex.length }} 张，点击查看大图）
+                </div>
+                <div class="annex-gallery">
+                  <el-image
+                    v-for="(annexKey, annexIdx) in item.annex"
+                    :key="`${annexKey}-${annexIdx}`"
+                    class="annex-thumb"
+                    :src="annexThumbUrl(annexKey)"
+                    :initial-index="annexIdx"
+                    :infinite="false"
+                    :hide-on-click-modal="true"
+                    :preview-teleported="true"
+                    :preview-src-list="annexPreviewList(item.annex)"
+                    fit="cover"
+                  />
+                </div>
+              </section>
+            </div>
+
+            <!-- 右侧传统多联单竖排联次边注 -->
+            <aside class="voucher-stub" aria-hidden="true">
+              {{
+                canViewPrice
+                  ? "黄联 · 仓库入库 / 财务核验凭证"
+                  : "黄联 · 仓库验收 / 财务待核凭证"
+              }}
+            </aside>
+          </div>
+        </article>
+      </div>
+
+      <!-- 底部分页 -->
+      <div class="pager-bar pager-bar-bottom">
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.size"
+          :page-sizes="[10, 20, 30, 50]"
+          background
+          layout="total, sizes, prev, pager, next, ->, jumper"
+          :pager-count="9"
+          :disabled="loading"
           :total="total"
           @size-change="getReceipts"
           @current-change="getReceipts"
@@ -587,7 +1128,7 @@ onMounted(async () => {
       </div>
     </el-card>
 
-    <!-- 统一弹窗容器 -->
+    <!-- 统一业务弹窗容器 -->
     <el-dialog
       v-model="visible"
       :title="title"
@@ -653,58 +1194,716 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
-.inbound-page {
-  .top-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
+.inbound-voucher-page {
+  --voucher-paper: #fdf6d3;
+  --voucher-paper-top: #fffceb;
+  --voucher-paper-head: #f6e8a6;
+  --voucher-paper-stripe: #faf0c1;
+  --voucher-paper-hover: #fffbe6;
+  --voucher-blue: #1b56a8;
+  --voucher-blue-deep: #144080;
+  --voucher-blue-line: #467bc2;
+  --voucher-ink: #111827;
+  --voucher-ink-muted: #3f4b5c;
+  --voucher-stamp-red: #c62828;
+  --voucher-stamp-green: #1e7e45;
+  --voucher-stamp-amber: #b45309;
+
+  white-space: normal;
+
+  .status-tabs {
     margin-bottom: 10px;
   }
-  .queue-tabs {
-    flex: 1;
-    :deep(.el-tabs__header) {
-      margin: 0;
+}
+
+.tab-label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.action-left {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.action-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  align-items: center;
+  margin-bottom: 6px;
+
+  :deep(.el-form-item) {
+    max-width: 100%;
+    margin-right: 0;
+    margin-bottom: 12px;
+  }
+
+  :deep(.el-form-item__content) {
+    min-width: 0;
+  }
+
+  :deep(.el-radio-group) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
+.pager-bar-top {
+  margin: 4px 0 18px;
+}
+
+.pager-bar-bottom {
+  margin-top: 20px;
+}
+
+.voucher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 140px;
+}
+
+/* 单张纸质黄联入库单外框 */
+.voucher-sheet {
+  position: relative;
+  overflow: hidden;
+  color: var(--voucher-ink);
+  background: linear-gradient(
+    180deg,
+    #fef9de 0%,
+    var(--voucher-paper) 54%,
+    #fbf0bd 100%
+  );
+  border: 1.5px solid var(--voucher-blue);
+  border-radius: 3px;
+  box-shadow:
+    0 6px 18px rgb(27 86 168 / 10%),
+    0 1px 3px rgb(17 24 39 / 8%);
+  transition: box-shadow 0.2s ease;
+
+  &:hover {
+    box-shadow:
+      0 10px 24px rgb(27 86 168 / 15%),
+      0 2px 6px rgb(17 24 39 / 10%);
+  }
+}
+
+/* 顶部操作与提示区（模拟虚线撕边） */
+.voucher-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 18px;
+  background-color: var(--voucher-paper-top);
+  border-bottom: 1.5px dashed var(--voucher-blue-line);
+}
+
+.voucher-toolbar-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.voucher-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* 纸单主体 + 右侧联次竖排边栏 */
+.voucher-body {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  padding: 16px 12px 18px 20px;
+}
+
+.voucher-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.voucher-stub {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  padding-left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--voucher-blue);
+  letter-spacing: 3px;
+  user-select: none;
+  border-left: 1px dotted rgb(27 86 168 / 35%);
+  opacity: 0.78;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* 单据抬头（三列居中，真票据排版） */
+.voucher-masthead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.masthead-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.masthead-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.paper-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 2px;
+}
+
+.paper-chip-mini {
+  padding: 1px 6px;
+  font-size: 11.5px;
+}
+
+.paper-chip-blue {
+  color: var(--voucher-blue-deep);
+  background-color: rgb(27 86 168 / 8%);
+  border: 1px solid rgb(27 86 168 / 42%);
+}
+
+.paper-chip-green {
+  color: var(--voucher-stamp-green);
+  background-color: rgb(30 126 69 / 8%);
+  border: 1px solid rgb(30 126 69 / 42%);
+}
+
+.paper-chip-amber {
+  color: var(--voucher-stamp-amber);
+  background-color: rgb(180 83 9 / 10%);
+  border: 1px solid rgb(180 83 9 / 40%);
+}
+
+.paper-chip-red {
+  color: var(--voucher-stamp-red);
+  background-color: rgb(198 40 40 / 8%);
+  border: 1px solid rgb(198 40 40 / 42%);
+}
+
+.paper-chip-muted {
+  color: var(--voucher-ink-muted);
+  background-color: rgb(17 24 39 / 6%);
+  border: 1px solid rgb(17 24 39 / 24%);
+}
+
+/* 仿真业务印章 */
+.voucher-stamp {
+  display: inline-flex;
+  padding: 2px;
+  user-select: none;
+  border: 2px solid currentcolor;
+  border-radius: 4px;
+  opacity: 0.9;
+  transform: rotate(-3.5deg);
+
+  .stamp-inner {
+    display: inline-block;
+    padding: 2px 9px;
+    font-family: "Songti SC", SimSun, STSong, "Microsoft YaHei", serif;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 2px;
+    border: 1px dashed currentcolor;
+    border-radius: 2px;
+  }
+
+  &.stamp-verified {
+    color: var(--voucher-stamp-green);
+  }
+
+  &.stamp-review,
+  &.stamp-rejected {
+    color: var(--voucher-stamp-red);
+  }
+
+  &.stamp-pending {
+    color: var(--voucher-stamp-amber);
+  }
+}
+
+.masthead-center {
+  text-align: center;
+}
+
+.voucher-title {
+  display: inline-block;
+  padding: 0 0 5px 0.45em;
+  margin: 0;
+  font-family: "Songti SC", SimSun, STSong, "Noto Serif SC", "Microsoft YaHei", serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--voucher-blue-deep);
+  letter-spacing: 0.45em;
+  border-bottom: 3px double var(--voucher-blue);
+}
+
+.voucher-subtitle {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--voucher-blue);
+  letter-spacing: 2px;
+  opacity: 0.88;
+}
+
+.masthead-right {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.voucher-serial-block {
+  text-align: right;
+}
+
+.serial-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--voucher-blue);
+  letter-spacing: 1px;
+}
+
+.serial-code {
+  margin-top: 2px;
+  font-family: Consolas, SFMono-Regular, "Courier New", monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--voucher-stamp-red);
+  letter-spacing: 0.5px;
+  word-break: break-all;
+}
+
+/* 蓝线主票据框（元数据 + 明细表 + 底部签认一体衔接） */
+.voucher-frame {
+  background-color: rgb(255 253 238 / 45%);
+  border: 2px solid var(--voucher-blue);
+}
+
+.voucher-meta-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.8fr) minmax(180px, 1fr) minmax(180px, 1fr);
+}
+
+.meta-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  align-items: baseline;
+  padding: 7px 11px;
+  font-size: 14px;
+  line-height: 1.45;
+  border-right: 1px solid var(--voucher-blue-line);
+  border-bottom: 1px solid var(--voucher-blue-line);
+
+  &:nth-child(3n) {
+    border-right: none;
+  }
+}
+
+.meta-cell-span2 {
+  grid-column: span 2;
+  border-right: none;
+}
+
+.meta-label {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--voucher-blue-deep);
+}
+
+.meta-value {
+  color: var(--voucher-ink);
+  overflow-wrap: anywhere;
+}
+
+.meta-value-strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.meta-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-pending {
+  color: var(--voucher-stamp-amber);
+}
+
+.meta-sub-status {
+  font-size: 12.5px;
+  color: var(--voucher-ink-muted);
+}
+
+/* 蓝线黑字物料明细表 */
+.voucher-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.voucher-ledger {
+  width: 100%;
+  font-size: 14.5px;
+  color: var(--voucher-ink);
+  table-layout: auto;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 8px 10px;
+    line-height: 1.45;
+    vertical-align: middle;
+    border: 1px solid var(--voucher-blue-line);
+  }
+
+  th:first-child,
+  td:first-child {
+    border-left: none;
+  }
+
+  th:last-child,
+  td:last-child {
+    border-right: none;
+  }
+
+  thead tr th {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--voucher-blue-deep);
+    text-align: center;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    background-color: var(--voucher-paper-head);
+    border-top: none;
+  }
+
+  tbody tr {
+    background-color: rgb(254 248 214 / 72%);
+
+    &:nth-child(even) {
+      background-color: var(--voucher-paper-stripe);
+    }
+
+    &:hover {
+      background-color: var(--voucher-paper-hover);
     }
   }
-  .top-actions {
-    display: flex;
-    gap: 8px;
+
+  .col-seq {
+    width: 58px;
   }
-  .filter-form {
-    display: flex;
-    flex-wrap: wrap;
-    row-gap: 4px;
+
+  .col-unit {
+    width: 68px;
   }
-  .expand-box {
-    padding: 12px 18px;
-    background: #fafafa;
+
+  .col-qty {
+    width: 112px;
   }
-  .expand-annex {
-    display: flex;
+
+  .col-price {
+    width: 122px;
+  }
+
+  .col-tax {
+    width: 78px;
+  }
+
+  .col-amount {
+    width: 132px;
+  }
+
+  .cell-center {
+    text-align: center;
+  }
+
+  .cell-right {
+    text-align: right;
+  }
+
+  .cell-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-name {
+    font-weight: 600;
+    color: var(--voucher-ink);
+  }
+
+  .cell-model {
+    font-family: Consolas, "Microsoft YaHei", monospace;
+    font-weight: 600;
+    color: var(--voucher-ink);
+  }
+
+  .cell-spec {
+    color: #1f2937;
+  }
+
+  .cell-qty {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .qty-main {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--voucher-ink);
+  }
+
+  .cell-muted-text {
+    font-size: 12.5px;
+    color: var(--voucher-ink-muted);
+  }
+
+  .cell-unpriced {
+    font-weight: 700;
+    color: var(--voucher-stamp-red);
+    background-color: rgb(198 40 40 / 7%);
+  }
+
+  .unpriced-pill {
+    display: inline-block;
+    padding: 0 5px;
+    margin-left: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--voucher-stamp-red);
+    background-color: #fff5f5;
+    border: 1px solid rgb(198 40 40 / 55%);
+    border-radius: 2px;
+  }
+
+  .cell-amount {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--voucher-ink);
+  }
+
+  .cell-empty {
+    padding: 18px 10px;
+    font-size: 13.5px;
+    color: var(--voucher-ink-muted);
+    text-align: center;
+  }
+
+  .summary-row td {
+    padding: 9px 10px;
+    background-color: var(--voucher-paper-head);
+    border-top: 1.5px solid var(--voucher-blue);
+    border-bottom: 1px solid var(--voucher-blue-line);
+  }
+
+  .summary-label {
+    font-weight: 700;
+    color: var(--voucher-blue-deep);
+    letter-spacing: 2px;
+  }
+
+  .summary-words {
+    font-size: 14px;
+    color: var(--voucher-ink);
+  }
+
+  .summary-count {
+    font-weight: 700;
+    color: var(--voucher-blue-deep);
+  }
+
+  .summary-divider {
+    margin: 0 6px;
+    color: var(--voucher-blue-line);
+  }
+
+  .summary-upper-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--voucher-blue-deep);
+  }
+
+  .summary-upper-value {
+    font-family: "Songti SC", SimSun, STSong, "Microsoft YaHei", serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--voucher-ink);
+    letter-spacing: 0.5px;
+  }
+
+  .summary-qty {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--voucher-ink);
+  }
+
+  .summary-dash {
+    color: var(--voucher-blue-line);
+  }
+
+  .summary-total {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--voucher-stamp-red);
+    white-space: nowrap;
+  }
+
+  .summary-pending {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--voucher-stamp-amber);
+  }
+}
+
+/* 备注与底部签认条 */
+.voucher-notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 7px 11px;
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--voucher-blue-line);
+}
+
+.note-line {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+}
+
+.note-danger {
+  font-weight: 600;
+  color: var(--voucher-stamp-red);
+}
+
+.voucher-sign-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  padding: 7px 11px;
+  font-size: 13px;
+  background-color: rgb(246 232 166 / 38%);
+}
+
+.sign-item {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+}
+
+/* 回单附件区 */
+.voucher-annex {
+  padding: 10px 12px;
+  margin-top: 12px;
+  background-color: rgb(255 252 235 / 72%);
+  border: 1px dashed var(--voucher-blue-line);
+  border-radius: 3px;
+}
+
+.annex-heading {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--voucher-blue-deep);
+}
+
+.annex-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.annex-thumb {
+  width: 176px;
+  height: 112px;
+  cursor: pointer;
+  background-color: #fff;
+  border: 1.5px solid var(--voucher-blue-line);
+  border-radius: 3px;
+}
+
+@media (width <= 1080px) {
+  .voucher-masthead {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .masthead-left,
+  .masthead-right {
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
+    justify-content: center;
   }
-  .expand-thumb {
-    width: 60px;
-    height: 60px;
-    border-radius: 4px;
-    border: 1px solid #dcdfe6;
+
+  .voucher-serial-block {
+    text-align: center;
   }
-  .expand-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 18px;
-    margin-top: 10px;
-    font-size: 12px;
-    color: #606266;
+
+  .voucher-meta-grid,
+  .voucher-sign-strip {
+    grid-template-columns: 1fr;
   }
-  .row-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+
+  .meta-cell,
+  .meta-cell-span2 {
+    grid-column: span 1;
+    border-right: none;
+  }
+
+  .voucher-stub {
+    display: none;
+  }
+
+  .voucher-body {
+    padding: 14px;
   }
 }
 </style>

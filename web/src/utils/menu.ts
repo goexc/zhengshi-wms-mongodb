@@ -32,13 +32,9 @@ const pageTitles: Record<string, string> = {
   "/inbound/report": "入库报表",
   "/outbound": "出库管理",
   "/outbound/receipt": "出库单管理",
-  "/outbound/receipt2": "出库单管理",
-  "/outbound/order": "出库订单管理",
-  "/outbound/fast": "快速出库",
   "/outbound/report": "出库报表",
   "/plan": "计划管理",
   "/image": "素材管理",
-  "/screen": "数据大屏",
   "/403": "无权访问",
   "/404": "页面不存在",
   "/500": "服务器错误",
@@ -89,16 +85,43 @@ export function prepareNavigationMenus(menuList: Menu[]): Menu[] {
   return prepare(result);
 }
 
-const RETIRED_MODULE_PATH_RE = /^\/(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product)(?:\/|$)/;
-const RETIRED_MODULE_COMPONENT_RE = /^\/?(?:src\/views\/)?(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product)(?:\/|$)/;
+const RETIRED_MODULE_PATH_RE =
+  /^\/(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
+const RETIRED_MODULE_COMPONENT_RE =
+  /^\/?(?:src\/views\/)?(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
+const RETIRED_ACCOUNT_CENTER_PERMS_RE =
+  /^(?:account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)/i;
+const RETIRED_ACCOUNT_CENTER_LABELS = new Set([
+  "账户中心",
+  "账号中心",
+  "个人中心",
+]);
+const RETIRED_ACCOUNT_CENTER_NAME_RE =
+  /^(?:account(?:[-_]?center)?|profile|personal(?:[-_]?center)?|user[-_]?center)$/i;
 
-/** 过滤已退役页面入口（旧供应商、仓储管理、库存管理、产品管理），兼容数据库中尚未清理的动态菜单。 */
+/** 过滤已退役页面入口（旧供应商、仓储管理、库存管理、产品管理、数据大屏、账户中心），兼容数据库中尚未清理的动态菜单。 */
 export function filterRetiredMenus(menuList: Menu[]): Menu[] {
   const isRetiredPath = (value: string) => RETIRED_MODULE_PATH_RE.test(value.trim());
   const isRetiredComponent = (value: string) => RETIRED_MODULE_COMPONENT_RE.test(value.trim());
+  const isRetiredAccountCenter = (item: Menu) => {
+    const title = textValue(item.meta?.title);
+    const name = textValue(item.name);
+    const perms = textValue(item.meta?.perms);
+    return (
+      RETIRED_ACCOUNT_CENTER_LABELS.has(title) ||
+      RETIRED_ACCOUNT_CENTER_LABELS.has(name) ||
+      RETIRED_ACCOUNT_CENTER_NAME_RE.test(name) ||
+      RETIRED_ACCOUNT_CENTER_PERMS_RE.test(perms)
+    );
+  };
 
   return menuList
-    .filter((item) => !isRetiredPath(item.path) && !isRetiredComponent(item.component))
+    .filter(
+      (item) =>
+        !isRetiredPath(item.path) &&
+        !isRetiredComponent(item.component) &&
+        !isRetiredAccountCenter(item),
+    )
     .map((item) => ({
       ...item,
       ...(item.children ? { children: filterRetiredMenus(item.children) } : {}),
@@ -110,26 +133,11 @@ export function filterRetiredSupplierMenus(menuList: Menu[]): Menu[] {
   return filterRetiredMenus(menuList);
 }
 
-/** 删除已物理移除页面的旧版出库子菜单（/outbound/fast、/outbound/order），兼容旧库数据。 */
-export function filterRetiredOutboundMenus(menuList: Menu[]): Menu[] {
-  const isRetiredPath = (value: string) =>
-    /^\/outbound\/(?:fast|order)(?:\/|$)/.test(value.trim());
-  const isRetiredComponent = (value: string) =>
-    /^\/?(?:src\/views\/)?outbound\/(?:fast|order)(?:\/|$)/.test(value.trim());
-
-  return menuList
-    .filter((item) => !isRetiredPath(item.path) && !isRetiredComponent(item.component))
-    .map((item) => ({
-      ...item,
-      ...(item.children ? { children: filterRetiredOutboundMenus(item.children) } : {}),
-    }));
-}
-
 const LEGACY_COMPONENT_ALIASES: Record<string, string> = {
-  "/outbound/receipt/index": "/outbound/receipt/index2",
+  "/outbound/receipt/index2": "/outbound/receipt/index",
 };
 
-/** 标准化动态菜单的视图组件路径，并把已退役的旧出库视图安全映射到现行视图。 */
+/** 标准化动态菜单的视图组件路径，并将历史 /outbound/receipt/index2 安全映射到现行 /outbound/receipt/index。 */
 export function normalizeMenuComponentPath(component?: string): string {
   const trimmed = textValue(component)
     .replace(/^\/?src\/views\//, "/")
@@ -138,6 +146,49 @@ export function normalizeMenuComponentPath(component?: string): string {
   if (!trimmed) return "";
   const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return LEGACY_COMPONENT_ALIASES[normalized] || normalized;
+}
+
+/** 删除已物理移除的旧版出库子菜单（/outbound/fast、/outbound/order）及重复的“出库单2”（/outbound/receipt2），兼容旧库数据。 */
+export function filterRetiredOutboundMenus(menuList: Menu[]): Menu[] {
+  const isRetiredPath = (value: string) =>
+    /^\/outbound\/(?:fast|order|receipt[-_]?2|order[-_]?2)(?:\/|$)/i.test(value.trim());
+  const isRetiredComponent = (value: string) =>
+    /^\/?(?:src\/views\/)?outbound\/(?:fast|order)(?:\/|$)/i.test(value.trim());
+  const isDuplicateReceiptLabel = (item: Menu) => {
+    const title = textValue(item.meta?.title);
+    const name = textValue(item.name);
+    return (
+      title === "出库单2" ||
+      /^Outbound_?receipt2$/i.test(name) ||
+      name === "出库单2"
+    );
+  };
+  const isCanonicalReceiptTarget = (item: Menu) =>
+    normalizeMenuComponentPath(item.component) === "/outbound/receipt/index";
+
+  const filtered = menuList
+    .filter(
+      (item) =>
+        !isRetiredPath(item.path) &&
+        !isRetiredComponent(item.component) &&
+        !isDuplicateReceiptLabel(item),
+    )
+    .map((item) => ({
+      ...item,
+      ...(item.children ? { children: filterRetiredOutboundMenus(item.children) } : {}),
+    }));
+
+  // 同一层级下若仍存在多个指向出库单页的重复菜单，仅保留规范路径 /outbound/receipt（或首项）
+  const receiptMenus = filtered.filter(isCanonicalReceiptTarget);
+  if (receiptMenus.length <= 1) {
+    return filtered;
+  }
+  const preferred =
+    receiptMenus.find((item) => textValue(item.path) === "/outbound/receipt") ||
+    receiptMenus[0];
+  return filtered.filter(
+    (item) => !isCanonicalReceiptTarget(item) || item === preferred,
+  );
 }
 
 /**

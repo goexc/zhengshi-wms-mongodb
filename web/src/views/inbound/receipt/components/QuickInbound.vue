@@ -1,22 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import dayjs from "dayjs";
 import { InboundReceiptTypes } from "@/enums/inbound.ts";
 import {
   reqAddInboundReceipt,
-  reqInboundPartnerMaterials,
   reqUpdateInboundReceipt,
 } from "@/api/inbound";
-import type {
-  InboundPartnerMaterialItem,
-  InboundReceipt,
-} from "@/api/inbound/types.ts";
-import { reqMaterials } from "@/api/material";
+import type { InboundReceipt } from "@/api/inbound/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
-import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
+import MaterialPickerDialog, {
+  type MaterialFilterFields,
+} from "@/components/Material/MaterialPickerDialog.vue";
+import { beijingStartOfDayUnix } from "@/utils/time.ts";
 
 defineOptions({ name: "QuickInbound" });
 
@@ -56,23 +54,15 @@ const form = reactive({
 });
 
 const lines = ref<SimpleLine[]>([]);
-const partnerMaterials = ref<InboundPartnerMaterialItem[]>([]);
-const partnerMaterialsLoading = ref(false);
-const partnerKeyword = ref("");
-const searchLoading = ref(false);
-const searchOptions = ref<Material[]>([]);
-const addMaterialId = ref("");
+const pickerVisible = ref(false);
+const materialFilter = reactive<MaterialFilterFields>({
+  model: "",
+  name: "",
+  specification: "",
+});
 
 const isReturn = computed(() => form.type === "退货入库");
-const selectedIdSet = computed(() => new Set(lines.value.map((l) => l.material_id)));
-
-const filteredPartnerMaterials = computed(() => {
-  const kw = partnerKeyword.value.trim().toLowerCase();
-  if (!kw) return partnerMaterials.value;
-  return partnerMaterials.value.filter((m) =>
-    `${m.name} ${m.model} ${m.specification} ${m.material}`.toLowerCase().includes(kw),
-  );
-});
+const selectedIds = computed(() => lines.value.map((l) => l.material_id));
 
 const rules = reactive<FormRules>({
   type: [{ required: true, message: "请选择入库类型", trigger: ["blur", "change"] }],
@@ -122,82 +112,24 @@ const handleTypeChange = () => {
   } else {
     form.customer_id = "";
   }
-  partnerMaterials.value = [];
-  loadPartnerMaterials();
 };
 
-const loadPartnerMaterials = async () => {
-  const pid = isReturn.value ? form.customer_id : form.supplier_id;
-  if (!pid) {
-    partnerMaterials.value = [];
-    return;
-  }
-  partnerMaterialsLoading.value = true;
-  try {
-    const res = await reqInboundPartnerMaterials({
-      type: form.type,
-      supplier_id: isReturn.value ? "" : form.supplier_id,
-      customer_id: isReturn.value ? form.customer_id : "",
-      limit: 60,
-    });
-    partnerMaterials.value = res.code === 200 ? res.data || [] : [];
-  } finally {
-    partnerMaterialsLoading.value = false;
-  }
+const resetMaterialFilter = () => {
+  materialFilter.model = "";
+  materialFilter.name = "";
+  materialFilter.specification = "";
 };
 
-watch(
-  () => [form.supplier_id, form.customer_id],
-  () => {
-    loadPartnerMaterials();
-  },
-);
+const syncMaterialFilter = (next: MaterialFilterFields) => {
+  materialFilter.model = next.model;
+  materialFilter.name = next.name;
+  materialFilter.specification = next.specification;
+};
 
-const togglePartnerMaterial = (item: InboundPartnerMaterialItem) => {
-  const idx = lines.value.findIndex((l) => l.material_id === item.material_id);
+const toggleMaterial = (target: Material) => {
+  const idx = lines.value.findIndex((l) => l.material_id === target.id);
   if (idx >= 0) {
     lines.value.splice(idx, 1);
-    return;
-  }
-  lines.value.push({
-    material_id: item.material_id,
-    name: item.name,
-    model: item.model,
-    specification: item.specification || "",
-    unit: item.unit,
-    quantity: 1,
-  });
-};
-
-const searchMaterials = async (keyword: string) => {
-  const kw = keyword.trim();
-  if (!kw) {
-    searchOptions.value = [];
-    return;
-  }
-  searchLoading.value = true;
-  try {
-    const [byModel, byName] = await Promise.all([
-      reqMaterials({ page: 1, size: 20, model: kw } as any),
-      reqMaterials({ page: 1, size: 20, name: kw } as any),
-    ]);
-    const map = new Map<string, Material>();
-    for (const m of [...(byModel.data?.list || []), ...(byName.data?.list || [])]) {
-      map.set(m.id, m);
-    }
-    searchOptions.value = Array.from(map.values());
-  } finally {
-    searchLoading.value = false;
-  }
-};
-
-const appendMaterial = (materialId: string) => {
-  if (!materialId) return;
-  const target = searchOptions.value.find((m) => m.id === materialId);
-  addMaterialId.value = "";
-  if (!target) return;
-  if (selectedIdSet.value.has(target.id)) {
-    ElMessage.warning("该物料已在入库清单中");
     return;
   }
   lines.value.push({
@@ -304,7 +236,6 @@ onMounted(() => {
       unit: m.unit,
       quantity: Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0),
     }));
-    loadPartnerMaterials();
   }
 });
 </script>
@@ -368,62 +299,50 @@ onMounted(() => {
         </el-col>
       </el-row>
 
-      <!-- 快捷常供/常退货物料栏 -->
-      <el-form-item :label="isReturn ? '客户常购物料' : '历史常供物料'" v-if="form.supplier_id || form.customer_id">
-        <div class="partner-box" v-loading="partnerMaterialsLoading">
-          <div class="partner-box-head">
-            <el-input
-              v-model.trim="partnerKeyword"
-              size="small"
-              clearable
-              placeholder="在历史常用物料中过滤型号/名称"
-              style="width: 240px"
-            />
-            <span class="tip-text">点击标签快速加入或移出本次入库清单</span>
-          </div>
-          <div v-if="filteredPartnerMaterials.length > 0" class="chip-wrap">
-            <el-check-tag
-              v-for="item in filteredPartnerMaterials"
-              :key="item.material_id"
-              :checked="selectedIdSet.has(item.material_id)"
-              class="mat-chip"
-              @change="togglePartnerMaterial(item)"
-            >
-              {{ item.model || item.name }} · {{ item.name }}
-              <span class="chip-meta">({{ item.inbound_count }}次 · {{ DateFormat(item.last_inbound_time) }})</span>
-            </el-check-tag>
-          </div>
-          <el-text v-else type="info" size="small">暂无该往来单位的历史物料记录，可在下方搜索全库物料添加</el-text>
-        </div>
-      </el-form-item>
-
       <!-- 实收入库明细 -->
       <el-form-item label="实收物料">
         <div style="width: 100%">
-          <div class="toolbar-row">
-            <el-select
-              v-model="addMaterialId"
-              filterable
-              remote
-              clearable
-              placeholder="搜索全库物料添加（按型号或名称）"
-              :remote-method="searchMaterials"
-              :loading="searchLoading"
-              style="width: 340px"
-              @change="appendMaterial"
-            >
-              <el-option
-                v-for="m in searchOptions"
-                :key="m.id"
-                :value="m.id"
-                :label="`${m.model || '-'} / ${m.name}${m.specification ? ' (' + m.specification + ')' : ''}`"
+          <div class="filter-bar">
+            <div class="filter-field">
+              <span class="filter-label">型号</span>
+              <el-input
+                v-model.trim="materialFilter.model"
+                size="default"
+                clearable
+                placeholder="请填写型号"
+                style="width: 160px"
+                @keyup.enter="pickerVisible = true"
               />
-            </el-select>
-            <el-text type="info" size="small">共 {{ lines.length }} 项物料</el-text>
+            </div>
+            <div class="filter-field">
+              <span class="filter-label">名称</span>
+              <el-input
+                v-model.trim="materialFilter.name"
+                size="default"
+                clearable
+                placeholder="请填写名称"
+                style="width: 160px"
+                @keyup.enter="pickerVisible = true"
+              />
+            </div>
+            <div class="filter-field">
+              <span class="filter-label">规格</span>
+              <el-input
+                v-model.trim="materialFilter.specification"
+                size="default"
+                clearable
+                placeholder="请填写规格"
+                style="width: 160px"
+                @keyup.enter="pickerVisible = true"
+              />
+            </div>
+            <el-button type="primary" icon="Search" @click="pickerVisible = true">查询选货</el-button>
+            <el-button icon="RefreshRight" @click="resetMaterialFilter">重置</el-button>
+            <el-text type="info" size="small" class="count-text">已选 {{ lines.length }} 项物料</el-text>
           </div>
           <el-table :data="lines" border stripe size="small" max-height="300">
             <template #empty>
-              <el-empty description="请从上方常用物料或搜索栏添加实收物料" :image-size="56" />
+              <el-empty description="暂未选择实收物料，请在上方输入型号、名称或规格后点击「查询选货」" :image-size="56" />
             </template>
             <el-table-column type="index" label="#" width="50" align="center" />
             <el-table-column label="型号" prop="model" min-width="140" />
@@ -504,48 +423,44 @@ onMounted(() => {
         {{ mode === "edit" ? "保存修改" : "确认入库并提交核价" }}
       </el-button>
     </div>
+
+    <MaterialPickerDialog
+      v-model="pickerVisible"
+      :selected-ids="selectedIds"
+      :initial-filters="materialFilter"
+      title="查询并选择入库物料"
+      :elderly="false"
+      @toggle="toggleMaterial"
+      @update:filters="syncMaterialFilter"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
 .quick-inbound {
-  .partner-box {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px dashed #dcdfe6;
-    border-radius: 6px;
-    background: #fafafa;
-  }
-  .partner-box-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 8px;
-  }
-  .tip-text {
-    font-size: 12px;
-    color: #909399;
-  }
-  .chip-wrap {
+  .filter-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    max-height: 120px;
-    overflow-y: auto;
-  }
-  .mat-chip {
-    font-weight: 500;
-  }
-  .chip-meta {
-    font-size: 11px;
-    opacity: 0.75;
-    margin-left: 4px;
-  }
-  .toolbar-row {
-    display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #f8fafc;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+  }
+  .filter-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .filter-label {
+    font-size: 13px;
+    color: #606266;
+    white-space: nowrap;
+  }
+  .count-text {
+    margin-left: auto;
   }
   .thumb-grid {
     display: flex;

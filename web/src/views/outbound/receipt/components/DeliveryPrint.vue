@@ -1,10 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import QRCode from "qrcode";
 import { reqOutboundOrderMaterials } from "@/api/outbound";
+import { reqAccountInfo } from "@/api/user";
 import type { OutboundOrder, OutboundOrderMaterial } from "@/api/outbound/types.ts";
+import { useUserStore } from "@/store/modules/user.ts";
 import { DateFormat } from "@/utils/time.ts";
+import {
+  buildDeliveryCopySheets,
+  buildDeliveryPrintHtml,
+  DELIVERY_PAPER_PRESETS,
+  DELIVERY_PAPER_SPECS,
+  groupSheetsForA4TwoUp,
+  loadDeliveryPrintPreferences,
+  saveDeliveryPrintPreferences,
+  type DeliveryCopyPreset,
+  type DeliveryCopySheet,
+  type DeliveryPaperPreset,
+} from "./deliveryPrintHelpers.ts";
 
 defineOptions({ name: "OutboundDeliveryPrint" });
 
@@ -16,44 +30,66 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-type PaperPreset = "a5_landscape" | "a5_portrait";
-type CopyPreset = 1 | 2 | 3;
-
-const paperPreset = ref<PaperPreset>("a5_landscape");
-const copyPreset = ref<CopyPreset>(2);
+const userStore = useUserStore();
+const initialPrefs = loadDeliveryPrintPreferences(
+  typeof window !== "undefined" ? window.localStorage : undefined,
+);
+const paperPreset = ref<DeliveryPaperPreset>(initialPrefs.paperPreset);
+const copyPreset = ref<DeliveryCopyPreset>(initialPrefs.copyPreset);
+const previewPageIndex = ref(0);
 const loading = ref(false);
 const materials = ref<OutboundOrderMaterial[]>([]);
 const qrDataUrl = ref("");
+const companyName = ref<string>((userStore.account?.company_name || "").trim());
 
-const paperSpecs: Record<
-  PaperPreset,
-  { label: string; cssSize: string; widthMm: number; heightMm: number }
-> = {
-  a5_landscape: {
-    label: "A5 横向 (210×148mm · 激光推荐)",
-    cssSize: "A5 landscape",
-    widthMm: 210,
-    heightMm: 148,
-  },
-  a5_portrait: {
-    label: "A5 纵向 (148×210mm)",
-    cssSize: "A5 portrait",
-    widthMm: 148,
-    heightMm: 210,
-  },
-};
+let activePrintFrame: HTMLIFrameElement | null = null;
+let activeCleanupTimer: number | null = null;
 
-const copyLabelsMap: Record<CopyPreset, string[]> = {
-  1: ["无价联"],
-  2: ["第一联：仓库存根", "第二联：随货签收联"],
-  3: ["第一联：仓库存根", "第二联：随货同行", "第三联：客户签收回执"],
-};
-
-const activeCopyLabels = computed(() => copyLabelsMap[copyPreset.value]);
+const currentSpec = computed(() => DELIVERY_PAPER_SPECS[paperPreset.value]);
 
 const totalQty = computed(() =>
   materials.value.reduce((acc, m) => acc + Number(m.quantity || 0), 0),
 );
+
+const copySheets = computed(() =>
+  buildDeliveryCopySheets(
+    materials.value,
+    copyPreset.value,
+    currentSpec.value.rowsPerPage,
+  ),
+);
+
+const a4TwoUpPages = computed(() => groupSheetsForA4TwoUp(copySheets.value));
+
+const totalPreviewPages = computed(() =>
+  currentSpec.value.twoUpOnA4 ? a4TwoUpPages.value.length : copySheets.value.length,
+);
+
+const clampedPreviewIndex = computed(() =>
+  Math.min(Math.max(0, previewPageIndex.value), Math.max(0, totalPreviewPages.value - 1)),
+);
+
+const activeSingleSheet = computed(
+  () => copySheets.value[clampedPreviewIndex.value] || copySheets.value[0],
+);
+
+const activeA4Page = computed(
+  () => a4TwoUpPages.value[clampedPreviewIndex.value] || a4TwoUpPages.value[0],
+);
+
+watch([paperPreset, copyPreset], ([nextPaper, nextCopy]) => {
+  previewPageIndex.value = 0;
+  saveDeliveryPrintPreferences(
+    { paperPreset: nextPaper, copyPreset: nextCopy },
+    typeof window !== "undefined" ? window.localStorage : undefined,
+  );
+});
+
+watch(totalPreviewPages, (count) => {
+  if (previewPageIndex.value >= count) {
+    previewPageIndex.value = Math.max(0, count - 1);
+  }
+});
 
 function escapeHtml(text: string | number | undefined): string {
   return String(text ?? "")
@@ -63,13 +99,24 @@ function escapeHtml(text: string | number | undefined): string {
     .replace(/"/g, "&quot;");
 }
 
+function cleanupPrintFrame() {
+  if (activeCleanupTimer !== null) {
+    window.clearTimeout(activeCleanupTimer);
+    activeCleanupTimer = null;
+  }
+  if (activePrintFrame && activePrintFrame.parentNode) {
+    activePrintFrame.parentNode.removeChild(activePrintFrame);
+  }
+  activePrintFrame = null;
+}
+
 async function initPrintData() {
   loading.value = true;
   try {
     const fallbackMaterials = Array.isArray(props.order.materials)
       ? [...props.order.materials].sort((a, b) => a.index - b.index)
       : [];
-    const [matRes, qrUrl] = await Promise.all([
+    const [matRes, qrUrl, accountRes] = await Promise.all([
       reqOutboundOrderMaterials({ order_code: props.order.code }).catch(() => null),
       QRCode.toDataURL(props.order.code, {
         errorCorrectionLevel: "Q",
@@ -77,8 +124,19 @@ async function initPrintData() {
         width: 260,
         color: { dark: "#000000", light: "#FFFFFF" },
       }),
+      reqAccountInfo().catch(() => null),
     ]);
     qrDataUrl.value = qrUrl;
+    if (accountRes && accountRes.code === 200 && accountRes.data) {
+      const latestCompany = (accountRes.data.company_name || "").trim();
+      userStore.setAccount({
+        ...userStore.account,
+        ...accountRes.data,
+      });
+      if (latestCompany) {
+        companyName.value = latestCompany;
+      }
+    }
     if (matRes && matRes.code === 200) {
       materials.value = (matRes.data || []).sort((a, b) => a.index - b.index);
     } else if (fallbackMaterials.length > 0) {
@@ -92,12 +150,13 @@ async function initPrintData() {
   }
 }
 
-function buildCopyHtml(copyLabel: string, isLast: boolean): string {
-  const rowsHtml = materials.value
+function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): string {
+  const { copyLabel, page } = sheet;
+  const rowsHtml = page.items
     .map(
       (m, idx) => `
       <tr>
-        <td class="c">${idx + 1}</td>
+        <td class="c">${page.startIndex + idx}</td>
         <td>${escapeHtml(m.name)}</td>
         <td>${escapeHtml(m.model)}</td>
         <td>${escapeHtml(m.specification)}</td>
@@ -109,13 +168,30 @@ function buildCopyHtml(copyLabel: string, isLast: boolean): string {
     )
     .join("");
 
+  const summaryHtml = page.isLastPage
+    ? `<tr class="summary-row">
+          <td colspan="5" class="r">合计（共 ${materials.value.length} 项）</td>
+          <td class="r">${escapeHtml(Number(totalQty.value.toFixed(3)))}</td>
+          <td colspan="2"></td>
+        </tr>`
+    : `<tr class="summary-row">
+          <td colspan="8" class="r">本页小计 ${page.items.length} 项（接下页 · 第 ${page.pageNumber}/${page.totalPages} 页）</td>
+        </tr>`;
+
+  const pageBadge =
+    page.totalPages > 1
+      ? `<span class="page-tag">第 ${page.pageNumber}/${page.totalPages} 页</span>`
+      : "";
+
   return `
-  <div class="sheet${isLast ? "" : " page-break"}">
+  <div class="sheet">
     <div class="header">
       <div class="title-block">
+        ${companyName.value ? `<div class="company-name">${escapeHtml(companyName.value)}</div>` : ""}
         <div class="title-line">
           <span class="title">送 货 单</span>
           <span class="copy-tag">${escapeHtml(copyLabel)}</span>
+          ${pageBadge}
         </div>
         <div class="tip">【系统已建单】App 扫码可查询本单与办理签收；财务请在【待核价】核验，切勿重复补录。</div>
         <div class="meta-grid">
@@ -147,11 +223,7 @@ function buildCopyHtml(copyLabel: string, isLast: boolean): string {
       </thead>
       <tbody>
         ${rowsHtml}
-        <tr class="summary-row">
-          <td colspan="5" class="r">合计（共 ${materials.value.length} 项）</td>
-          <td class="r">${escapeHtml(Number(totalQty.value.toFixed(3)))}</td>
-          <td colspan="2"></td>
-        </tr>
+        ${summaryHtml}
       </tbody>
     </table>
 
@@ -167,53 +239,56 @@ function buildCopyHtml(copyLabel: string, isLast: boolean): string {
   </div>`;
 }
 
-function printNow() {
-  const spec = paperSpecs[paperPreset.value];
-  const sheetsHtml = activeCopyLabels.value
-    .map((label, idx) => buildCopyHtml(label, idx === activeCopyLabels.value.length - 1))
-    .join("");
+function buildPrintableBodyHtml(exportA5Pdf: boolean): string {
+  const sheets = copySheets.value;
+  if (!exportA5Pdf && currentSpec.value.twoUpOnA4) {
+    const pages = a4TwoUpPages.value;
+    return pages
+      .map((a4, idx) => {
+        const isLast = idx === pages.length - 1;
+        return `
+  <div class="a4-page${isLast ? " is-last" : ""}">
+    <div class="a4-slot">${buildSheetInnerHtml(a4.top)}</div>
+    <div class="a4-cut-line"><span>沿虚线裁开</span></div>
+    <div class="a4-slot">${a4.bottom ? buildSheetInnerHtml(a4.bottom) : ""}</div>
+  </div>`;
+      })
+      .join("");
+  }
 
-  const html = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>A5送货单-${escapeHtml(props.order.code)}</title>
-<style>
-  @page { size: ${spec.cssSize}; margin: 6mm 7mm; }
-  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { margin: 0; color: #111827; background: #fff; font-family: "Microsoft YaHei", "PingFang SC", "SimHei", sans-serif; font-size: 11.5px; line-height: 1.4; }
-  .sheet { width: 100%; }
-  .page-break { page-break-after: always; break-after: page; }
-  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #111827; padding-bottom: 5px; margin-bottom: 7px; }
-  .title-block { flex: 1; min-width: 0; }
-  .title-line { display: flex; align-items: baseline; gap: 10px; margin-bottom: 3px; }
-  .title { font-size: 19px; font-weight: 700; letter-spacing: 5px; }
-  .copy-tag { font-size: 11px; font-weight: 600; border: 1px solid #374151; padding: 1px 6px; border-radius: 3px; }
-  .tip { font-size: 10px; color: #374151; margin-bottom: 5px; }
-  .meta-grid { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11.5px; }
-  .meta-customer { flex-basis: 100%; }
-  .qr-box { width: 28mm; text-align: center; margin-left: 8px; flex-shrink: 0; }
-  .qr-box img { width: 22mm; height: 22mm; display: block; margin: 0 auto; image-rendering: pixelated; }
-  .qr-hint { font-size: 8.5px; font-weight: 600; margin-top: 1px; color: #111827; }
-  .qr-code-text { font-size: 8.5px; word-break: break-all; color: #374151; }
-  table { width: 100%; border-collapse: collapse; margin-top: 4px; table-layout: fixed; }
-  thead { display: table-header-group; }
-  tr { page-break-inside: avoid; }
-  th, td { border: 1px solid #1f2937; padding: 4px 5px; font-size: 11px; word-break: break-all; }
-  th { font-weight: 700; text-align: center; background: #f3f4f6; }
-  .c { text-align: center; }
-  .r { text-align: right; }
-  .b { font-weight: 700; }
-  .summary-row td { font-weight: 700; background: #f9fafb; }
-  .sign-area { margin-top: 9px; font-size: 11px; }
-  .sign-note { border-bottom: 1px solid #374151; padding-bottom: 4px; margin-bottom: 9px; }
-  .sign-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-</style>
-</head>
-<body>
-  ${sheetsHtml}
-</body>
-</html>`;
+  if (!exportA5Pdf && currentSpec.value.rotatedOnPrint) {
+    return sheets
+      .map((sheet, idx) => {
+        const isLast = idx === sheets.length - 1;
+        return `
+  <div class="print-page is-rotated${isLast ? " is-last" : ""}">
+    <div class="rotated-inner">${buildSheetInnerHtml(sheet)}</div>
+  </div>`;
+      })
+      .join("");
+  }
+
+  return sheets
+    .map((sheet, idx) => {
+      const isLast = idx === sheets.length - 1;
+      return `
+  <div class="print-page${isLast ? " is-last" : ""}">
+    ${buildSheetInnerHtml(sheet)}
+  </div>`;
+    })
+    .join("");
+}
+
+function triggerPrint(exportA5Pdf = false) {
+  cleanupPrintFrame();
+
+  const titlePrefix = companyName.value ? `${escapeHtml(companyName.value)}-` : "";
+  const html = buildDeliveryPrintHtml({
+    title: `${titlePrefix}A5送货单-${escapeHtml(props.order.code)}`,
+    preset: paperPreset.value,
+    exportA5Pdf,
+    sheetsHtml: buildPrintableBodyHtml(exportA5Pdf),
+  });
 
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
@@ -222,30 +297,52 @@ function printNow() {
   iframe.style.width = "0";
   iframe.style.height = "0";
   iframe.style.border = "0";
-  document.body.appendChild(iframe);
+  iframe.style.visibility = "hidden";
+  activePrintFrame = iframe;
 
-  const doc = iframe.contentWindow?.document;
-  if (!doc || !iframe.contentWindow) {
-    document.body.removeChild(iframe);
-    ElMessage.error("无法拉起浏览器打印窗口");
-    return;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-  iframe.onload = () => {
-    setTimeout(() => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 1000);
-    }, 150);
+  let printed = false;
+  const runPrint = () => {
+    if (printed || activePrintFrame !== iframe) return;
+    printed = true;
+    const win = iframe.contentWindow;
+    if (!win) {
+      cleanupPrintFrame();
+      ElMessage.error("无法拉起浏览器打印窗口");
+      return;
+    }
+    win.addEventListener("afterprint", cleanupPrintFrame, { once: true });
+    // 保留充足兜底时间，避免用户在打印弹窗中切换设置时 iframe 被提前销毁
+    activeCleanupTimer = window.setTimeout(cleanupPrintFrame, 120_000);
+    window.setTimeout(() => {
+      if (activePrintFrame !== iframe) return;
+      win.focus();
+      win.print();
+    }, 120);
   };
+
+  iframe.onload = runPrint;
+  document.body.appendChild(iframe);
+  iframe.srcdoc = html;
+}
+
+function prevPreviewPage() {
+  if (clampedPreviewIndex.value > 0) {
+    previewPageIndex.value = clampedPreviewIndex.value - 1;
+  }
+}
+
+function nextPreviewPage() {
+  if (clampedPreviewIndex.value < totalPreviewPages.value - 1) {
+    previewPageIndex.value = clampedPreviewIndex.value + 1;
+  }
 }
 
 onMounted(() => {
   void initPrintData();
+});
+
+onBeforeUnmount(() => {
+  cleanupPrintFrame();
 });
 </script>
 
@@ -254,34 +351,187 @@ onMounted(() => {
     <div class="print-toolbar">
       <div class="toolbar-controls">
         <el-radio-group v-model="paperPreset" size="default">
-          <el-radio-button value="a5_landscape">{{ paperSpecs.a5_landscape.label }}</el-radio-button>
-          <el-radio-button value="a5_portrait">{{ paperSpecs.a5_portrait.label }}</el-radio-button>
+          <el-radio-button
+            v-for="presetKey in DELIVERY_PAPER_PRESETS"
+            :key="presetKey"
+            :value="presetKey"
+          >
+            {{ DELIVERY_PAPER_SPECS[presetKey].shortLabel }}
+          </el-radio-button>
         </el-radio-group>
         <el-radio-group v-model="copyPreset" size="default">
-          <el-radio-button :value="1">1 份（单联）</el-radio-button>
-          <el-radio-button :value="2">2 份（存根 + 随货）</el-radio-button>
-          <el-radio-button :value="3">3 份（存根 + 随货 + 回执）</el-radio-button>
+          <el-radio-button :value="1">1 联（单联）</el-radio-button>
+          <el-radio-button :value="2">2 联（存根 + 随货）</el-radio-button>
+          <el-radio-button :value="3">3 联（存根 + 随货 + 回执）</el-radio-button>
         </el-radio-group>
       </div>
       <div class="toolbar-actions">
         <el-button @click="emit('close')">关闭</el-button>
-        <el-button type="primary" icon="Printer" @click="printNow">打印 A5 送货单</el-button>
+        <el-button plain @click="triggerPrint(true)">另存 A5 横向 PDF</el-button>
+        <el-button type="primary" icon="Printer" @click="triggerPrint(false)">
+          打印送货单
+        </el-button>
+      </div>
+    </div>
+
+    <el-alert
+      type="info"
+      :closable="false"
+      show-icon
+      class="print-hint-alert"
+      :title="currentSpec.browserHint"
+    />
+
+    <el-alert
+      v-if="!loading && !companyName"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="company-warn"
+      title="暂未获取到本企业完整名称，请确认系统企业信息已配置，以便在送货单抬头展示。"
+    />
+
+    <div class="preview-pager">
+      <div class="pager-summary">
+        <span>
+          当前预览：
+          <b>{{ currentSpec.label }}</b>
+          （共 {{ totalPreviewPages }} 页实体纸 · {{ materials.length }} 项物料）
+        </span>
+        <el-tag v-if="currentSpec.rotatedOnPrint" size="small" type="success">
+          打印时自动旋转 90° 贴合 A5 纵向纸
+        </el-tag>
+      </div>
+      <div v-if="totalPreviewPages > 1" class="pager-controls">
+        <el-button size="small" :disabled="clampedPreviewIndex <= 0" @click="prevPreviewPage">
+          上一页
+        </el-button>
+        <span class="pager-index">
+          第 {{ clampedPreviewIndex + 1 }} / {{ totalPreviewPages }} 页
+        </span>
+        <el-button
+          size="small"
+          :disabled="clampedPreviewIndex >= totalPreviewPages - 1"
+          @click="nextPreviewPage"
+        >
+          下一页
+        </el-button>
       </div>
     </div>
 
     <div class="preview-stage">
+      <!-- A4 一页两联预览 -->
       <div
+        v-if="currentSpec.twoUpOnA4 && activeA4Page"
+        class="paper-a4-sheet"
+      >
+        <div
+          v-for="(slot, slotIdx) in [activeA4Page.top, activeA4Page.bottom]"
+          :key="slotIdx"
+          class="a4-preview-block"
+        >
+          <div v-if="slotIdx === 1" class="a4-preview-cut">
+            <span>沿虚线裁开</span>
+          </div>
+          <div class="a4-preview-slot">
+            <template v-if="slot">
+              <div class="sheet-header">
+                <div class="sheet-title-block">
+                  <div v-if="companyName" class="sheet-company">{{ companyName }}</div>
+                  <div class="sheet-title-line">
+                    <span class="sheet-title">送 货 单</span>
+                    <span class="sheet-copy-tag">{{ slot.copyLabel }}</span>
+                    <span v-if="slot.page.totalPages > 1" class="sheet-page-tag">
+                      第 {{ slot.page.pageNumber }}/{{ slot.page.totalPages }} 页
+                    </span>
+                  </div>
+                  <div class="sheet-tip">
+                    【系统已建单】App 扫码可查询本单与办理签收；财务请在【待核价】核验，切勿重复补录。
+                  </div>
+                  <div class="sheet-meta">
+                    <span><b>单号：</b>{{ order.code }}</span>
+                    <span><b>类型：</b>{{ order.type }}</span>
+                    <span><b>日期：</b>{{ DateFormat(order.departure_time || order.created_at || 0) }}</span>
+                    <span class="sheet-meta-customer"><b>客户：</b>{{ order.customer_name }}</span>
+                  </div>
+                </div>
+                <div class="sheet-qr">
+                  <img v-if="qrDataUrl" :src="qrDataUrl" alt="单号二维码" />
+                  <div class="sheet-qr-hint">App 扫码查单 / 签收</div>
+                  <div class="sheet-qr-code">{{ order.code }}</div>
+                </div>
+              </div>
+
+              <table class="sheet-table">
+                <thead>
+                  <tr>
+                    <th style="width: 6%">序</th>
+                    <th style="width: 22%">物料名称</th>
+                    <th style="width: 19%">型号</th>
+                    <th style="width: 17%">规格</th>
+                    <th style="width: 7%">单位</th>
+                    <th style="width: 10%">发货数量</th>
+                    <th style="width: 10%">实收(改)</th>
+                    <th style="width: 9%">备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(m, idx) in slot.page.items" :key="`${slotIdx}-${m.id || m.material_id}-${idx}`">
+                    <td class="c">{{ slot.page.startIndex + idx }}</td>
+                    <td>{{ m.name }}</td>
+                    <td>{{ m.model }}</td>
+                    <td>{{ m.specification }}</td>
+                    <td class="c">{{ m.unit }}</td>
+                    <td class="r b">{{ m.quantity }}</td>
+                    <td class="c"></td>
+                    <td></td>
+                  </tr>
+                  <tr v-if="slot.page.isLastPage" class="summary-row b">
+                    <td colspan="5" class="r">合计（共 {{ materials.length }} 项）</td>
+                    <td class="r">{{ Number(totalQty.toFixed(3)) }}</td>
+                    <td colspan="2"></td>
+                  </tr>
+                  <tr v-else class="summary-row b">
+                    <td colspan="8" class="r">
+                      本页小计 {{ slot.page.items.length }} 项（接下页 · 第 {{ slot.page.pageNumber }}/{{ slot.page.totalPages }} 页）
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="sheet-footer">
+                <div class="sheet-note">备注 / 现场改动说明：{{ order.remark || "" }}</div>
+                <div class="sheet-signs">
+                  <span>发货人：____________</span>
+                  <span>送货人：____________</span>
+                  <span>客户签收(盖章)：________________</span>
+                  <span>日期：____年__月__日</span>
+                </div>
+              </div>
+            </template>
+            <div v-else class="a4-empty-slot">下半联留白</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 单张 A5 预览（屏幕按正向可读尺寸展示，方便核对） -->
+      <div
+        v-else-if="activeSingleSheet"
         class="paper-sheet"
         :style="{
-          width: `${paperSpecs[paperPreset].widthMm}mm`,
-          minHeight: `${paperSpecs[paperPreset].heightMm}mm`,
+          width: `${currentSpec.contentWidthMm}mm`,
+          minHeight: `${currentSpec.contentHeightMm}mm`,
         }"
       >
         <div class="sheet-header">
           <div class="sheet-title-block">
+            <div v-if="companyName" class="sheet-company">{{ companyName }}</div>
             <div class="sheet-title-line">
               <span class="sheet-title">送 货 单</span>
-              <span class="sheet-copy-tag">{{ activeCopyLabels[0] }}</span>
+              <span class="sheet-copy-tag">{{ activeSingleSheet.copyLabel }}</span>
+              <span v-if="activeSingleSheet.page.totalPages > 1" class="sheet-page-tag">
+                第 {{ activeSingleSheet.page.pageNumber }}/{{ activeSingleSheet.page.totalPages }} 页
+              </span>
             </div>
             <div class="sheet-tip">
               【系统已建单】App 扫码可查询本单与办理签收；财务请在【待核价】核验，切勿重复补录。
@@ -314,8 +564,11 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(m, idx) in materials" :key="m.id || m.material_id">
-              <td class="c">{{ idx + 1 }}</td>
+            <tr
+              v-for="(m, idx) in activeSingleSheet.page.items"
+              :key="`${m.id || m.material_id}-${idx}`"
+            >
+              <td class="c">{{ activeSingleSheet.page.startIndex + idx }}</td>
               <td>{{ m.name }}</td>
               <td>{{ m.model }}</td>
               <td>{{ m.specification }}</td>
@@ -324,10 +577,15 @@ onMounted(() => {
               <td class="c"></td>
               <td></td>
             </tr>
-            <tr class="summary-row b">
+            <tr v-if="activeSingleSheet.page.isLastPage" class="summary-row b">
               <td colspan="5" class="r">合计（共 {{ materials.length }} 项）</td>
               <td class="r">{{ Number(totalQty.toFixed(3)) }}</td>
               <td colspan="2"></td>
+            </tr>
+            <tr v-else class="summary-row b">
+              <td colspan="8" class="r">
+                本页小计 {{ activeSingleSheet.page.items.length }} 项（接下页 · 第 {{ activeSingleSheet.page.pageNumber }}/{{ activeSingleSheet.page.totalPages }} 页）
+              </td>
             </tr>
           </tbody>
         </table>
@@ -349,11 +607,11 @@ onMounted(() => {
 <style scoped lang="scss">
 .print-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
 }
 
 .toolbar-controls {
@@ -364,34 +622,124 @@ onMounted(() => {
 
 .toolbar-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+.print-hint-alert,
+.company-warn {
+  margin-bottom: 10px;
+}
+
+.preview-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #374151;
+}
+
+.pager-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pager-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pager-index {
+  min-width: 78px;
+  font-weight: 600;
+  text-align: center;
+}
+
 .preview-stage {
-  background: #f2f3f5;
-  padding: 16px;
-  overflow: auto;
   display: flex;
   justify-content: center;
+  max-height: 62vh;
+  padding: 16px;
+  overflow: auto;
+  background: #f2f3f5;
   border-radius: 6px;
 }
 
 .paper-sheet {
-  background: #fff;
-  color: #111827;
+  display: flex;
+  flex-direction: column;
   padding: 6mm 7mm;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
   font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-  font-size: 12px;
+  font-size: 11.5px;
+  color: #111827;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+}
+
+.paper-a4-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  min-height: 297mm;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 11px;
+  color: #111827;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+}
+
+.a4-preview-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.a4-preview-slot {
+  display: flex;
+  flex-direction: column;
+  height: 148mm;
+  padding: 5.5mm 7mm;
+  overflow: hidden;
+}
+
+.a4-preview-cut {
+  position: relative;
+  height: 1mm;
+  border-top: 1px dashed #6b7280;
+
+  span {
+    position: absolute;
+    top: -8px;
+    right: 8mm;
+    padding: 0 4px;
+    font-size: 10px;
+    color: #6b7280;
+    background: #fff;
+  }
+}
+
+.a4-empty-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  border: 1px dashed #e5e7eb;
+  border-radius: 4px;
 }
 
 .sheet-header {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  border-bottom: 1.5px solid #111827;
+  justify-content: space-between;
   padding-bottom: 5px;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
+  border-bottom: 1.5px solid #111827;
 }
 
 .sheet-title-block {
@@ -399,37 +747,53 @@ onMounted(() => {
   min-width: 0;
 }
 
+.sheet-company {
+  margin-bottom: 2px;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+  letter-spacing: 0.6px;
+}
+
 .sheet-title-line {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: baseline;
-  gap: 10px;
   margin-bottom: 3px;
 }
 
 .sheet-title {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 5px;
 }
 
 .sheet-copy-tag {
+  padding: 1px 6px;
   font-size: 11px;
   font-weight: 600;
   border: 1px solid #374151;
-  padding: 1px 6px;
   border-radius: 3px;
 }
 
+.sheet-page-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #374151;
+}
+
 .sheet-tip {
+  margin-bottom: 4px;
   font-size: 10px;
   color: #374151;
-  margin-bottom: 5px;
 }
 
 .sheet-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 3px 14px;
 }
 
 .sheet-meta-customer {
@@ -437,76 +801,84 @@ onMounted(() => {
 }
 
 .sheet-qr {
-  width: 28mm;
-  text-align: center;
-  margin-left: 8px;
   flex-shrink: 0;
+  width: 26mm;
+  margin-left: 8px;
+  text-align: center;
+
   img {
-    width: 22mm;
-    height: 22mm;
     display: block;
+    width: 20mm;
+    height: 20mm;
     margin: 0 auto;
     image-rendering: pixelated;
   }
 }
 
 .sheet-qr-hint {
-  font-size: 9px;
-  font-weight: 600;
   margin-top: 1px;
+  font-size: 8.5px;
+  font-weight: 600;
   color: #111827;
 }
 
 .sheet-qr-code {
-  font-size: 9px;
-  word-break: break-all;
+  font-size: 8.5px;
   color: #374151;
+  word-break: break-all;
 }
 
 .sheet-table {
   width: 100%;
-  border-collapse: collapse;
   table-layout: fixed;
+  border-collapse: collapse;
+
   th,
   td {
-    border: 1px solid #1f2937;
-    padding: 4px 5px;
-    font-size: 11.5px;
+    padding: 3.5px 4.5px;
+    font-size: 11px;
     word-break: break-all;
+    border: 1px solid #1f2937;
   }
+
   th {
-    text-align: center;
     font-weight: 700;
+    text-align: center;
     background: #f3f4f6;
   }
+
   .summary-row td {
     background: #f9fafb;
   }
+
   .c {
     text-align: center;
   }
+
   .r {
     text-align: right;
   }
+
   .b {
     font-weight: 700;
   }
 }
 
 .sheet-footer {
-  margin-top: 10px;
+  padding-top: 8px;
+  margin-top: auto;
 }
 
 .sheet-note {
-  border-bottom: 1px solid #374151;
   padding-bottom: 4px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #374151;
 }
 
 .sheet-signs {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
 }
 </style>

@@ -37,11 +37,13 @@ test("amountToChineseUppercase formats integer, decimal, zero and negative amoun
   assert.equal(amountToChineseUppercase(Number.NaN), "-");
 });
 
-test("outbound index2 preserves yellow-paper blue-grid black-ink voucher layout and workflow actions", () => {
-  const index2Path = path.join(webRoot, "src/views/outbound/receipt/index2.vue");
-  const source = fs.readFileSync(index2Path, "utf8");
+test("outbound receipt index preserves yellow-paper voucher layout, wrapping search form, and split date pickers", () => {
+  const indexPath = path.join(webRoot, "src/views/outbound/receipt/index.vue");
+  const legacyIndex2Path = path.join(webRoot, "src/views/outbound/receipt/index2.vue");
+  assert.equal(fs.existsSync(legacyIndex2Path), false, "duplicate index2.vue must be removed");
+  const source = fs.readFileSync(indexPath, "utf8");
 
-  assert.match(source, /voucher-sheet/, "index2.vue should render voucher paper cards");
+  assert.match(source, /voucher-sheet/, "index.vue should render voucher paper cards");
   assert.match(source, /--voucher-paper:\s*#fdf6d3/i, "should keep warm yellow voucher background");
   assert.match(source, /--voucher-blue:\s*#1b56a8/i, "should keep classic blue ledger border color");
   assert.match(source, /--voucher-ink:\s*#111827/i, "should keep dark black ink text color");
@@ -52,6 +54,23 @@ test("outbound index2 preserves yellow-paper blue-grid black-ink voucher layout 
   assert.match(source, /openFinanceApprove/, "should support finance price review");
   assert.match(source, /openPrint/, "should support A5 laser delivery slip printing");
   assert.match(source, /canViewPrice/, "should respect price visibility permissions");
+  assert.match(source, /white-space:\s*normal/, "outbound page must reset layout nowrap");
+  assert.match(source, /\.search-form\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/, "search form must wrap instead of overflowing horizontally");
+  assert.doesNotMatch(source, /type="(?:date|datetime)range"/, "outbound search form must not use date/datetime range picker");
+  assert.equal((source.match(/<el-date-picker[\s\S]*?type="date"/g) || []).length, 2, "outbound search form should have two date pickers");
+});
+
+test("material quote page splits first delivery filter into two date pickers (not datetimerange)", () => {
+  const quotePath = path.join(webRoot, "src/views/material/quote/index.vue");
+  const source = fs.readFileSync(quotePath, "utf8");
+
+  assert.doesNotMatch(source, /type="(?:date|datetime)range"/, "material quote search form must not use range picker");
+  assert.doesNotMatch(source, /type="datetime"/, "material quote search form must use date pickers rather than datetime pickers");
+  assert.equal((source.match(/<el-date-picker[\s\S]*?type="date"/g) || []).length, 2, "material quote search form should have two date pickers");
+  assert.match(source, /label="首次交付开始"/, "should render start date form item");
+  assert.match(source, /label="首次交付结束"/, "should render end date form item");
+  assert.match(source, /parseBeijingDateStartUnix/, "start date should map to Beijing start of day");
+  assert.match(source, /parseBeijingDateEndUnix/, "end date should map to Beijing end of day");
 });
 
 test("outbound report preserves yellow-paper blue-grid black-ink statement layout with dual grouping and print", () => {

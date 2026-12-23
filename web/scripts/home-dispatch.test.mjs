@@ -83,7 +83,7 @@ test("getBeijingGreeting resolves Beijing (UTC+8) greeting, date and weekday", a
   );
 });
 
-test("findOutboundReceiptPath locates authorized visible outbound receipt route including /outbound/receipt2", async () => {
+test("findOutboundReceiptPath locates authorized visible /outbound/receipt route and ignores retired /outbound/receipt2", async () => {
   const { findOutboundReceiptPath } = await loadHomeHelpers();
 
   const menus = [
@@ -99,7 +99,7 @@ test("findOutboundReceiptPath locates authorized visible outbound receipt route 
       children: [
         {
           path: "/outbound/receipt",
-          component: "/outbound/receipt/index2",
+          component: "/outbound/receipt/index",
           meta: { hidden: false },
         },
       ],
@@ -107,14 +107,14 @@ test("findOutboundReceiptPath locates authorized visible outbound receipt route 
   ];
   assert.equal(findOutboundReceiptPath(menus), "/outbound/receipt");
 
-  const receipt2Menus = [
+  const receipt2OnlyMenus = [
     {
       path: "/outbound/receipt2",
       component: "/outbound/receipt/index2",
       meta: { hidden: false },
     },
   ];
-  assert.equal(findOutboundReceiptPath(receipt2Menus), "/outbound/receipt2");
+  assert.equal(findOutboundReceiptPath(receipt2OnlyMenus), "");
 
   const hiddenMenus = [
     {
@@ -181,12 +181,11 @@ test("buildFallbackDispatchedOrder constructs printable order with fallback mate
   assert.ok(minimal.departure_time > 0);
 });
 
-test("filterRetiredOutboundMenus and normalizeMenuComponentPath handle retired outbound routes and legacy index component", async () => {
+test("filterRetiredOutboundMenus and normalizeMenuComponentPath remove /outbound/receipt2 and alias legacy index2 to index", async () => {
   const {
     filterRetiredOutboundMenus,
     prepareNavigationMenus,
     normalizeMenuComponentPath,
-    getNavigationTitle,
   } = await loadMenuUtils();
 
   const rawMenus = [
@@ -227,14 +226,34 @@ test("filterRetiredOutboundMenus and normalizeMenuComponentPath handle retired o
           sort_id: 3,
           path: "/outbound/receipt",
           name: "OutboundReceipt",
-          component: "/outbound/receipt/index",
+          component: "/outbound/receipt/index2",
           meta: { title: "", hidden: false },
+        },
+        {
+          id: "receipt2",
+          parent_id: "outbound",
+          type: 1,
+          sort_id: 4,
+          path: "/outbound/receipt2",
+          name: "OutboundReceipt2",
+          component: "/outbound/receipt/index2",
+          meta: { title: "出库单2", hidden: false },
+        },
+        {
+          id: "receipt-dup",
+          parent_id: "outbound",
+          type: 1,
+          sort_id: 5,
+          path: "/outbound/custom-receipt-dup",
+          name: "OutboundReceiptDup",
+          component: "/outbound/receipt/index2",
+          meta: { title: "重复出库单", hidden: false },
         },
         {
           id: "report",
           parent_id: "outbound",
           type: 1,
-          sort_id: 4,
+          sort_id: 6,
           path: "/outbound/report",
           name: "OutboundReport",
           component: "/outbound/report/index",
@@ -259,16 +278,13 @@ test("filterRetiredOutboundMenus and normalizeMenuComponentPath handle retired o
     ],
   );
 
+  assert.equal(normalizeMenuComponentPath("/outbound/receipt/index2"), "/outbound/receipt/index");
+  assert.equal(normalizeMenuComponentPath("outbound/receipt/index2.vue"), "/outbound/receipt/index");
   assert.equal(
-    getNavigationTitle({ path: "/outbound/receipt2", name: "OutboundReceipt2", meta: {} }),
-    "出库单管理",
+    normalizeMenuComponentPath("/src/views/outbound/receipt/index2.vue"),
+    "/outbound/receipt/index",
   );
-  assert.equal(normalizeMenuComponentPath("/outbound/receipt/index"), "/outbound/receipt/index2");
-  assert.equal(normalizeMenuComponentPath("outbound/receipt/index.vue"), "/outbound/receipt/index2");
-  assert.equal(
-    normalizeMenuComponentPath("/src/views/outbound/receipt/index.vue"),
-    "/outbound/receipt/index2",
-  );
+  assert.equal(normalizeMenuComponentPath("/outbound/receipt/index"), "/outbound/receipt/index");
   assert.equal(normalizeMenuComponentPath("/home/index"), "/home/index");
 });
 
@@ -297,7 +313,7 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   assert.match(
     routerSource,
     /normalizeMenuComponentPath/,
-    "dynamicRouter should remap legacy /outbound/receipt/index to index2",
+    "dynamicRouter should remap legacy /outbound/receipt/index2 to index",
   );
   assert.match(
     routerSource,
@@ -314,4 +330,69 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /fallbackMaterials/,
     "DeliveryPrint should fall back to dispatched order materials snapshot when materials query is unavailable",
   );
+  assert.match(
+    printSource,
+    /companyName/,
+    "DeliveryPrint should load and render the full company name on delivery slips",
+  );
+  assert.match(
+    printSource,
+    /class="company-name"/,
+    "DeliveryPrint print HTML should include the full company name heading",
+  );
+  assert.match(
+    printSource,
+    /class="sheet-company"/,
+    "DeliveryPrint preview should include the full company name heading",
+  );
+
+  const dispatchSource = fs.readFileSync(
+    path.join(webRoot, "src/views/outbound/receipt/components/Dispatch.vue"),
+    "utf8",
+  );
+  assert.match(dispatchSource, /MaterialSelectStep/, "Dispatch step 2 should use MaterialSelectStep");
+  assert.doesNotMatch(
+    dispatchSource,
+    /常购货物|reqOutboundCustomerMaterials/,
+    "Dispatch step 2 should not separate frequent vs all materials",
+  );
+
+  const fastOutboundSource = fs.readFileSync(
+    path.join(webRoot, "src/components/Outbound/FastOutbound.vue"),
+    "utf8",
+  );
+  assert.match(
+    fastOutboundSource,
+    /MaterialSelectStep/,
+    "FastOutbound step 2 should use MaterialSelectStep so selected materials appear below the filter form",
+  );
+  assert.doesNotMatch(
+    fastOutboundSource,
+    /material-card-grid/,
+    "FastOutbound step 2 should not render full catalog cards below the filter form",
+  );
+
+  const quickInboundSource = fs.readFileSync(
+    path.join(webRoot, "src/views/inbound/receipt/components/QuickInbound.vue"),
+    "utf8",
+  );
+  assert.match(
+    quickInboundSource,
+    /MaterialPickerDialog/,
+    "QuickInbound should use MaterialPickerDialog with model/name/specification filters",
+  );
+  assert.doesNotMatch(
+    quickInboundSource,
+    /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
+    "QuickInbound should not separate frequent partner materials from all materials",
+  );
+
+  const selectStepSource = fs.readFileSync(
+    path.join(webRoot, "src/components/Material/MaterialSelectStep.vue"),
+    "utf8",
+  );
+  assert.match(selectStepSource, /label="型号"/);
+  assert.match(selectStepSource, /label="名称"/);
+  assert.match(selectStepSource, /label="规格"/);
+  assert.match(selectStepSource, /selected-table/, "MaterialSelectStep should render selected materials table below filters");
 });

@@ -56,6 +56,18 @@ test("removes old supplier routes and retired warehouse/inventory/product module
     menu("/product/spu"),
     menu("/product/sku"),
     menu("/legacy-prod", { component: "/product/sku/index" }),
+    menu("/screen"),
+    menu("/legacy-screen", { component: "/screen/index" }),
+    menu("/account"),
+    menu("/account/profile"),
+    menu("/account_center"),
+    menu("/acl/account"),
+    menu("/profile"),
+    menu("/user_center"),
+    menu("/legacy-account-comp", { component: "/account/index" }),
+    menu("/legacy-account-title", { meta: { hidden: false, title: "账户中心", perms: "" } }),
+    menu("/legacy-account-name", { name: "AccountCenter" }),
+    menu("/legacy-account-perms", { meta: { hidden: false, perms: "account:center" } }),
   ];
   assert.deepEqual(filterRetiredSupplierMenus(retired), []);
 });
@@ -78,6 +90,7 @@ test("keeps the partner supplier subtree and other supplier-related paths", () =
     menu("supplier/index"),
     menu("/materials", { component: "/material/supplier/index" }),
     menu("/renamed", { name: "供应商管理", component: "/business_partner/supplier/index" }),
+    menu("/acl/user", { name: "User", component: "/acl/user/index", meta: { hidden: false, title: "用户管理", perms: "acl:user" } }),
   ];
   assert.deepEqual(filterRetiredSupplierMenus(retained), retained);
 });

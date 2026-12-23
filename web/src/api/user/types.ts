@@ -11,6 +11,7 @@ export interface ChangePasswordRequest {
 
 export interface dataType {
   token: string;
+  company_name?: string;
 }
 
 //登录接口返回数据类型
@@ -46,6 +47,8 @@ export interface Account {
   name: string;
   avatar: string;
   desc: string;
+  company_name?: string;
+  department_name?: string;
   // roles: role[];
   // buttons: button[];
   routes: string[];

@@ -26,7 +26,8 @@ test('legacy titles, English route names and component aliases resolve without r
   assert.equal(getNavigationTitle(menu('/finance/acceptance', 0, { name: 'Finance_acceptance', meta: { title: 'Acceptance' } })), '客户承兑');
   assert.equal(getNavigationTitle(menu('/finance/invoice', 0, { name: 'Finance_invoice' })), '销售开票记录');
   assert.equal(getNavigationTitle(menu('/custom/invoices', 0, { component: '/finance/invoice/index.vue' })), '销售开票记录');
-  assert.equal(getNavigationTitle(menu('/custom/outbound', 0, { component: '/src/views/outbound/receipt/index2.vue' })), '出库单管理');
+  assert.equal(getNavigationTitle(menu('/custom/outbound', 0, { component: '/src/views/outbound/receipt/index.vue' })), '出库单管理');
+  assert.equal(getNavigationTitle(menu('/custom/outbound-legacy', 0, { component: '/src/views/outbound/receipt/index2.vue' })), '出库单管理');
   assert.equal(getNavigationTitle(menu('/custom', 0, { name: '我的客户台账' })), '我的客户台账');
   assert.equal(getNavigationTitle(menu('/finance/invoice', 0, { meta: { title: '  开票归档  ' } })), '开票归档');
 });

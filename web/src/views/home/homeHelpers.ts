@@ -104,12 +104,14 @@ export function findOutboundReceiptPath(menus: Menu[]): string {
     if (current.meta?.hidden) continue;
 
     const path = (current.path || "").trim();
+    if (/^\/outbound\/(?:receipt[-_]?2|order[-_]?2)(?:\/|$)/i.test(path)) {
+      continue;
+    }
     const comp = normalizeComponent(current.component);
     if (
-      comp === "/outbound/receipt/index2" ||
       comp === "/outbound/receipt/index" ||
-      path === "/outbound/receipt" ||
-      path === "/outbound/receipt2"
+      comp === "/outbound/receipt/index2" ||
+      path === "/outbound/receipt"
     ) {
       if (path) return path;
     }

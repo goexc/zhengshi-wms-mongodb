@@ -49,12 +49,13 @@ function mountSfc(path, dependencies, props = {}) {
 const settle = async () => { await Promise.resolve(); await vue.nextTick(); };
 
 const outboundEnums = loadTypeScript('../src/enums/outbound.ts');
-
+const timeUtils = loadTypeScript('../src/utils/time.ts');
 const rmbUtils = loadTypeScript('../src/utils/rmb.ts', {'number-precision': {__esModule: true, default: NP}});
 
-test('index2.vue: tab switching, price_status filter, and reset work with 2-state workflow', async () => {
+test('index.vue: tab switching, price_status filter, split date pickers, and reset work with 2-state workflow', async () => {
   const requests = [];
-  const instance = mountSfc('../src/views/outbound/receipt/index2.vue', {
+  const warnings = [];
+  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
     '@/enums/outbound.ts': outboundEnums,
     '@/utils/enum.ts': {Sizes: {}, Types: {}},
     '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}, {perms: 'outbound:order:dispatch'}]})},
@@ -66,9 +67,9 @@ test('index2.vue: tab switching, price_status filter, and reset work with 2-stat
       reqOutboundOrders: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
       reqOutboundOrderMaterials: async () => ({code: 200, msg: '成功', data: []}),
     },
-    'element-plus': {ElMessage: {error() {}}},
+    'element-plus': {ElMessage: {error() {}, warning: (msg) => warnings.push(msg)}},
     'number-precision': {__esModule: true, default: NP},
-    '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+    '@/utils/time.ts': timeUtils,
     '@/utils/rmb.ts': rmbUtils,
   });
 
@@ -88,20 +89,47 @@ test('index2.vue: tab switching, price_status filter, and reset work with 2-stat
     assert.equal(requests.at(-1).price_status, 'has_unpriced');
     assert.equal(requests.at(-1).page, 1);
 
+    // 单独选择开始日期 / 结束日期 / 两者组合（北京时间自然日起止）
+    instance.state.receiptStartDate = '2026-12-01';
+    instance.state.receiptEndDate = '';
+    await instance.state.handleSearch();
+    assert.equal(requests.at(-1).start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
+    assert.equal(requests.at(-1).end_time, 0);
+
+    instance.state.receiptEndDate = '2026-12-23';
+    await instance.state.handleSearch();
+    assert.equal(requests.at(-1).start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
+    assert.equal(requests.at(-1).end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
+
+    // 开始日期晚于结束日期时阻止请求并提示
+    const countBeforeInvalid = requests.length;
+    instance.state.receiptStartDate = '2026-12-25';
+    instance.state.receiptEndDate = '2026-12-23';
+    await instance.state.handleSearch();
+    assert.equal(requests.length, countBeforeInvalid);
+    assert.match(warnings.at(-1), /不能晚于/);
+
     await instance.state.switchTab('signed');
+    assert.equal(instance.state.receiptStartDate, '');
+    assert.equal(instance.state.receiptEndDate, '');
     assert.equal(requests.at(-1).status, '已签收');
     assert.equal(requests.at(-1).pending_finance, 0);
 
+    instance.state.receiptStartDate = '2026-12-10';
     await instance.state.reset();
+    assert.equal(instance.state.receiptStartDate, '');
+    assert.equal(instance.state.receiptEndDate, '');
     assert.equal(requests.at(-1).price_status, '');
     assert.equal(requests.at(-1).status, '已签收');
+    assert.equal(requests.at(-1).start_time, 0);
+    assert.equal(requests.at(-1).end_time, 0);
   } finally {
     instance.unmount();
   }
 });
 
-test('index2.vue: unpriced tag applies only to receivable types and finance/revise dialogs open cleanly', async () => {
-  const instance = mountSfc('../src/views/outbound/receipt/index2.vue', {
+test('index.vue: unpriced tag applies only to receivable types and finance/revise dialogs open cleanly', async () => {
+  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
     '@/enums/outbound.ts': outboundEnums,
     '@/utils/enum.ts': {Sizes: {}, Types: {}},
     '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}]})},
@@ -109,9 +137,9 @@ test('index2.vue: unpriced tag applies only to receivable types and finance/revi
       reqOutboundOrders2: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
       reqOutboundOrders: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
     },
-    'element-plus': {ElMessage: {error() {}}},
+    'element-plus': {ElMessage: {error() {}, warning() {}}},
     'number-precision': {__esModule: true, default: NP},
-    '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+    '@/utils/time.ts': timeUtils,
     '@/utils/rmb.ts': rmbUtils,
   });
 
@@ -256,5 +284,76 @@ test('Revise.vue: sorts latest prices first, auto-fills only unpriced lines pref
     });
   } finally {
     dialog.unmount();
+  }
+});
+
+test('material/quote/index.vue: split date pickers compute Beijing full-day Unix timestamps and validate range', async () => {
+  const queryCalls = [];
+  const warnings = [];
+  const page = mountSfc('../src/views/material/quote/index.vue', {
+    '@/api/customer': {
+      reqCustomerList: async () => ({code: 200, msg: '成功', data: {list: [{id: 'cust-1', name: '测试客户'}]}}),
+    },
+    '@/api/material': {
+      reqNewCustomerMaterials: async (params) => {
+        queryCalls.push({...params});
+        return {code: 200, msg: '成功', data: {list: [], total: 0}};
+      },
+      reqExportNewCustomerMaterialQuotes: async () => new Blob([]),
+      reqLatestMaterialDeliveryRebuildTask: async () => ({code: 200, msg: '成功', data: null}),
+      reqRebuildNewCustomerMaterials: async () => ({code: 200, msg: '成功', data: null}),
+    },
+    '@/utils/time.ts': timeUtils,
+    'element-plus': {
+      ElMessage: {
+        warning: (msg) => warnings.push(msg),
+        error: () => {},
+        success: () => {},
+      },
+      ElMessageBox: {confirm: async () => 'cancel'},
+    },
+  });
+
+  try {
+    await settle();
+    const {state} = page;
+    assert.match(state.startDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(state.endDate, /^\d{4}-\d{2}-\d{2}$/);
+
+    state.searchForm.customer_id = 'cust-1';
+    state.startDate = '2026-12-01';
+    state.endDate = '2026-12-23';
+    await state.getDeliveries();
+    assert.equal(queryCalls.length, 1);
+    assert.equal(queryCalls[0].start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
+    assert.equal(queryCalls[0].end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
+    assert.equal(queryCalls[0].end_time - queryCalls[0].start_time, 23 * 86400 - 1);
+
+    // 同一天选择也应覆盖全天 00:00:00 ~ 23:59:59
+    state.startDate = '2026-12-23';
+    state.endDate = '2026-12-23';
+    const exportPayload = state.buildExportPayload();
+    assert.equal(exportPayload.start_time, timeUtils.parseBeijingDateStartUnix('2026-12-23'));
+    assert.equal(exportPayload.end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
+    assert.equal(exportPayload.end_time - exportPayload.start_time, 86399);
+
+    // 缺少开始/结束日期或开始晚于结束应拦截
+    state.startDate = '';
+    await state.getDeliveries();
+    assert.equal(queryCalls.length, 1);
+    assert.match(warnings.at(-1), /开始日期/);
+
+    state.startDate = '2026-12-24';
+    state.endDate = '2026-12-23';
+    await state.getDeliveries();
+    assert.equal(queryCalls.length, 1);
+    assert.match(warnings.at(-1), /不能晚于/);
+    assert.equal(state.buildExportPayload(), null);
+
+    state.resetSearch();
+    assert.match(state.startDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(state.endDate, /^\d{4}-\d{2}-\d{2}$/);
+  } finally {
+    page.unmount();
   }
 });

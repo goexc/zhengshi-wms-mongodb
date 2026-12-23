@@ -81,3 +81,36 @@ export const beijingDateCode = (timestamp: number): string => {
   const p = toBeijingParts(timestamp);
   return `${p.year}${p.month}${p.day}`;
 };
+
+export const parseBeijingDateStartUnix = (ymd?: string | null): number => {
+  const parts = String(ymd || "").trim().split("-");
+  if (parts.length !== 3) return 0;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return 0;
+  }
+  const utcDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return 0;
+  }
+  return Math.floor(utcDate.getTime() / 1000) - BEIJING_OFFSET_SECONDS;
+};
+
+export const parseBeijingDateEndUnix = (ymd?: string | null): number => {
+  const start = parseBeijingDateStartUnix(ymd);
+  return start > 0 ? start + 86399 : 0;
+};

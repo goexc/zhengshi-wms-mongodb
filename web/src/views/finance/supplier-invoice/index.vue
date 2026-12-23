@@ -63,6 +63,7 @@ async function loadSuppliers(name = '') {
 }
 
 async function load() {
+  if (!can('list')) return;
   loading.value = true;
   pageError.value = '';
   try {
@@ -252,6 +253,7 @@ async function confirmVoid() {
 }
 
 onMounted(() => {
+  if (!can('list')) return;
   void loadSuppliers();
   void load();
 });
@@ -259,6 +261,8 @@ onMounted(() => {
 
 <template>
   <div>
+    <el-result v-if="!can('list')" icon="warning" title="暂无查看权限" sub-title="请联系管理员开通进项发票记录权限" />
+    <template v-else>
     <el-card shadow="never" class="mb-3">
       <el-form inline @submit.prevent="search">
         <el-form-item label="供应商">
@@ -320,6 +324,7 @@ onMounted(() => {
       </el-table>
       <el-pagination v-model:current-page="query.page" v-model:page-size="query.size" :total="total" :page-sizes="[10, 20, 50]" layout="total, sizes, prev, pager, next, jumper" background class="mt-3" @current-change="load" @size-change="search" />
     </el-card>
+    </template>
 
     <el-dialog v-model="editVisible" :title="`${form.id ? '编辑' : '登记'}进项发票`" width="740px" destroy-on-close :close-on-click-modal="false">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" :disabled="saving">

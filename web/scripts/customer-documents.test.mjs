@@ -359,3 +359,66 @@ test('customer transaction reads clear loading on failure and ignore older pages
   fail = false; const older = view.state.getTransactions(); view.state.form.page = 2; await view.state.getTransactions();
   slow.resolve(ok({ total: 0, list: [] })); await older; assert.equal(view.state.list[0].id, 'new-page'); view.unmount();
 });
+
+test('invoice-reconciliation enforces finance:reconciliation:list and opening permissions', async () => {
+  let calls = 0;
+  const mountReconciliation = perms => mount('../src/views/finance/invoice-reconciliation/index.vue', {
+    'element-plus': { ElMessage: { error() {}, success() {}, warning() {} } },
+    '@/store/modules/auth': { useAuthStore: () => ({ authButtonListGet: perms.map(p => ({ perms: p })) }) },
+    '@/api/finance_invoice': {
+      getInvoiceReconciliation: async () => {
+        calls++;
+        return ok({ side: 'supplier', summary: { partner_count: 0, total_opening_balance: 0, total_business_amount: 0, total_invoice_amount: 0, total_closing_gap: 0, total_unpriced_count: 0 }, list: [] });
+      },
+      saveInvoiceOpening: async () => ok({}),
+    },
+    '@/api/customer': { reqSetCustomerReconciledDate: async () => ok({}) },
+    '@/api/supplier': { reqSetSupplierReconciledDate: async () => ok({}) },
+    '../components/document-utils': utils,
+  });
+
+  const denied = mountReconciliation([]);
+  await settle();
+  assert.equal(calls, 0);
+  denied.state.openOpeningDialog({ partner_id: 's1', partner_name: '甲供应商' });
+  denied.state.openLockDateDialog({ partner_id: 's1', partner_name: '甲供应商' });
+  assert.equal(denied.state.openingVisible, false);
+  assert.equal(denied.state.lockDateVisible, false);
+  denied.unmount();
+
+  const readOnly = mountReconciliation(['finance:reconciliation:list']);
+  await settle();
+  assert.equal(calls, 1);
+  readOnly.state.openOpeningDialog({ partner_id: 's1', partner_name: '甲供应商' });
+  assert.equal(readOnly.state.openingVisible, false);
+  readOnly.unmount();
+
+  const writer = mountReconciliation(['finance:reconciliation:list', 'finance:reconciliation:opening']);
+  await settle();
+  assert.equal(calls, 2);
+  writer.state.openOpeningDialog({ partner_id: 's1', partner_name: '甲供应商' });
+  assert.equal(writer.state.openingVisible, true);
+  writer.unmount();
+});
+
+test('supplier-invoice enforces finance:supplier_invoice:list before fetching', async () => {
+  let invoiceCalls = 0;
+  let supplierCalls = 0;
+  const view = mount('../src/views/finance/supplier-invoice/index.vue', {
+    'element-plus': { ElMessage: { error() {}, success() {}, warning() {} } },
+    '@/store/modules/auth': { useAuthStore: () => ({ authButtonListGet: [] }) },
+    '@/api/supplier': { reqSuppliers: async () => { supplierCalls++; return ok({ total: 0, list: [] }); } },
+    '@/api/finance_invoice': {
+      getSupplierInvoices: async () => { invoiceCalls++; return emptyPage(); },
+      getSupplierInvoice: async () => ok({}),
+      saveSupplierInvoice: async () => ok({}),
+      voidSupplierInvoice: async () => ok({}),
+    },
+    '../components/document-utils': utils,
+  });
+  await settle();
+  await view.state.load();
+  assert.equal(invoiceCalls, 0);
+  assert.equal(supplierCalls, 0);
+  view.unmount();
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { useAuthStore } from '@/store/modules/auth';
 import { getInvoiceReconciliation, saveInvoiceOpening } from '@/api/finance_invoice';
 import { reqSetCustomerReconciledDate } from '@/api/customer';
 import { reqSetSupplierReconciledDate } from '@/api/supplier';
@@ -8,6 +9,10 @@ import type { InvoiceReconciliationData, InvoiceReconciliationPartner } from '@/
 import { dayStart, dayEnd, dateInput } from '../components/document-utils';
 
 defineOptions({ name: 'InvoiceReconciliation' });
+
+const auth = useAuthStore();
+const can = (action: string) =>
+  (auth.authButtonListGet || []).some(item => item.perms === `finance:reconciliation:${action}`);
 
 const side = ref<'supplier' | 'customer'>('supplier');
 const keyword = ref('');
@@ -34,6 +39,7 @@ const bizLabel = () => (side.value === 'supplier' ? '采购/外协含税实收' 
 const invLabel = () => (side.value === 'supplier' ? '有效进项发票' : '有效销项发票');
 
 async function load() {
+  if (!can('list')) return;
   loading.value = true;
   try {
     const res = await getInvoiceReconciliation({
@@ -71,6 +77,7 @@ const openingForm = ref({
   version: 0,
 });
 function openOpeningDialog(row: InvoiceReconciliationPartner) {
+  if (!can('opening')) return;
   openingForm.value = {
     partner_id: row.partner_id,
     partner_name: row.partner_name,
@@ -113,6 +120,7 @@ const lockDateVisible = ref(false);
 const lockDateSaving = ref(false);
 const lockDateForm = ref({ partner_id: '', partner_name: '', reconciled_until_date: '' });
 function openLockDateDialog(row: InvoiceReconciliationPartner) {
+  if (!can('opening')) return;
   lockDateForm.value = {
     partner_id: row.partner_id,
     partner_name: row.partner_name,
@@ -138,11 +146,15 @@ async function submitLockDate() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  if (can('list')) void load();
+});
 </script>
 
 <template>
   <div>
+    <el-result v-if="!can('list')" icon="warning" title="暂无查看权限" sub-title="请联系管理员开通发票差额对账权限" />
+    <template v-else>
     <el-card shadow="never" class="mb-3">
       <el-tabs v-model="side" @tab-change="switchSide">
         <el-tab-pane label="采购 / 进项发票（供应商）" name="supplier" />
@@ -232,7 +244,7 @@ onMounted(load);
           </template>
         </el-table-column>
         <el-table-column label="对账锁至" width="110" align="center"><template #default="{ row }">{{ dateText(row.reconciled_until_date) }}</template></el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column v-if="can('opening')" label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openOpeningDialog(row)">设置期初</el-button>
             <el-button link type="warning" @click="openLockDateDialog(row)">对账关账</el-button>
@@ -240,6 +252,7 @@ onMounted(load);
         </el-table-column>
       </el-table>
     </el-card>
+    </template>
 
     <el-dialog v-model="openingVisible" title="设置历史期初差额" width="480px" destroy-on-close>
       <el-alert title="仅统计严格晚于「截点日期」的单据与发票；正值表示欠票/待开票，负值表示提前收/预开票。" type="info" :closable="false" class="mb-3" />

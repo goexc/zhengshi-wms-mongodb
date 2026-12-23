@@ -19,8 +19,10 @@ import {
 import {
   DateFormat,
   beijingDateCode,
-  beijingEndOfDayUnix,
+  beijingStartOfDayUnix,
   beijingStartOfMonthUnix,
+  parseBeijingDateEndUnix,
+  parseBeijingDateStartUnix,
 } from "@/utils/time.ts";
 import MaterialQuoteDialog from "./components/MaterialQuoteDialog.vue";
 import RebuildTaskDialog from "./components/RebuildTaskDialog.vue";
@@ -66,16 +68,16 @@ const rebuildTaskVisible = ref(false);
 const rebuildSubmitting = ref(false);
 const selectedDelivery = ref<NewCustomerMaterialItem | null>(null);
 const latestRebuildTask = ref<MaterialDeliveryRebuildTask | null>(null);
-const dateRange = ref<string[]>([
-  String(beijingStartOfMonthUnix()),
-  String(beijingEndOfDayUnix()),
-]);
+const defaultStartDate = () => DateFormat(beijingStartOfMonthUnix());
+const defaultEndDate = () => DateFormat(beijingStartOfDayUnix());
+const startDate = ref<string>(defaultStartDate());
+const endDate = ref<string>(defaultEndDate());
 const initSearchForm = (): NewCustomerMaterialRequest => ({
   page: 1,
   size: 10,
   customer_id: "",
-  start_time: Number(dateRange.value[0]),
-  end_time: Number(dateRange.value[1]),
+  start_time: parseBeijingDateStartUnix(startDate.value),
+  end_time: parseBeijingDateEndUnix(endDate.value),
   quote_status: "",
   material_name: "",
   material_model: "",
@@ -121,18 +123,33 @@ const loadCustomers = async () => {
 };
 
 const syncSearchTime = () => {
-  searchForm.value.start_time = Number(dateRange.value?.[0] || 0);
-  searchForm.value.end_time = Number(dateRange.value?.[1] || 0);
+  searchForm.value.start_time = parseBeijingDateStartUnix(startDate.value);
+  searchForm.value.end_time = parseBeijingDateEndUnix(endDate.value);
+};
+
+const validateSearchParams = (): boolean => {
+  if (!searchForm.value.customer_id) {
+    ElMessage.warning("请选择客户");
+    return false;
+  }
+  if (!searchForm.value.start_time) {
+    ElMessage.warning("请选择首次交付开始日期");
+    return false;
+  }
+  if (!searchForm.value.end_time) {
+    ElMessage.warning("请选择首次交付结束日期");
+    return false;
+  }
+  if (searchForm.value.start_time > searchForm.value.end_time) {
+    ElMessage.warning("首次交付开始日期不能晚于结束日期");
+    return false;
+  }
+  return true;
 };
 
 const getDeliveries = async () => {
   syncSearchTime();
-  if (!searchForm.value.customer_id) {
-    ElMessage.warning("请选择客户");
-    return;
-  }
-  if (!searchForm.value.start_time || !searchForm.value.end_time) {
-    ElMessage.warning("请选择首次交付时间范围");
+  if (!validateSearchParams()) {
     return;
   }
   const seq = ++deliveryRequestSeq;
@@ -157,12 +174,7 @@ const getDeliveries = async () => {
 
 const buildExportPayload = (): NewCustomerMaterialExportRequest | null => {
   syncSearchTime();
-  if (!searchForm.value.customer_id) {
-    ElMessage.warning("请选择客户");
-    return null;
-  }
-  if (!searchForm.value.start_time || !searchForm.value.end_time) {
-    ElMessage.warning("请选择首次交付时间范围");
+  if (!validateSearchParams()) {
     return null;
   }
   return {
@@ -229,10 +241,8 @@ const exportNewDeliveryQuotes = async () => {
 };
 
 const resetSearch = () => {
-  dateRange.value = [
-    String(beijingStartOfMonthUnix()),
-    String(beijingEndOfDayUnix()),
-  ];
+  startDate.value = defaultStartDate();
+  endDate.value = defaultEndDate();
   searchForm.value = initSearchForm();
   deliveryList.value = [];
   total.value = 0;
@@ -360,7 +370,7 @@ onUnmounted(() => {
       :inline="true"
       :model="searchForm"
       class="filter-form"
-      label-width="96px"
+      label-width="104px"
     >
       <el-form-item label="客户">
         <el-select
@@ -378,14 +388,24 @@ onUnmounted(() => {
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="首次交付">
+      <el-form-item label="首次交付开始">
         <el-date-picker
-          v-model="dateRange"
-          type="datetimerange"
-          value-format="X"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          class="date-range"
+          v-model="startDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="选择开始日期"
+          clearable
+          class="filter-control"
+        />
+      </el-form-item>
+      <el-form-item label="首次交付结束">
+        <el-date-picker
+          v-model="endDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="选择结束日期"
+          clearable
+          class="filter-control"
         />
       </el-form-item>
       <el-form-item label="报价状态">
@@ -568,6 +588,8 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .material-quote-page {
+  white-space: normal;
+
   .filter-form {
     display: flex;
     flex-wrap: wrap;
@@ -575,11 +597,9 @@ onUnmounted(() => {
   }
 
   .filter-control {
-    width: 180px;
-  }
+    --el-date-editor-width: 180px;
 
-  .date-range {
-    width: 360px;
+    width: 180px;
   }
 
   .data {

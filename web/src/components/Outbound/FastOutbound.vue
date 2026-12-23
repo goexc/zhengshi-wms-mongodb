@@ -6,11 +6,11 @@ import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import { reqFastDepartureOutboundOrder } from "@/api/outbound";
 import { FastOutboundRequest, OutboundOrderMaterial } from "@/api/outbound/types.ts";
-import { Material, MaterialPrice, MaterialsRequest } from "@/api/material/types.ts";
-import { reqMaterialLatestPrices, reqMaterialPrices, reqMaterials, reqRemoveMaterialPrice } from "@/api/material";
+import { Material, MaterialPrice } from "@/api/material/types.ts";
+import { reqMaterialLatestPrices, reqMaterialPrices, reqRemoveMaterialPrice } from "@/api/material";
 import type { Customer } from "@/api/customer/types.ts";
-import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
+import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
 import {
   DateFormat,
   beijingMonthCode,
@@ -45,39 +45,17 @@ const initFastForm = (): FastOutboundRequest => {
   };
 };
 
-type MaterialQueryForm = MaterialsRequest & { category_id: string };
-
-const initMaterialsForm = (): MaterialQueryForm => ({
-  page: 1,
-  size: 12,
-  name: "",
-  category_id: "",
-  image: "",
-  model: "",
-  material: "",
-  specification: "",
-  surface_treatment: "",
-  strength_grade: ""
-});
-
 const dialogVisible = ref(false);
 const activeStep = ref(0); // 0: 选客户和单号, 1: 选货物, 2: 填数量和单价
 const showMoreSettings = ref<string[]>([]);
-const showMoreFilters = ref<string[]>([]);
 const submitting = ref(false);
 const formRef = ref<FormInstance>();
+const materialStepRef = ref<InstanceType<typeof MaterialSelectStep>>();
 const fastForm = reactive<FastOutboundRequest>(initFastForm());
 const selectedCustomerName = ref("");
 const outboundMaterials = ref<OutboundOrderMaterial[]>([]);
-const materialsForm = ref<MaterialQueryForm>(initMaterialsForm());
-const materials = ref<Material[]>([]);
-const materialsTotal = ref(0);
-const materialsLoading = ref(false);
-const materialsLoadedOnce = ref(false);
-let materialsRequestSeq = 0;
 let priceRequestSeq = 0;
 const prices = ref<MaterialPrice[]>([]);
-const ossDomain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string);
 
 const rules = reactive<FormRules>({
   code: [{ required: true, message: "出库单号不能为空", trigger: "blur" }],
@@ -115,9 +93,7 @@ const resetFastForm = () => {
   prices.value = [];
   activeStep.value = 0;
   showMoreSettings.value = [];
-  showMoreFilters.value = [];
-  materialsForm.value = initMaterialsForm();
-  materialsLoadedOnce.value = false;
+  materialStepRef.value?.resetFilters();
 };
 
 const handleCustomerSelect = (c: Customer | undefined) => {
@@ -143,38 +119,6 @@ const handlePickingTimeChange = () => {
   const pickingTime = Number(fastForm.picking_time);
   fastForm.departure_time = pickingTime;
   fastForm.receipt_time = pickingTime;
-};
-
-const resetMaterials = async () => {
-  materialsForm.value = initMaterialsForm();
-  await getMaterials();
-};
-
-const searchMaterials = async () => {
-  materialsForm.value.page = 1;
-  await getMaterials();
-};
-
-const getMaterials = async () => {
-  const seq = ++materialsRequestSeq;
-  materialsLoading.value = true;
-  try {
-    const res = await reqMaterials(materialsForm.value);
-    if (seq !== materialsRequestSeq) return;
-    if (res.code === 200) {
-      materials.value = res.data.list;
-      materialsTotal.value = res.data.total;
-      materialsLoadedOnce.value = true;
-    } else {
-      materials.value = [];
-      materialsTotal.value = 0;
-      if (res.code !== 401) ElMessage.error(res.msg);
-    }
-  } finally {
-    if (seq === materialsRequestSeq) {
-      materialsLoading.value = false;
-    }
-  }
 };
 
 const resortMaterials = () => {
@@ -223,6 +167,10 @@ const removeById = (materialId: string) => {
 const removeMaterial = (idx: number) => {
   outboundMaterials.value.splice(idx, 1);
   resortMaterials();
+};
+
+const clearMaterials = () => {
+  outboundMaterials.value = [];
 };
 
 const getPrices = async (materialId: string) => {
@@ -350,12 +298,6 @@ const handleAnnexRemove = (url: string) => {
   fastForm.annex = (fastForm.annex || []).filter(item => item !== url);
 };
 
-const ensureMaterialsLoaded = () => {
-  if (!materialsLoadedOnce.value) {
-    void getMaterials();
-  }
-};
-
 const goStep = (target: number) => {
   if (target === activeStep.value) return;
   if (target >= 1) {
@@ -372,7 +314,6 @@ const goStep = (target: number) => {
     ElMessage.warning("请先选择至少一种货物");
     return;
   }
-  if (target === 1) ensureMaterialsLoaded();
   activeStep.value = target;
 };
 
@@ -380,7 +321,6 @@ const nextFromStep1 = async () => {
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) return;
   if (!validateTimeChain()) return;
-  ensureMaterialsLoaded();
   activeStep.value = 1;
 };
 
@@ -472,7 +412,7 @@ const submit = async () => {
       <div class="steps-shell">
         <el-steps :active="activeStep" finish-status="success" align-center class="elder-steps">
           <el-step title="第一步：客户和单号" description="填纸单抬头" @click="goStep(0)" />
-          <el-step title="第二步：选货物" description="点卡片选货" @click="goStep(1)" />
+          <el-step title="第二步：选货物" description="筛选并选货" @click="goStep(1)" />
           <el-step title="第三步：填数量和单价" description="核对并签收" @click="goStep(2)" />
         </el-steps>
       </div>
@@ -634,7 +574,7 @@ const submit = async () => {
         </div>
       </div>
 
-      <!-- ============ 第二步：选货物（内置大卡片，不再套第二层弹窗） ============ -->
+      <!-- ============ 第二步：选货物（按型号/名称/规格筛选，下方仅展示已选货物） ============ -->
       <div v-show="activeStep === 1" class="step-panel">
         <div class="step-context-bar">
           <div class="context-left">
@@ -647,93 +587,16 @@ const submit = async () => {
           <el-button size="large" @click="activeStep = 0">改抬头</el-button>
         </div>
 
-        <!-- 简洁大号搜索栏 -->
-        <el-form class="picker-search" @submit.prevent="searchMaterials">
-          <div class="search-main-row">
-            <el-input v-model.trim="materialsForm.model" size="large" clearable placeholder="按型号搜索（常用）" class="search-field" />
-            <el-input v-model.trim="materialsForm.name" size="large" clearable placeholder="按名称搜索" class="search-field" />
-            <el-input v-model.trim="materialsForm.specification" size="large" clearable placeholder="按规格搜索" class="search-field" />
-            <el-button type="primary" size="large" native-type="submit" icon="Search" class="search-btn">搜索</el-button>
-            <el-button size="large" icon="RefreshRight" @click="resetMaterials">重置</el-button>
-          </div>
-          <el-collapse v-model="showMoreFilters" class="more-filter-collapse">
-            <el-collapse-item name="filters" title="更多筛选条件（分类、材质、表面处理、强度等级）">
-              <div class="search-extra-row">
-                <MaterialCategoryListItem :form="materialsForm" />
-                <el-input v-model.trim="materialsForm.material" size="default" clearable placeholder="材质" style="width: 180px" />
-                <el-input v-model.trim="materialsForm.surface_treatment" size="default" clearable placeholder="表面处理" style="width: 180px" />
-                <el-input v-model.trim="materialsForm.strength_grade" size="default" clearable placeholder="强度等级" style="width: 180px" />
-              </div>
-            </el-collapse-item>
-          </el-collapse>
-        </el-form>
-
-        <!-- 已选货物快捷标签 -->
-        <div v-if="outboundMaterials.length > 0" class="selected-chips-bar">
-          <span class="chips-label">已选：</span>
-          <el-tag
-              v-for="item in outboundMaterials"
-              :key="item.material_id"
-              closable
-              size="large"
-              type="success"
-              class="selected-chip"
-              @close="removeById(item.material_id)"
-          >
-            {{ item.model || item.name }}
-          </el-tag>
-        </div>
-
-        <!-- 大卡片网格选货区 -->
-        <div v-loading="materialsLoading" class="card-grid-wrap">
-          <el-empty v-if="materials.length === 0" description="没有找到匹配的货物，请换个关键词搜索" :image-size="72" />
-          <div v-else class="material-card-grid">
-            <button
-                v-for="row in materials"
-                :key="row.id"
-                type="button"
-                class="material-card"
-                :class="{ 'is-selected': selectedIds.has(row.id) }"
-                @click="toggleMaterial(row)"
-            >
-              <div class="card-inner">
-                <el-image
-                    v-if="row.image"
-                    class="card-thumb"
-                    fit="contain"
-                    :src="row.image.endsWith('.svg') ? `${ossDomain}${row.image}` : `${ossDomain}${row.image}_148x148`"
-                    @click.stop
-                />
-                <div class="card-info">
-                  <div class="material-card-top">
-                    <span class="material-model">{{ row.model || row.name }}</span>
-                    <span v-if="selectedIds.has(row.id)" class="material-badge">✓ 已选</span>
-                    <span v-else class="material-badge-idle">点我选择</span>
-                  </div>
-                  <div class="material-name">{{ row.name }}</div>
-                  <div class="material-meta">
-                    <span v-if="row.specification">规格：{{ row.specification }} ｜ </span>
-                    单位：{{ row.unit }}
-                  </div>
-                </div>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        <div class="pager-wrap">
-          <el-pagination
-              v-model:current-page="materialsForm.page"
-              v-model:page-size="materialsForm.size"
-              @size-change="getMaterials"
-              @current-change="getMaterials"
-              :page-sizes="[12, 24, 36]"
-              background
-              layout="total, prev, pager, next"
-              :disabled="materialsLoading"
-              :total="materialsTotal"
-          />
-        </div>
+        <MaterialSelectStep
+            ref="materialStepRef"
+            :selected-items="outboundMaterials"
+            section-title="已选签收货物"
+            picker-title="查询并选择签收货物"
+            empty-text="暂未选择货物，请在上方输入型号、名称或规格后点击「查询选货」"
+            @toggle="toggleMaterial"
+            @remove="removeById"
+            @clear="clearMaterials"
+        />
 
         <div class="elder-footer">
           <el-button size="large" class="elder-btn" @click="activeStep = 0">← 上一步：改抬头</el-button>
@@ -1053,171 +916,6 @@ const submit = async () => {
 .context-count {
   font-size: 15px;
   font-weight: 700;
-}
-
-.picker-search {
-  margin-bottom: 12px;
-}
-
-.search-main-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.search-field {
-  flex: 1;
-  min-width: 200px;
-}
-
-.search-btn {
-  min-width: 100px;
-}
-
-.more-filter-collapse {
-  margin-top: 8px;
-
-  :deep(.el-collapse-item__header) {
-    font-size: 14px;
-    color: #4b5563;
-    background: #f9fafb;
-    padding-left: 10px;
-  }
-  :deep(.el-collapse-item__content) {
-    padding: 10px 10px 4px;
-  }
-}
-
-.search-extra-row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.selected-chips-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  background: #f0f9eb;
-  border-radius: 8px;
-  border: 1px solid #c2e7b0;
-}
-
-.chips-label {
-  font-size: 15px;
-  font-weight: 700;
-  color: #3f6212;
-}
-
-.selected-chip {
-  font-size: 15px;
-}
-
-.card-grid-wrap {
-  max-height: 410px;
-  overflow-y: auto;
-  padding: 4px 2px;
-}
-
-.material-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
-}
-
-.material-card {
-  text-align: left;
-  background: #fff;
-  border: 2px solid #dcdfe6;
-  border-radius: 10px;
-  padding: 12px 14px;
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
-
-  &:hover {
-    border-color: #409eff;
-    background: #f5f9ff;
-  }
-
-  &.is-selected {
-    border-color: #67c23a;
-    background: #f0f9eb;
-  }
-}
-
-.card-inner {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.card-thumb {
-  width: 68px;
-  height: 68px;
-  flex-shrink: 0;
-  border-radius: 6px;
-  background: #f9fafb;
-}
-
-.card-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.material-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.material-model {
-  font-size: 17px;
-  font-weight: 700;
-  color: #111827;
-  word-break: break-all;
-}
-
-.material-badge {
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  background: #67c23a;
-  padding: 2px 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.material-badge-idle {
-  font-size: 13px;
-  color: #6b7280;
-  background: #f3f4f6;
-  padding: 2px 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.material-name {
-  font-size: 15px;
-  color: #374151;
-  margin-bottom: 4px;
-}
-
-.material-meta {
-  font-size: 13px;
-  color: #6b7280;
-}
-
-.pager-wrap {
-  margin-top: 12px;
-  display: flex;
-  justify-content: center;
 }
 
 /* 第三步 */

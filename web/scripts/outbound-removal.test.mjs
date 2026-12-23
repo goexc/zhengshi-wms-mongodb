@@ -411,7 +411,7 @@ test('real response interceptor triggers session expiration on HTTP 200 business
   assert.equal(expired.length, 3);
 });
 
-for (const [page, apiName] of [['index2.vue', 'reqOutboundOrders2']]) {
+for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
   function mountPage(request) {
     const errors = [];
     const pageInstance = mountSfc(`../src/views/outbound/receipt/${page}`, {
@@ -422,9 +422,9 @@ for (const [page, apiName] of [['index2.vue', 'reqOutboundOrders2']]) {
         reqOutboundOrders: () => Promise.resolve({code: 200, msg: '成功', data: {list: [], total: 0}}),
       },
       '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: []})},
-      'element-plus': {ElMessage: {error: message => errors.push(message)}},
+      'element-plus': {ElMessage: {error: message => errors.push(message), warning() {}}},
       'number-precision': {default: {}},
-      '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+      '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => '', parseBeijingDateStartUnix: () => 0, parseBeijingDateEndUnix: () => 0},
       '@/utils/rmb.ts': {amountToChineseUppercase: () => ''},
     });
     return {...pageInstance, errors};

@@ -9,11 +9,13 @@ import {
   reqInboundLatestPrices,
 } from "@/api/inbound";
 import type { TaxMode } from "@/api/inbound/types.ts";
-import { reqMaterials } from "@/api/material";
 import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
+import MaterialPickerDialog, {
+  type MaterialFilterFields,
+} from "@/components/Material/MaterialPickerDialog.vue";
 import { beijingStartOfDayUnix } from "@/utils/time.ts";
 
 defineOptions({ name: "FastInbound" });
@@ -53,9 +55,13 @@ const form = reactive({
 });
 
 const lines = ref<FastLine[]>([]);
-const searchLoading = ref(false);
-const searchOptions = ref<Material[]>([]);
-const addMaterialId = ref("");
+const pickerVisible = ref(false);
+const materialFilter = reactive<MaterialFilterFields>({
+  model: "",
+  name: "",
+  specification: "",
+});
+const selectedIds = computed(() => lines.value.map((l) => l.material_id));
 
 const isReturn = computed(() => form.type === "退货入库");
 
@@ -114,35 +120,22 @@ const applyDefaultTax = (mode?: string) => {
   });
 };
 
-const searchMaterials = async (keyword: string) => {
-  const kw = keyword.trim();
-  if (!kw) {
-    searchOptions.value = [];
-    return;
-  }
-  searchLoading.value = true;
-  try {
-    const [byModel, byName] = await Promise.all([
-      reqMaterials({ page: 1, size: 20, model: kw } as any),
-      reqMaterials({ page: 1, size: 20, name: kw } as any),
-    ]);
-    const map = new Map<string, Material>();
-    for (const m of [...(byModel.data?.list || []), ...(byName.data?.list || [])]) {
-      map.set(m.id, m);
-    }
-    searchOptions.value = Array.from(map.values());
-  } finally {
-    searchLoading.value = false;
-  }
+const resetMaterialFilter = () => {
+  materialFilter.model = "";
+  materialFilter.name = "";
+  materialFilter.specification = "";
 };
 
-const appendMaterial = async (materialId: string) => {
-  if (!materialId) return;
-  const target = searchOptions.value.find((m) => m.id === materialId);
-  addMaterialId.value = "";
-  if (!target) return;
-  if (lines.value.some((l) => l.material_id === target.id)) {
-    ElMessage.warning("该物料已在列表中");
+const syncMaterialFilter = (next: MaterialFilterFields) => {
+  materialFilter.model = next.model;
+  materialFilter.name = next.name;
+  materialFilter.specification = next.specification;
+};
+
+const toggleMaterial = async (target: Material) => {
+  const existingIndex = lines.value.findIndex((l) => l.material_id === target.id);
+  if (existingIndex >= 0) {
+    lines.value.splice(existingIndex, 1);
     return;
   }
   const line: FastLine = {
@@ -302,32 +295,50 @@ const submit = async () => {
 
       <el-form-item label="入库物料">
         <div style="width: 100%">
-          <div class="mb-2 flex items-center justify-between">
-            <el-select
-              v-model="addMaterialId"
-              filterable
-              remote
-              clearable
-              placeholder="按型号或名称搜索添加物料（自动带出历史参考价）"
-              :remote-method="searchMaterials"
-              :loading="searchLoading"
-              style="width: 380px"
-              @change="appendMaterial"
-            >
-              <el-option
-                v-for="m in searchOptions"
-                :key="m.id"
-                :value="m.id"
-                :label="`${m.model || '-'} / ${m.name}`"
+          <div class="filter-bar">
+            <div class="filter-field">
+              <span class="filter-label">型号</span>
+              <el-input
+                v-model.trim="materialFilter.model"
+                clearable
+                placeholder="请填写型号"
+                style="width: 155px"
+                @keyup.enter="pickerVisible = true"
               />
-            </el-select>
-            <el-text type="info" size="small">共 {{ lines.length }} 项</el-text>
+            </div>
+            <div class="filter-field">
+              <span class="filter-label">名称</span>
+              <el-input
+                v-model.trim="materialFilter.name"
+                clearable
+                placeholder="请填写名称"
+                style="width: 155px"
+                @keyup.enter="pickerVisible = true"
+              />
+            </div>
+            <div class="filter-field">
+              <span class="filter-label">规格</span>
+              <el-input
+                v-model.trim="materialFilter.specification"
+                clearable
+                placeholder="请填写规格"
+                style="width: 155px"
+                @keyup.enter="pickerVisible = true"
+              />
+            </div>
+            <el-button type="primary" icon="Search" @click="pickerVisible = true">查询选货</el-button>
+            <el-button icon="RefreshRight" @click="resetMaterialFilter">重置</el-button>
+            <el-text type="info" size="small" class="count-text">已选 {{ lines.length }} 项</el-text>
           </div>
 
           <el-table :data="lines" border stripe size="small" max-height="280">
+            <template #empty>
+              <el-empty description="暂未选择入库物料，请在上方输入型号、名称或规格后点击「查询选货」" :image-size="56" />
+            </template>
             <el-table-column type="index" label="#" width="46" align="center" />
             <el-table-column label="型号" prop="model" min-width="120" />
             <el-table-column label="名称" prop="name" min-width="140" />
+            <el-table-column label="规格" prop="specification" min-width="110" />
             <el-table-column label="实收数量" width="145" align="center">
               <template #default="{ row }">
                 <el-input-number v-model="row.quantity" :controls="false" :precision="3" :min="0.001" size="small" style="width: 90px" />
@@ -397,11 +408,45 @@ const submit = async () => {
       <el-button @click="emit('cancel')">取消</el-button>
       <el-button type="primary" :loading="submitting" @click="submit">确认录单并入账</el-button>
     </div>
+
+    <MaterialPickerDialog
+      v-model="pickerVisible"
+      :selected-ids="selectedIds"
+      :initial-filters="materialFilter"
+      title="查询并选择入库物料（自动带出参考价）"
+      :elderly="false"
+      @toggle="toggleMaterial"
+      @update:filters="syncMaterialFilter"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
 .fast-inbound {
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #f8fafc;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+  }
+  .filter-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .filter-label {
+    font-size: 13px;
+    color: #606266;
+    white-space: nowrap;
+  }
+  .count-text {
+    margin-left: auto;
+  }
   .thumb-grid {
     display: flex;
     flex-wrap: wrap;

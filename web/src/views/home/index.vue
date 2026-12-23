@@ -64,7 +64,7 @@ const outboundReceiptPath = computed(() =>
 
 const dispatchSteps = [
   { num: "01", title: "选客户", desc: "选收货客户" },
-  { num: "02", title: "选货物", desc: "点选常购或搜索" },
+  { num: "02", title: "选货物", desc: "按型号规格选货" },
   { num: "03", title: "填数打印", desc: "核数量打 A5 单" },
 ];
 

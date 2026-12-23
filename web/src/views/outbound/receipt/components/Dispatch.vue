@@ -4,20 +4,18 @@ import { ElMessage, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import {
   reqDispatchOutboundOrder,
-  reqOutboundCustomerMaterials,
   reqOutboundOrderMaterials,
   reqOutboundOrders,
   reqUpdateDispatchOutboundOrder,
 } from "@/api/outbound";
 import type {
-  OutboundCustomerMaterialItem,
   OutboundOrder,
   OutboundOrderMaterial,
 } from "@/api/outbound/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
-import { reqMaterials } from "@/api/material";
 import type { Material } from "@/api/material/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
+import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
 import OrderQrCode from "./OrderQrCode.vue";
 import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
 
@@ -76,26 +74,6 @@ const form = reactive({
 });
 const rows = ref<DispatchRow[]>([]);
 
-// 客户常购物料（无单价）
-const customerMaterials = ref<OutboundCustomerMaterialItem[]>([]);
-const customerMaterialsLoading = ref(false);
-const customerKeyword = ref("");
-const filteredCustomerMaterials = computed(() => {
-  const kw = customerKeyword.value.trim().toLowerCase();
-  if (!kw) return customerMaterials.value;
-  return customerMaterials.value.filter(
-    (m) =>
-      m.model.toLowerCase().includes(kw) ||
-      m.name.toLowerCase().includes(kw) ||
-      m.specification.toLowerCase().includes(kw),
-  );
-});
-
-// 全库型号/名称远程搜索
-const searchLoading = ref(false);
-const searchOptions = ref<Material[]>([]);
-const selectedSearchId = ref("");
-
 // 复制历史出库单
 const historyOrders = ref<OutboundOrder[]>([]);
 const historyOrderCode = ref("");
@@ -120,36 +98,23 @@ function handleCustomerSelect(customer: Customer | undefined) {
   selectedCustomerName.value = customer?.name || "";
 }
 
-async function loadCustomerMaterials(customerId: string) {
-  customerMaterials.value = [];
+async function loadHistoryOrders(customerId: string) {
   historyOrders.value = [];
   historyOrderCode.value = "";
-  customerKeyword.value = "";
   if (!customerId) return;
-  customerMaterialsLoading.value = true;
-  try {
-    const [matRes, ordRes] = await Promise.all([
-      reqOutboundCustomerMaterials({ customer_id: customerId, limit: 120 }),
-      reqOutboundOrders({
-        page: 1,
-        size: 10,
-        status: "",
-        type: "",
-        code: "",
-        model: "",
-        customer_id: customerId,
-      }),
-    ]);
-    if (matRes.code === 200) {
-      customerMaterials.value = matRes.data || [];
-    }
-    if (ordRes.code === 200) {
-      historyOrders.value = (ordRes.data.list || []).filter(
-        (o) => !isEdit.value || o.code !== props.order?.code,
-      );
-    }
-  } finally {
-    customerMaterialsLoading.value = false;
+  const ordRes = await reqOutboundOrders({
+    page: 1,
+    size: 10,
+    status: "",
+    type: "",
+    code: "",
+    model: "",
+    customer_id: customerId,
+  });
+  if (ordRes.code === 200) {
+    historyOrders.value = (ordRes.data.list || []).filter(
+      (o) => !isEdit.value || o.code !== props.order?.code,
+    );
   }
 }
 
@@ -157,74 +122,13 @@ watch(
   () => form.customer_id,
   (val) => {
     if (!val) selectedCustomerName.value = "";
-    void loadCustomerMaterials(val);
+    void loadHistoryOrders(val);
   },
 );
 
-function toggleCustomerMaterial(item: OutboundCustomerMaterialItem) {
-  if (selectedIds.value.has(item.material_id)) {
-    rows.value = rows.value.filter((r) => r.material_id !== item.material_id);
-    return;
-  }
-  rows.value.push({
-    material_id: item.material_id,
-    name: item.name,
-    model: item.model,
-    specification: item.specification,
-    unit: item.unit,
-    quantity: 1,
-  });
-}
-
-async function searchAllMaterials(query: string) {
-  const kw = query.trim();
-  searchLoading.value = true;
-  try {
-    const [byModel, byName] = await Promise.all([
-      reqMaterials({
-        page: 1,
-        size: 20,
-        name: "",
-        image: "",
-        model: kw,
-        material: "",
-        specification: "",
-        surface_treatment: "",
-        strength_grade: "",
-      }),
-      kw
-        ? reqMaterials({
-            page: 1,
-            size: 20,
-            name: kw,
-            image: "",
-            model: "",
-            material: "",
-            specification: "",
-            surface_treatment: "",
-            strength_grade: "",
-          })
-        : Promise.resolve({ code: 200, msg: "", data: { total: 0, list: [] as Material[] } }),
-    ]);
-    const merged = new Map<string, Material>();
-    for (const m of byModel.code === 200 ? byModel.data.list || [] : []) {
-      merged.set(m.id, m);
-    }
-    for (const m of byName.code === 200 ? byName.data.list || [] : []) {
-      merged.set(m.id, m);
-    }
-    searchOptions.value = Array.from(merged.values());
-  } finally {
-    searchLoading.value = false;
-  }
-}
-
-function appendSearchedMaterial(materialId: string) {
-  const m = searchOptions.value.find((item) => item.id === materialId);
-  selectedSearchId.value = "";
-  if (!m) return;
+function toggleMaterial(m: Material) {
   if (selectedIds.value.has(m.id)) {
-    ElMessage.info(`「${m.model || m.name}」已经选过了`);
+    rows.value = rows.value.filter((r) => r.material_id !== m.id);
     return;
   }
   rows.value.push({
@@ -235,7 +139,10 @@ function appendSearchedMaterial(materialId: string) {
     unit: m.unit,
     quantity: 1,
   });
-  ElMessage.success(`已添加：${m.model || m.name}`);
+}
+
+function clearRows() {
+  rows.value = [];
 }
 
 async function copyHistoryOrder(orderCode: string) {
@@ -417,7 +324,6 @@ async function submit(andPrint: boolean) {
 }
 
 onMounted(async () => {
-  void searchAllMaterials("");
   if (props.order && props.order.code) {
     loadingInit.value = true;
     try {
@@ -455,7 +361,7 @@ onMounted(async () => {
     <div class="steps-shell">
       <el-steps :active="activeStep" finish-status="success" align-center class="elder-steps">
         <el-step title="第一步：选客户" description="选发给谁" @click="goStep(0)" />
-        <el-step title="第二步：选货物" description="点选要发的货" @click="goStep(1)" />
+        <el-step title="第二步：选货物" description="筛选并选货" @click="goStep(1)" />
         <el-step title="第三步：填数量" description="核对并打印" @click="goStep(2)" />
       </el-steps>
     </div>
@@ -560,103 +466,35 @@ onMounted(async () => {
           </el-tag>
         </div>
         <div class="context-right">
+          <el-select
+            v-if="historyOrders.length > 0"
+            v-model="historyOrderCode"
+            size="large"
+            clearable
+            class="tool-history"
+            placeholder="复制上次的货"
+            @change="copyHistoryOrder"
+          >
+            <el-option
+              v-for="ord in historyOrders"
+              :key="ord.code"
+              :value="ord.code"
+              :label="`${ord.code}（${DateFormat(ord.departure_time || ord.receipt_time)}）`"
+            />
+          </el-select>
           <el-button size="large" @click="activeStep = 0">换客户</el-button>
         </div>
       </div>
 
-      <!-- 简洁搜索与复制历史单 -->
-      <div class="picker-toolbar">
-        <el-input
-          v-model="customerKeyword"
-          size="large"
-          clearable
-          placeholder="筛选常购货物（输入型号或名称）"
-          class="tool-input"
-        />
-        <el-select
-          v-model="selectedSearchId"
-          filterable
-          remote
-          clearable
-          size="large"
-          class="tool-select"
-          placeholder="常购里没有？搜全部货物"
-          :remote-method="searchAllMaterials"
-          :loading="searchLoading"
-          @change="appendSearchedMaterial"
-        >
-          <el-option
-            v-for="m in searchOptions"
-            :key="m.id"
-            :value="m.id"
-            :label="`${m.model || m.name} / ${m.name}${m.specification ? ` (${m.specification})` : ''}`"
-          />
-        </el-select>
-        <el-select
-          v-if="historyOrders.length > 0"
-          v-model="historyOrderCode"
-          size="large"
-          clearable
-          class="tool-history"
-          placeholder="复制上次的货"
-          @change="copyHistoryOrder"
-        >
-          <el-option
-            v-for="ord in historyOrders"
-            :key="ord.code"
-            :value="ord.code"
-            :label="`${ord.code}（${DateFormat(ord.departure_time || ord.receipt_time)}）`"
-          />
-        </el-select>
-      </div>
-
-      <!-- 已选货物快捷标签条 -->
-      <div v-if="rows.length > 0" class="selected-chips-bar">
-        <span class="chips-label">已选：</span>
-        <el-tag
-          v-for="r in rows"
-          :key="r.material_id"
-          closable
-          size="large"
-          type="success"
-          class="selected-chip"
-          @close="removeById(r.material_id)"
-        >
-          {{ r.model || r.name }}
-        </el-tag>
-      </div>
-
-      <!-- 大卡片点选区 -->
-      <div v-loading="customerMaterialsLoading" class="card-grid-wrap">
-        <el-empty
-          v-if="filteredCustomerMaterials.length === 0"
-          description="这里暂时没有常用货物，请在上方「搜全部货物」里搜索添加"
-          :image-size="72"
-        />
-        <div v-else class="material-card-grid">
-          <button
-            v-for="item in filteredCustomerMaterials"
-            :key="item.material_id"
-            type="button"
-            class="material-card"
-            :class="{ 'is-selected': selectedIds.has(item.material_id) }"
-            @click="toggleCustomerMaterial(item)"
-          >
-            <div class="material-card-top">
-              <span class="material-model">{{ item.model || item.name }}</span>
-              <span v-if="selectedIds.has(item.material_id)" class="material-badge">✓ 已选</span>
-              <span v-else class="material-badge-idle">点我选择</span>
-            </div>
-            <div class="material-name">
-              {{ item.name }}
-              <span v-if="item.specification"> · {{ item.specification }}</span>
-            </div>
-            <div class="material-meta">
-              单位：{{ item.unit }} ｜ 发过 {{ item.delivery_count }} 次
-            </div>
-          </button>
-        </div>
-      </div>
+      <MaterialSelectStep
+        :selected-items="rows"
+        section-title="已选发货物料"
+        picker-title="查询并选择发货物料"
+        empty-text="暂未选择发货物料，请在上方输入型号、名称或规格后点击「查询选货」"
+        @toggle="toggleMaterial"
+        @remove="removeById"
+        @clear="clearRows"
+      />
 
       <div class="elder-footer">
         <el-button size="large" class="elder-btn" @click="activeStep = 0">← 上一步：选客户</el-button>
@@ -903,125 +741,15 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.picker-toolbar {
+.context-right {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.tool-input {
-  flex: 1;
-  min-width: 240px;
-}
-
-.tool-select {
-  flex: 1.2;
-  min-width: 280px;
 }
 
 .tool-history {
   width: 240px;
-}
-
-.selected-chips-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  background: #f0f9eb;
-  border-radius: 8px;
-  border: 1px solid #c2e7b0;
-}
-
-.chips-label {
-  font-size: 15px;
-  font-weight: 700;
-  color: #3f6212;
-}
-
-.selected-chip {
-  font-size: 15px;
-}
-
-.card-grid-wrap {
-  max-height: 360px;
-  overflow-y: auto;
-  padding: 4px 2px;
-}
-
-.material-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
-}
-
-.material-card {
-  text-align: left;
-  background: #fff;
-  border: 2px solid #dcdfe6;
-  border-radius: 10px;
-  padding: 14px 16px;
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-
-  &:hover {
-    border-color: #409eff;
-    background: #f5f9ff;
-  }
-
-  &.is-selected {
-    border-color: #67c23a;
-    background: #f0f9eb;
-    box-shadow: 0 0 0 1px rgba(103, 194, 58, 0.25);
-  }
-}
-
-.material-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.material-model {
-  font-size: 17px;
-  font-weight: 700;
-  color: #111827;
-  word-break: break-all;
-}
-
-.material-badge {
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  background: #67c23a;
-  padding: 2px 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.material-badge-idle {
-  font-size: 13px;
-  color: #6b7280;
-  background: #f3f4f6;
-  padding: 2px 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.material-name {
-  font-size: 15px;
-  color: #374151;
-  margin-bottom: 6px;
-}
-
-.material-meta {
-  font-size: 13px;
-  color: #6b7280;
 }
 
 /* 第三步：汇总与大号数量表格 */

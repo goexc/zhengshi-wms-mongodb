@@ -15,7 +15,12 @@ import {
 } from "@/api/outbound/types.ts";
 import { reqOutboundOrders, reqOutboundOrders2 } from "@/api/outbound";
 import { useAuthStore } from "@/store/modules/auth.ts";
-import { DateFormat, TimeFormat } from "@/utils/time.ts";
+import {
+  DateFormat,
+  TimeFormat,
+  parseBeijingDateEndUnix,
+  parseBeijingDateStartUnix,
+} from "@/utils/time.ts";
 import { amountToChineseUppercase } from "@/utils/rmb.ts";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import MaterialModelRemoteSelect from "@/components/Material/MaterialModelRemoteSelect.vue";
@@ -117,7 +122,8 @@ const initReceipt = (): OutboundOrder => ({
 });
 
 const form = ref<OutboundOrdersRequest>(initQuery());
-const receiptDateRange = ref<[string, string] | null>(null);
+const receiptStartDate = ref<string>("");
+const receiptEndDate = ref<string>("");
 const total = ref<number>(0);
 const loading = ref<boolean>(false);
 const receipts = ref<OutboundOrder[]>([]);
@@ -127,27 +133,6 @@ let listRequest = 0;
 onBeforeUnmount(() => {
   listRequest++;
 });
-
-const parseBeijingDateStart = (ymd: string): number => {
-  const parts = String(ymd || "").split("-");
-  if (parts.length !== 3) return 0;
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (
-    !Number.isInteger(year) ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(day) ||
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31
-  ) {
-    return 0;
-  }
-  const utcMs = Date.UTC(year, month - 1, day, 0, 0, 0);
-  return Math.floor(utcMs / 1000) - 8 * 3600;
-};
 
 const refreshBadges = async () => {
   try {
@@ -180,21 +165,19 @@ const refreshBadges = async () => {
 };
 
 const getReceipts = async () => {
+  const startUnix = parseBeijingDateStartUnix(receiptStartDate.value);
+  const endUnix = parseBeijingDateEndUnix(receiptEndDate.value);
+  if (startUnix > 0 && endUnix > 0 && startUnix > endUnix) {
+    ElMessage.warning("签收开始日期不能晚于签收结束日期");
+    return;
+  }
   const reqId = ++listRequest;
   loading.value = true;
   try {
-    const startUnix =
-      receiptDateRange.value?.[0]
-        ? parseBeijingDateStart(receiptDateRange.value[0])
-        : 0;
-    const endStartUnix =
-      receiptDateRange.value?.[1]
-        ? parseBeijingDateStart(receiptDateRange.value[1])
-        : 0;
     const params: OutboundOrdersRequest = {
       ...form.value,
       start_time: startUnix,
-      end_time: endStartUnix > 0 ? endStartUnix + 86399 : 0,
+      end_time: endUnix,
     };
     const res = await reqOutboundOrders2(params);
     if (reqId !== listRequest) return;
@@ -216,13 +199,15 @@ const getReceipts = async () => {
 
 const switchTab = async (tab: TabKey) => {
   activeTab.value = tab;
-  receiptDateRange.value = null;
+  receiptStartDate.value = "";
+  receiptEndDate.value = "";
   form.value = initQuery();
   await getReceipts();
 };
 
 const reset = async () => {
-  receiptDateRange.value = null;
+  receiptStartDate.value = "";
+  receiptEndDate.value = "";
   form.value = initQuery();
   await getReceipts();
 };
@@ -605,15 +590,25 @@ onMounted(async () => {
           <MaterialModelRemoteSelect v-model="form.model" />
         </el-form-item>
         <CustomerPageItem :form="form" />
-        <el-form-item label="签收日期">
+        <el-form-item label="签收开始日期">
           <el-date-picker
-            v-model="receiptDateRange"
-            type="daterange"
+            v-model="receiptStartDate"
+            type="date"
             value-format="YYYY-MM-DD"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
+            placeholder="选择开始日期"
             clearable
-            style="width: 244px"
+            style="width: 160px"
+            @change="handleSearch"
+          />
+        </el-form-item>
+        <el-form-item label="签收结束日期">
+          <el-date-picker
+            v-model="receiptEndDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择结束日期"
+            clearable
+            style="width: 160px"
             @change="handleSearch"
           />
         </el-form-item>
@@ -1261,6 +1256,8 @@ onMounted(async () => {
   --voucher-stamp-green: #1e7e45;
   --voucher-stamp-amber: #b45309;
 
+  white-space: normal;
+
   .status-tabs {
     margin-bottom: 10px;
   }
@@ -1295,7 +1292,26 @@ onMounted(async () => {
 }
 
 .search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  align-items: center;
   margin-bottom: 6px;
+
+  :deep(.el-form-item) {
+    max-width: 100%;
+    margin-right: 0;
+    margin-bottom: 12px;
+  }
+
+  :deep(.el-form-item__content) {
+    min-width: 0;
+  }
+
+  :deep(.el-radio-group) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
 }
 
 .pager-bar-top {
