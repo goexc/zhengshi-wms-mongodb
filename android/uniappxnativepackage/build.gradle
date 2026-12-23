@@ -50,5 +50,9 @@ ext {
         'uni-privacy-release.aar',
         'uni-keyboard-release.aar',
         'uni-getNetworkType-release.aar',
+        // 扫码查单与相机模块
+        'uni-scanCode-release.aar',
+        'uni-camera-release.aar',
+        'uni-barcode-scanning-release.aar',
     ]
 }

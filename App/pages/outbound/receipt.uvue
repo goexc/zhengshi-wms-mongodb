@@ -425,7 +425,7 @@ function addMaterialOption(item: OutboundCustomerMaterial): void {
 		return;
 	}
 	lineKeySeq += 1;
-	lines.value.push({
+	const nextLine: ReceiptEditLine = {
 		key: `line-${lineKeySeq}`,
 		material_id: item.material_id,
 		name: item.name,
@@ -435,7 +435,8 @@ function addMaterialOption(item: OutboundCustomerMaterial): void {
 		original_quantity: null,
 		quantity: 1,
 		quantity_text: "1"
-	});
+	};
+	lines.value.push(nextLine);
 }
 
 function previewAnnex(index: number): void {
@@ -452,23 +453,6 @@ function previewAnnex(index: number): void {
 function removeAnnex(index: number): void {
 	if (submitting.value || index < 0 || index >= annex.value.length) return;
 	annex.value.splice(index, 1);
-}
-
-function choosePhotos(): void {
-	if (submitting.value || uploading.value) return;
-	const remain = 10 - annex.value.length;
-	if (remain <= 0) {
-		uni.showToast({ title: "最多上传 10 张照片", icon: "none" });
-		return;
-	}
-	uni.chooseImage({
-		count: remain,
-		sizeType: ["compressed"],
-		sourceType: ["camera", "album"],
-		success: (res) => {
-			uploadSelectedFiles(res.tempFilePaths);
-		}
-	});
 }
 
 async function uploadSelectedFiles(paths: string[]): Promise<void> {
@@ -499,6 +483,23 @@ async function uploadSelectedFiles(paths: string[]): Promise<void> {
 	}
 }
 
+function choosePhotos(): void {
+	if (submitting.value || uploading.value) return;
+	const remain = 10 - annex.value.length;
+	if (remain <= 0) {
+		uni.showToast({ title: "最多上传 10 张照片", icon: "none" });
+		return;
+	}
+	uni.chooseImage({
+		count: remain,
+		sizeType: ["compressed"],
+		sourceType: ["camera", "album"],
+		success: (res) => {
+			uploadSelectedFiles(res.tempFilePaths);
+		}
+	});
+}
+
 function buildMaterialItems(): OutboundReceiptMaterialItem[] | null {
 	if (lines.value.length == 0) {
 		uni.showToast({ title: "至少保留一行实交物料", icon: "none" });
@@ -515,31 +516,6 @@ function buildMaterialItems(): OutboundReceiptMaterialItem[] | null {
 		result.push({ material_id: row.material_id, quantity: parsed });
 	}
 	return result;
-}
-
-function confirmAndSubmit(): void {
-	if (submitting.value || uploading.value || order.value == null) return;
-	if (order.value!.status != "已出库") {
-		uni.showToast({ title: "仅已出库状态可执行签收", icon: "none" });
-		return;
-	}
-	const items = buildMaterialItems();
-	if (items == null) return;
-	if (annex.value.length == 0) {
-		uni.showModal({
-			title: "确认无回单照片提交？",
-			content: "尚未拍摄或上传客户签收回单照片，财务核价时将无法对照纸单。仍要提交吗？",
-			confirmText: "仍要签收",
-			cancelText: "去拍照",
-			success: (res) => {
-				if (res.confirm) {
-					doSubmit(items);
-				}
-			}
-		});
-		return;
-	}
-	doSubmit(items);
 }
 
 async function doSubmit(items: OutboundReceiptMaterialItem[]): Promise<void> {
@@ -565,6 +541,31 @@ async function doSubmit(items: OutboundReceiptMaterialItem[]): Promise<void> {
 	} finally {
 		submitting.value = false;
 	}
+}
+
+function confirmAndSubmit(): void {
+	if (submitting.value || uploading.value || order.value == null) return;
+	if (order.value!.status != "已出库") {
+		uni.showToast({ title: "仅已出库状态可执行签收", icon: "none" });
+		return;
+	}
+	const items = buildMaterialItems();
+	if (items == null) return;
+	if (annex.value.length == 0) {
+		uni.showModal({
+			title: "确认无回单照片提交？",
+			content: "尚未拍摄或上传客户签收回单照片，财务核价时将无法对照纸单。仍要提交吗？",
+			confirmText: "仍要签收",
+			cancelText: "去拍照",
+			success: (res) => {
+				if (res.confirm) {
+					doSubmit(items);
+				}
+			}
+		});
+		return;
+	}
+	doSubmit(items);
 }
 
 function handleTopbarBack(): void {

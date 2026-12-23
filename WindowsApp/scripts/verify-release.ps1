@@ -1,6 +1,6 @@
 param(
     [ValidatePattern("^\d+\.\d+\.\d+$")]
-    [string]$Version = "1.7.0",
+    [string]$Version = "2.0.0",
     [switch]$OnlineReadOnly,
     [string]$CertificateThumbprint = "",
     [switch]$RequireSignature,

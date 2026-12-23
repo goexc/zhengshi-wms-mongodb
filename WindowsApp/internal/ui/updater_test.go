@@ -24,6 +24,7 @@ func TestParseClientVersionCode(t *testing.T) {
 		want    int64
 	}{
 		{"1.7.0", 10700},
+		{"2.0.0", 20000},
 		{"v2.12.3", 21203},
 		{"1.8.5-rc1", 10805},
 		{"2.0", 20000},

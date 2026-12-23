@@ -17,7 +17,9 @@ function parseUploadBody(raw: string): UTSJSONObject | null {
 export function uploadScopedImage(filePath: string, scope: string): Promise<string> {
 	if (!user.hasCredential()) {
 		user.logout();
-		return Promise.reject(new Error("登录已过期，请重新登录"));
+		return new Promise<string>((_resolve, reject) => {
+			reject(new Error("登录已过期，请重新登录"));
+		});
 	}
 	const credential = user.token ?? "";
 	const revision = user.revision.value;

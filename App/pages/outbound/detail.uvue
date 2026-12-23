@@ -417,12 +417,6 @@ function openEdit(): void {
 		params: { outboundOrder: parseToObject(order.value!) }
 	});
 }
-function onOutboundChanged(changedCode: any): void {
-	const target = typeof changedCode == "string" ? (changedCode as string) : "";
-	if (alive && (target == "" || target == code.value)) {
-		load();
-	}
-}
 
 function matchesMaterial(item: OutboundMaterial): boolean {
 	// 与出库单筛选一致，精确匹配开单时记录的完整编号。
@@ -503,6 +497,12 @@ function clearSession(): void {
 }
 function ensureLoaded(): void {
 	if (!loaded && !loading.value) load();
+}
+function onOutboundChanged(changedCode: any): void {
+	const target = typeof changedCode == "string" ? (changedCode as string) : "";
+	if (alive && (target == "" || target == code.value)) {
+		load();
+	}
 }
 uni.$on("wms.session.changed", clearSession);
 uni.$on("wms.permissions.ready", ensureLoaded);

@@ -358,7 +358,7 @@ function addMaterialOption(item: OutboundCustomerMaterial): void {
 		return;
 	}
 	lineKeySeq += 1;
-	lines.value.push({
+	const nextLine: ReceiptEditLine = {
 		key: `edit-line-${lineKeySeq}`,
 		material_id: item.material_id,
 		name: item.name,
@@ -368,7 +368,8 @@ function addMaterialOption(item: OutboundCustomerMaterial): void {
 		original_quantity: null,
 		quantity: 1,
 		quantity_text: "1"
-	});
+	};
+	lines.value.push(nextLine);
 }
 
 async function saveChanges(): Promise<void> {

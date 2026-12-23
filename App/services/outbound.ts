@@ -134,10 +134,12 @@ export function extractScanOrderCode(raw: string): string {
 	if (text == "") return "";
 	const match = text.match(/(?:^|[?&])code=([^&\s]+)/i);
 	if (match != null && match.length > 1) {
+		const rawCode = (match[1] ?? "").trim();
 		try {
-			return decodeURIComponent((match[1] ?? "").trim());
+			const decoded = decodeURIComponent(rawCode);
+			return (decoded ?? rawCode).trim();
 		} catch (_) {
-			return (match[1] ?? "").trim();
+			return rawCode;
 		}
 	}
 	return text;

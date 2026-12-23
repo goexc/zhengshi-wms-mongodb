@@ -63,7 +63,7 @@ func currentClientVersionCode() int64 {
 	if derived := parseClientVersionCode(clientVersion); derived > 0 {
 		return derived
 	}
-	return 10700
+	return 20000
 }
 
 func isValidSHA256Hex(value string) bool {

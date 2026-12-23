@@ -125,12 +125,6 @@ function close(): void {
 	emit("update:visible", false);
 }
 
-function switchTab(nextTab: string): void {
-	if (tab.value == nextTab) return;
-	tab.value = nextTab;
-	loadOptions();
-}
-
 async function loadOptions(): Promise<void> {
 	const ticket = ++sequence;
 	loading.value = true;
@@ -151,6 +145,12 @@ async function loadOptions(): Promise<void> {
 	} finally {
 		if (ticket == sequence) loading.value = false;
 	}
+}
+
+function switchTab(nextTab: string): void {
+	if (tab.value == nextTab) return;
+	tab.value = nextTab;
+	loadOptions();
 }
 
 function choose(item: OutboundCustomerMaterial): void {
