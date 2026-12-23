@@ -39,7 +39,6 @@ type mainUI struct {
 	mainUITabs
 	masterDataLoadState
 	materialListState
-	inventoryListState
 	inboundListState
 	profileAvatarState
 
@@ -56,8 +55,6 @@ type mainUI struct {
 	outboundReport          *outboundReportUI
 	partner                 *partnerUI
 	partnerEditor           *partnerEditorUI
-	warehouse               *warehouseUI
-	warehouseEditor         *warehouseEditorUI
 	admin                   *adminUI
 	materialEditor          *materialEditorUI
 	materialCategories      *materialCategoryUI
@@ -88,8 +85,8 @@ type topLevelMenuSpec struct {
 	Label string
 }
 
-func availableTopLevelMenuSpecs(perms api.Perms, dashboard, partners, warehouses bool) []topLevelMenuSpec {
-	specs := make([]topLevelMenuSpec, 0, 16)
+func availableTopLevelMenuSpecs(perms api.Perms, dashboard, partners bool) []topLevelMenuSpec {
+	specs := make([]topLevelMenuSpec, 0, 14)
 	if dashboard {
 		specs = append(specs, topLevelMenuSpec{Key: "dashboard", Label: "仓库作业台"})
 	}
@@ -102,9 +99,6 @@ func availableTopLevelMenuSpecs(perms api.Perms, dashboard, partners, warehouses
 	}
 	if imageAssetMenuAvailable(perms) {
 		specs = append(specs, topLevelMenuSpec{Key: "image_assets", Label: "图片素材"})
-	}
-	if hasAnyMenuPath(perms.Menus, "/inventory/index", "/inventory/record") {
-		specs = append(specs, topLevelMenuSpec{Key: "inventory", Label: "库存查询"})
 	}
 	if hasMenuPath(perms.Menus, "/inbound/receipt") {
 		specs = append(specs, topLevelMenuSpec{Key: "inbound", Label: "入库工作台"})
@@ -123,9 +117,6 @@ func availableTopLevelMenuSpecs(perms api.Perms, dashboard, partners, warehouses
 	}
 	if partners {
 		specs = append(specs, topLevelMenuSpec{Key: "partner", Label: "合作伙伴"})
-	}
-	if warehouses {
-		specs = append(specs, topLevelMenuSpec{Key: "warehouse", Label: "仓储结构"})
 	}
 	if adminMenuAvailable(perms) {
 		specs = append(specs, topLevelMenuSpec{Key: "admin", Label: "系统管理"})
@@ -190,9 +181,8 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 	ui := &mainUI{
 		session:            session,
 		cfg:                cfg,
-		materialListState:  materialListState{materialPage: 1},
-		inventoryListState: inventoryListState{inventoryPage: 1},
-		inboundListState:   inboundListState{inboundPage: 1},
+		materialListState: materialListState{materialPage: 1},
+		inboundListState:  inboundListState{inboundPage: 1},
 		initializedPages:   make(map[string]bool),
 		layoutTables:     make(map[string]*walk.TableView),
 		layoutSplitters:  make(map[string]*walk.Splitter),
@@ -205,7 +195,6 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 		outbound:         newOutboundUI(),
 		outboundReport:   newOutboundReportUI(),
 		partner:          newPartnerUI(availablePartnerKinds(session.Perms)),
-		warehouse:        newWarehouseUI(availableWarehouseKinds(session.Perms)),
 		materialQuote:    newMaterialQuoteUI(),
 		imageAssets:      newImageAssetUI(),
 	}
@@ -219,7 +208,7 @@ func RunMain(session *Session, cfg config.Config) (MainResult, error) {
 	title := fmt.Sprintf("正时 WMS · %s", session.Profile.Name)
 	pages := make([]TabPage, 0, 8)
 	menuLabels := make([]string, 0, 9)
-	menuSpecs := availableTopLevelMenuSpecs(session.Perms, len(dashboardSpecs) > 0, len(ui.partner.kinds) > 0, len(ui.warehouse.kinds) > 0)
+	menuSpecs := availableTopLevelMenuSpecs(session.Perms, len(dashboardSpecs) > 0, len(ui.partner.kinds) > 0)
 	for _, spec := range menuSpecs {
 		menuLabels = append(menuLabels, spec.Label)
 		ui.menuKeys = append(ui.menuKeys, spec.Key)

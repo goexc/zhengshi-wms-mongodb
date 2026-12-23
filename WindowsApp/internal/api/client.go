@@ -123,24 +123,6 @@ type Material struct {
 	UpdatedAt        int64   `json:"updated_at"`
 }
 
-type Inventory struct {
-	ID                string  `json:"id"`
-	Type              string  `json:"type"`
-	ReceiptCode       string  `json:"receipt_code"`
-	ReceiveCode       string  `json:"receive_code"`
-	WarehouseName     string  `json:"warehouse_name"`
-	WarehouseZoneName string  `json:"warehouse_zone_name"`
-	WarehouseRackName string  `json:"warehouse_rack_name"`
-	WarehouseBinName  string  `json:"warehouse_bin_name"`
-	Name              string  `json:"name"`
-	Model             string  `json:"model"`
-	Unit              string  `json:"unit"`
-	Quantity          float64 `json:"quantity"`
-	AvailableQuantity float64 `json:"available_quantity"`
-	LockedQuantity    float64 `json:"locked_quantity"`
-	FrozenQuantity    float64 `json:"frozen_quantity"`
-}
-
 type MaterialPage struct {
 	Total int64      `json:"total"`
 	List  []Material `json:"list"`
@@ -156,48 +138,55 @@ type MaterialFilters struct {
 	StrengthGrade    string
 }
 
-type InventoryPage struct {
-	Total    int64       `json:"total"`
-	Quantity float64     `json:"quantity"`
-	List     []Inventory `json:"list"`
-}
-
-type InventoryFilters struct {
-	Type            string
-	MaterialName    string
-	MaterialModel   string
-	WarehouseID     string
-	WarehouseZoneID string
-	WarehouseRackID string
-	WarehouseBinID  string
-}
-
 type InboundMaterial struct {
 	Index             int     `json:"index"`
 	ID                string  `json:"id"`
 	Name              string  `json:"name"`
 	Model             string  `json:"model"`
+	Specification     string  `json:"specification"`
 	Unit              string  `json:"unit"`
 	Price             float64 `json:"price"`
+	TaxMode           string  `json:"tax_mode"`
+	BillableAmount    float64 `json:"billable_amount"`
+	Quantity          float64 `json:"quantity"`
 	EstimatedQuantity float64 `json:"estimated_quantity"`
 	ActualQuantity    float64 `json:"actual_quantity"`
 	Status            string  `json:"status"`
 }
 
 type InboundReceipt struct {
-	ID            string            `json:"id"`
-	Code          string            `json:"code"`
-	Status        string            `json:"status"`
-	Type          string            `json:"type"`
-	SupplierID    string            `json:"supplier_id"`
-	SupplierName  string            `json:"supplier_name"`
-	CustomerID    string            `json:"customer_id"`
-	CustomerName  string            `json:"customer_name"`
-	ReceivingDate int64             `json:"receiving_date"`
-	TotalAmount   float64           `json:"total_amount"`
-	Materials     []InboundMaterial `json:"materials"`
-	Annex         []string          `json:"annex"`
-	Remark        string            `json:"remark"`
+	ID                string            `json:"id"`
+	Code              string            `json:"code"`
+	Status            string            `json:"status"`
+	Type              string            `json:"type"`
+	TypeCode          string            `json:"type_code"`
+	SupplierID        string            `json:"supplier_id"`
+	SupplierName      string            `json:"supplier_name"`
+	CustomerID        string            `json:"customer_id"`
+	CustomerName      string            `json:"customer_name"`
+	CarrierID         string            `json:"carrier_id"`
+	CarrierName       string            `json:"carrier_name"`
+	CarrierCost       float64           `json:"carrier_cost"`
+	OtherCost         float64           `json:"other_cost"`
+	ReceivingDate     int64             `json:"receiving_date"`
+	TotalAmount       float64           `json:"total_amount"`
+	TaxMode           string            `json:"tax_mode"`
+	TaxableAmount     float64           `json:"taxable_amount"`
+	UnpricedLineCount int               `json:"unpriced_line_count"`
+	PriceStatus       string            `json:"price_status"`
+	LedgerStatus      string            `json:"ledger_status"`
+	FinanceStatus     string            `json:"finance_status"`
+	ApprovedAt        int64             `json:"approved_at"`
+	ApprovedBy        string            `json:"approved_by"`
+	RejectReason      string            `json:"reject_reason"`
+	RevisionNo        int64             `json:"revision_no"`
+	LockFlags         []string          `json:"lock_flags"`
+	HasLegacyRecords  bool              `json:"has_legacy_records"`
+	CreatorName       string            `json:"creator_name"`
+	CreatedAt         int64             `json:"created_at"`
+	Materials         []InboundMaterial `json:"materials"`
+	Annex             []string          `json:"annex"`
+	Remark            string            `json:"remark"`
 }
 
 type InboundPage struct {
@@ -206,37 +195,171 @@ type InboundPage struct {
 }
 
 type InboundFilters struct {
-	Code       string
-	Status     string
-	Type       string
-	SupplierID string
-	CustomerID string
+	Code           string
+	Status         string
+	FinanceStatus  string
+	PendingFinance int
+	PriceStatus    string
+	Type           string
+	Model          string
+	SupplierID     string
+	CustomerID     string
+	StartTime      int64
+	EndTime        int64
+	IncludeAutoIn  bool
 }
 
-type InboundMaterialRequest struct {
-	Index             int      `json:"index"`
-	ID                string   `json:"id"`
-	Price             float64  `json:"price"`
-	EstimatedQuantity float64  `json:"estimated_quantity"`
-	Position          []string `json:"position,omitempty"`
+type InboundSimpleMaterial struct {
+	MaterialID string  `json:"material_id"`
+	Quantity   float64 `json:"quantity"`
 }
 
-type InboundReceiptRequest struct {
-	ID            string                   `json:"id,omitempty"`
-	Code          string                   `json:"code"`
-	Type          string                   `json:"type"`
-	SupplierID    string                   `json:"supplier_id,omitempty"`
-	CustomerID    string                   `json:"customer_id,omitempty"`
-	TotalAmount   float64                  `json:"total_amount"`
-	ReceivingDate int64                    `json:"receiving_date"`
-	Materials     []InboundMaterialRequest `json:"materials"`
-	Annex         []string                 `json:"annex,omitempty"`
-	Remark        string                   `json:"remark,omitempty"`
+type InboundPricedMaterial struct {
+	MaterialID string  `json:"material_id"`
+	Quantity   float64 `json:"quantity"`
+	Price      float64 `json:"price"`
+	TaxMode    string  `json:"tax_mode,omitempty"`
 }
 
-type InboundCheckRequest struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
+type InboundReceiptAddRequest struct {
+	Code          string                  `json:"code,omitempty"`
+	Type          string                  `json:"type"`
+	SupplierID    string                  `json:"supplier_id,omitempty"`
+	CustomerID    string                  `json:"customer_id,omitempty"`
+	ReceivingDate int64                   `json:"receiving_date,omitempty"`
+	Materials     []InboundSimpleMaterial `json:"materials"`
+	Annex         []string                `json:"annex,omitempty"`
+	Remark        string                  `json:"remark,omitempty"`
+}
+
+type InboundReceiptCreateData struct {
+	ID   string `json:"id"`
+	Code string `json:"code"`
+}
+
+type InboundReceiptUpdateRequest struct {
+	ID            string                  `json:"id"`
+	RevisionNo    int64                   `json:"revision_no,omitempty"`
+	Type          string                  `json:"type"`
+	SupplierID    string                  `json:"supplier_id,omitempty"`
+	CustomerID    string                  `json:"customer_id,omitempty"`
+	ReceivingDate int64                   `json:"receiving_date,omitempty"`
+	Materials     []InboundSimpleMaterial `json:"materials"`
+	Annex         []string                `json:"annex,omitempty"`
+	Remark        string                  `json:"remark,omitempty"`
+}
+
+type InboundFastRequest struct {
+	Code          string                  `json:"code,omitempty"`
+	Type          string                  `json:"type"`
+	SupplierID    string                  `json:"supplier_id,omitempty"`
+	CustomerID    string                  `json:"customer_id,omitempty"`
+	ReceivingDate int64                   `json:"receiving_date"`
+	TaxMode       string                  `json:"tax_mode,omitempty"`
+	CarrierID     string                  `json:"carrier_id,omitempty"`
+	CarrierCost   float64                 `json:"carrier_cost,omitempty"`
+	OtherCost     float64                 `json:"other_cost,omitempty"`
+	Annex         []string                `json:"annex,omitempty"`
+	Remark        string                  `json:"remark,omitempty"`
+	Materials     []InboundPricedMaterial `json:"materials"`
+}
+
+type InboundFinanceApproveRequest struct {
+	ID            string                  `json:"id"`
+	RevisionNo    int64                   `json:"revision_no,omitempty"`
+	Type          string                  `json:"type,omitempty"`
+	SupplierID    string                  `json:"supplier_id,omitempty"`
+	CustomerID    string                  `json:"customer_id,omitempty"`
+	TaxMode       string                  `json:"tax_mode,omitempty"`
+	ReceivingDate int64                   `json:"receiving_date,omitempty"`
+	CarrierID     string                  `json:"carrier_id,omitempty"`
+	CarrierCost   float64                 `json:"carrier_cost,omitempty"`
+	OtherCost     float64                 `json:"other_cost,omitempty"`
+	Annex         []string                `json:"annex,omitempty"`
+	Remark        string                  `json:"remark,omitempty"`
+	Materials     []InboundPricedMaterial `json:"materials"`
+}
+
+type InboundFinanceRejectRequest struct {
+	ID         string `json:"id"`
+	RevisionNo int64  `json:"revision_no,omitempty"`
+	Reason     string `json:"reason"`
+}
+
+type InboundReviseMaterial struct {
+	Index   int     `json:"index"`
+	ID      string  `json:"id"`
+	Price   float64 `json:"price"`
+	TaxMode string  `json:"tax_mode,omitempty"`
+}
+
+type InboundReviseRequest struct {
+	ID         string                  `json:"id"`
+	RevisionNo int64                   `json:"revision_no,omitempty"`
+	TaxMode    string                  `json:"tax_mode,omitempty"`
+	Reason     string                  `json:"reason,omitempty"`
+	Materials  []InboundReviseMaterial `json:"materials"`
+}
+
+type InboundCorrectRequest struct {
+	ID            string                  `json:"id"`
+	RevisionNo    int64                   `json:"revision_no,omitempty"`
+	Type          string                  `json:"type,omitempty"`
+	SupplierID    string                  `json:"supplier_id,omitempty"`
+	CustomerID    string                  `json:"customer_id,omitempty"`
+	ReceivingDate int64                   `json:"receiving_date,omitempty"`
+	TaxMode       string                  `json:"tax_mode,omitempty"`
+	CarrierID     string                  `json:"carrier_id,omitempty"`
+	CarrierCost   float64                 `json:"carrier_cost,omitempty"`
+	OtherCost     float64                 `json:"other_cost,omitempty"`
+	Annex         []string                `json:"annex,omitempty"`
+	Remark        string                  `json:"remark,omitempty"`
+	Reason        string                  `json:"reason"`
+	Materials     []InboundPricedMaterial `json:"materials"`
+}
+
+type DocumentLockRequest struct {
+	IDs    []string `json:"ids"`
+	Action string   `json:"action"`
+	Flags  []string `json:"flags,omitempty"`
+	Remark string   `json:"remark,omitempty"`
+}
+
+type InboundRemovePreview struct {
+	ID                 string  `json:"id"`
+	Code               string  `json:"code"`
+	Type               string  `json:"type"`
+	Status             string  `json:"status"`
+	FinanceStatus      string  `json:"finance_status"`
+	PartnerType        string  `json:"partner_type"`
+	PartnerName        string  `json:"partner_name"`
+	Allowed            bool    `json:"allowed"`
+	BlockReason        string  `json:"block_reason"`
+	PreviewToken       string  `json:"preview_token"`
+	TransactionCount   int64   `json:"transaction_count"`
+	LedgerImpact       float64 `json:"ledger_impact"`
+	BalanceBefore      float64 `json:"balance_before"`
+	CreditBefore       float64 `json:"credit_before"`
+	BalanceAfter       float64 `json:"balance_after"`
+	CreditAfter        float64 `json:"credit_after"`
+	LegacyReceiveCount int64   `json:"legacy_receive_count"`
+}
+
+type InboundLatestPricesRequest struct {
+	Type        string   `json:"type"`
+	SupplierID  string   `json:"supplier_id,omitempty"`
+	CustomerID  string   `json:"customer_id,omitempty"`
+	MaterialIDs []string `json:"material_ids"`
+}
+
+type InboundLatestPriceItem struct {
+	MaterialID  string  `json:"material_id"`
+	Price       float64 `json:"price"`
+	TaxMode     string  `json:"tax_mode"`
+	Source      string  `json:"source"`
+	LastDate    int64   `json:"last_date"`
+	AvgQuantity float64 `json:"avg_quantity"`
+	Count       int64   `json:"count"`
 }
 
 type InboundRecordMaterial struct {
@@ -267,12 +390,6 @@ type InboundRecord struct {
 	Remark           string                  `json:"remark"`
 	CreatorName      string                  `json:"creator_name"`
 	CreatedAt        int64                   `json:"created_at"`
-}
-
-type WarehouseNode struct {
-	ID       string          `json:"id"`
-	Name     string          `json:"name"`
-	Children []WarehouseNode `json:"children"`
 }
 
 type MaterialCategory struct {
@@ -314,26 +431,6 @@ type Supplier struct {
 type SupplierPage struct {
 	Total int64      `json:"total"`
 	List  []Supplier `json:"list"`
-}
-
-type ReceiveMaterial struct {
-	Index          int      `json:"index"`
-	ID             string   `json:"id"`
-	Price          float64  `json:"price"`
-	ActualQuantity float64  `json:"actual_quantity"`
-	Position       []string `json:"position"`
-	Status         string   `json:"status"`
-}
-
-type ReceiveRequest struct {
-	ID            string            `json:"id"`
-	Code          string            `json:"code"`
-	ReceivingDate int64             `json:"receiving_date"`
-	CarrierID     string            `json:"carrier_id,omitempty"`
-	CarrierCost   float64           `json:"carrier_cost"`
-	OtherCost     float64           `json:"other_cost"`
-	Materials     []ReceiveMaterial `json:"materials"`
-	Remark        string            `json:"remark,omitempty"`
 }
 
 type Customer struct {
@@ -395,115 +492,6 @@ type PartnerFilters struct {
 	Contact string
 	Email   string
 	Level   int
-}
-
-type WarehouseFilters struct {
-	Type            string
-	Name            string
-	Code            string
-	Status          string
-	WarehouseID     string
-	WarehouseZoneID string
-	WarehouseRackID string
-}
-
-type Warehouse struct {
-	ID           string  `json:"id"`
-	Type         string  `json:"type"`
-	Name         string  `json:"name"`
-	Code         string  `json:"code"`
-	Address      string  `json:"address"`
-	Capacity     float64 `json:"capacity"`
-	CapacityUnit string  `json:"capacity_unit"`
-	Status       string  `json:"status"`
-	Manager      string  `json:"manager"`
-	Contact      string  `json:"contact"`
-	Image        string  `json:"image"`
-	Remark       string  `json:"remark"`
-	CreateBy     string  `json:"create_by"`
-	CreatedAt    int64   `json:"created_at"`
-	UpdatedAt    int64   `json:"updated_at"`
-}
-
-type WarehousePage struct {
-	Total int64       `json:"total"`
-	List  []Warehouse `json:"list"`
-}
-
-type WarehouseZone struct {
-	ID            string  `json:"id"`
-	WarehouseID   string  `json:"warehouse_id"`
-	WarehouseName string  `json:"warehouse_name"`
-	Name          string  `json:"name"`
-	Code          string  `json:"code"`
-	Image         string  `json:"image"`
-	Capacity      float64 `json:"capacity"`
-	CapacityUnit  string  `json:"capacity_unit"`
-	Status        string  `json:"status"`
-	Manager       string  `json:"manager"`
-	Contact       string  `json:"contact"`
-	Remark        string  `json:"remark"`
-	CreateBy      string  `json:"create_by"`
-	CreatedAt     int64   `json:"created_at"`
-	UpdatedAt     int64   `json:"updated_at"`
-}
-
-type WarehouseZonePage struct {
-	Total int64           `json:"total"`
-	List  []WarehouseZone `json:"list"`
-}
-
-type WarehouseRack struct {
-	ID                string  `json:"id"`
-	WarehouseID       string  `json:"warehouse_id"`
-	WarehouseName     string  `json:"warehouse_name"`
-	WarehouseZoneID   string  `json:"warehouse_zone_id"`
-	WarehouseZoneName string  `json:"warehouse_zone_name"`
-	Type              string  `json:"type"`
-	Name              string  `json:"name"`
-	Code              string  `json:"code"`
-	Image             string  `json:"image"`
-	Capacity          float64 `json:"capacity"`
-	CapacityUnit      string  `json:"capacity_unit"`
-	Status            string  `json:"status"`
-	Manager           string  `json:"manager"`
-	Contact           string  `json:"contact"`
-	Remark            string  `json:"remark"`
-	CreateBy          string  `json:"create_by"`
-	CreatedAt         int64   `json:"created_at"`
-	UpdatedAt         int64   `json:"updated_at"`
-}
-
-type WarehouseRackPage struct {
-	Total int64           `json:"total"`
-	List  []WarehouseRack `json:"list"`
-}
-
-type WarehouseBin struct {
-	ID                string  `json:"id"`
-	WarehouseID       string  `json:"warehouse_id"`
-	WarehouseName     string  `json:"warehouse_name"`
-	WarehouseZoneID   string  `json:"warehouse_zone_id"`
-	WarehouseZoneName string  `json:"warehouse_zone_name"`
-	WarehouseRackID   string  `json:"warehouse_rack_id"`
-	WarehouseRackName string  `json:"warehouse_rack_name"`
-	Name              string  `json:"name"`
-	Code              string  `json:"code"`
-	Image             string  `json:"image"`
-	Capacity          float64 `json:"capacity"`
-	CapacityUnit      string  `json:"capacity_unit"`
-	Status            string  `json:"status"`
-	Manager           string  `json:"manager"`
-	Contact           string  `json:"contact"`
-	Remark            string  `json:"remark"`
-	CreateBy          string  `json:"create_by"`
-	CreatedAt         int64   `json:"created_at"`
-	UpdatedAt         int64   `json:"updated_at"`
-}
-
-type WarehouseBinPage struct {
-	Total int64          `json:"total"`
-	List  []WarehouseBin `json:"list"`
 }
 
 type OutboundFilters struct {
@@ -904,41 +892,29 @@ func (c *Client) Materials(ctx context.Context, page, size int, filters Material
 	return result, c.do(ctx, http.MethodGet, "/material", query, nil, &result)
 }
 
-func (c *Client) Inventory(ctx context.Context, page, size int, filters InventoryFilters) (InventoryPage, error) {
-	return c.inventoryPage(ctx, "/inventory", page, size, filters)
-}
-
-func (c *Client) InventoryHistory(ctx context.Context, page, size int, filters InventoryFilters) (InventoryPage, error) {
-	return c.inventoryPage(ctx, "/inventory/record", page, size, filters)
-}
-
-func (c *Client) inventoryPage(ctx context.Context, path string, page, size int, filters InventoryFilters) (InventoryPage, error) {
-	var result InventoryPage
-	query := url.Values{"page": {fmt.Sprint(page)}, "size": {fmt.Sprint(size)}}
-	setTrimmedQuery(query, "type", filters.Type)
-	setTrimmedQuery(query, "material_name", filters.MaterialName)
-	setTrimmedQuery(query, "material_model", filters.MaterialModel)
-	setTrimmedQuery(query, "warehouse_id", filters.WarehouseID)
-	setTrimmedQuery(query, "warehouse_zone_id", filters.WarehouseZoneID)
-	setTrimmedQuery(query, "warehouse_rack_id", filters.WarehouseRackID)
-	setTrimmedQuery(query, "warehouse_bin_id", filters.WarehouseBinID)
-	return result, c.do(ctx, http.MethodGet, path, query, nil, &result)
-}
-
-func (c *Client) InventoryByMaterial(ctx context.Context, materialID string) ([]Inventory, error) {
-	var result []Inventory
-	query := url.Values{"material_id": {materialID}}
-	return result, c.do(ctx, http.MethodGet, "/inventory/list", query, nil, &result)
-}
-
 func (c *Client) InboundReceipts(ctx context.Context, page, size int, filters InboundFilters) (InboundPage, error) {
 	var result InboundPage
 	query := url.Values{"page": {fmt.Sprint(page)}, "size": {fmt.Sprint(size)}}
 	setTrimmedQuery(query, "code", filters.Code)
 	setTrimmedQuery(query, "status", filters.Status)
+	setTrimmedQuery(query, "finance_status", filters.FinanceStatus)
+	if filters.PendingFinance > 0 {
+		query.Set("pending_finance", fmt.Sprint(filters.PendingFinance))
+	}
+	setTrimmedQuery(query, "price_status", filters.PriceStatus)
 	setTrimmedQuery(query, "type", filters.Type)
+	setTrimmedQuery(query, "model", filters.Model)
 	setTrimmedQuery(query, "supplier_id", filters.SupplierID)
 	setTrimmedQuery(query, "customer_id", filters.CustomerID)
+	if filters.StartTime > 0 {
+		query.Set("start_time", fmt.Sprint(filters.StartTime))
+	}
+	if filters.EndTime > 0 {
+		query.Set("end_time", fmt.Sprint(filters.EndTime))
+	}
+	if filters.IncludeAutoIn {
+		query.Set("include_auto_in", "true")
+	}
 	return result, c.do(ctx, http.MethodGet, "/inbound/receipt", query, nil, &result)
 }
 
@@ -948,24 +924,59 @@ func (c *Client) InboundRecords(ctx context.Context, receiptID string) ([]Inboun
 	return result, c.do(ctx, http.MethodGet, "/inbound/receipt/receive", query, nil, &result)
 }
 
-func (c *Client) CreateInboundReceipt(ctx context.Context, request InboundReceiptRequest) error {
-	request.ID = ""
-	return c.do(ctx, http.MethodPost, "/inbound/receipt", nil, request, nil)
+func (c *Client) CreateInboundReceipt(ctx context.Context, request InboundReceiptAddRequest) (InboundReceiptCreateData, error) {
+	var result InboundReceiptCreateData
+	return result, c.do(ctx, http.MethodPost, "/inbound/receipt", nil, request, &result)
 }
 
-func (c *Client) UpdateInboundReceipt(ctx context.Context, request InboundReceiptRequest) error {
+func (c *Client) UpdateInboundReceipt(ctx context.Context, request InboundReceiptUpdateRequest) error {
 	return c.do(ctx, http.MethodPut, "/inbound/receipt", nil, request, nil)
 }
 
-func (c *Client) CheckInboundReceipt(ctx context.Context, receiptID, status string) error {
-	return c.do(ctx, http.MethodPatch, "/inbound/receipt/check", nil, InboundCheckRequest{
-		ID: receiptID, Status: status,
-	}, nil)
+func (c *Client) CreateFastInbound(ctx context.Context, request InboundFastRequest) (InboundReceiptCreateData, error) {
+	var result InboundReceiptCreateData
+	return result, c.do(ctx, http.MethodPost, "/inbound/receipt/fast", nil, request, &result)
+}
+
+func (c *Client) FinanceApproveInbound(ctx context.Context, request InboundFinanceApproveRequest) error {
+	return c.do(ctx, http.MethodPost, "/inbound/receipt/finance-approve", nil, request, nil)
+}
+
+func (c *Client) FinanceRejectInbound(ctx context.Context, request InboundFinanceRejectRequest) error {
+	return c.do(ctx, http.MethodPost, "/inbound/receipt/finance-reject", nil, request, nil)
+}
+
+func (c *Client) ReviseInbound(ctx context.Context, request InboundReviseRequest) error {
+	return c.do(ctx, http.MethodPatch, "/inbound/receipt/revise", nil, request, nil)
+}
+
+func (c *Client) CorrectInbound(ctx context.Context, request InboundCorrectRequest) error {
+	return c.do(ctx, http.MethodPatch, "/inbound/receipt/correct", nil, request, nil)
+}
+
+func (c *Client) LockInbound(ctx context.Context, request DocumentLockRequest) error {
+	return c.do(ctx, http.MethodPatch, "/inbound/receipt/lock", nil, request, nil)
+}
+
+func (c *Client) PreviewDeleteInbound(ctx context.Context, receiptID string) (InboundRemovePreview, error) {
+	var result InboundRemovePreview
+	query := url.Values{"id": {strings.TrimSpace(receiptID)}}
+	return result, c.do(ctx, http.MethodGet, "/inbound/receipt/remove-preview", query, nil, &result)
 }
 
 func (c *Client) DeleteInboundReceipt(ctx context.Context, receiptID string) error {
+	return c.DeleteInboundReceiptWithToken(ctx, receiptID, "")
+}
+
+func (c *Client) DeleteInboundReceiptWithToken(ctx context.Context, receiptID, previewToken string) error {
 	query := url.Values{"id": {strings.TrimSpace(receiptID)}}
+	setTrimmedQuery(query, "preview_token", previewToken)
 	return c.do(ctx, http.MethodDelete, "/inbound/receipt", query, nil, nil)
+}
+
+func (c *Client) InboundLatestPrices(ctx context.Context, request InboundLatestPricesRequest) ([]InboundLatestPriceItem, error) {
+	var result []InboundLatestPriceItem
+	return result, c.do(ctx, http.MethodPost, "/inbound/receipt/latest-prices", nil, request, &result)
 }
 
 func (c *Client) FindInboundReceipt(ctx context.Context, receiptID, code string) (InboundReceipt, bool, error) {
@@ -983,11 +994,6 @@ func (c *Client) FindInboundReceipt(ctx context.Context, receiptID, code string)
 		}
 	}
 	return InboundReceipt{}, false, nil
-}
-
-func (c *Client) WarehouseTree(ctx context.Context) ([]WarehouseNode, error) {
-	var result []WarehouseNode
-	return result, c.do(ctx, http.MethodGet, "/warehouse/tree", nil, nil, &result)
 }
 
 func (c *Client) MaterialCategories(ctx context.Context) ([]MaterialCategory, error) {
@@ -1056,46 +1062,6 @@ func partnerQuery(page, size int, filters PartnerFilters, includeLevel bool) url
 		query.Set("level", fmt.Sprint(filters.Level))
 	}
 	return query
-}
-
-func (c *Client) Warehouses(ctx context.Context, page, size int, filters WarehouseFilters) (WarehousePage, error) {
-	var result WarehousePage
-	query := warehouseQuery(page, size, filters)
-	return result, c.do(ctx, http.MethodGet, "/warehouse", query, nil, &result)
-}
-
-func (c *Client) WarehouseZones(ctx context.Context, page, size int, filters WarehouseFilters) (WarehouseZonePage, error) {
-	var result WarehouseZonePage
-	query := warehouseQuery(page, size, filters)
-	return result, c.do(ctx, http.MethodGet, "/warehouse_zone", query, nil, &result)
-}
-
-func (c *Client) WarehouseRacks(ctx context.Context, page, size int, filters WarehouseFilters) (WarehouseRackPage, error) {
-	var result WarehouseRackPage
-	query := warehouseQuery(page, size, filters)
-	return result, c.do(ctx, http.MethodGet, "/warehouse_rack", query, nil, &result)
-}
-
-func (c *Client) WarehouseBins(ctx context.Context, page, size int, filters WarehouseFilters) (WarehouseBinPage, error) {
-	var result WarehouseBinPage
-	query := warehouseQuery(page, size, filters)
-	return result, c.do(ctx, http.MethodGet, "/warehouse_bin", query, nil, &result)
-}
-
-func warehouseQuery(page, size int, filters WarehouseFilters) url.Values {
-	query := url.Values{"page": {fmt.Sprint(page)}, "size": {fmt.Sprint(size)}}
-	setTrimmedQuery(query, "type", filters.Type)
-	setTrimmedQuery(query, "name", filters.Name)
-	setTrimmedQuery(query, "code", filters.Code)
-	setTrimmedQuery(query, "status", filters.Status)
-	setTrimmedQuery(query, "warehouse_id", filters.WarehouseID)
-	setTrimmedQuery(query, "warehouse_zone_id", filters.WarehouseZoneID)
-	setTrimmedQuery(query, "warehouse_rack_id", filters.WarehouseRackID)
-	return query
-}
-
-func (c *Client) ReceiveInbound(ctx context.Context, request ReceiveRequest) error {
-	return c.do(ctx, http.MethodPost, "/inbound/receipt/receive", nil, request, nil)
 }
 
 func (c *Client) OutboundOrders(ctx context.Context, page, size int, filters OutboundFilters) (OutboundPage, error) {

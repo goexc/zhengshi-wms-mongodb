@@ -35,7 +35,7 @@ function menu(path, overrides = {}) {
   };
 }
 
-test("removes old supplier routes and aliases pointing to retired components", () => {
+test("removes old supplier routes and retired warehouse/inventory/product modules", () => {
   const retired = [
     menu("/supplier"),
     menu("/supplier/"),
@@ -43,6 +43,19 @@ test("removes old supplier routes and aliases pointing to retired components", (
     menu("/legacy", { component: "/supplier/index" }),
     menu("/legacy-component", { component: "supplier/index.vue" }),
     menu(" /supplier/index "),
+    menu("/warehouse"),
+    menu("/warehouse/warehouse"),
+    menu("/warehouse/zone"),
+    menu("/warehouse/rack"),
+    menu("/warehouse/bin"),
+    menu("/legacy-wh", { component: "/warehouse/bin/index" }),
+    menu("/inventory"),
+    menu("/inventory/record"),
+    menu("/legacy-inv", { component: "/inventory/index" }),
+    menu("/product"),
+    menu("/product/spu"),
+    menu("/product/sku"),
+    menu("/legacy-prod", { component: "/product/sku/index" }),
   ];
   assert.deepEqual(filterRetiredSupplierMenus(retired), []);
 });

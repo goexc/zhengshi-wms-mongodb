@@ -29,6 +29,8 @@ func Prefix(scope string) (string, error) {
 		return "supplier_invoice/", nil
 	case "outbound_receipt":
 		return "outbound/receipt/", nil
+	case "inbound_receipt":
+		return "inbound/receipt/", nil
 	default:
 		return "", fmt.Errorf("不支持的附件业务分类")
 	}
@@ -46,6 +48,8 @@ func Scope(reference string) string {
 		return "supplier_invoice"
 	case strings.HasPrefix(reference, "outbound/receipt/"):
 		return "outbound_receipt"
+	case strings.HasPrefix(reference, "inbound/receipt/"):
+		return "inbound_receipt"
 	default:
 		return ""
 	}

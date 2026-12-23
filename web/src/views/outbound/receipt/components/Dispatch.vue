@@ -12,6 +12,7 @@ import {
 import type {
   OutboundCustomerMaterialItem,
   OutboundOrder,
+  OutboundOrderMaterial,
 } from "@/api/outbound/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
 import { reqMaterials } from "@/api/material";
@@ -35,6 +36,7 @@ interface DispatchOrderSnapshot {
   departure_time: number;
   remark: string;
   item_count: number;
+  materials: OutboundOrderMaterial[];
 }
 
 const emit = defineEmits<{
@@ -335,6 +337,20 @@ async function submit(andPrint: boolean) {
       material_id: r.material_id,
       quantity: Number(r.quantity),
     }));
+    const snapshotMaterials = (orderCode: string): OutboundOrderMaterial[] =>
+      rows.value.map((r, idx) => ({
+        id: "",
+        order_code: orderCode,
+        index: idx + 1,
+        material_id: r.material_id,
+        name: r.name,
+        model: r.model,
+        specification: r.specification,
+        price: 0,
+        quantity: Number(r.quantity),
+        unit: r.unit,
+        weight: 0,
+      }));
     if (isEdit.value && props.order) {
       const res = await reqUpdateDispatchOutboundOrder({
         code: props.order.code,
@@ -359,6 +375,7 @@ async function submit(andPrint: boolean) {
             departure_time: Number(form.departure_time) || props.order.departure_time || 0,
             remark: form.remark.trim(),
             item_count: rows.value.length,
+            materials: snapshotMaterials(props.order.code),
           },
         });
       } else {
@@ -387,6 +404,7 @@ async function submit(andPrint: boolean) {
             departure_time: Number(form.departure_time) || beijingStartOfDayUnix(),
             remark: form.remark.trim(),
             item_count: rows.value.length,
+            materials: snapshotMaterials(res.data.code),
           },
         });
       } else {

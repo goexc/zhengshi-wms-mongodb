@@ -335,14 +335,6 @@ func (ui *mainUI) confirmSessionExit(action string) bool {
 			dirtyNames = append(dirtyNames, "合作伙伴")
 		}
 	}
-	if state := ui.warehouseEditor; state != nil {
-		if state.busy {
-			busyNames = append(busyNames, "仓储结构")
-		}
-		if state.dirty {
-			dirtyNames = append(dirtyNames, "仓储结构")
-		}
-	}
 	if state := ui.fastOutbound; state != nil {
 		if state.busy {
 			busyNames = append(busyNames, "极速出库")

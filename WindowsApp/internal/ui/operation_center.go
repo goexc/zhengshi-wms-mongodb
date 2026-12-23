@@ -379,8 +379,6 @@ func operationModule(path string) string {
 		return "客户承兑"
 	case "customer_invoice":
 		return "销售开票"
-	case "warehouse":
-		return "仓储结构"
 	case "admin":
 		return "系统管理"
 	case "profile":
@@ -408,8 +406,6 @@ func operationModuleKey(path string) string {
 		return "customer_invoice"
 	case strings.HasPrefix(path, "/supplier"), strings.HasPrefix(path, "/customer"), strings.HasPrefix(path, "/carrier"):
 		return "partner"
-	case strings.HasPrefix(path, "/warehouse"):
-		return "warehouse"
 	case strings.HasPrefix(path, "/user"), strings.HasPrefix(path, "/department"), strings.HasPrefix(path, "/role"):
 		return "admin"
 	case strings.HasPrefix(path, "/account"):

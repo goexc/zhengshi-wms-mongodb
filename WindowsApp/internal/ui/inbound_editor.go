@@ -20,10 +20,8 @@ type inboundEditorMaterial struct {
 	Name     string
 	Model    string
 	Unit     string
-	Price    string
 	Quantity string
-	Position string
-	Request  api.InboundMaterialRequest
+	Request  api.InboundSimpleMaterial
 }
 
 type inboundEditorUI struct {
@@ -56,7 +54,6 @@ type inboundEditorUI struct {
 	annex           []string
 	supplierOptions []selectOption
 	customerOptions []selectOption
-	positions       []positionOption
 	dirty           bool
 	initializing    bool
 	busy            bool
@@ -74,10 +71,17 @@ func newInboundEditorUI(mode string, receipt api.InboundReceipt) *inboundEditorU
 		annex: append([]string(nil), receipt.Annex...),
 	}
 	for _, material := range receipt.Materials {
+		qty := material.Quantity
+		if qty <= 0 {
+			qty = material.ActualQuantity
+		}
+		if qty <= 0 {
+			qty = material.EstimatedQuantity
+		}
 		state.rows = append(state.rows, inboundEditorMaterial{
-			Request: api.InboundMaterialRequest{
-				Index: material.Index, ID: material.ID, Price: material.Price,
-				EstimatedQuantity: material.EstimatedQuantity,
+			Request: api.InboundSimpleMaterial{
+				MaterialID: material.ID,
+				Quantity:   qty,
 			},
 			Name: material.Name, Model: material.Model, Unit: material.Unit,
 		})
@@ -97,34 +101,28 @@ func (state *inboundEditorUI) dispose() {
 
 func (state *inboundEditorUI) refreshRows() {
 	for index := range state.rows {
-		state.rows[index].Request.Index = index + 1
 		state.rows[index].Index = fmt.Sprint(index + 1)
-		state.rows[index].Price = fmt.Sprintf("%.3f", state.rows[index].Request.Price)
-		state.rows[index].Quantity = fmt.Sprintf("%g %s", state.rows[index].Request.EstimatedQuantity, state.rows[index].Unit)
-		state.rows[index].Position = "未指定"
-		for _, position := range state.positions {
-			if stringSlicesEqual(position.IDs, state.rows[index].Request.Position) {
-				state.rows[index].Position = position.Label
-				break
-			}
-		}
+		state.rows[index].Quantity = fmt.Sprintf("%g %s", state.rows[index].Request.Quantity, state.rows[index].Unit)
 	}
 }
 
-func (state *inboundEditorUI) totalAmount() float64 {
+func (state *inboundEditorUI) totalQuantity() float64 {
 	total := 0.0
 	for _, row := range state.rows {
-		total += row.Request.Price * row.Request.EstimatedQuantity
+		total += row.Request.Quantity
 	}
 	return total
 }
 
 func (ui *mainUI) inboundEditorPageWidget(state *inboundEditorUI) TabPage {
-	title := "新建入库单"
-	description := "填写基本信息并添加物料；保存后由服务端创建为待审核状态。"
+	title := "一步入库（无价）"
+	description := "填写实际到货物料并上传供应商送货单照片；保存后直接进入财务待核价队列。"
 	if state.mode == "edit" {
-		title = "编辑入库单 · " + state.baseline.Code
-		description = "单号和类型按现有服务端更新规则保持只读；原计划仓位不在列表响应中，需按实际需要重新选择。"
+		title = "修改未核价入库单 · " + state.baseline.Code
+		description = "仅待财务核价单据可修改；保存后会清除退回标记并重新等待财务核价。"
+		if strings.TrimSpace(state.baseline.RejectReason) != "" {
+			description = "财务退回原因：" + state.baseline.RejectReason + "（核改保存后重新进入待核价）"
+		}
 	}
 	return TabPage{
 		AssignTo: &state.tab,
@@ -137,18 +135,18 @@ func (ui *mainUI) inboundEditorPageWidget(state *inboundEditorUI) TabPage {
 				Title:  "基本信息",
 				Layout: Grid{Columns: 8, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
-					Label{Text: "入库单号 *"},
-					LineEdit{AssignTo: &state.code, MinSize: Size{Width: 190, Height: 28}, CueBanner: "必填，建议使用唯一编号", Accessibility: Accessibility{Name: "入库单号"}},
+					Label{Text: "入库单号"},
+					LineEdit{AssignTo: &state.code, MinSize: Size{Width: 190, Height: 28}, CueBanner: "留空自动生成 I-YYYYMMDD-001", Accessibility: Accessibility{Name: "入库单号"}},
 					Label{Text: "入库类型 *"},
-					ComboBox{AssignTo: &state.orderType, Model: inboundTypes[1:], CurrentIndex: 0, MinSize: Size{Width: 130, Height: 28}, Accessibility: Accessibility{Name: "入库类型"}},
+					ComboBox{AssignTo: &state.orderType, Model: inboundNewTypes, CurrentIndex: 0, MinSize: Size{Width: 130, Height: 28}, Accessibility: Accessibility{Name: "入库类型"}},
 					Label{AssignTo: &state.supplierLabel, Text: "供应商"},
 					ComboBox{AssignTo: &state.supplier, Model: []string{"正在加载供应商……"}, CurrentIndex: 0, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "入库供应商"}},
 					Label{AssignTo: &state.customerLabel, Text: "客户"},
 					ComboBox{AssignTo: &state.customer, Model: []string{"正在加载客户……"}, CurrentIndex: 0, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "退货入库客户"}},
-					Label{Text: "预计入库日期"},
-					LineEdit{AssignTo: &state.planDate, CueBanner: "YYYY-MM-DD，可留空", MinSize: Size{Width: 150, Height: 28}, Accessibility: Accessibility{Name: "预计入库日期"}},
-					Label{Text: "预计金额"},
-					Label{AssignTo: &state.total, Text: "0.000", Font: Font{Bold: true}, Accessibility: Accessibility{Name: "入库预计总金额"}},
+					Label{Text: "入库日期"},
+					LineEdit{AssignTo: &state.planDate, CueBanner: "YYYY-MM-DD，默认当天", MinSize: Size{Width: 150, Height: 28}, Accessibility: Accessibility{Name: "入库日期"}},
+					Label{Text: "实收总量"},
+					Label{AssignTo: &state.total, Text: "0", Font: Font{Bold: true}, Accessibility: Accessibility{Name: "实收入库总数量"}},
 					Label{Text: "备注"},
 					LineEdit{AssignTo: &state.remark, ColumnSpan: 3, CueBanner: "可选，填写单据说明", Accessibility: Accessibility{Name: "入库单备注"}},
 				},
@@ -172,31 +170,29 @@ func (ui *mainUI) inboundEditorPageWidget(state *inboundEditorUI) TabPage {
 				Layout:        VBox{Margins: Margins{Left: 12, Top: 10, Right: 12, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
 					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
-						Label{Text: "价格和预计数量均按现有接口提交；仓位可选。", TextColor: secondaryTextColor()},
+						Label{Text: "仓库一步入库免填单价、免选仓位；保存后直接进入财务待核价队列。", TextColor: secondaryTextColor()},
 						HSpacer{},
 						PushButton{AssignTo: &state.addMaterial, Text: "添加物料", MinSize: Size{Width: 92, Height: 30}, OnClicked: ui.addInboundEditorMaterial},
-						PushButton{AssignTo: &state.editMaterial, Text: "编辑当前行", Enabled: false, MinSize: Size{Width: 104, Height: 30}, OnClicked: ui.editInboundEditorMaterial},
+						PushButton{AssignTo: &state.editMaterial, Text: "修改数量", Enabled: false, MinSize: Size{Width: 104, Height: 30}, OnClicked: ui.editInboundEditorMaterial},
 						PushButton{AssignTo: &state.removeMaterial, Text: "移除当前行", Enabled: false, MinSize: Size{Width: 104, Height: 30}, OnClicked: ui.removeInboundEditorMaterial},
 					}},
 					TableView{
 						AssignTo: &state.materials, Model: state.rows, AlternatingRowBG: true, ColumnsOrderable: true, StretchFactor: 1,
-						Accessibility:         Accessibility{Name: "入库单物料明细", Description: "选择一行后可编辑单价、数量和计划仓位"},
+						Accessibility:         Accessibility{Name: "入库单物料明细"},
 						OnCurrentIndexChanged: ui.updateInboundEditorSelection,
 						OnItemActivated:       ui.editInboundEditorMaterial,
 						Columns: []TableViewColumn{
 							{Title: "序号", DataMember: "Index", Width: 55},
-							{Title: "物料名称", DataMember: "Name", Width: 190},
-							{Title: "型号", DataMember: "Model", Width: 130},
-							{Title: "单位", DataMember: "Unit", Width: 70},
-							{Title: "单价", DataMember: "Price", Width: 100},
-							{Title: "预计数量", DataMember: "Quantity", Width: 110},
-							{Title: "计划仓位", DataMember: "Position", Width: 300},
+							{Title: "物料名称", DataMember: "Name", Width: 240},
+							{Title: "型号", DataMember: "Model", Width: 160},
+							{Title: "单位", DataMember: "Unit", Width: 80},
+							{Title: "实收数量", DataMember: "Quantity", Width: 140},
 						},
 					},
 				},
 			},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
-				Label{AssignTo: &state.info, Text: "正在加载供应商、客户和仓位选项……", TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "入库单编辑状态"}},
+				Label{AssignTo: &state.info, Text: "正在加载供应商和客户选项……", TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "入库单编辑状态"}},
 				HSpacer{},
 				PushButton{AssignTo: &state.cancelButton, Text: "取消", MinSize: Size{Width: 80, Height: 30}, OnClicked: func() { ui.closeInboundEditor(false) }},
 				PushButton{AssignTo: &state.save, Text: "核对并保存", MinSize: Size{Width: 110, Height: 30}, OnClicked: ui.submitInboundEditor},
@@ -218,8 +214,8 @@ func (ui *mainUI) editSelectedInbound() {
 	if !ok {
 		return
 	}
-	if !hasButton(ui.session.Perms.Buttons, "inbound:receipt:edit") || !canEditInbound(receipt.Status) {
-		walk.MsgBox(ui.window, "当前不可编辑", fmt.Sprintf("入库单当前状态为“%s”，只有待审核或审核不通过的单据可以编辑。", receipt.Status), walk.MsgBoxIconWarning)
+	if !(hasButton(ui.session.Perms.Buttons, "inbound:receipt:edit") || hasButton(ui.session.Perms.Buttons, "inbound:receipt:add")) || !canEditInbound(receipt) {
+		walk.MsgBox(ui.window, "当前不可修改", "只有未锁定的待财务核价入库单可以修改；已核验单据请使用调价。", walk.MsgBoxIconWarning)
 		return
 	}
 	ui.openInboundEditor("edit", receipt)
@@ -279,13 +275,13 @@ func (ui *mainUI) initializeInboundEditor(state *inboundEditorUI) {
 	}
 	code := state.baseline.Code
 	if state.mode == "add" {
-		code = "I-" + time.Now().Format("2006-01-02-15-04-05-000")
+		code = ""
 	}
 	state.code.SetText(code)
 	if state.mode == "edit" {
 		state.code.SetReadOnly(true)
 	}
-	typeIndex := stringIndex(inboundTypes[1:], state.baseline.Type)
+	typeIndex := stringIndex(inboundNewTypes, state.baseline.Type)
 	if typeIndex < 0 {
 		typeIndex = 0
 	}
@@ -295,6 +291,8 @@ func (ui *mainUI) initializeInboundEditor(state *inboundEditorUI) {
 	}
 	if state.baseline.ReceivingDate > 0 {
 		state.planDate.SetText(time.Unix(state.baseline.ReceivingDate, 0).Format("2006-01-02"))
+	} else {
+		state.planDate.SetText(time.Now().Format("2006-01-02"))
 	}
 	state.remark.SetText(state.baseline.Remark)
 	ui.refreshInboundEditorTable()
@@ -326,7 +324,6 @@ func (ui *mainUI) loadInboundEditorDependencies(state *inboundEditorUI) {
 	guardedGo(func() {
 		suppliers, supplierErr := ui.session.Client.Suppliers(state.ctx)
 		customers, customerErr := ui.session.Client.Customers(state.ctx)
-		warehouses, warehouseErr := ui.session.Client.WarehouseTree(state.ctx)
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
@@ -343,7 +340,6 @@ func (ui *mainUI) loadInboundEditorDependencies(state *inboundEditorUI) {
 			for _, customer := range customers {
 				state.customerOptions = append(state.customerOptions, selectOption{ID: customer.ID, Label: businessOptionLabel(customer.Name, customer.Code)})
 			}
-			state.positions = flattenPositions(warehouses)
 			supplierLabel := "请选择供应商"
 			if supplierErr != nil {
 				supplierLabel = "供应商加载失败"
@@ -360,22 +356,17 @@ func (ui *mainUI) loadInboundEditorDependencies(state *inboundEditorUI) {
 			state.refreshRows()
 			_ = state.materials.SetModel(state.rows)
 			ui.updateInboundEditorPartnerControls()
-			errors := make([]string, 0, 3)
+			errors := make([]string, 0, 2)
 			if supplierErr != nil {
 				errors = append(errors, "供应商："+supplierErr.Error())
 			}
 			if customerErr != nil {
 				errors = append(errors, "客户："+customerErr.Error())
 			}
-			if warehouseErr != nil {
-				errors = append(errors, "仓位："+warehouseErr.Error())
-			}
 			if len(errors) > 0 {
 				state.info.SetText("部分选项加载失败；可保留页面后重试打开：" + strings.Join(errors, "；"))
-			} else if state.mode == "edit" {
-				state.info.SetText("选项已加载。编辑响应不含原计划仓位；未重新选择的物料将按空仓位提交。")
 			} else {
-				state.info.SetText("供应商、客户和仓位选项已从线上加载。")
+				state.info.SetText("供应商和客户选项已从线上加载。")
 			}
 		})
 	})
@@ -456,7 +447,7 @@ func (ui *mainUI) refreshInboundEditorTable() {
 	}
 	state.refreshRows()
 	_ = state.materials.SetModel(state.rows)
-	state.total.SetText(fmt.Sprintf("%.3f", state.totalAmount()))
+	state.total.SetText(fmt.Sprintf("%g", state.totalQuantity()))
 	ui.updateInboundEditorSelection()
 }
 
@@ -470,16 +461,16 @@ func (ui *mainUI) addInboundEditorMaterial() {
 		return
 	}
 	for _, row := range state.rows {
-		if row.Request.ID == material.ID {
-			state.info.SetText("该物料已经在明细中，请直接编辑当前行。")
+		if row.Request.MaterialID == material.ID {
+			state.info.SetText("该物料已经在明细中，请直接修改数量。")
 			return
 		}
 	}
 	row := inboundEditorMaterial{
 		Name: material.Name, Model: material.Model, Unit: material.Unit,
-		Request: api.InboundMaterialRequest{ID: material.ID, Price: 0, EstimatedQuantity: 1},
+		Request: api.InboundSimpleMaterial{MaterialID: material.ID, Quantity: 1},
 	}
-	if !editInboundMaterialDetails(ui.window, &row, state.positions) {
+	if !editInboundMaterialDetails(ui.window, &row) {
 		return
 	}
 	state.rows = append(state.rows, row)
@@ -500,7 +491,7 @@ func (ui *mainUI) editInboundEditorMaterial() {
 		return
 	}
 	row := state.rows[index]
-	if !editInboundMaterialDetails(ui.window, &row, state.positions) {
+	if !editInboundMaterialDetails(ui.window, &row) {
 		return
 	}
 	state.rows[index] = row
@@ -581,7 +572,7 @@ func (ui *mainUI) uploadInboundEditorAttachment() {
 	filePath := dialog.FilePath
 	guardedGo(func() {
 		defer uploadCancel()
-		reference, err := ui.session.Client.UploadImage(uploadCtx, filePath)
+		reference, err := ui.session.Client.UploadScopedImage(uploadCtx, filePath, "inbound_receipt")
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
@@ -674,65 +665,58 @@ func (ui *mainUI) setInboundEditorEnabled(enabled bool) {
 	ui.refreshInboundEditorAttachments()
 }
 
-func buildInboundReceiptRequest(state *inboundEditorUI) (api.InboundReceiptRequest, error) {
+func buildInboundAddRequest(state *inboundEditorUI) (api.InboundReceiptAddRequest, error) {
 	code := strings.TrimSpace(state.code.Text())
-	if code == "" {
-		return api.InboundReceiptRequest{}, fmt.Errorf("入库单号不能为空")
-	}
 	typeName := strings.TrimSpace(state.orderType.Text())
-	if stringIndex(inboundTypes[1:], typeName) < 0 {
-		return api.InboundReceiptRequest{}, fmt.Errorf("请选择有效的入库类型")
+	if stringIndex(inboundNewTypes, typeName) < 0 {
+		return api.InboundReceiptAddRequest{}, fmt.Errorf("入库类型仅支持采购入库、外协入库、退货入库")
 	}
 	receivingDate := int64(0)
 	dateText := strings.TrimSpace(state.planDate.Text())
 	if dateText != "" {
 		date, err := time.ParseInLocation("2006-01-02", dateText, businessLocation())
 		if err != nil {
-			return api.InboundReceiptRequest{}, fmt.Errorf("预计入库日期必须使用 YYYY-MM-DD 格式")
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("入库日期必须使用 YYYY-MM-DD 格式")
 		}
 		receivingDate = date.Unix()
 	}
-	request := api.InboundReceiptRequest{
-		ID: state.baseline.ID, Code: code, Type: typeName,
+	request := api.InboundReceiptAddRequest{
+		Code: code, Type: typeName,
 		ReceivingDate: receivingDate, Remark: strings.TrimSpace(state.remark.Text()),
 		Annex: append([]string(nil), state.annex...),
 	}
 	if typeName == "采购入库" || typeName == "外协入库" {
 		request.SupplierID = selectedOptionID(state.supplier, state.supplierOptions)
 		if request.SupplierID == "" {
-			return api.InboundReceiptRequest{}, fmt.Errorf("%s必须选择供应商", typeName)
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("%s必须选择供应商", typeName)
 		}
 	}
 	if typeName == "退货入库" {
 		request.CustomerID = selectedOptionID(state.customer, state.customerOptions)
 		if request.CustomerID == "" {
-			return api.InboundReceiptRequest{}, fmt.Errorf("退货入库必须选择客户")
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("退货入库必须选择客户")
 		}
 	}
 	if len(state.rows) == 0 {
-		return api.InboundReceiptRequest{}, fmt.Errorf("至少需要添加一条物料")
+		return api.InboundReceiptAddRequest{}, fmt.Errorf("至少需要添加一条物料")
 	}
 	seen := make(map[string]bool, len(state.rows))
 	for index, row := range state.rows {
-		material := row.Request
-		material.Index = index + 1
-		material.ID = strings.TrimSpace(material.ID)
-		if material.ID == "" {
-			return api.InboundReceiptRequest{}, fmt.Errorf("第 %d 行物料编号为空", index+1)
+		mid := strings.TrimSpace(row.Request.MaterialID)
+		if mid == "" {
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("第 %d 行物料编号为空", index+1)
 		}
-		if seen[material.ID] {
-			return api.InboundReceiptRequest{}, fmt.Errorf("物料“%s”重复", row.Name)
+		if seen[mid] {
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("物料“%s”重复", row.Name)
 		}
-		seen[material.ID] = true
-		if material.Price < 0 {
-			return api.InboundReceiptRequest{}, fmt.Errorf("物料“%s”的单价不能小于 0", row.Name)
+		seen[mid] = true
+		if row.Request.Quantity <= 0 {
+			return api.InboundReceiptAddRequest{}, fmt.Errorf("物料“%s”的实收数量必须大于 0", row.Name)
 		}
-		if material.EstimatedQuantity <= 0 {
-			return api.InboundReceiptRequest{}, fmt.Errorf("物料“%s”的预计数量必须大于 0", row.Name)
-		}
-		material.Position = append([]string(nil), material.Position...)
-		request.Materials = append(request.Materials, material)
-		request.TotalAmount += material.Price * material.EstimatedQuantity
+		request.Materials = append(request.Materials, api.InboundSimpleMaterial{
+			MaterialID: mid,
+			Quantity:   row.Request.Quantity,
+		})
 	}
 	return request, nil
 }
@@ -742,56 +726,52 @@ func (ui *mainUI) submitInboundEditor() {
 	if state == nil || state.busy || state.submitted {
 		return
 	}
-	request, err := buildInboundReceiptRequest(state)
+	addReq, err := buildInboundAddRequest(state)
 	if err != nil {
 		state.info.SetText("无法提交：" + err.Error())
 		return
 	}
 	action := "新建"
 	if state.mode == "edit" {
-		action = "更新"
+		action = "修改"
 	}
-	message := fmt.Sprintf("操作：%s入库单\r\n单号：%s\r\n类型：%s\r\n物料：%d 条\r\n预计金额：%.3f\r\n\r\n是否提交到线上服务？", action, request.Code, request.Type, len(request.Materials), request.TotalAmount)
+	codeDesc := addReq.Code
+	if codeDesc == "" {
+		codeDesc = "自动生成"
+	}
+	message := fmt.Sprintf("操作：%s入库单（无价，推送财务待核价）\r\n单号：%s\r\n类型：%s\r\n物料：%d 项\r\n\r\n是否提交到线上服务？", action, codeDesc, addReq.Type, len(addReq.Materials))
 	if walk.MsgBox(ui.window, "核对入库单", message, walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) != walk.DlgCmdYes {
 		return
 	}
 	state.busy = true
 	ui.setInboundEditorEnabled(false)
-	state.info.SetText("正在重新核对状态并提交到线上服务……")
+	state.info.SetText("正在提交到线上服务……")
 	guardedGo(func() {
 		var requestErr error
+		savedCode := addReq.Code
 		if state.mode == "edit" {
 			current, found, findErr := ui.session.Client.FindInboundReceipt(state.ctx, state.baseline.ID, state.baseline.Code)
 			switch {
 			case findErr != nil:
-				requestErr = fmt.Errorf("提交前重新读取入库单失败：%w", findErr)
+				requestErr = fmt.Errorf("提交前读取入库单失败：%w", findErr)
 			case !found:
-				requestErr = fmt.Errorf("入库单已不存在，请关闭编辑页并刷新列表")
-			case !canEditInbound(current.Status):
-				requestErr = fmt.Errorf("入库单状态已变为“%s”，不能继续编辑", current.Status)
+				requestErr = fmt.Errorf("入库单已不存在")
+			case !canEditInbound(current):
+				requestErr = fmt.Errorf("该入库单已完成财务核验或已锁定，不能修改")
 			default:
-				requestErr = ui.session.Client.UpdateInboundReceipt(state.ctx, request)
+				requestErr = ui.session.Client.UpdateInboundReceipt(state.ctx, api.InboundReceiptUpdateRequest{
+					ID: current.ID, RevisionNo: current.RevisionNo, Type: addReq.Type,
+					SupplierID: addReq.SupplierID, CustomerID: addReq.CustomerID,
+					ReceivingDate: addReq.ReceivingDate, Materials: addReq.Materials,
+					Annex: addReq.Annex, Remark: addReq.Remark,
+				})
+				savedCode = current.Code
 			}
 		} else {
-			requestErr = ui.session.Client.CreateInboundReceipt(state.ctx, request)
-		}
-
-		var verifyErr error
-		if requestErr == nil {
-			page, err := ui.session.Client.InboundReceipts(state.ctx, 1, 100, api.InboundFilters{Code: request.Code})
-			if err != nil {
-				verifyErr = err
-			} else {
-				found := false
-				for _, receipt := range page.List {
-					if receipt.Code == request.Code && (request.ID == "" || receipt.ID == request.ID) {
-						found = true
-						break
-					}
-				}
-				if !found {
-					verifyErr = fmt.Errorf("列表中尚未查到单据 %s", request.Code)
-				}
+			created, createErr := ui.session.Client.CreateInboundReceipt(state.ctx, addReq)
+			requestErr = createErr
+			if createErr == nil && created.Code != "" {
+				savedCode = created.Code
 			}
 		}
 		if state.ctx.Err() != nil || state.closed.Load() {
@@ -808,34 +788,12 @@ func (ui *mainUI) submitInboundEditor() {
 				return
 			}
 			state.dirty = false
-			if verifyErr != nil {
-				state.submitted = true
-				ui.setInboundEditorEnabled(false)
-				state.cancelButton.SetEnabled(true)
-				state.info.SetText("服务端已返回成功，但在线复核失败：" + verifyErr.Error() + "。请勿重复提交，关闭后刷新列表人工核对。")
-				walk.MsgBox(ui.window, "提交后复核失败", state.info.Text(), walk.MsgBoxIconWarning)
-				ui.loadInbound()
-				ui.loadDashboard()
-				return
-			}
-			ui.notifyStatusSuccess("入库单已保存，并完成线上回读复核。")
+			ui.notifyStatusSuccess(fmt.Sprintf("入库单 %s 已保存并推送至财务待核价队列。", savedCode))
 			ui.loadInbound()
 			ui.loadDashboard()
 			ui.closeInboundEditor(true)
 		})
 	})
-}
-
-func stringSlicesEqual(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
 }
 
 func parsePositiveInboundNumber(text, field string, allowZero bool) (float64, error) {

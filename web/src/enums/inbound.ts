@@ -1,39 +1,36 @@
-/*入库单*/
+/*入库单（精简版：单表闭环 + 财务核价维度）*/
 
-//入库单状态
-export const InboundReceiptStatus= [
-  // '全部' = '',
-  { label:'待审核', value: 10},//入库单已提交但还未通过审核时，状态为待审核。需要相关审核人员对入库单进行审核。
-  { label:'审核不通过', value: 20},//入库单未通过审核时的状态，通常需要重新修改或撤销入库单。
-  { label:'审核通过', value: 30},//入库单经过审核并获得批准后，状态变为审核通过。准备进入执行阶段。
-  { label:'未发货', value: 40},//
-  // { label:'在途', value: 50},//
-  { label:'部分入库', value: 60},//当入库单中的部分物料已入库，但尚有未入库的物料时，状态为部分入库。
-  { label:'作废', value: 70},//当入库单发生错误或不再需要时，可以将其状态设置为作废，表示该入库单无效。
-  { label:'入库完成', value: 80},//当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
-]
-
-//入库单类型
+// 新建/编辑允许的入库类型（已取消生产入库）
 export const InboundReceiptTypes = [
   '采购入库',
   '外协入库',
-  '生产入库',
   '退货入库',
-]
+] as const;
 
-export const InboundReceiptMaterialStatus = [
- '未发货',
- // '在途',
- '部分入库',
-  '作废',
-  '入库完成',
-]
+// 查询筛选支持的类型（包含历史生产入库单只读筛选）
+export const InboundFilterTypes = [
+  '采购入库',
+  '外协入库',
+  '退货入库',
+  '生产入库',
+] as const;
 
-export const InboundReceiptMaterialStatusText = {
-  0:'',
-  40:'未发货',
-  50:'在途',
-  60:'部分入库',
-  70:'作废',
-  80:'入库完成',
-}
+export const SupplierPayableInboundTypes = ['采购入库', '外协入库'] as const;
+
+export const InboundPriceStatusOptions = [
+  { label: '全部', value: '' },
+  { label: '含未定价物料', value: 'has_unpriced' },
+  { label: '已全部定价', value: 'fully_priced' },
+] as const;
+
+export const InboundLedgerStatusLabels: Record<string, string> = {
+  pending: '待入账',
+  posted: '已入账',
+  adjusted: '已调差',
+  not_applicable: '不计账',
+};
+
+export const InboundFinanceStatusLabels: Record<string, string> = {
+  pending_review: '待财务核价',
+  approved: '已核验入账',
+};

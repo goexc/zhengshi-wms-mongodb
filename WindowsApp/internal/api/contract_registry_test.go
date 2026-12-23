@@ -26,17 +26,12 @@ func TestWindowsClientCriticalRoutesRemainRegistered(t *testing.T) {
 		"GET /material", "GET /material/info", "GET /material/category", "POST /material", "PUT /material", "POST /material/category", "PUT /material/category", "GET /material/price", "POST /material/price/latest",
 		"GET /material/new_delivery", "POST /material/new_delivery/quote/export", "POST /material/new_delivery/rebuild", "GET /material/new_delivery/rebuild/latest", "GET /material/new_delivery/rebuild/tasks",
 		"GET /material/quote", "GET /material/quote/info", "POST /material/quote", "PUT /material/quote", "POST /material/quote/submit", "POST /material/quote/price", "PATCH /material/quote/void", "POST /material/quote/export",
-		"GET /inventory", "GET /inventory/record", "GET /inventory/list",
-		"GET /inbound/receipt", "POST /inbound/receipt", "PUT /inbound/receipt", "DELETE /inbound/receipt", "PATCH /inbound/receipt/check", "GET /inbound/receipt/receive", "POST /inbound/receipt/receive",
+		"GET /inbound/receipt", "POST /inbound/receipt", "PUT /inbound/receipt", "DELETE /inbound/receipt", "GET /inbound/receipt/remove-preview", "POST /inbound/receipt/fast", "POST /inbound/receipt/finance-approve", "POST /inbound/receipt/finance-reject", "PATCH /inbound/receipt/revise", "PATCH /inbound/receipt/correct", "PATCH /inbound/receipt/lock", "GET /inbound/receipt/receive", "POST /inbound/receipt/latest-prices", "GET /inbound/receipt/partner-materials", "GET /inbound/receipt/summary",
 		"GET /outbound/page", "GET /outbound/materials", "GET /outbound/customer-materials", "GET /outbound/remove-preview", "POST /outbound/dispatch", "PATCH /outbound/dispatch", "DELETE /outbound", "PATCH /outbound/receipt", "POST /outbound/finance-approve", "POST /outbound/finance-reject", "PATCH /outbound/revise", "POST /outbound/fast_departure",
 		"GET /outbound/summary",
 		"GET /supplier", "GET /supplier/list", "POST /supplier", "PUT /supplier", "PATCH /supplier/status",
 		"GET /customer", "GET /customer/list", "POST /customer", "PUT /customer", "PATCH /customer/status",
 		"GET /carrier", "POST /carrier", "PUT /carrier", "PATCH /carrier/status",
-		"GET /warehouse/tree", "GET /warehouse", "POST /warehouse", "PUT /warehouse", "PATCH /warehouse/status",
-		"GET /warehouse_zone", "POST /warehouse_zone", "PUT /warehouse_zone", "PATCH /warehouse_zone/status",
-		"GET /warehouse_rack", "POST /warehouse_rack", "PUT /warehouse_rack", "PATCH /warehouse_rack/status",
-		"GET /warehouse_bin", "POST /warehouse_bin", "PUT /warehouse_bin", "PATCH /warehouse_bin/status",
 		"GET /customer/transaction", "POST /customer/transaction", "GET /images", "POST /images",
 		"GET /user", "POST /user", "PUT /user", "PATCH /user/status", "PATCH /user/password", "PATCH /user/roles",
 		"GET /department", "POST /department", "PUT /department",
@@ -129,7 +124,6 @@ func TestDynamicClientContractsRemainExplicitlyCovered(t *testing.T) {
 	// the small list explicit prevents an AST literal audit from silently
 	// treating dynamic dispatch as covered.
 	for _, contract := range []string{
-		"GET /inventory", "GET /inventory/record",
 		"POST /material/quote", "PUT /material/quote",
 		"GET /customer/acceptance", "GET /customer/acceptance/detail", "POST /customer/acceptance", "PUT /customer/acceptance",
 		"POST /customer/acceptance/redeem", "POST /customer/acceptance/reverse", "GET /customer/acceptance/payments", "POST /customer/acceptance/void",
@@ -201,7 +195,7 @@ func TestWindowsClientKeepsDeliberatelyExcludedContractsOut(t *testing.T) {
 		}
 		clientSource.Write(data)
 	}
-	for _, excluded := range []string{`"/plan`, `"/customer/recount`, `http.MethodPut, "/account/profile"`, `http.MethodDelete, "/images"`} {
+	for _, excluded := range []string{`"/plan`, `"/customer/recount`, `"/warehouse`, `"/inventory`, `http.MethodPut, "/account/profile"`, `http.MethodDelete, "/images"`} {
 		if strings.Contains(clientSource.String(), excluded) {
 			t.Errorf("deliberately excluded backend capability appeared in Windows client source: %s", excluded)
 		}

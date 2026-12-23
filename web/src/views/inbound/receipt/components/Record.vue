@@ -1,177 +1,106 @@
 <script setup lang="ts">
-
-//入库记录
-import {onMounted, ref} from "vue";
+// 历史分批入库记录只读追溯组件（用于兼容旧版多批次老单）
+import { onMounted, ref } from "vue";
 import NP from "number-precision";
-import {reqInboundReceiptRecords} from "@/api/inbound";
-import {ElMessage} from "element-plus";
-import {InboundReceivedRecord} from "@/api/inbound/types.ts";
-import dayjs from "dayjs";
+import { reqInboundReceiptRecords } from "@/api/inbound";
+import { ElMessage } from "element-plus";
+import type { InboundReceipt, InboundReceivedRecord } from "@/api/inbound/types.ts";
+import { DateFormat } from "@/utils/time.ts";
 
 defineOptions({
-  name: 'Record'
-})
+  name: "Record",
+});
 
-const props = defineProps(['form'])
-const receipt = ref(JSON.parse(JSON.stringify(props.form)))
-const records = ref<InboundReceivedRecord[]>([])
+const props = defineProps<{
+  form: InboundReceipt;
+  canViewPrice?: boolean;
+}>();
+
+const records = ref<InboundReceivedRecord[]>([]);
+const loading = ref(false);
 
 const getRecords = async () => {
-  const req = {inbound_receipt_id: receipt.value.id}
-  const res = await reqInboundReceiptRecords(req)
-  if (res.code === 200) {
-    records.value = res.data
-  } else {
-    ElMessage.error(res.msg)
+  loading.value = true;
+  try {
+    const res = await reqInboundReceiptRecords({ inbound_receipt_id: props.form.id });
+    if (res.code === 200) {
+      records.value = res.data || [];
+    } else {
+      ElMessage.error(res.msg);
+    }
+  } finally {
+    loading.value = false;
   }
-  console.log('批次入库记录：', res)
-}
+};
 
-onMounted(async () => {
-  await getRecords()
-})
-
+onMounted(getRecords);
 </script>
 
 <template>
+  <div v-loading="loading">
+    <el-alert
+      type="info"
+      :closable="false"
+      show-icon
+      class="mb-3"
+      title="以下为旧版分批收货流程留存的历史实收批次记录（只读追溯）。新版入库单已精简为单表一次到货一张单。"
+    />
+    <el-descriptions :column="3" border size="small" class="mb-4">
+      <el-descriptions-item label="入库单号"><b>{{ form.code }}</b></el-descriptions-item>
+      <el-descriptions-item label="入库状态">{{ form.status }}</el-descriptions-item>
+      <el-descriptions-item label="入库类型">{{ form.type }}</el-descriptions-item>
+      <el-descriptions-item v-if="form.supplier_name" label="供应商">{{ form.supplier_name }}</el-descriptions-item>
+      <el-descriptions-item v-if="form.customer_name" label="客户">{{ form.customer_name }}</el-descriptions-item>
+      <el-descriptions-item label="备注">{{ form.remark || "—" }}</el-descriptions-item>
+    </el-descriptions>
 
-  <el-form
-      label-width="100px"
-      size="default"
-  >
-    <el-form-item label="入库单号:">
-      <b>{{ receipt.code }}</b>
-    </el-form-item>
-    <el-form-item label="入库状态:">
-      <b>{{ receipt.status }}</b>
-    </el-form-item>
-    <el-form-item label="入库类型:">
-      <b>{{ receipt.type }}</b>
-    </el-form-item>
-    <el-form-item v-if="['采购入库', '外协入库'].includes(receipt.type)" label="供应商:">
-      <b>{{ receipt.supplier_name }}</b>
-    </el-form-item>
-    <el-form-item v-if="['退货入库'].includes(receipt.type)" label="客户:">
-      <b>{{ receipt.customer_name }}</b>
-    </el-form-item>
-    <el-form-item label="备注:">
-      <i>{{ receipt.remark }}</i>
-    </el-form-item>
-    <el-form-item label="采购清单:">
-      <el-table
-          class="table"
-          border
-          stripe
-          size="default"
-          :data="form.materials"
-      >
-        <template #empty>
-          <el-empty/>
-        </template>
-        <el-table-column label="序号" prop="index" width="80px"/>
-        <el-table-column label="物料名称" prop="name"/>
-        <el-table-column label="物料规格" prop="model"/>
-        <el-table-column label="计划数量" prop="estimated_quantity" align="center">
-          <template #default="{row}">
-            <el-text type="danger">{{ row.estimated_quantity }}</el-text>
-          </template>
-        </el-table-column>
-        <el-table-column label="入库数量" prop="estimated_quantity" align="center">
-          <template #default="{row}">
-            <el-text type="primary">{{ row.actual_quantity }}</el-text>
-          </template>
-        </el-table-column>
-        <el-table-column label="单价" prop="price"/>
-        <el-table-column label="预计金额">
-          <template #default="{row}">
-            {{ NP.times(row.price, row.estimated_quantity) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="实际支出金额">
-          <template #default="{row}">
-            {{ NP.times(row.price, row.actual_quantity) }}
-          </template>
-        </el-table-column>
+    <el-empty v-if="!loading && records.length === 0" description="暂无历史分批收货记录" />
 
+    <div v-for="(record, idx) in records" :key="record.code || idx" class="record">
+      <div class="title">
+        <h4>历史批次入库记录 ({{ idx + 1 }}) · {{ record.code }}</h4>
+      </div>
+      <el-descriptions :column="3" border size="small" class="mb-3">
+        <el-descriptions-item label="批次入库日期">{{ DateFormat(record.receiving_date) }}</el-descriptions-item>
+        <el-descriptions-item label="承运商">{{ record.carrier_name || "—" }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">{{ record.creator_name || "—" }}</el-descriptions-item>
+        <el-descriptions-item v-if="canViewPrice" label="运费">￥{{ record.carrier_cost }}</el-descriptions-item>
+        <el-descriptions-item v-if="canViewPrice" label="其他费用">￥{{ record.other_cost }}</el-descriptions-item>
+        <el-descriptions-item v-if="canViewPrice" label="批次入库金额"><b>￥{{ record.total_amount }}</b></el-descriptions-item>
+        <el-descriptions-item label="备注" :span="3">{{ record.remark || "—" }}</el-descriptions-item>
+      </el-descriptions>
+      <el-table border stripe size="small" :data="record.materials">
+        <el-table-column label="序号" prop="index" width="70" align="center" />
+        <el-table-column label="物料名称" prop="name" min-width="150" />
+        <el-table-column label="物料型号" prop="model" min-width="120" />
+        <el-table-column label="本批实收数量" prop="actual_quantity" width="120" align="center" />
+        <el-table-column v-if="canViewPrice" label="单价" prop="price" width="110" align="right" />
+        <el-table-column v-if="canViewPrice" label="金额" width="120" align="right">
+          <template #default="{ row }">
+            {{ NP.times(row.price, row.actual_quantity).toFixed(3) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="历史仓位" min-width="200" align="center">
+          <template #default="{ row }">
+            <span>
+              {{ [row.warehouse_name, row.warehouse_zone_name, row.warehouse_rack_name, row.warehouse_bin_name].filter(Boolean).join(" / ") || "—" }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="入库状态" prop="status" width="100" align="center" />
       </el-table>
-    </el-form-item>
-  </el-form>
-  <div
-      v-for="(record, idx) in records"
-      :key="record.code || idx"
-      class="record"
-  >
-    <div class="title">
-      <h3>批次入库记录 ({{idx+1}})</h3>
     </div>
-    <!-- 批次入库记录 -->
-    <el-form
-    >
-      <el-form-item label="批次入库编号:">
-        <b>{{ record.code }}</b>
-      </el-form-item>
-      <el-form-item label="批次入库日期:">
-        <b>{{ dayjs.unix(record.receiving_date).format('YYYY-MM-DD') }}</b>
-      </el-form-item>
-      <el-form-item label="承运商:">
-        <b>￥{{ record.carrier_name }}</b>
-      </el-form-item>
-      <el-form-item label="运费:">
-        <b>￥{{record.carrier_cost}}</b>
-      </el-form-item>
-      <el-form-item label="其他费用:">
-        <b>￥{{record.other_cost}}</b>
-      </el-form-item>
-      <el-form-item label="批次入库金额:">
-        <b>￥{{record.total_amount}}</b>
-      </el-form-item>
-      <el-form-item label="备注:">
-        <i>{{ record.remark }}</i>
-      </el-form-item>
-      <el-form-item label="清单:">
-        <el-table
-            class="table"
-            border
-            stripe
-            size="default"
-            :data="record.materials"
-        >
-          <template #empty>
-            <el-empty/>
-          </template>
-          <el-table-column label="序号" prop="index" width="80px"/>
-          <el-table-column label="物料名称" prop="name"/>
-          <el-table-column label="物料规格" prop="model"/>
-          <el-table-column label="本批次入库数量" prop="actual_quantity" align="center"/>
-          <el-table-column label="单价" prop="price" align="center" width="200"/>
-          <el-table-column label="金额" width="120">
-            <template #default="{row}">
-              {{ NP.times(row.price, row.actual_quantity).toFixed(3) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="仓库/库区/货架/货位" width="500px" align="center">
-            <template #default="{row}">
-              <span v-if="row.warehouse_name.length>0">{{ row.warehouse_name }}</span>
-              <span v-if="row.warehouse_zone_name.length>0">/{{ row.warehouse_zone_name }}</span>
-              <span v-if="row.warehouse_rack_name.length>0">/{{ row.warehouse_rack_name }}</span>
-              <span v-if="row.warehouse_bin_name.length>0">/{{ row.warehouse_bin_name }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="出库状态" prop="status" align="center"/>
-        </el-table>
-      </el-form-item>
-    </el-form>
   </div>
-
 </template>
 
 <style scoped lang="scss">
-.title{
-  text-align: center;
-}
-.record{
-  border: 2px dashed #1e80ff;
-  padding: 10px;
+.title {
   margin-bottom: 10px;
+}
+.record {
+  border: 1px dashed #409eff;
+  border-radius: 6px;
+  padding: 12px;
+  margin-bottom: 14px;
 }
 </style>

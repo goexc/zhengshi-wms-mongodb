@@ -22,7 +22,6 @@ import (
 	financeinvoice "api/internal/handler/finance/invoice"
 	images "api/internal/handler/images"
 	inboundreceipt "api/internal/handler/inbound/receipt"
-	inventory "api/internal/handler/inventory"
 	material "api/internal/handler/material"
 	materialprice "api/internal/handler/material/price"
 	materialquote "api/internal/handler/material/quote"
@@ -34,10 +33,6 @@ import (
 	supplierinvoice "api/internal/handler/supplier/invoice"
 	suppliertransaction "api/internal/handler/supplier/transaction"
 	user "api/internal/handler/user"
-	warehouse "api/internal/handler/warehouse"
-	warehouse_bin "api/internal/handler/warehouse_bin"
-	warehouse_rack "api/internal/handler/warehouse_rack"
-	warehouse_zone "api/internal/handler/warehouse_zone"
 	"api/internal/svc"
 
 	"github.com/zeromicro/go-zero/rest"
@@ -527,13 +522,13 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: inboundreceipt.PageHandler(serverCtx),
 			},
 			{
-				// 创建入库单
+				// 仓管一步入库（无价，直达已入库/待核价）
 				Method:  http.MethodPost,
 				Path:    "/",
 				Handler: inboundreceipt.AddHandler(serverCtx),
 			},
 			{
-				// 修改入库单
+				// 修改未核价入库单
 				Method:  http.MethodPut,
 				Path:    "/",
 				Handler: inboundreceipt.UpdateHandler(serverCtx),
@@ -545,10 +540,34 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: inboundreceipt.RemoveHandler(serverCtx),
 			},
 			{
-				// 审核入库单
+				// 已核验入库单原单修正
 				Method:  http.MethodPatch,
-				Path:    "/check",
-				Handler: inboundreceipt.CheckHandler(serverCtx),
+				Path:    "/correct",
+				Handler: inboundreceipt.CorrectHandler(serverCtx),
+			},
+			{
+				// 财务一步带价录单（直达已核验并记应付/冲应收）
+				Method:  http.MethodPost,
+				Path:    "/fast",
+				Handler: inboundreceipt.FastAddHandler(serverCtx),
+			},
+			{
+				// 财务核价入账
+				Method:  http.MethodPost,
+				Path:    "/finance-approve",
+				Handler: inboundreceipt.FinanceApproveHandler(serverCtx),
+			},
+			{
+				// 财务退回待修改
+				Method:  http.MethodPost,
+				Path:    "/finance-reject",
+				Handler: inboundreceipt.FinanceRejectHandler(serverCtx),
+			},
+			{
+				// 批量查询入库参考单价
+				Method:  http.MethodPost,
+				Path:    "/latest-prices",
+				Handler: inboundreceipt.LatestPricesHandler(serverCtx),
 			},
 			{
 				// 入库单锁定/解锁
@@ -557,51 +576,38 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: inboundreceipt.LockHandler(serverCtx),
 			},
 			{
-				// 批次入库
-				Method:  http.MethodPost,
-				Path:    "/receive",
-				Handler: inboundreceipt.ReceiveHandler(serverCtx),
+				// 往来单位历史常供/退货物料
+				Method:  http.MethodGet,
+				Path:    "/partner-materials",
+				Handler: inboundreceipt.PartnerMaterialsHandler(serverCtx),
 			},
 			{
-				// 入库记录
+				// 历史批次入库记录（只读兼容）
 				Method:  http.MethodGet,
 				Path:    "/receive",
 				Handler: inboundreceipt.RecordHandler(serverCtx),
 			},
 			{
-				// 入库单核价与计税修正
+				// 入库单删除预览
+				Method:  http.MethodGet,
+				Path:    "/remove-preview",
+				Handler: inboundreceipt.RemovePreviewHandler(serverCtx),
+			},
+			{
+				// 已核验入库单调价与计税修正
 				Method:  http.MethodPatch,
 				Path:    "/revise",
 				Handler: inboundreceipt.ReviseHandler(serverCtx),
 			},
+			{
+				// 入库对账汇总报表
+				Method:  http.MethodGet,
+				Path:    "/summary",
+				Handler: inboundreceipt.SummaryHandler(serverCtx),
+			},
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/inbound/receipt"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 库存管理
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: inventory.PageHandler(serverCtx),
-			},
-			{
-				// 物料库存(用于确认出库单时，查询物料库存)
-				Method:  http.MethodGet,
-				Path:    "/list",
-				Handler: inventory.ListHandler(serverCtx),
-			},
-			{
-				// 库存记录
-				Method:  http.MethodGet,
-				Path:    "/record",
-				Handler: inventory.RecordHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/inventory"),
 	)
 
 	server.AddRoutes(
@@ -1175,159 +1181,5 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/user"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 仓库分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: warehouse.PaginateHandler(serverCtx),
-			},
-			{
-				// 添加仓库
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: warehouse.AddHandler(serverCtx),
-			},
-			{
-				// 修改仓库
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: warehouse.UpdateHandler(serverCtx),
-			},
-			{
-				// 仓库列表
-				Method:  http.MethodGet,
-				Path:    "/list",
-				Handler: warehouse.ListHandler(serverCtx),
-			},
-			{
-				// 修改仓库状态/删除仓库
-				Method:  http.MethodPatch,
-				Path:    "/status",
-				Handler: warehouse.StatusHandler(serverCtx),
-			},
-			{
-				// 仓库/库区/货架/货位树
-				Method:  http.MethodGet,
-				Path:    "/tree",
-				Handler: warehouse.TreeHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/warehouse"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 货位分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: warehouse_bin.PaginateHandler(serverCtx),
-			},
-			{
-				// 添加货位
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: warehouse_bin.AddHandler(serverCtx),
-			},
-			{
-				// 修改货位
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: warehouse_bin.UpdateHandler(serverCtx),
-			},
-			{
-				// 货位列表
-				Method:  http.MethodGet,
-				Path:    "/list",
-				Handler: warehouse_bin.ListHandler(serverCtx),
-			},
-			{
-				// 修改货位状态/删除货位
-				Method:  http.MethodPatch,
-				Path:    "/status",
-				Handler: warehouse_bin.StatusHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/warehouse_bin"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 货架分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: warehouse_rack.PaginateHandler(serverCtx),
-			},
-			{
-				// 添加货架
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: warehouse_rack.AddHandler(serverCtx),
-			},
-			{
-				// 修改货架
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: warehouse_rack.UpdateHandler(serverCtx),
-			},
-			{
-				// 货架列表
-				Method:  http.MethodGet,
-				Path:    "/list",
-				Handler: warehouse_rack.ListHandler(serverCtx),
-			},
-			{
-				// 修改货架状态/删除货架
-				Method:  http.MethodPatch,
-				Path:    "/status",
-				Handler: warehouse_rack.StatusHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/warehouse_rack"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 库区分页
-				Method:  http.MethodGet,
-				Path:    "/",
-				Handler: warehouse_zone.PaginateHandler(serverCtx),
-			},
-			{
-				// 添加库区
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: warehouse_zone.AddHandler(serverCtx),
-			},
-			{
-				// 修改库区
-				Method:  http.MethodPut,
-				Path:    "/",
-				Handler: warehouse_zone.UpdateHandler(serverCtx),
-			},
-			{
-				// 库区列表
-				Method:  http.MethodGet,
-				Path:    "/list",
-				Handler: warehouse_zone.ListHandler(serverCtx),
-			},
-			{
-				// 修改库区状态/删除库区
-				Method:  http.MethodPatch,
-				Path:    "/status",
-				Handler: warehouse_zone.StatusHandler(serverCtx),
-			},
-		},
-		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
-		rest.WithPrefix("/warehouse_zone"),
 	)
 }

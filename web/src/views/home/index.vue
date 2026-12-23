@@ -357,6 +357,17 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
       <p class="fallback-desc">
         当前账号未开通「极速开单」操作权限，请通过左侧菜单进入您已授权的业务模块。
       </p>
+      <el-button
+        v-if="outboundReceiptPath"
+        type="primary"
+        plain
+        size="large"
+        class="fallback-action"
+        @click="goOutboundReceipt"
+      >
+        <span>前往出库单管理</span>
+        <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+      </el-button>
     </section>
 
     <!-- 极速开单三步向导弹窗 -->
@@ -966,6 +977,11 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
   margin: 0;
   font-size: 14px;
   color: var(--home-muted);
+}
+
+.fallback-action {
+  margin-top: 22px;
+  border-radius: 10px;
 }
 
 .qr-dialog-body {

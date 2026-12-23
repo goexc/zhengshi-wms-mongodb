@@ -75,7 +75,6 @@ func ShowMaterialDetail(owner walk.Form, client *api.Client, imageBaseURL string
 	var rotateRightButton *walk.PushButton
 	var zoomLabel *walk.Label
 	var priceButton *walk.PushButton
-	var inventoryButton *walk.PushButton
 	var closeButton *walk.PushButton
 	var currentBitmap *walk.Bitmap
 	var closed atomic.Bool
@@ -221,11 +220,6 @@ func ShowMaterialDetail(owner walk.Form, client *api.Client, imageBaseURL string
 				Children: []Widget{
 					Label{Text: "Ctrl+滚轮或 Ctrl+加减号按 10% 缩放；Ctrl+0 适应宽度，Ctrl+1 显示 100%，Ctrl+L/R 旋转。", TextColor: secondaryTextColor()},
 					HSpacer{},
-					PushButton{
-						AssignTo: &inventoryButton, Text: "库存位置", MinSize: Size{Width: 88, Height: 30},
-						ToolTipText: "只读查看该物料当前库存位置",
-						OnClicked:   func() { ShowMaterialInventoryPositions(dlg, client, material) },
-					},
 					PushButton{
 						AssignTo: &priceButton, Text: "历史价格", MinSize: Size{Width: 88, Height: 30},
 						ToolTipText: "只读查看该物料的客户历史价格",
@@ -658,7 +652,6 @@ func materialQuantityText(material api.Material) string {
 func showMaterialWithoutDrawing(owner walk.Form, client *api.Client, material api.Material) {
 	var dlg *walk.Dialog
 	var priceButton *walk.PushButton
-	var inventoryButton *walk.PushButton
 	var closeButton *walk.PushButton
 	titlePart := strings.TrimSpace(material.Model)
 	if titlePart == "" {
@@ -703,10 +696,6 @@ func showMaterialWithoutDrawing(owner walk.Form, client *api.Client, material ap
 				Layout: HBox{},
 				Children: []Widget{
 					HSpacer{},
-					PushButton{
-						AssignTo: &inventoryButton, Text: "库存位置", MinSize: Size{Width: 88, Height: 30},
-						OnClicked: func() { ShowMaterialInventoryPositions(dlg, client, material) },
-					},
 					PushButton{
 						AssignTo: &priceButton, Text: "历史价格", MinSize: Size{Width: 88, Height: 30},
 						OnClicked: func() { ShowMaterialPriceHistory(dlg, client, material) },

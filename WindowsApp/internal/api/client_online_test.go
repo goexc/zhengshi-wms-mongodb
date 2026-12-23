@@ -142,9 +142,6 @@ func TestOnlineReadOnlyWindowsContracts(t *testing.T) {
 			t.Fatalf("outbound dashboard status %q: %v", status, err)
 		}
 	}
-	if _, err = client.InventoryHistory(ctx, 1, 5, InventoryFilters{}); err != nil {
-		t.Fatal(err)
-	}
 	if _, err = client.Carriers(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -152,9 +149,6 @@ func TestOnlineReadOnlyWindowsContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = client.Suppliers(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.WarehouseTree(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = client.SupplierDirectory(ctx, 1, 5, PartnerFilters{
@@ -189,18 +183,6 @@ func TestOnlineReadOnlyWindowsContracts(t *testing.T) {
 	if _, err = client.CarrierDirectory(ctx, 1, 5, PartnerFilters{
 		Email: "audit@example.com",
 	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.Warehouses(ctx, 1, 5, WarehouseFilters{Type: "生产仓库"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.WarehouseZones(ctx, 1, 5, WarehouseFilters{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.WarehouseRacks(ctx, 1, 5, WarehouseFilters{Type: "标准货架"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.WarehouseBins(ctx, 1, 5, WarehouseFilters{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(customersPage.List) > 0 {
@@ -258,15 +240,20 @@ func TestOnlineInboundLifecycleMutation(t *testing.T) {
 	if len(materials.List) == 0 {
 		t.Fatal("online material list is empty")
 	}
-	code := "WIN-V07-TEST-" + time.Now().Format("20060102150405.000000000")
-	request := InboundReceiptRequest{
-		Code: code, Type: "生产入库", ReceivingDate: time.Now().AddDate(0, 0, 1).Unix(),
-		Materials: []InboundMaterialRequest{{
-			Index: 1, ID: materials.List[0].ID, Price: 1.25, EstimatedQuantity: 1,
-		}},
-		Remark: "WindowsApp v0.7 线上接口联调测试；测试完成后自动删除",
+	suppliers, err := client.Suppliers(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err = client.CreateInboundReceipt(ctx, request); err != nil {
+	if len(suppliers) == 0 {
+		t.Fatal("online supplier list is empty")
+	}
+	code := "WIN-V21-TEST-" + time.Now().Format("20060102150405.000000000")
+	createdData, err := client.CreateInboundReceipt(ctx, InboundReceiptAddRequest{
+		Code: code, Type: "采购入库", SupplierID: suppliers[0].ID, ReceivingDate: time.Now().Unix(),
+		Materials: []InboundSimpleMaterial{{MaterialID: materials.List[0].ID, Quantity: 1}},
+		Remark:    "WindowsApp 精简入库联调测试；测试完成后自动删除",
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -287,33 +274,38 @@ func TestOnlineInboundLifecycleMutation(t *testing.T) {
 		defer cleanupCancel()
 		_ = client.DeleteInboundReceipt(cleanupCtx, created.ID)
 	})
-	if created.Status != "待审核" || created.Type != "生产入库" {
+	if created.Status != "已入库" || created.FinanceStatus != "pending_review" || createdData.ID == "" {
 		t.Fatalf("created receipt = %#v", created)
 	}
 
-	request.ID = created.ID
-	request.Materials[0].EstimatedQuantity = 2
-	request.Remark = "WindowsApp v0.7 线上接口联调测试；已完成更新，稍后自动删除"
-	if err = client.UpdateInboundReceipt(ctx, request); err != nil {
+	if err = client.UpdateInboundReceipt(ctx, InboundReceiptUpdateRequest{
+		ID: created.ID, RevisionNo: created.RevisionNo, Type: "采购入库", SupplierID: suppliers[0].ID, ReceivingDate: time.Now().Unix(),
+		Materials: []InboundSimpleMaterial{{MaterialID: materials.List[0].ID, Quantity: 2}},
+		Remark:    "WindowsApp 精简入库联调测试；已完成更新，稍后自动删除",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	updated, found, err := client.FindInboundReceipt(ctx, created.ID, code)
 	if err != nil || !found {
 		t.Fatalf("updated receipt: found=%v err=%v", found, err)
 	}
-	if len(updated.Materials) != 1 || updated.Materials[0].EstimatedQuantity != 2 || updated.Remark != request.Remark {
+	if len(updated.Materials) != 1 || updated.Materials[0].ActualQuantity != 2 {
 		t.Fatalf("updated receipt = %#v", updated)
 	}
 
-	if err = client.CheckInboundReceipt(ctx, created.ID, "审核不通过"); err != nil {
+	if err = client.FinanceRejectInbound(ctx, InboundFinanceRejectRequest{ID: created.ID, RevisionNo: updated.RevisionNo, Reason: "联调退回测试"}); err != nil {
 		t.Fatal(err)
 	}
 	rejected, found, err := client.FindInboundReceipt(ctx, created.ID, code)
-	if err != nil || !found || rejected.Status != "审核不通过" {
-		t.Fatalf("rejected receipt: found=%v status=%q err=%v", found, rejected.Status, err)
+	if err != nil || !found || rejected.RejectReason != "联调退回测试" {
+		t.Fatalf("rejected receipt: found=%v reason=%q err=%v", found, rejected.RejectReason, err)
 	}
 
-	if err = client.DeleteInboundReceipt(ctx, created.ID); err != nil {
+	prev, err := client.PreviewDeleteInbound(ctx, created.ID)
+	if err != nil || !prev.Allowed {
+		t.Fatalf("preview delete = %#v err=%v", prev, err)
+	}
+	if err = client.DeleteInboundReceiptWithToken(ctx, created.ID, prev.PreviewToken); err != nil {
 		t.Fatal(err)
 	}
 	deleted = true

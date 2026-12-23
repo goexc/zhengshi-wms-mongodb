@@ -41,8 +41,6 @@ func (ui *mainUI) refreshCurrentPage() {
 		if ui.materialQuoteEditor != nil && ui.materialQuoteEditor.info != nil {
 			ui.materialQuoteEditor.info.SetText("当前报价内容尚未提交；写操作前会重新读取线上状态。")
 		}
-	case "inventory":
-		ui.loadInventory()
 	case "inbound":
 		ui.loadInbound()
 	case "inbound_editor":
@@ -52,10 +50,6 @@ func (ui *mainUI) refreshCurrentPage() {
 	case "partner_editor":
 		if ui.partnerEditor != nil && ui.partnerEditor.info != nil {
 			ui.partnerEditor.info.SetText("当前编辑内容尚未提交；保存时会重新读取线上状态。")
-		}
-	case "warehouse_editor":
-		if ui.warehouseEditor != nil && ui.warehouseEditor.info != nil {
-			ui.warehouseEditor.info.SetText("当前编辑内容尚未提交；保存时会重新读取线上状态。")
 		}
 	case "outbound":
 		ui.loadOutbound()
@@ -73,9 +67,6 @@ func (ui *mainUI) refreshCurrentPage() {
 		ui.loadPartners()
 	case "customer_finance":
 		ui.loadCustomerFinanceTransactions()
-	case "warehouse":
-		ui.loadWarehouseTree()
-		ui.loadWarehouseDirectory()
 	case "admin":
 		ui.refreshAdminPage()
 	case "profile":
@@ -132,10 +123,6 @@ func (ui *mainUI) focusCurrentPageSearch() {
 		if ui.materialQuoteEditor != nil && ui.materialQuoteEditor.quoteMode != nil {
 			ui.materialQuoteEditor.quoteMode.SetFocus()
 		}
-	case "inventory":
-		if ui.inventoryName != nil {
-			ui.inventoryName.SetFocus()
-		}
 	case "inbound":
 		if ui.inboundSearch != nil {
 			ui.inboundSearch.SetFocus()
@@ -147,10 +134,6 @@ func (ui *mainUI) focusCurrentPageSearch() {
 	case "partner_editor":
 		if ui.partnerEditor != nil && ui.partnerEditor.name != nil {
 			ui.partnerEditor.name.SetFocus()
-		}
-	case "warehouse_editor":
-		if ui.warehouseEditor != nil && ui.warehouseEditor.name != nil {
-			ui.warehouseEditor.name.SetFocus()
 		}
 	case "outbound":
 		if ui.outbound != nil && ui.outbound.search != nil {
@@ -175,10 +158,6 @@ func (ui *mainUI) focusCurrentPageSearch() {
 	case "customer_finance":
 		if ui.customerFinance != nil && ui.customerFinance.table != nil {
 			ui.customerFinance.table.SetFocus()
-		}
-	case "warehouse":
-		if ui.warehouse != nil && ui.warehouse.name != nil {
-			ui.warehouse.name.SetFocus()
 		}
 	case "admin":
 		if ui.admin != nil && ui.admin.innerTabs != nil {
@@ -212,8 +191,6 @@ func (ui *mainUI) saveCurrentEditor() {
 		ui.submitFastOutbound()
 	case "partner_editor":
 		ui.submitPartnerEditor()
-	case "warehouse_editor":
-		ui.submitWarehouseEditor()
 	default:
 		if ui.status != nil {
 			ui.status.SetText("当前页面不是可保存的编辑页。")
@@ -237,8 +214,6 @@ func (ui *mainUI) newCurrentRecord() {
 		ui.newPartner()
 	case "customer_finance":
 		ui.addCustomerFinanceTransaction()
-	case "warehouse", "warehouse_editor":
-		ui.newWarehouseEntity()
 	default:
 		if ui.status != nil {
 			ui.status.SetText("当前模块没有可新建的业务单据。")

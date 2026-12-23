@@ -2,8 +2,8 @@ package permissionx
 
 import "net/http"
 
-// Target makes a destructive-operation preview require the same permission as
-// its commit endpoint. Existing roles do not need a second, broader read grant.
+// Target makes a destructive-operation preview or lookup helper reuse the
+// permission of its primary endpoint so existing roles stay minimal.
 func Target(path, method string) (string, string) {
 	if path == "/outbound/remove-preview" && method == http.MethodGet {
 		return "/outbound", http.MethodDelete
@@ -13,6 +13,15 @@ func Target(path, method string) (string, string) {
 	}
 	if path == "/material/price/latest" && method == http.MethodPost {
 		return "/material/price", http.MethodGet
+	}
+	if path == "/inbound/receipt/remove-preview" && method == http.MethodGet {
+		return "/inbound/receipt", http.MethodDelete
+	}
+	if path == "/inbound/receipt/partner-materials" && method == http.MethodGet {
+		return "/material", http.MethodGet
+	}
+	if path == "/inbound/receipt/latest-prices" && method == http.MethodPost {
+		return "/inbound/receipt", http.MethodGet
 	}
 	return path, method
 }

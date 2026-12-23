@@ -1,12 +1,103 @@
+export type TaxMode = 'tax_included' | 'tax_excluded';
+
+export interface InboundSimpleMaterial {
+  material_id: string;
+  quantity: number;
+}
+
+export interface InboundPricedMaterial {
+  material_id: string;
+  quantity: number;
+  price: number;
+  tax_mode?: TaxMode;
+}
+
+export interface InboundReceiptAddRequest {
+  code?: string;
+  type: string;
+  supplier_id?: string;
+  customer_id?: string;
+  receiving_date?: number;
+  materials: InboundSimpleMaterial[];
+  annex?: string[];
+  remark?: string;
+}
+
+export interface InboundReceiptCreateData {
+  id: string;
+  code: string;
+}
+
+export interface InboundReceiptCreateResponse {
+  code: number;
+  msg: string;
+  data: InboundReceiptCreateData;
+}
+
+export interface InboundReceiptUpdateRequest {
+  id: string;
+  revision_no?: number;
+  type: string;
+  supplier_id?: string;
+  customer_id?: string;
+  receiving_date?: number;
+  materials: InboundSimpleMaterial[];
+  annex?: string[];
+  remark?: string;
+}
+
+export interface InboundFastRequest {
+  code?: string;
+  type: string;
+  supplier_id?: string;
+  customer_id?: string;
+  receiving_date: number;
+  tax_mode?: TaxMode;
+  carrier_id?: string;
+  carrier_cost?: number;
+  other_cost?: number;
+  annex?: string[];
+  remark?: string;
+  materials: InboundPricedMaterial[];
+}
+
+export interface InboundFinanceApproveRequest {
+  id: string;
+  revision_no?: number;
+  type?: string;
+  supplier_id?: string;
+  customer_id?: string;
+  tax_mode?: TaxMode;
+  receiving_date?: number;
+  carrier_id?: string;
+  carrier_cost?: number;
+  other_cost?: number;
+  annex?: string[];
+  remark?: string;
+  materials: InboundPricedMaterial[];
+}
+
+export interface InboundFinanceRejectRequest {
+  id: string;
+  revision_no?: number;
+  reason: string;
+}
+
 export interface InboundReceiptsRequest {
   page: number;
   size: number;
-  status: string; //入库单状态
-  type: string; //入库单类型
-  code: string; //入库单号
-  supplier_id: string; //供应商
-  customer_id: string; //客户
-  include_auto_in?: boolean; //是否显示历史AUTO_IN补库单
+  code?: string;
+  status?: string;
+  finance_status?: '' | 'pending_review' | 'approved';
+  pending_finance?: 0 | 1;
+  price_status?: '' | 'has_unpriced' | 'unpriced' | 'partial_priced' | 'fully_priced';
+  type?: string;
+  model?: string;
+  supplier_id?: string;
+  customer_id?: string;
+  start_time?: number;
+  end_time?: number;
+  include_auto_in?: boolean;
 }
 
 export interface InboundReceiptsResponse {
@@ -20,140 +111,88 @@ export interface InboundReceiptPaginate {
   list: InboundReceipt[];
 }
 
+export interface InboundMaterialItem {
+  index: number;
+  id: string;
+  name: string;
+  model: string;
+  specification?: string;
+  unit: string;
+  price: number;
+  tax_mode?: TaxMode;
+  billable_amount?: number;
+  quantity?: number;
+  estimated_quantity: number;
+  actual_quantity: number;
+  status?: string;
+}
+
 export interface InboundReceipt {
-  id: string; //新增入库单没有id
-  code: string; //入库单编号：
-  // 入库单类型
-  //采购入库
-  //外协入库
-  //退货入库
-  type: string; //入库单类型：
-  //入库单状态
-  //待审核：入库单已提交但还未通过审核时，状态为待审核。需要相关审核人员对入库单进行审核。
-  //审核不通过：入库单未通过审核时的状态，通常需要重新修改或撤销入库单。
-  //审核通过：入库单经过审核并获得批准后，状态变为审核通过。准备进入执行阶段。
-  //未发货：
-  //在途：
-  //部分入库：当入库单中的部分物料已入库，但尚有未入库的物料时，状态为部分入库。
-  //作废：当入库单发生错误或不再需要时，可以将其状态设置为作废，表示该入库单无效。
-  //入库完成：当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
-  status: string; //入库单状态:
-  total_amount: number; //总金额:
-  tax_mode?: 'tax_included' | 'tax_excluded';
+  id: string;
+  code: string;
+  status: string;
+  type: string;
+  type_code?: string;
+  supplier_id: string;
+  supplier_name: string;
+  customer_id: string;
+  customer_name: string;
+  carrier_id?: string;
+  carrier_name?: string;
+  carrier_cost?: number;
+  other_cost?: number;
+  receiving_date: number;
+  total_amount: number;
+  tax_mode?: TaxMode;
   taxable_amount?: number;
   unpriced_line_count?: number;
+  price_status?: string;
+  ledger_status?: string;
+  finance_status?: 'pending_review' | 'approved';
+  approved_at?: number;
+  approved_by?: string;
+  reject_reason?: string;
   revision_no?: number;
   lock_flags?: string[];
   locked_at?: number;
   locked_by?: string;
   lock_remark?: string;
-  supplier_id: string,//供应商：适用于采购入库、退货入库等类型
-  customer_id: string,//客户：适用于退货类型
-  receiving_date: number,//入库日期
-  materials: InboundMaterial[],//物料
-  annex: string[], //附件
-  remark: string; //备注：
-  created_at?: number; //
-  updated_at?: number; //
+  has_legacy_records?: boolean;
+  creator_name?: string;
+  created_at?: number;
+  materials: InboundMaterialItem[];
+  annex: string[];
+  remark: string;
 }
 
-export interface InboundMaterial {
-  index: number;//物料顺序
-  id: string;//物料
-  name:string;//物料名称
-  model:string;//物料规格
-  price: number;//单价
-  tax_mode?: 'tax_included' | 'tax_excluded';
-  billable_amount?: number;
-  unit: string;//计量单位
-  estimated_quantity: number;//预计入库数量
-  actual_quantity: number;//实际入库数量
-  status: string; //入库状态
-  position: string[]; //仓储id：仓库id，库区id，货架id，货位id
-  // warehouse_id: string;//仓库
-  // warehouse_zone_id: string;//库区
-  // warehouse_rack_id: string;//货架
-  // warehouse_bin_id: string;//货位
-}
-
-//添加、修改入库单
-export interface InboundReceiptRequest {
-  id: string; //新增入库单没有id
-  code: string; //入库单编号：
-  // 入库单类型
-  //采购入库
-  //外协入库
-  //退货入库
-  type: string; //入库单类型：
-  //入库单状态
-  //待审核：入库单已提交但还未通过审核时，状态为待审核。需要相关审核人员对入库单进行审核。
-  //审核不通过：入库单未通过审核时的状态，通常需要重新修改或撤销入库单。
-  //审核通过：入库单经过审核并获得批准后，状态变为审核通过。准备进入执行阶段。
-  //未发货：
-  //在途：
-  //部分入库：当入库单中的部分物料已入库，但尚有未入库的物料时，状态为部分入库。
-  //作废：当入库单发生错误或不再需要时，可以将其状态设置为作废，表示该入库单无效。
-  //入库完成：当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
-  status: string; //入库单状态:
-  supplier_id: string,//供应商
-  tax_mode?: 'tax_included' | 'tax_excluded';
-  receiving_date: number,//入库日期
-  materials: InboundMaterial[],//物料
-  annex: string[], //附件
-  remark: string; //备注：
-}
-
-//修改入库单状态[包括删除]
-export interface InboundReceiptStatusRequest {
+export interface InboundRemovePreview {
   id: string;
-  status: string; //入库单状态:10.审核中;20.审核不通过;30.活动;40.停用;50.黑名单;60.合同到期;100.删除
-}
-
-//审核入库单
-export interface InboundReceiptCheckRequest {
-  id: string;
-  code: string;//入库单编号
-  status: string; //入库单状态：审核通过，审核不通过
-}
-
-//物料入库
-export interface InboundReceiptMaterialRequest {
-  id: string;
-  total_amount: number; //总金额
-  materials: InboundMaterialStatus[];
-}
-
-//物料状态
-export interface InboundMaterialStatus {
-  id: string;
+  code: string;
+  type: string;
   status: string;
-  actual_quantity: number;
+  finance_status: string;
+  partner_type: 'supplier' | 'customer' | '';
+  partner_name: string;
+  allowed: boolean;
+  block_reason: string;
+  preview_token: string;
+  transaction_count: number;
+  ledger_impact: number;
+  balance_before: number;
+  credit_before: number;
+  balance_after: number;
+  credit_after: number;
+  legacy_receive_count: number;
 }
 
-//添加批次入库
-export interface InboundReceiptReceiveRequest {
-  id: string, //入库单
-  code: string; //批次入库编号
-  receiving_date: number | string, //批次入库日期
-  carrier_id: string, //承运商
-  carrier_cost: number, //运费
-  other_cost: number, //其他费用
-  materials: InboundReceived[], //物料
-  remark: string, //备注
+export interface InboundRemovePreviewResponse {
+  code: number;
+  msg: string;
+  data: InboundRemovePreview;
 }
 
-export interface InboundReceived {
-  id: string, //物料id
-  index: number, //物料顺序
-  price: number, //单价
-  actual_quantity: number, //实际入库数量
-  position: string[], //仓储位置id
-  status: string, //物料状态: 未发货，部分入库,作废,入库完成
-}
-
-//批次入库记录
 export interface InboundReceivedRecordsRequest {
-  inbound_receipt_id: string; //入库单id
+  inbound_receipt_id: string;
 }
 
 export interface InboundReceivedRecordsResponse {
@@ -163,45 +202,152 @@ export interface InboundReceivedRecordsResponse {
 }
 
 export interface InboundReceivedRecord {
-  id: string; //入库记录id
-  inbound_receipt_id: string; //入库单id
-  code: string; //批次入库编号
-  carrier_name: string; //承运商名称
-  carrier_cost: number; //运费
-  other_cost: number; //其他费用
-  total_amount: number; //批次入库物料总金额
-  receiving_date: number; //入库日期
-  materials: InboundReceiveMaterial[]; //批次入库物料清单
-  annex: string[]; //附件
-  remark: string; //备注
-  creator_id: string; //创建人id
-  creator_name: string; //创建人名称
-  created_at: number; //
+  id: string;
+  inbound_receipt_id: string;
+  code: string;
+  carrier_name: string;
+  carrier_cost: number;
+  other_cost: number;
+  total_amount: number;
+  receiving_date: number;
+  materials: InboundReceiveMaterial[];
+  annex: string[];
+  remark: string;
+  creator_id: string;
+  creator_name: string;
+  created_at: number;
 }
 
 export interface InboundReceiveMaterial {
-  id: string; //物料id
-  index: number; //物料顺序
-  price: number; //物料单价
-  name: string; //物料名称：包括型号、材质、规格、表面处理、强度等级等
-  model: string; //型号：用于唯一标识和区分不同种类的钢材。
-  unit: string; //计量单位
-  actual_quantity: number; //实际入库数量
-  status: string; //物料状态:未发货,部分入库,作废,入库完成
-  warehouse_name: string; //仓库名称
-  warehouse_zone_name: string; //库区名称
-  warehouse_rack_name: string; //货架名称
-  warehouse_bin_name: string; //货位名称
-  tax_mode?: 'tax_included' | 'tax_excluded';
+  id: string;
+  index: number;
+  price: number;
+  name: string;
+  model: string;
+  unit: string;
+  actual_quantity: number;
+  status: string;
+  warehouse_name: string;
+  warehouse_zone_name: string;
+  warehouse_rack_name: string;
+  warehouse_bin_name: string;
+  tax_mode?: TaxMode;
   billable_amount?: number;
+}
+
+export interface InboundReviseMaterial {
+  index: number;
+  id: string;
+  price: number;
+  tax_mode?: TaxMode;
 }
 
 export interface InboundReceiptReviseRequest {
   id: string;
   revision_no?: number;
-  tax_mode?: 'tax_included' | 'tax_excluded';
+  tax_mode?: TaxMode;
   reason?: string;
-  materials: { index: number; id: string; price: number; tax_mode?: 'tax_included' | 'tax_excluded' }[];
+  materials: InboundReviseMaterial[];
+}
+
+export interface InboundReceiptCorrectRequest {
+  id: string;
+  revision_no?: number;
+  type?: string;
+  supplier_id?: string;
+  customer_id?: string;
+  receiving_date?: number;
+  tax_mode?: TaxMode;
+  carrier_id?: string;
+  carrier_cost?: number;
+  other_cost?: number;
+  annex?: string[];
+  remark?: string;
+  reason: string;
+  materials: InboundPricedMaterial[];
+}
+
+export interface InboundPartnerMaterialsRequest {
+  type?: string;
+  supplier_id?: string;
+  customer_id?: string;
+  keyword?: string;
+  limit?: number;
+}
+
+export interface InboundPartnerMaterialItem {
+  material_id: string;
+  name: string;
+  model: string;
+  specification: string;
+  unit: string;
+  material: string;
+  surface_treatment: string;
+  strength_grade: string;
+  last_inbound_time: number;
+  inbound_count: number;
+}
+
+export interface InboundPartnerMaterialsResponse {
+  code: number;
+  msg: string;
+  data: InboundPartnerMaterialItem[];
+}
+
+export interface InboundLatestPricesRequest {
+  type: string;
+  supplier_id?: string;
+  customer_id?: string;
+  material_ids: string[];
+}
+
+export interface InboundLatestPriceItem {
+  material_id: string;
+  price: number;
+  tax_mode: TaxMode;
+  source: string;
+  last_date: number;
+  avg_quantity: number;
+  count: number;
+}
+
+export interface InboundLatestPricesResponse {
+  code: number;
+  msg: string;
+  data: InboundLatestPriceItem[];
+}
+
+export interface InboundSummaryRequest {
+  side?: 'supplier' | 'customer';
+  supplier_id?: string;
+  customer_id?: string;
+  type?: string;
+  start_date: number;
+  end_date: number;
+}
+
+export interface InboundSummaryRecord {
+  code: string;
+  type: string;
+  partner_name: string;
+  receiving_date: number;
+  material_id: string;
+  index: number;
+  name: string;
+  model: string;
+  specification: string;
+  unit: string;
+  quantity: number;
+  price: number;
+  tax_mode: TaxMode;
+  billable_amount: number;
+  remark: string;
+}
+
+export interface InboundSummaryResponse {
+  code: number;
+  msg: string;
+  data: InboundSummaryRecord[];
 }
 
 export interface DocumentLockRequest {

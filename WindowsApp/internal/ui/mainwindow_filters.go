@@ -16,41 +16,34 @@ type selectOption struct {
 }
 
 type masterDataLoadState struct {
-	categoryReady    bool
-	categoryFailed   bool
-	categoryLoading  bool
-	warehouseReady   bool
-	warehouseFailed  bool
-	warehouseLoading bool
-	supplierReady    bool
-	supplierFailed   bool
-	supplierLoading  bool
-	customerReady    bool
-	customerFailed   bool
-	customerLoading  bool
+	categoryReady   bool
+	categoryFailed  bool
+	categoryLoading bool
+	supplierReady   bool
+	supplierFailed  bool
+	supplierLoading bool
+	customerReady   bool
+	customerFailed  bool
+	customerLoading bool
 }
 
 func (ui *mainUI) loadFilterOptions() {
 	loadCategories := ui.materialCategory != nil && (!ui.categoryReady || ui.categoryFailed) && !ui.categoryLoading
-	loadWarehouses := ui.inventoryWarehouse != nil && (!ui.warehouseReady || ui.warehouseFailed) && !ui.warehouseLoading
 	loadSuppliers := ui.inboundSupplier != nil && (!ui.supplierReady || ui.supplierFailed) && !ui.supplierLoading
 	loadCustomers := ui.inboundCustomer != nil && (!ui.customerReady || ui.customerFailed) && !ui.customerLoading
-	if !loadCategories && !loadWarehouses && !loadSuppliers && !loadCustomers {
+	if !loadCategories && !loadSuppliers && !loadCustomers {
 		return
 	}
 	ui.categoryLoading = ui.categoryLoading || loadCategories
-	ui.warehouseLoading = ui.warehouseLoading || loadWarehouses
 	ui.supplierLoading = ui.supplierLoading || loadSuppliers
 	ui.customerLoading = ui.customerLoading || loadCustomers
 	guardedGo(func() {
 		var (
 			categories  []api.MaterialCategory
-			warehouses  []api.WarehouseNode
 			suppliers   []api.Supplier
 			customers   []api.Customer
 			errorLabels []string
 			categoryOK  = !loadCategories
-			warehouseOK = !loadWarehouses
 			supplierOK  = !loadSuppliers
 			customerOK  = !loadCustomers
 		)
@@ -61,14 +54,6 @@ func (ui *mainUI) loadFilterOptions() {
 			categoryOK = err == nil
 			if err != nil {
 				errorLabels = append(errorLabels, "物料分类")
-			}
-		}
-		if loadWarehouses {
-			var err error
-			warehouses, err = ui.session.Client.WarehouseTree(context.Background())
-			warehouseOK = err == nil
-			if err != nil {
-				errorLabels = append(errorLabels, "仓库位置")
 			}
 		}
 		if loadSuppliers {
@@ -97,15 +82,6 @@ func (ui *mainUI) loadFilterOptions() {
 					ui.materialCategoryOptions = flattenCategoryOptions(categories, "")
 				}
 				ui.applyMaterialCategoryOptions()
-			}
-			if loadWarehouses {
-				ui.warehouseLoading = false
-				ui.warehouseReady = true
-				ui.warehouseFailed = !warehouseOK
-				if warehouseOK {
-					ui.inventoryWarehouseNodes = warehouses
-				}
-				ui.applyWarehouseOptions()
 			}
 			if loadSuppliers {
 				ui.supplierLoading = false
@@ -170,15 +146,6 @@ func optionLabels(allLabel string, options []selectOption) []string {
 	return labels
 }
 
-func nodeLabels(allLabel string, nodes []api.WarehouseNode) []string {
-	labels := make([]string, 1, len(nodes)+1)
-	labels[0] = allLabel
-	for _, node := range nodes {
-		labels = append(labels, node.Name)
-	}
-	return labels
-}
-
 func selectedOptionID(combo *walk.ComboBox, options []selectOption) string {
 	if combo == nil {
 		return ""
@@ -188,28 +155,6 @@ func selectedOptionID(combo *walk.ComboBox, options []selectOption) string {
 		return ""
 	}
 	return options[index].ID
-}
-
-func selectedNodeID(combo *walk.ComboBox, nodes []api.WarehouseNode) string {
-	if combo == nil {
-		return ""
-	}
-	index := combo.CurrentIndex() - 1
-	if index < 0 || index >= len(nodes) {
-		return ""
-	}
-	return nodes[index].ID
-}
-
-func selectedNodeChildren(combo *walk.ComboBox, nodes []api.WarehouseNode) []api.WarehouseNode {
-	if combo == nil {
-		return nil
-	}
-	index := combo.CurrentIndex() - 1
-	if index < 0 || index >= len(nodes) {
-		return nil
-	}
-	return nodes[index].Children
 }
 
 func selectedPageSize(combo *walk.ComboBox) int {

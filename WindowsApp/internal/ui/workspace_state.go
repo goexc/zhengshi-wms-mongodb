@@ -24,8 +24,6 @@ func (ui *mainUI) initialPageSizeIndex(module string, maximum int) int {
 		switch module {
 		case "material":
 			value = ui.cfg.Workspace.MaterialPageSize
-		case "inventory":
-			value = ui.cfg.Workspace.InventoryPageSize
 		case "inbound":
 			value = ui.cfg.Workspace.InboundPageSize
 		case "outbound":
@@ -49,10 +47,6 @@ func (ui *mainUI) initialWorkspaceFilterIndex(module string, maximum int) int {
 	}
 	value := 0
 	switch module {
-	case "inventory_mode":
-		value = ui.cfg.Workspace.InventoryModeIndex
-	case "inventory_type":
-		value = ui.cfg.Workspace.InventoryTypeIndex
 	case "inbound_status":
 		value = ui.cfg.Workspace.InboundStatusIndex
 	case "inbound_type":
@@ -144,11 +138,8 @@ func (ui *mainUI) saveWorkspaceState() {
 		OpenPages:          openPages,
 		CurrentPage:        current,
 		MaterialPageSize:   selectedPageSize(ui.materialSize),
-		InventoryPageSize:  selectedPageSize(ui.inventorySize),
 		InboundPageSize:    selectedPageSize(ui.inboundSize),
 		OutboundPageSize:   20,
-		InventoryModeIndex: workspaceComboIndex(ui.inventoryMode),
-		InventoryTypeIndex: workspaceComboIndex(ui.inventoryType),
 		InboundStatusIndex: workspaceComboIndex(ui.inboundStatus),
 		InboundTypeIndex:   workspaceComboIndex(ui.inboundType),
 		SideMenuCollapsed:  ui.sideMenuCollapsed,

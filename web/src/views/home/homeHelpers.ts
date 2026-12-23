@@ -1,5 +1,8 @@
 import type { Menu } from "@/api/acl/menu/types.ts";
-import type { OutboundOrder } from "@/api/outbound/types.ts";
+import type {
+  OutboundOrder,
+  OutboundOrderMaterial,
+} from "@/api/outbound/types.ts";
 import { beijingStartOfDayUnix } from "@/utils/time.ts";
 
 const BEIJING_OFFSET_MS = 8 * 3600 * 1000;
@@ -22,6 +25,7 @@ export interface DispatchOrderSnapshot {
   departure_time: number;
   remark: string;
   item_count: number;
+  materials?: OutboundOrderMaterial[];
 }
 
 export interface DispatchSuccessInput {
@@ -36,10 +40,11 @@ export interface BeijingGreetingInfo {
   weekdayLabel: string;
 }
 
+// 与出库单 RBAC 矩阵对齐：仅具备极速开单或兼容旧建单按钮权限的角色可发起开单，
+// 避免仅持有只读 outbound:order:list 的财务/查看角色误入后遇到 403。
 const DISPATCH_REQUIRED_PERMS = [
   "outbound:order:dispatch",
   "outbound:order:add",
-  "outbound:order:list",
 ] as const;
 
 export function hasDispatchPermission(perms: Iterable<string>): boolean {
@@ -101,9 +106,10 @@ export function findOutboundReceiptPath(menus: Menu[]): string {
     const path = (current.path || "").trim();
     const comp = normalizeComponent(current.component);
     if (
-      comp === "/outbound/receipt/index" ||
       comp === "/outbound/receipt/index2" ||
-      path === "/outbound/receipt"
+      comp === "/outbound/receipt/index" ||
+      path === "/outbound/receipt" ||
+      path === "/outbound/receipt2"
     ) {
       if (path) return path;
     }
@@ -129,7 +135,7 @@ export function buildFallbackDispatchedOrder(
     departure_time: departureTime,
     receipt_time: 0,
     created_at: Math.floor(Date.now() / 1000),
-    materials: [],
+    materials: snap?.materials ? [...snap.materials] : [],
     annex: [],
     remark: snap?.remark || "",
   };

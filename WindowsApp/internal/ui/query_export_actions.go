@@ -19,84 +19,6 @@ func (ui *mainUI) confirmLargeQueryExport(total int64) bool {
 	return walk.MsgBox(ui.window, "确认大批量导出", message, walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) == walk.DlgCmdYes
 }
 
-func (ui *mainUI) exportInventoryQuery() {
-	if ui.inventoryExport == nil || !ui.confirmLargeQueryExport(ui.inventoryTotal) {
-		return
-	}
-	history := ui.inventoryMode.CurrentIndex() == 1
-	mode := "当前库存"
-	if history {
-		mode = "库存批次历史"
-	}
-	target, accepted, err := chooseQueryExportTarget(ui.window, "导出"+mode, fmt.Sprintf("%s-%s.xlsx", mode, time.Now().Format("20060102-150405")))
-	if err != nil {
-		walk.MsgBox(ui.window, "无法选择导出位置", err.Error(), walk.MsgBoxIconError)
-		return
-	}
-	if !accepted {
-		return
-	}
-	filters := api.InventoryFilters{
-		MaterialName: ui.inventoryName.Text(), MaterialModel: ui.inventoryModel.Text(),
-		WarehouseID:     selectedNodeID(ui.inventoryWarehouse, ui.inventoryWarehouseNodes),
-		WarehouseZoneID: selectedNodeID(ui.inventoryZone, ui.inventoryZoneNodes),
-		WarehouseRackID: selectedNodeID(ui.inventoryRack, ui.inventoryRackNodes),
-		WarehouseBinID:  selectedNodeID(ui.inventoryBin, ui.inventoryBinNodes),
-	}
-	if ui.inventoryType.CurrentIndex() > 0 {
-		filters.Type = ui.inventoryType.Text()
-	}
-	description := strings.Join([]string{
-		"视图=" + mode, "入库类型=" + ui.inventoryType.Text(), "物料名称=" + displayMaterialValue(ui.inventoryName.Text()),
-		"物料型号=" + displayMaterialValue(ui.inventoryModel.Text()), "仓库=" + ui.inventoryWarehouse.Text(),
-		"库区=" + ui.inventoryZone.Text(), "货架=" + ui.inventoryRack.Text(), "货位=" + ui.inventoryBin.Text(),
-	}, "；")
-	if ui.inventoryExportCancel != nil {
-		ui.inventoryExportCancel()
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	ui.inventoryExportCancel = cancel
-	ui.inventoryExportGeneration++
-	generation := ui.inventoryExportGeneration
-	pageGeneration := ui.inventoryGeneration
-	ui.inventoryExportBusy = true
-	ui.inventoryExport.SetEnabled(false)
-	ui.inventoryExportStop.SetEnabled(true)
-	ui.inventoryInfo.SetText("正在分批读取线上库存并生成 Excel……")
-	finishTask := ui.startBackgroundTask("库存查询导出", func() {
-		if generation == ui.inventoryExportGeneration {
-			ui.cancelInventoryExport()
-		}
-	})
-	guardedGo(func() {
-		defer finishTask()
-		items, _, requestErr := fetchAllInventoryWithProgress(ctx, ui.session.Client, history, filters, func(done int, total int64) {
-			ui.reportInventoryExportProgress(generation, pageGeneration, done, total, mode)
-		})
-		if requestErr == nil {
-			requestErr = writeQueryExportXLSXAtomic(ctx, target, mode+"查询结果", description, "现有库存查询接口", inventoryExportColumns(), inventoryExportRows(items), time.Now())
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		ui.window.Synchronize(func() {
-			if ui.inventoryTab == nil || ui.inventoryExport == nil || generation != ui.inventoryExportGeneration || pageGeneration != ui.inventoryGeneration {
-				return
-			}
-			ui.inventoryExportBusy = false
-			ui.inventoryExportCancel = nil
-			ui.inventoryExport.SetEnabled(true)
-			ui.inventoryExportStop.SetEnabled(false)
-			if requestErr != nil {
-				ui.inventoryInfo.SetText("导出失败：" + requestErr.Error())
-				walk.MsgBox(ui.window, "导出失败", requestErr.Error(), walk.MsgBoxIconError)
-				return
-			}
-			ui.inventoryInfo.SetText(fmt.Sprintf("已导出 %d 条%s记录。", len(items), mode))
-		})
-	})
-}
-
 func (ui *mainUI) exportInboundQuery() {
 	if ui.inboundExport == nil || !ui.confirmLargeQueryExport(ui.inboundTotal) {
 		return
@@ -109,17 +31,9 @@ func (ui *mainUI) exportInboundQuery() {
 	if !accepted {
 		return
 	}
-	filters := api.InboundFilters{Code: ui.inboundSearch.Text()}
-	if ui.inboundStatus.CurrentIndex() > 0 {
-		filters.Status = ui.inboundStatus.Text()
-	}
-	if ui.inboundType.CurrentIndex() > 0 {
-		filters.Type = ui.inboundType.Text()
-	}
-	filters.SupplierID = selectedOptionID(ui.inboundSupplier, ui.inboundSupplierOptions)
-	filters.CustomerID = selectedOptionID(ui.inboundCustomer, ui.inboundCustomerOptions)
+	filters := ui.currentInboundFilters()
 	description := strings.Join([]string{
-		"单号=" + displayMaterialValue(ui.inboundSearch.Text()), "状态=" + ui.inboundStatus.Text(), "类型=" + ui.inboundType.Text(),
+		"单号=" + displayMaterialValue(ui.inboundSearch.Text()), "队列=" + ui.inboundStatus.Text(), "类型=" + ui.inboundType.Text(),
 		"供应商=" + ui.inboundSupplier.Text(), "客户=" + ui.inboundCustomer.Text(),
 	}, "；")
 	if ui.inboundExportCancel != nil {
@@ -139,13 +53,14 @@ func (ui *mainUI) exportInboundQuery() {
 			ui.cancelInboundExport()
 		}
 	})
+	showPrice := canViewInboundPrice(ui.session.Perms.Buttons)
 	guardedGo(func() {
 		defer finishTask()
 		items, _, requestErr := fetchAllInboundWithProgress(ctx, ui.session.Client, filters, func(done int, total int64) {
 			ui.reportInboundExportProgress(generation, pageGeneration, done, total)
 		})
 		if requestErr == nil {
-			requestErr = writeQueryExportXLSXAtomic(ctx, target, "入库查询结果", description, "现有入库单查询接口", inboundExportColumns(), inboundExportRows(items), time.Now())
+			requestErr = writeQueryExportXLSXAtomic(ctx, target, "入库查询结果", description, "现有入库单查询接口", inboundExportColumns(), inboundExportRowsWithPrice(items, showPrice), time.Now())
 		}
 		if ctx.Err() != nil {
 			return
@@ -275,15 +190,6 @@ func exportProgressText(done int, total int64, noun string) string {
 	return fmt.Sprintf("正在读取线上%s：%d/%d（%d%%）……", noun, done, total, percent)
 }
 
-func (ui *mainUI) reportInventoryExportProgress(generation, pageGeneration, done int, total int64, mode string) {
-	ui.window.Synchronize(func() {
-		if ui.inventoryTab == nil || ui.inventoryInfo == nil || generation != ui.inventoryExportGeneration || pageGeneration != ui.inventoryGeneration {
-			return
-		}
-		ui.inventoryInfo.SetText(exportProgressText(done, total, mode))
-	})
-}
-
 func (ui *mainUI) reportInboundExportProgress(generation, pageGeneration, done int, total int64) {
 	ui.window.Synchronize(func() {
 		if ui.inboundTab == nil || ui.inboundInfo == nil || generation != ui.inboundExportGeneration || pageGeneration != ui.inboundGeneration {
@@ -300,27 +206,6 @@ func (ui *mainUI) reportOutboundExportProgress(state *outboundUI, generation, pa
 		}
 		state.info.SetText(exportProgressText(done, total, "出库单"))
 	})
-}
-
-func (ui *mainUI) cancelInventoryExport() {
-	if !ui.inventoryExportBusy {
-		return
-	}
-	if ui.inventoryExportCancel != nil {
-		ui.inventoryExportCancel()
-	}
-	ui.inventoryExportGeneration++
-	ui.inventoryExportCancel = nil
-	ui.inventoryExportBusy = false
-	if ui.inventoryExport != nil {
-		ui.inventoryExport.SetEnabled(true)
-	}
-	if ui.inventoryExportStop != nil {
-		ui.inventoryExportStop.SetEnabled(false)
-	}
-	if ui.inventoryInfo != nil {
-		ui.inventoryInfo.SetText("库存导出已取消；目标文件不会被半成品覆盖，临时文件正在清理。")
-	}
 }
 
 func (ui *mainUI) cancelInboundExport() {

@@ -16,7 +16,7 @@ func TestDocumentMenusRequireExactFinancePermissions(t *testing.T) {
 			perms.Buttons = append(perms.Buttons, api.Button{Perms: p})
 		}
 		found := map[string]bool{}
-		for _, s := range availableTopLevelMenuSpecs(perms, false, false, false) {
+		for _, s := range availableTopLevelMenuSpecs(perms, false, false) {
 			found[s.Key] = true
 		}
 		if found["customer_acceptance"] != tc.acceptance || found["customer_invoice"] != tc.invoice {

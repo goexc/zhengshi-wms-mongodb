@@ -65,55 +65,46 @@ func TestWorkspaceTabMappings(t *testing.T) {
 	globalLookup := new(walk.TabPage)
 	operations := new(walk.TabPage)
 	documents := new(walk.TabPage)
-	inventory := new(walk.TabPage)
 	inbound := new(walk.TabPage)
 	inboundEditor := new(walk.TabPage)
 	outbound := new(walk.TabPage)
 	outboundReport := new(walk.TabPage)
 	partner := new(walk.TabPage)
 	partnerEditor := new(walk.TabPage)
-	warehouse := new(walk.TabPage)
-	warehouseEditor := new(walk.TabPage)
 	profile := new(walk.TabPage)
 	system := new(walk.TabPage)
 	ui := &mainUI{
 		mainUITabs: mainUITabs{
-			dashboardTab:       dashboard,
-			globalLookupTab:    globalLookup,
-			operationTab:       operations,
-			documentTab:        documents,
-			materialTab:        material,
-			inventoryTab:       inventory,
-			inboundTab:         inbound,
-			inboundEditorTab:   inboundEditor,
-			outboundTab:        outbound,
-			outboundReportTab:  outboundReport,
-			partnerTab:         partner,
-			partnerEditorTab:   partnerEditor,
-			warehouseTab:       warehouse,
-			warehouseEditorTab: warehouseEditor,
-			profileTab:         profile,
-			systemTab:          system,
+			dashboardTab:      dashboard,
+			globalLookupTab:   globalLookup,
+			operationTab:      operations,
+			documentTab:       documents,
+			materialTab:       material,
+			inboundTab:        inbound,
+			inboundEditorTab:  inboundEditor,
+			outboundTab:       outbound,
+			outboundReportTab: outboundReport,
+			partnerTab:        partner,
+			partnerEditorTab:  partnerEditor,
+			profileTab:        profile,
+			systemTab:         system,
 		},
 	}
 
 	for key, page := range map[string]*walk.TabPage{
-		"dashboard":        dashboard,
-		"global_lookup":    globalLookup,
-		"operations":       operations,
-		"documents":        documents,
-		"material":         material,
-		"inventory":        inventory,
-		"inbound":          inbound,
-		"inbound_editor":   inboundEditor,
-		"outbound":         outbound,
-		"outbound_report":  outboundReport,
-		"partner":          partner,
-		"partner_editor":   partnerEditor,
-		"warehouse":        warehouse,
-		"warehouse_editor": warehouseEditor,
-		"profile":          profile,
-		"system":           system,
+		"dashboard":       dashboard,
+		"global_lookup":   globalLookup,
+		"operations":      operations,
+		"documents":       documents,
+		"material":        material,
+		"inbound":         inbound,
+		"inbound_editor":  inboundEditor,
+		"outbound":        outbound,
+		"outbound_report": outboundReport,
+		"partner":         partner,
+		"partner_editor":  partnerEditor,
+		"profile":         profile,
+		"system":          system,
 	} {
 		if got := ui.tabForKey(key); got != page {
 			t.Fatalf("tabForKey(%q) = %p, want %p", key, got, page)
@@ -122,7 +113,7 @@ func TestWorkspaceTabMappings(t *testing.T) {
 			t.Fatalf("keyForTab(%q) = %q", key, got)
 		}
 	}
-	if got := stringIndex([]string{"material", "inventory"}, "inventory"); got != 1 {
+	if got := stringIndex([]string{"material", "inbound"}, "inbound"); got != 1 {
 		t.Fatalf("stringIndex = %d", got)
 	}
 }
@@ -133,10 +124,10 @@ func TestDashboardCardsRequireExactListPermissions(t *testing.T) {
 		Buttons: []api.Button{{Perms: "inbound:receipt:list"}, {Perms: "outbound:order:list"}},
 	}
 	cards := dashboardCardSpecs(perms)
-	if len(cards) != 5 {
+	if len(cards) != 4 {
 		t.Fatalf("cards = %#v", cards)
 	}
-	if cards[0].Module != "inbound" || cards[0].Status != "待审核" || cards[3].Status != "已出库" || cards[4].Status != "待核价" {
+	if cards[0].Module != "inbound" || cards[0].Status != "待财务核价" || cards[1].Status != "已核验入账" || cards[2].Status != "已出库" || cards[3].Status != "待核价" {
 		t.Fatalf("cards = %#v", cards)
 	}
 	if got := dashboardCardSpecs(api.Perms{Menus: perms.Menus}); len(got) != 0 {
@@ -149,21 +140,13 @@ func TestAvailableReadOnlyKindsRequireExactMenuAndListButton(t *testing.T) {
 		Menus: []api.Menu{
 			{Path: "/business_partner/supplier"},
 			{Path: "/business_partner/customer"},
-			{Path: "/warehouse/index"},
-			{Path: "/warehouse/bin"},
 		},
 		Buttons: []api.Button{
 			{Perms: "business_partner:supplier:list"},
-			{Perms: "warehouse:warehouse:list"},
-			{Perms: "warehouse:bin:list"},
 		},
 	}
 	partners := availablePartnerKinds(perms)
 	if len(partners) != 1 || partners[0].Key != "supplier" {
 		t.Fatalf("partner kinds = %#v", partners)
-	}
-	warehouses := availableWarehouseKinds(perms)
-	if len(warehouses) != 2 || warehouses[0].Key != "warehouse" || warehouses[1].Key != "bin" {
-		t.Fatalf("warehouse kinds = %#v", warehouses)
 	}
 }

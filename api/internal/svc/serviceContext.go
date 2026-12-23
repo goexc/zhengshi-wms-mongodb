@@ -40,10 +40,6 @@ type ServiceContext struct {
 	CarrierModel                     *mongo.Collection
 	SupplierModel                    *mongo.Collection
 	CustomerModel                    *mongo.Collection
-	WarehouseModel                   *mongo.Collection //仓库
-	WarehouseZoneModel               *mongo.Collection //库区
-	WarehouseRackModel               *mongo.Collection //货架
-	WarehouseBinModel                *mongo.Collection //货位
 	MaterialCategoryModel            *mongo.Collection //物料分类表
 	MaterialModel                    *mongo.Collection //物料表
 	MaterialPriceModel               *mongo.Collection //物料价格表
@@ -94,10 +90,6 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 		SupplierModel:                    db.Collection("supplier"),
 		CustomerModel:                    db.Collection("customer"),
 		CarrierModel:                     db.Collection("carrier"),
-		WarehouseModel:                   db.Collection("warehouse"),                      //仓库
-		WarehouseZoneModel:               db.Collection("warehouse_zone"),                 //库区
-		WarehouseRackModel:               db.Collection("warehouse_rack"),                 //货架
-		WarehouseBinModel:                db.Collection("warehouse_bin"),                  //货位
 		MaterialCategoryModel:            db.Collection("material_category"),              //物料分类表
 		MaterialModel:                    db.Collection("material"),                       //物料表
 		MaterialPriceModel:               db.Collection("material_price"),                 //物料价格表
@@ -422,6 +414,12 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 	}
 	if err = EnsurePartnerAndPlanCatalog(ctx); err != nil {
 		panic(fmt.Sprintf("[Error]初始化计划管理与伙伴财务目录:%s", err.Error()))
+	}
+	if err = EnsureOutboundCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化出库管理与首页权限目录:%s", err.Error()))
+	}
+	if err = EnsureInboundCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化入库管理权限目录:%s", err.Error()))
 	}
 	if err = EnsureCoreOperationalIndexes(context.Background(), ctx); err != nil {
 		panic(fmt.Sprintf("[Error]创建核心业务性能索引:%s", err.Error()))

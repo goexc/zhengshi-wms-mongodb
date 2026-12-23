@@ -13,10 +13,14 @@ const (
 
 	PartnerTxTypeOpeningAP        = "opening_ap"
 	PartnerTxTypePurchaseAP       = "purchase_ap"
+	PartnerTxTypeAPAdjustment     = "ap_adjustment"
 	PartnerTxTypeFreightAP        = "freight_ap"
 	PartnerTxTypePayment          = "payment"
 	PartnerTxTypeReturnDebit      = "return_debit"
 	PartnerTxTypeManualAdjustment = "manual_adjustment"
+
+	PartnerSourceTypeManual         = "manual"
+	PartnerSourceTypeInboundReceipt = "inbound_receipt"
 
 	PartnerDirectionPayableIncrease = "payable_increase"
 	PartnerDirectionPayableDecrease = "payable_decrease"
@@ -47,7 +51,7 @@ func ResolvePartnerTransactionDirection(txType, requestedDirection string) (dire
 		return PartnerDirectionPayableIncrease, true
 	case PartnerTxTypePayment, PartnerTxTypeReturnDebit:
 		return PartnerDirectionPayableDecrease, true
-	case PartnerTxTypeManualAdjustment:
+	case PartnerTxTypeManualAdjustment, PartnerTxTypeAPAdjustment:
 		switch strings.TrimSpace(requestedDirection) {
 		case PartnerDirectionPayableIncrease, PartnerDirectionPayableDecrease:
 			return strings.TrimSpace(requestedDirection), true
@@ -65,6 +69,8 @@ func PartnerTransactionLabel(txType string) string {
 		return "期初应付"
 	case PartnerTxTypePurchaseAP:
 		return "采购应付"
+	case PartnerTxTypeAPAdjustment:
+		return "应付调差"
 	case PartnerTxTypeFreightAP:
 		return "运费应付"
 	case PartnerTxTypePayment:

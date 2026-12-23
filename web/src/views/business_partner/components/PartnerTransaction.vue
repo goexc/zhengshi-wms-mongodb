@@ -73,6 +73,7 @@ const txOptions = computed<TxOption[]>(() => {
 const txTypeLabels: Record<string, string> = {
   opening_ap: "期初应付",
   purchase_ap: "采购应付",
+  ap_adjustment: "应付调差",
   freight_ap: "运费应付",
   payment: "付款结算",
   return_debit: "退货/扣款冲减",
@@ -254,7 +255,7 @@ const splitAnnex = (value: string): string[] =>
 
 const txTagType = (row: PartnerTransaction) => {
   if (row.direction === "payable_decrease") return "success";
-  if (row.transaction_type === "manual_adjustment") return "warning";
+  if (row.transaction_type === "manual_adjustment" || row.transaction_type === "ap_adjustment") return "warning";
   return "danger";
 };
 
@@ -397,6 +398,15 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <el-alert
+      v-if="props.partnerKind === 'supplier'"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 12px"
+      title="采购/外协入库单经财务核价通过后会自动生成「采购应付」流水并增加应付余额；实际付款后请点击上方「-结款」手工登记「付款结算」。"
+    />
+
     <el-table
       v-loading="loading"
       :data="list"
@@ -433,9 +443,16 @@ onBeforeUnmount(() => {
           </el-text>
         </template>
       </el-table-column>
-      <el-table-column label="关联单号" width="150" show-overflow-tooltip>
+      <el-table-column label="关联单号" width="180" show-overflow-tooltip>
         <template #default="{row}">
-          {{ row.source_code || '—' }}
+          <span>{{ row.source_code || '—' }}</span>
+          <el-tag
+            v-if="row.source_type === 'inbound_receipt'"
+            size="small"
+            type="primary"
+            effect="plain"
+            style="margin-left: 6px"
+          >入库核价</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="90" align="center">

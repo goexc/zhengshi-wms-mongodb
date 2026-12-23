@@ -133,46 +133,49 @@ func writeQueryExportXLSX(target, title, filters, source string, columns []query
 	return writeExcelizeWorkbookFile(workbook, target)
 }
 
-func inventoryExportColumns() []queryExportColumn {
-	return []queryExportColumn{
-		{"类型", 14}, {"入库单", 20}, {"入库批次", 20}, {"仓库", 16}, {"库区", 16}, {"货架", 14}, {"货位", 14},
-		{"物料", 24}, {"型号", 18}, {"单位", 10}, {"库存", 12}, {"可用", 12}, {"锁定", 12}, {"冻结", 12},
-	}
-}
-
-func inventoryExportRows(items []api.Inventory) [][]any {
-	rows := make([][]any, 0, len(items))
-	for _, item := range items {
-		rows = append(rows, []any{
-			item.Type, item.ReceiptCode, item.ReceiveCode, item.WarehouseName, item.WarehouseZoneName, item.WarehouseRackName, item.WarehouseBinName,
-			item.Name, item.Model, item.Unit, item.Quantity, item.AvailableQuantity, item.LockedQuantity, item.FrozenQuantity,
-		})
-	}
-	return rows
-}
-
 func inboundExportColumns() []queryExportColumn {
 	return []queryExportColumn{
-		{"入库单号", 22}, {"类型", 14}, {"状态", 14}, {"供应商", 20}, {"客户", 20}, {"计划日期", 14},
-		{"物料种类", 12}, {"计划数量", 12}, {"已收数量", 12}, {"金额", 14}, {"附件数", 10}, {"备注", 28},
+		{"入库单号", 22}, {"类型", 14}, {"状态", 14}, {"供应商", 20}, {"客户", 20}, {"入库日期", 14},
+		{"物料种类", 12}, {"实收数量", 12}, {"财务状态", 14}, {"金额", 14}, {"附件数", 10}, {"备注", 28},
 	}
 }
 
 func inboundExportRows(items []api.InboundReceipt) [][]any {
+	return inboundExportRowsWithPrice(items, true)
+}
+
+func inboundExportRowsWithPrice(items []api.InboundReceipt, showPrice bool) [][]any {
 	rows := make([][]any, 0, len(items))
 	for _, item := range items {
-		estimated, actual := 0.0, 0.0
+		actual := 0.0
 		for _, material := range item.Materials {
-			estimated += material.EstimatedQuantity
-			actual += material.ActualQuantity
+			q := material.Quantity
+			if q <= 0 {
+				q = material.ActualQuantity
+			}
+			if q <= 0 {
+				q = material.EstimatedQuantity
+			}
+			actual += q
 		}
 		planDate := ""
 		if item.ReceivingDate > 0 {
 			planDate = time.Unix(item.ReceivingDate, 0).Format("2006-01-02")
 		}
+		finLabel := "已核验"
+		if item.FinanceStatus == "pending_review" {
+			finLabel = "待核价"
+			if strings.TrimSpace(item.RejectReason) != "" {
+				finLabel = "退回待改"
+			}
+		}
+		var amount any = ""
+		if showPrice && item.FinanceStatus != "pending_review" {
+			amount = item.TotalAmount
+		}
 		rows = append(rows, []any{
 			item.Code, item.Type, item.Status, item.SupplierName, item.CustomerName, planDate,
-			len(item.Materials), estimated, actual, item.TotalAmount, len(item.Annex), item.Remark,
+			len(item.Materials), actual, finLabel, amount, len(item.Annex), item.Remark,
 		})
 	}
 	return rows
@@ -202,39 +205,6 @@ func outboundExportRowsWithPrice(items []api.OutboundOrder, showPrice bool) [][]
 		})
 	}
 	return rows
-}
-
-func fetchAllInventory(ctx context.Context, client *api.Client, history bool, filters api.InventoryFilters) ([]api.Inventory, int64, error) {
-	return fetchAllInventoryWithProgress(ctx, client, history, filters, nil)
-}
-
-func fetchAllInventoryWithProgress(ctx context.Context, client *api.Client, history bool, filters api.InventoryFilters, progress func(int, int64)) ([]api.Inventory, int64, error) {
-	items := make([]api.Inventory, 0)
-	for page := 1; ; page++ {
-		if err := ctx.Err(); err != nil {
-			return nil, 0, err
-		}
-		var result api.InventoryPage
-		var err error
-		if history {
-			result, err = client.InventoryHistory(ctx, page, 50, filters)
-		} else {
-			result, err = client.Inventory(ctx, page, 50, filters)
-		}
-		if err != nil {
-			return nil, 0, err
-		}
-		if result.Total > queryExportLimit {
-			return nil, result.Total, fmt.Errorf("当前筛选共 %d 条，超过单次导出上限 %d 条，请缩小筛选范围", result.Total, queryExportLimit)
-		}
-		items = append(items, result.List...)
-		if progress != nil {
-			progress(len(items), result.Total)
-		}
-		if len(result.List) == 0 || int64(len(items)) >= result.Total {
-			return items, result.Total, nil
-		}
-	}
 }
 
 func fetchAllInbound(ctx context.Context, client *api.Client, filters api.InboundFilters) ([]api.InboundReceipt, int64, error) {

@@ -700,7 +700,7 @@ type ImageUrl struct {
 }
 
 type ImagesRequest struct {
-	Scope string `form:"scope,optional" validate:"omitempty,oneof=acceptance acceptance_redemption invoice supplier_invoice outbound_receipt" comment:"附件业务分类"`
+	Scope string `form:"scope,optional" validate:"omitempty,oneof=acceptance acceptance_redemption invoice supplier_invoice outbound_receipt inbound_receipt" comment:"附件业务分类"`
 	Page  int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size  int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
 	Name  string `form:"name,optional" validate:"omitempty,lte=20" comment:"图片名称"`
@@ -712,127 +712,246 @@ type ImagesResponse struct {
 	Data ImagePaginate `json:"data"`
 }
 
-type InboundMaterial struct {
-	Index             int      `json:"index" validate:"required,gte=0" comment:"物料顺序"`                                        //物料顺序
-	Id                string   `json:"id,optional" validate:"required,mongodb" comment:"物料"`                                  //物料id
-	Price             float64  `json:"price,optional" validate:"number,gte=0" comment:"单价"`                                   //单价
-	TaxMode           string   `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
-	EstimatedQuantity float64  `json:"estimated_quantity,optional" validate:"required,number,gt=0" comment:"预计入库数量"`          //预计入库数量
-	Position          []string `json:"position,optional" validate:"omitempty,dive,mongodb" comment:"仓储位置id"`                  //仓储位置id
+type InboundFastRequest struct {
+	Code          string                  `json:"code,optional" validate:"omitempty,lte=64" comment:"入库单号"`
+	Type          string                  `json:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库单类型"`
+	SupplierId    string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
+	CustomerId    string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
+	ReceivingDate int64                   `json:"receiving_date,optional" validate:"required,gt=0" comment:"入库日期"`
+	TaxMode       string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+	CarrierId     string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
+	CarrierCost   float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
+	OtherCost     float64                 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`
+	Annex         []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"附件"`
+	Remark        string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+	Materials     []InboundPricedMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"入库物料明细"`
+}
+
+type InboundFinanceApproveRequest struct {
+	Id            string                  `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	RevisionNo    int64                   `json:"revision_no,optional" validate:"omitempty,gte=0" comment:"修订号"`
+	Type          string                  `json:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	SupplierId    string                  `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId    string                  `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	TaxMode       string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+	ReceivingDate int64                   `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+	CarrierId     string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
+	CarrierCost   float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
+	OtherCost     float64                 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`
+	Annex         []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"补充附件"`
+	Remark        string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+	Materials     []InboundPricedMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"审核后物料与价格明细"`
+}
+
+type InboundFinanceRejectRequest struct {
+	Id         string `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	RevisionNo int64  `json:"revision_no,optional" validate:"omitempty,gte=0" comment:"修订号"`
+	Reason     string `json:"reason,optional" validate:"required,lte=200" comment:"退回原因"`
+}
+
+type InboundLatestPriceItem struct {
+	MaterialId  string  `json:"material_id"`
+	Price       float64 `json:"price"`
+	TaxMode     string  `json:"tax_mode"`
+	Source      string  `json:"source"`
+	LastDate    int64   `json:"last_date"`
+	AvgQuantity float64 `json:"avg_quantity"`
+	Count       int64   `json:"count"`
+}
+
+type InboundLatestPricesRequest struct {
+	Type        string   `json:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	SupplierId  string   `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId  string   `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	MaterialIds []string `json:"material_ids,optional" validate:"required,gt=0,dive,mongodb" comment:"物料ID列表"`
+}
+
+type InboundLatestPricesResponse struct {
+	Code int                      `json:"code"`
+	Msg  string                   `json:"msg"`
+	Data []InboundLatestPriceItem `json:"data"`
 }
 
 type InboundMaterialItem struct {
-	Index             int     `json:"index"`                       //物料顺序
-	Id                string  `json:"id,optional"`                 //物料id
-	Name              string  `json:"name,optional"`               //物料名称
-	Model             string  `json:"model,optional"`              //物料型号
-	Unit              string  `json:"unit,optional"`               //物料单位
-	Price             float64 `json:"price,optional"`              //单价
-	TaxMode           string  `json:"tax_mode,optional"`           //计税方式
-	BillableAmount    float64 `json:"billable_amount,optional"`    //计入开票池金额
-	EstimatedQuantity float64 `json:"estimated_quantity,optional"` //预计入库数量
-	ActualQuantity    float64 `json:"actual_quantity,optional"`    //实际入库数量
-	Status            string  `json:"status,optional"`             //入库单状态
-	CreatorName       string  `json:"creator_name,optional"`       //创建人
-	EditorName        string  `json:"editor_name,optional"`        //修改人
-	CreatedAt         int64   `json:"created_at,optional"`         //
-	UpdatedAt         int64   `json:"updated_at,optional"`         //
+	Index             int     `json:"index"`
+	Id                string  `json:"id,optional"`
+	Name              string  `json:"name,optional"`
+	Model             string  `json:"model,optional"`
+	Specification     string  `json:"specification,optional"`
+	Unit              string  `json:"unit,optional"`
+	Price             float64 `json:"price,optional"`
+	TaxMode           string  `json:"tax_mode,optional"`
+	BillableAmount    float64 `json:"billable_amount,optional"`
+	Quantity          float64 `json:"quantity,optional"`
+	EstimatedQuantity float64 `json:"estimated_quantity,optional"`
+	ActualQuantity    float64 `json:"actual_quantity,optional"`
+	Status            string  `json:"status,optional"`
+	CreatorName       string  `json:"creator_name,optional"`
+	EditorName        string  `json:"editor_name,optional"`
+	CreatedAt         int64   `json:"created_at,optional"`
+	UpdatedAt         int64   `json:"updated_at,optional"`
+}
+
+type InboundPartnerMaterialItem struct {
+	MaterialId       string `json:"material_id"`
+	Name             string `json:"name"`
+	Model            string `json:"model"`
+	Specification    string `json:"specification"`
+	Unit             string `json:"unit"`
+	Material         string `json:"material"`
+	SurfaceTreatment string `json:"surface_treatment"`
+	StrengthGrade    string `json:"strength_grade"`
+	LastInboundTime  int64  `json:"last_inbound_time"`
+	InboundCount     int64  `json:"inbound_count"`
+}
+
+type InboundPartnerMaterialsRequest struct {
+	Type       string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	Keyword    string `form:"keyword,optional" validate:"omitempty,lte=100" comment:"关键字"`
+	Limit      int64  `form:"limit,optional" validate:"omitempty,gte=1,lte=200" comment:"条数"`
+}
+
+type InboundPartnerMaterialsResponse struct {
+	Code int                          `json:"code"`
+	Msg  string                       `json:"msg"`
+	Data []InboundPartnerMaterialItem `json:"data"`
+}
+
+type InboundPricedMaterial struct {
+	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`
+	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0" comment:"实收数量"`
+	Price      float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`
+	TaxMode    string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
 }
 
 type InboundReceipt struct {
 	Id                string                `json:"id"`
-	Code              string                `json:"code,optional"`                //入库单号
-	Status            string                `json:"status"`                       //入库单状态
-	Type              string                `json:"type"`                         //入库单类型
-	SupplierId        string                `json:"supplier_id"`                  //供应商
-	SupplierName      string                `json:"supplier_name"`                //供应商名称
-	CustomerId        string                `json:"customer_id"`                  //客户
-	CustomerName      string                `json:"customer_name"`                //客户名称
-	ReceivingDate     int64                 `json:"receiving_date"`               //入库日期
-	TotalAmount       float64               `json:"total_amount"`                 //总金额
-	TaxMode           string                `json:"tax_mode,optional"`            //表头默认计税方式
-	TaxableAmount     float64               `json:"taxable_amount,optional"`      //计入开票池金额
-	UnpricedLineCount int                   `json:"unpriced_line_count,optional"` //未定价行数
-	RevisionNo        int64                 `json:"revision_no,optional"`         //修订号
-	LockFlags         []string              `json:"lock_flags,optional"`          //锁定标记
-	LockedAt          int64                 `json:"locked_at,optional"`           //锁定时间
-	LockedBy          string                `json:"locked_by,optional"`           //锁定人
-	LockRemark        string                `json:"lock_remark,optional"`         //锁定备注
-	Materials         []InboundMaterialItem `json:"materials"`                    //物料
-	Annex             []string              `json:"annex,optional"`               //附件
+	Code              string                `json:"code,optional"`
+	Status            string                `json:"status"`
+	Type              string                `json:"type"`
+	TypeCode          string                `json:"type_code,optional"`
+	SupplierId        string                `json:"supplier_id"`
+	SupplierName      string                `json:"supplier_name"`
+	CustomerId        string                `json:"customer_id"`
+	CustomerName      string                `json:"customer_name"`
+	CarrierId         string                `json:"carrier_id,optional"`
+	CarrierName       string                `json:"carrier_name,optional"`
+	CarrierCost       float64               `json:"carrier_cost,optional"`
+	OtherCost         float64               `json:"other_cost,optional"`
+	ReceivingDate     int64                 `json:"receiving_date"`
+	TotalAmount       float64               `json:"total_amount"`
+	TaxMode           string                `json:"tax_mode,optional"`
+	TaxableAmount     float64               `json:"taxable_amount,optional"`
+	UnpricedLineCount int                   `json:"unpriced_line_count,optional"`
+	PriceStatus       string                `json:"price_status,optional"`
+	LedgerStatus      string                `json:"ledger_status,optional"`
+	FinanceStatus     string                `json:"finance_status,optional"`
+	ApprovedAt        int64                 `json:"approved_at,optional"`
+	ApprovedBy        string                `json:"approved_by,optional"`
+	RejectReason      string                `json:"reject_reason,optional"`
+	RevisionNo        int64                 `json:"revision_no,optional"`
+	LockFlags         []string              `json:"lock_flags,optional"`
+	LockedAt          int64                 `json:"locked_at,optional"`
+	LockedBy          string                `json:"locked_by,optional"`
+	LockRemark        string                `json:"lock_remark,optional"`
+	HasLegacyRecords  bool                  `json:"has_legacy_records,optional"`
+	CreatorName       string                `json:"creator_name,optional"`
+	CreatedAt         int64                 `json:"created_at,optional"`
+	Materials         []InboundMaterialItem `json:"materials"`
+	Annex             []string              `json:"annex,optional"`
 	Remark            string                `json:"remark,optional"`
 }
 
 type InboundReceiptAddRequest struct {
-	Id            string            `json:"id,optional" validate:"omitempty,mongodb" comment:"入库单"`
-	Code          string            `json:"code,optional" validate:"required" comment:"入库单号"`                                      //入库单号
-	Type          string            `json:"type,optional" validate:"required,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"`           //入库单类型
-	SupplierId    string            `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"` //供应商
-	CustomerId    string            `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`  //供应商
-	TotalAmount   float64           `json:"total_amount,optional" validate:"omitempty,gte=0" comment:"总金额"`                        //总金额
-	TaxMode       string            `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
-	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`                     //入库日期
-	Materials     []InboundMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`                         //物料
-	Annex         []string          `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`                            //附件
-	Remark        string            `json:"remark,optional" validate:"omitempty" comment:"备注"`                                     //备注
+	Code          string                  `json:"code,optional" validate:"omitempty,lte=64" comment:"入库单号"`
+	Type          string                  `json:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库单类型"`
+	SupplierId    string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
+	CustomerId    string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
+	ReceivingDate int64                   `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+	Materials     []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
+	Annex         []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
+	Remark        string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
 }
 
-type InboundReceiptCheckRequest struct {
-	Id     string `json:"id,optional" validate:"required,mongodb" comment:"入库单"`                //入库单id
-	Status string `json:"status,optional" validate:"required,oneof=审核不通过 审核通过" comment:"入库单状态"` //入库单状态
+type InboundReceiptCorrectRequest struct {
+	Id            string                  `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	RevisionNo    int64                   `json:"revision_no,optional" validate:"omitempty,gte=0" comment:"修订号"`
+	Type          string                  `json:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	SupplierId    string                  `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId    string                  `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	ReceivingDate int64                   `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+	TaxMode       string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+	CarrierId     string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
+	CarrierCost   float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
+	OtherCost     float64                 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`
+	Annex         []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"附件"`
+	Remark        string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+	Reason        string                  `json:"reason,optional" validate:"required,lte=200" comment:"修正原因"`
+	Materials     []InboundPricedMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"修正后物料明细"`
+}
+
+type InboundReceiptCreateData struct {
+	Id   string `json:"id"`
+	Code string `json:"code"`
+}
+
+type InboundReceiptCreateResponse struct {
+	Code int                      `json:"code"`
+	Msg  string                   `json:"msg"`
+	Data InboundReceiptCreateData `json:"data"`
 }
 
 type InboundReceiptIdRequest struct {
-	Id string `form:"id,optional" validate:"required,mongodb" comment:"入库单"` //入库单id
+	Id string `form:"id,optional" validate:"required,mongodb" comment:"入库单"`
 }
 
 type InboundReceiptPaginate struct {
 	Total int64            `json:"total"`
-	List  []InboundReceipt `json:"list"` //入库单列表
+	List  []InboundReceipt `json:"list"`
 }
 
-type InboundReceiptReceiveRequest struct {
-	Id            string            `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
-	Code          string            `json:"code,optional" validate:"required" comment:"批次入库编号"`                  //批次入库编号
-	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"批次入库日期"` //批次入库日期
-	CarrierId     string            `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`      //承运商id
-	CarrierCost   float64           `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`       //运费
-	OtherCost     float64           `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`       //其他费用
-	Materials     []InboundReceived `json:"materials,optional" validate:"omitempty,gt=0,dive" comment:"物料"`      //批次入库物料
-	Remark        string            `json:"remark,optional" validate:"omitempty,lte=128" comment:"备注"`           //备注
+type InboundReceiptRemoveRequest struct {
+	Id           string `form:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	PreviewToken string `form:"preview_token,optional" validate:"omitempty,len=64" comment:"删除预览令牌"`
 }
 
 type InboundReceiptReviseRequest struct {
 	Id         string                  `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
-	RevisionNo int64                   `json:"revision_no,optional" validate:"gte=0" comment:"修订号"`
+	RevisionNo int64                   `json:"revision_no,optional" validate:"omitempty,gte=0" comment:"修订号"`
 	TaxMode    string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
 	Reason     string                  `json:"reason,optional" validate:"omitempty,lte=200" comment:"修正原因"`
 	Materials  []InboundReviseMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料价格及计税"`
 }
 
 type InboundReceiptUpdateRequest struct {
-	Id            string            `json:"id,optional" validate:"omitempty,mongodb" comment:"入库单"`
-	Code          string            `json:"code,optional" validate:"required" comment:"入库单号"`                                      //入库单号
-	Type          string            `json:"type,optional" validate:"required,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"`           //入库单类型
-	SupplierId    string            `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"` //供应商
-	CustomerId    string            `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`  //供应商
-	TotalAmount   float64           `json:"total_amount,optional" validate:"omitempty,gte=0" comment:"总金额"`                        //总金额
-	TaxMode       string            `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
-	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"预计入库日期"`                   //预计入库日期
-	Materials     []InboundMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`                         //物料
-	Annex         []string          `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`                            //附件
-	Remark        string            `json:"remark,optional" validate:"omitempty" comment:"备注"`                                     //备注
+	Id            string                  `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	RevisionNo    int64                   `json:"revision_no,optional" validate:"omitempty,gte=0" comment:"修订号"`
+	Type          string                  `json:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库单类型"`
+	SupplierId    string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
+	CustomerId    string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
+	ReceivingDate int64                   `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+	Materials     []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
+	Annex         []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
+	Remark        string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
 }
 
 type InboundReceiptsRequest struct {
-	Page          int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size          int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	Code          string `form:"code,optional" validate:"omitempty" comment:"入库单号"`                                             //入库单号
-	Status        string `form:"status,optional" validate:"omitempty,oneof=待审核 审核不通过 审核通过 未发货 在途 部分入库 作废 入库完成" comment:"入库单状态"` //入库单状态
-	Type          string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"`                  //入库单类型
-	SupplierId    string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`                               //供应商
-	CustomerId    string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`                                //客户
-	IncludeAutoIn bool   `form:"include_auto_in,optional"`                                                                      //是否显示历史AUTO_IN自动补库单
+	Page           int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size           int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	Code           string `form:"code,optional" validate:"omitempty" comment:"入库单号"`
+	Status         string `form:"status,optional" validate:"omitempty,oneof=已入库 待审核 审核不通过 审核通过 未发货 在途 部分入库 作废 入库完成" comment:"入库单状态"`
+	FinanceStatus  string `form:"finance_status,optional" validate:"omitempty,oneof=pending_review approved" comment:"财务核验状态"`
+	PendingFinance int    `form:"pending_finance,optional" validate:"omitempty,oneof=0 1" comment:"仅查待财务核价单据"`
+	PriceStatus    string `form:"price_status,optional" validate:"omitempty,oneof=has_unpriced unpriced partial_priced fully_priced" comment:"定价状态"`
+	Type           string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库 生产入库" comment:"入库单类型"`
+	Model          string `form:"model,optional" validate:"omitempty" comment:"物料型号"`
+	SupplierId     string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId     string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	StartTime      int64  `form:"start_time,optional" validate:"omitempty,gte=0" comment:"入库起始时间"`
+	EndTime        int64  `form:"end_time,optional" validate:"omitempty,gte=0" comment:"入库截止时间"`
+	IncludeAutoIn  bool   `form:"include_auto_in,optional"`
 }
 
 type InboundReceiptsResponse struct {
@@ -842,45 +961,36 @@ type InboundReceiptsResponse struct {
 }
 
 type InboundReceiveMaterial struct {
-	Id                string  `json:"id"`                       //物料id
-	Index             int     `json:"index"`                    //物料顺序
-	Price             float64 `json:"price"`                    //物料单价
-	Name              string  `json:"name"`                     //物料名称：包括型号、材质、规格、表面处理、强度等级等
-	Model             string  `json:"model"`                    //型号：用于唯一标识和区分不同种类的钢材。
-	Unit              string  `json:"unit"`                     //计量单位
-	ActualQuantity    float64 `json:"actual_quantity"`          //实际入库数量
-	Status            string  `json:"status"`                   //物料状态
-	WarehouseName     string  `json:"warehouse_name"`           //仓库名称
-	WarehouseZoneName string  `json:"warehouse_zone_name"`      //库区名称
-	WarehouseRackName string  `json:"warehouse_rack_name"`      //货架名称
-	WarehouseBinName  string  `json:"warehouse_bin_name"`       //货位名称
-	TaxMode           string  `json:"tax_mode,optional"`        //计税方式
-	BillableAmount    float64 `json:"billable_amount,optional"` //计入开票池金额
-}
-
-type InboundReceived struct {
-	Index          int      `json:"index,optional" validate:"required,gte=0" comment:"物料顺序"`                      //物料顺序
-	Id             string   `json:"id,optional" validate:"required,mongodb" comment:"物料"`                         //物料id
-	Price          float64  `json:"price,optional" validate:"number,gte=0" comment:"单价"`                          //单价
-	ActualQuantity float64  `json:"actual_quantity,optional" validate:"number,gte=0" comment:"实际入库数量"`            //实际入库数量
-	Position       []string `json:"position,optional" validate:"omitempty,dive,mongodb" comment:"仓储位置id"`         //仓储位置id
-	Status         string   `json:"status,optional" validate:"required,oneof=未发货 在途 部分入库 作废 入库完成" comment:"物料状态"` //物料状态
+	Id                string  `json:"id"`
+	Index             int     `json:"index"`
+	Price             float64 `json:"price"`
+	Name              string  `json:"name"`
+	Model             string  `json:"model"`
+	Unit              string  `json:"unit"`
+	ActualQuantity    float64 `json:"actual_quantity"`
+	Status            string  `json:"status"`
+	WarehouseName     string  `json:"warehouse_name"`
+	WarehouseZoneName string  `json:"warehouse_zone_name"`
+	WarehouseRackName string  `json:"warehouse_rack_name"`
+	WarehouseBinName  string  `json:"warehouse_bin_name"`
+	TaxMode           string  `json:"tax_mode,optional"`
+	BillableAmount    float64 `json:"billable_amount,optional"`
 }
 
 type InboundReceivedRecord struct {
-	Id               string                   `json:"id"`                 //入库记录id
-	InboundReceiptId string                   `json:"inbound_receipt_id"` //入库单id
-	Code             string                   `json:"code"`               //批次入库编号
-	CarrierName      string                   `json:"carrier_name"`       //承运商名称
-	CarrierCost      float64                  `json:"carrier_cost"`       //运费
-	OtherCost        float64                  `json:"other_cost"`         //其他费用
-	TotalAmount      float64                  `json:"total_amount"`       //批次入库物料总金额
-	ReceivingDate    int64                    `json:"receiving_date"`     //入库日期
-	Materials        []InboundReceiveMaterial `json:"materials"`          //批次入库物料清单
-	Annex            []string                 `json:"annex"`              //附件
-	Remark           string                   `json:"remark"`             //备注
-	CreatorId        string                   `json:"creator_id"`         //创建人id
-	CreatorName      string                   `json:"creator_name"`       //创建人名称
+	Id               string                   `json:"id"`
+	InboundReceiptId string                   `json:"inbound_receipt_id"`
+	Code             string                   `json:"code"`
+	CarrierName      string                   `json:"carrier_name"`
+	CarrierCost      float64                  `json:"carrier_cost"`
+	OtherCost        float64                  `json:"other_cost"`
+	TotalAmount      float64                  `json:"total_amount"`
+	ReceivingDate    int64                    `json:"receiving_date"`
+	Materials        []InboundReceiveMaterial `json:"materials"`
+	Annex            []string                 `json:"annex"`
+	Remark           string                   `json:"remark"`
+	CreatorId        string                   `json:"creator_id"`
+	CreatorName      string                   `json:"creator_name"`
 	CreatedAt        int64                    `json:"created_at"`
 }
 
@@ -894,6 +1004,32 @@ type InboundReceivedRecordsResponse struct {
 	Data []InboundReceivedRecord `json:"data"`
 }
 
+type InboundRemovePreview struct {
+	Id                 string  `json:"id"`
+	Code               string  `json:"code"`
+	Type               string  `json:"type"`
+	Status             string  `json:"status"`
+	FinanceStatus      string  `json:"finance_status"`
+	PartnerType        string  `json:"partner_type"`
+	PartnerName        string  `json:"partner_name"`
+	Allowed            bool    `json:"allowed"`
+	BlockReason        string  `json:"block_reason"`
+	PreviewToken       string  `json:"preview_token"`
+	TransactionCount   int64   `json:"transaction_count"`
+	LedgerImpact       float64 `json:"ledger_impact"`
+	BalanceBefore      float64 `json:"balance_before"`
+	CreditBefore       float64 `json:"credit_before"`
+	BalanceAfter       float64 `json:"balance_after"`
+	CreditAfter        float64 `json:"credit_after"`
+	LegacyReceiveCount int64   `json:"legacy_receive_count"`
+}
+
+type InboundRemovePreviewResponse struct {
+	Code int                  `json:"code"`
+	Msg  string               `json:"msg"`
+	Data InboundRemovePreview `json:"data"`
+}
+
 type InboundReviseMaterial struct {
 	Index   int     `json:"index,optional" validate:"gte=0" comment:"物料序号"`
 	Id      string  `json:"id,optional" validate:"required,mongodb" comment:"物料"`
@@ -901,66 +1037,42 @@ type InboundReviseMaterial struct {
 	TaxMode string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
 }
 
-type InventoryItem struct {
-	Id                string  `json:"id"`
-	Type              string  `json:"type"`
-	EntryTime         int64   `json:"entry_time"`          //入库时间
-	WarehouseId       string  `json:"warehouse_id"`        //仓库id
-	WarehouseName     string  `json:"warehouse_name"`      //仓库名称
-	WarehouseZoneId   string  `json:"warehouse_zone_id"`   //库区id
-	WarehouseZoneName string  `json:"warehouse_zone_name"` //库区名称
-	WarehouseRackId   string  `json:"warehouse_rack_id"`   //货架id
-	WarehouseRackName string  `json:"warehouse_rack_name"` //货架名称
-	WarehouseBinId    string  `json:"warehouse_bin_id"`    //货位id
-	WarehouseBinName  string  `json:"warehouse_bin_name"`  //货位名称
-	ReceiptCode       string  `json:"receipt_code"`        //入库单编号
-	ReceiveCode       string  `json:"receive_code"`        //批次入库编号
-	MaterialId        string  `json:"material_id"`         //物料id
-	Name              string  `json:"name"`                //物料名称：包括型号、材质、规格、表面处理、强度等级等
-	Price             float64 `json:"price"`               //物料单价
-	Model             string  `json:"model"`               //型号：用于唯一标识和区分不同种类的钢材。
-	Unit              string  `json:"unit"`                //计量单位
-	Quantity          float64 `json:"quantity"`            //库存数量
-	AvailableQuantity float64 `json:"available_quantity"`  //可用库存数量
-	LockedQuantity    float64 `json:"locked_quantity"`     //锁定库存数量
-	FrozenQuantity    float64 `json:"frozen_quantity"`     //冻结库存数量
-	CreatorId         string  `json:"creator_id"`          //创建人id
-	CreatorName       string  `json:"creator_name"`        //创建人名称
-	CreatedAt         int64   `json:"created_at"`
+type InboundSimpleMaterial struct {
+	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`
+	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0" comment:"实收数量"`
 }
 
-type InventoryListRequest struct {
-	MaterialId string `form:"material_id,optional" validate:"required,mongodb" comment:"物料id"`
+type InboundSummaryRecord struct {
+	Code           string  `json:"code"`
+	Type           string  `json:"type"`
+	PartnerName    string  `json:"partner_name"`
+	ReceivingDate  int64   `json:"receiving_date"`
+	MaterialId     string  `json:"material_id"`
+	Index          int     `json:"index"`
+	Name           string  `json:"name"`
+	Model          string  `json:"model"`
+	Specification  string  `json:"specification"`
+	Unit           string  `json:"unit"`
+	Quantity       float64 `json:"quantity"`
+	Price          float64 `json:"price"`
+	TaxMode        string  `json:"tax_mode"`
+	BillableAmount float64 `json:"billable_amount"`
+	Remark         string  `json:"remark"`
 }
 
-type InventoryListResponse struct {
-	Code int             `json:"code"`
-	Msg  string          `json:"msg"`
-	Data []InventoryItem `json:"data"` //入库单列表
+type InboundSummaryRequest struct {
+	Side       string `form:"side,optional" validate:"omitempty,oneof=supplier customer" comment:"对账方向"`
+	SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+	Type       string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	StartDate  int64  `form:"start_date,optional" validate:"required,number,gt=0" comment:"起始日期"`
+	EndDate    int64  `form:"end_date,optional" validate:"required,number,gt=0" comment:"截止日期"`
 }
 
-type InventoryPaginate struct {
-	Total    int64           `json:"total"`    //入库记录数
-	Quantity float64         `json:"quantity"` //库存总数量
-	List     []InventoryItem `json:"list"`     //入库单列表
-}
-
-type InventorysRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	Type            string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"` //入库单类型
-	MaterialName    string `form:"material_name,optional" validate:"omitempty" comment:"物料名称"`
-	MaterialModel   string `form:"material_model,optional" validate:"omitempty" comment:"物料型号"`
-	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`      //仓库Id
-	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"` //库区Id
-	WarehouseRackId string `form:"warehouse_rack_id,optional" validate:"omitempty,mongodb" comment:"货架"` //货架Id
-	WarehouseBinId  string `form:"warehouse_bin_id,optional" validate:"omitempty,mongodb" comment:"货位"`  //货架Id
-}
-
-type InventorysResponse struct {
-	Code int               `json:"code"`
-	Msg  string            `json:"msg"`
-	Data InventoryPaginate `json:"data"`
+type InboundSummaryResponse struct {
+	Code int                    `json:"code"`
+	Msg  string                 `json:"msg"`
+	Data []InboundSummaryRecord `json:"data"`
 }
 
 type InvoiceOpeningItem struct {
@@ -2218,318 +2330,4 @@ type UsersResponse struct {
 	Code int          `json:"code"`
 	Msg  string       `json:"msg"`
 	Data UserPaginate `json:"data"`
-}
-
-type Warehouse struct {
-	Id           string  `json:"id,optional"`
-	Type         string  `json:"type,optional"`          //仓库类型
-	Name         string  `json:"name,optional"`          //仓库名称
-	Code         string  `json:"code,optional"`          //仓库编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Address      string  `json:"address,optional"`       //仓库地址
-	Capacity     float64 `json:"capacity,optional"`      // 仓库容量
-	CapacityUnit string  `json:"capacity_unit,optional"` // 仓库容量单位：面积、体积或其他度量单位
-	Status       string  `json:"status,optional"`        //仓库状态
-	Manager      string  `json:"manager,optional"`       //负责人
-	Contact      string  `json:"contact,optional"`       //联系方式
-	Image        string  `json:"image,optional"`         //图片
-	Remark       string  `json:"remark,optional"`        //备注
-	CreateBy     string  `json:"create_by,optional"`     //创建人
-	CreatedAt    int64   `json:"created_at"`             //
-	UpdatedAt    int64   `json:"updated_at"`             //
-}
-
-type WarehouseBin struct {
-	Id                string  `json:"id"`
-	WarehouseId       string  `json:"warehouse_id,optional"`   //仓库Id
-	WarehouseName     string  `json:"warehouse_name,optional"` //仓库名称
-	WarehouseZoneId   string  `json:"warehouse_zone_id"`       //库区Id
-	WarehouseZoneName string  `json:"warehouse_zone_name"`     //库区名称
-	WarehouseRackId   string  `json:"warehouse_rack_id"`       //货架Id
-	WarehouseRackName string  `json:"warehouse_rack_name"`     //货架名称
-	Name              string  `json:"name"`                    //货位名称
-	Code              string  `json:"code"`                    //货位编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image             string  `json:"image"`                   // 货架图片
-	Capacity          float64 `json:"capacity"`                // 货位容量
-	CapacityUnit      string  `json:"capacity_unit"`           // 货位容量单位：面积、体积或其他度量单位
-	Status            string  `json:"status"`                  //货位状态:激活 禁用 盘点中 关闭
-	Manager           string  `json:"manager,optional"`        //负责人
-	Contact           string  `json:"contact,optional"`        //联系方式
-	Remark            string  `json:"remark"`                  //备注
-	CreateBy          string  `json:"create_by,optional"`      //创建人
-	CreatedAt         int64   `json:"created_at"`              //
-	UpdatedAt         int64   `json:"updated_at"`              //
-}
-
-type WarehouseBinListRequest struct {
-	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`        //仓库Id
-	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`   //库区Id
-	WarehouseRackId string `form:"warehouse_rack_id,optional" validate:"required,mongodb" comment:"货架"`    //货架Id
-	Name            string `form:"name,optional" validate:"omitempty" comment:"货位名称"`                      //货位名称
-	Code            string `form:"code,optional" validate:"omitempty" comment:"货位编号"`                      //货位编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status          string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"货位状态"` //货位状态：不允许查询已删除的数据库
-}
-
-type WarehouseBinListResponse struct {
-	Code int                  `json:"code"`
-	Msg  string               `json:"msg"`
-	Data WarehouseBinPaginate `json:"data"`
-}
-
-type WarehouseBinPaginate struct {
-	Total int64          `json:"total"`
-	List  []WarehouseBin `json:"list"` //用户列表
-}
-
-type WarehouseBinRequest struct {
-	Id              string  `json:"id,optional" validate:"omitempty,mongodb" comment:"货位"`
-	WarehouseRackId string  `json:"warehouse_rack_id,optional" validate:"required,mongodb" comment:"货架"` //货架Id
-	Name            string  `json:"name,optional" validate:"required" comment:"货位名称"`                    //货位名称
-	Code            string  `json:"code,optional" validate:"required" comment:"货位编号"`                    //货位编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image           string  `json:"image,optional" validate:"omitempty" comment:"货架图片"`                  // 货架图片
-	Capacity        float64 `json:"capacity,optional" validate:"omitempty,gte=0" comment:"货位容量"`         // 货位容量
-	CapacityUnit    string  `json:"capacity_unit,optional" validate:"omitempty" comment:"货位容量单位"`        // 货位容量单位：面积、体积或其他度量单位
-	Manager         string  `json:"manager,optional"`                                                    //负责人
-	Contact         string  `json:"contact,optional"`                                                    //联系方式
-	Remark          string  `json:"remark,optional" validate:"omitempty" comment:"备注"`                   //备注
-}
-
-type WarehouseBinStatusRequest struct {
-	Id     string `json:"id" validate:"required,mongodb" comment:"货位"`
-	Status string `json:"status" validate:"required,oneof=激活 禁用 盘点中 关闭 删除" comment:"货位状态"` //货位状态
-}
-
-type WarehouseBinsRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`        //仓库Id
-	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`   //库区Id
-	WarehouseRackId string `form:"warehouse_rack_id,optional" validate:"omitempty,mongodb" comment:"货架"`   //货架Id
-	Name            string `form:"name,optional" validate:"omitempty" comment:"货位名称"`                      //货位名称
-	Code            string `form:"code,optional" validate:"omitempty" comment:"货位编号"`                      //货位编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status          string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"货位状态"` //货位状态：不允许查询已删除的数据库
-}
-
-type WarehouseBinsResponse struct {
-	Code int                  `json:"code"`
-	Msg  string               `json:"msg"`
-	Data WarehouseBinPaginate `json:"data"`
-}
-
-type WarehouseListRequest struct {
-	Type   string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产仓库 跨境仓库 电商仓库 冷链仓库 合规仓库 专用仓库 跨渠道仓库 自动化仓库 第三方物流仓库 " comment:"仓库类型"` //仓库类型
-	Name   string `form:"name,optional" validate:"omitempty" comment:"仓库名称"`                                                               //仓库名称
-	Code   string `form:"code,optional" validate:"omitempty" comment:"仓库编号"`                                                               //仓库编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"仓库状态"`                                          //仓库状态：不允许查询已删除的数据库
-}
-
-type WarehouseListResponse struct {
-	Code int               `json:"code"`
-	Msg  string            `json:"msg"`
-	Data WarehousePaginate `json:"data"`
-}
-
-type WarehousePaginate struct {
-	Total int64       `json:"total"`
-	List  []Warehouse `json:"list"` //用户列表
-}
-
-type WarehouseRack struct {
-	Id                string  `json:"id"`
-	WarehouseId       string  `json:"warehouse_id,optional"`   //仓库Id
-	WarehouseName     string  `json:"warehouse_name,optional"` //仓库名称
-	WarehouseZoneId   string  `json:"warehouse_zone_id"`       //库区Id
-	WarehouseZoneName string  `json:"warehouse_zone_name"`     //库区名称
-	Type              string  `json:"type"`                    //货架类型
-	Name              string  `json:"name"`                    //货架名称
-	Code              string  `json:"code"`                    //货架编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image             string  `json:"image"`                   // 货架图片
-	Capacity          float64 `json:"capacity"`                // 货架容量
-	CapacityUnit      string  `json:"capacity_unit"`           // 货架容量单位：面积、体积或其他度量单位
-	Status            string  `json:"status"`                  //货架状态:激活 禁用 盘点中 关闭
-	Manager           string  `json:"manager,optional"`        //负责人
-	Contact           string  `json:"contact,optional"`        //联系方式
-	Remark            string  `json:"remark"`                  //备注
-	CreateBy          string  `json:"create_by,optional"`      //创建人
-	CreatedAt         int64   `json:"created_at"`              //
-	UpdatedAt         int64   `json:"updated_at"`              //
-}
-
-type WarehouseRackListRequest struct {
-	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`             //仓库Id
-	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`        //库区Id
-	Type            string `form:"type,optional" validate:"omitempty,oneof=标准货架 重型货架 中型货架 轻型货架" comment:"货架类型"` //货架类型
-	Name            string `form:"name,optional" validate:"omitempty" comment:"货架名称"`                           //货架名称
-	Code            string `form:"code,optional" validate:"omitempty" comment:"货架编号"`                           //货架编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status          string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"货架状态"`      //货架状态：不允许查询已删除的数据库
-}
-
-type WarehouseRackListResponse struct {
-	Code int                   `json:"code"`
-	Msg  string                `json:"msg"`
-	Data WarehouseRackPaginate `json:"data"`
-}
-
-type WarehouseRackPaginate struct {
-	Total int64           `json:"total"`
-	List  []WarehouseRack `json:"list"` //用户列表
-}
-
-type WarehouseRackRequest struct {
-	Id              string  `json:"id,optional" validate:"omitempty,mongodb" comment:"货架"`
-	WarehouseZoneId string  `json:"warehouse_zone_id,optional" validate:"required,mongodb" comment:"库区"`
-	Type            string  `json:"type,optional" validate:"required,oneof=标准货架 重型货架 中型货架 轻型货架" comment:"货架类型"` //货架类型
-	Name            string  `json:"name,optional" validate:"required" comment:"货架名称"`                           //货架名称
-	Code            string  `json:"code,optional" validate:"required" comment:"货架编号"`                           //货架编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image           string  `json:"image,optional" validate:"required" comment:"货架图片"`                          //货架编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Capacity        float64 `json:"capacity,optional" validate:"omitempty,gte=0" comment:"货架容量"`                // 货架容量
-	CapacityUnit    string  `json:"capacity_unit,optional" validate:"omitempty" comment:"货架容量单位"`               // 货架容量单位：面积、体积或其他度量单位
-	Manager         string  `json:"manager,optional" validate:"omitempty" comment:"负责人"`                        //负责人
-	Contact         string  `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`
-	Remark          string  `json:"remark,optional" validate:"omitempty" comment:"备注"` //备注
-}
-
-type WarehouseRackStatusRequest struct {
-	Id     string `json:"id" validate:"required" comment:"货架"`
-	Status string `json:"status" validate:"required,oneof=激活 禁用 盘点中 关闭 删除" comment:"货架状态"` //货架状态
-}
-
-type WarehouseRacksRequest struct {
-	Page            int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size            int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	WarehouseId     string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`             //仓库Id
-	WarehouseZoneId string `form:"warehouse_zone_id,optional" validate:"omitempty,mongodb" comment:"库区"`        //库区Id
-	Type            string `form:"type,optional" validate:"omitempty,oneof=标准货架 重型货架 中型货架 轻型货架" comment:"货架类型"` //货架类型
-	Name            string `form:"name,optional" validate:"omitempty" comment:"货架名称"`                           //货架名称
-	Code            string `form:"code,optional" validate:"omitempty" comment:"货架编号"`                           //货架编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status          string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"货架状态"`      //货架状态：不允许查询已删除的数据库
-}
-
-type WarehouseRacksResponse struct {
-	Code int                   `json:"code"`
-	Msg  string                `json:"msg"`
-	Data WarehouseRackPaginate `json:"data"`
-}
-
-type WarehouseRequest struct {
-	Id           string  `json:"id,optional" validate:"omitempty,mongodb" comment:"仓库"`
-	Type         string  `json:"type,optional" validate:"required,oneof=分销中心 生产仓库 跨境仓库 电商仓库 冷链仓库 合规仓库 专用仓库 跨渠道仓库 自动化仓库 第三方物流仓库 " comment:"仓库类型"` //仓库类型
-	Name         string  `json:"name,optional" validate:"required" comment:"仓库名称"`                                                               //仓库名称
-	Code         string  `json:"code,optional" validate:"required" comment:"仓库编号"`                                                               //仓库编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image        string  `json:"image,optional" validate:"omitempty" comment:"图片"`                                                               //图片
-	Address      string  `json:"address,optional" validate:"omitempty" comment:"仓库地址"`                                                           //仓库地址
-	Capacity     float64 `json:"capacity,optional" validate:"omitempty,gte=0" comment:"仓库容量"`                                                    // 仓库容量
-	CapacityUnit string  `json:"capacity_unit,optional" validate:"omitempty" comment:"仓库容量单位"`                                                   // 仓库容量单位：面积、体积或其他度量单位
-	Manager      string  `json:"manager,optional" validate:"omitempty" comment:"负责人"`                                                            //负责人
-	Contact      string  `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`                                                    //联系方式
-	Remark       string  `json:"remark,optional" validate:"omitempty" comment:"备注"`                                                              //备注
-}
-
-type WarehouseStatusRequest struct {
-	Id     string `json:"id" validate:"required" comment:"仓库"`
-	Status string `json:"status" validate:"required,oneof=激活 禁用 盘点中 关闭 删除" comment:"仓库状态"` //仓库状态
-}
-
-type WarehouseTree struct {
-	Id       string          `json:"id"`
-	Name     string          `json:"name"`
-	Children []WarehouseTree `json:"children"`
-}
-
-type WarehouseTreeResponse struct {
-	Code int             `json:"code"`
-	Msg  string          `json:"msg"`
-	Data []WarehouseTree `json:"data"`
-}
-
-type WarehouseZone struct {
-	Id            string  `json:"id,optional"`
-	WarehouseId   string  `json:"warehouse_id,optional"`   //仓库Id
-	WarehouseName string  `json:"warehouse_name,optional"` //仓库名称
-	Name          string  `json:"name,optional"`           //库区名称
-	Code          string  `json:"code,optional"`           //库区编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image         string  `json:"image,optional"`          //库区图片
-	Capacity      float64 `json:"capacity,optional"`       // 库区容量
-	CapacityUnit  string  `json:"capacity_unit,optional"`  // 库区容量单位：面积、体积或其他度量单位
-	Status        string  `json:"status,optional"`         //库区状态
-	Manager       string  `json:"manager,optional"`        //负责人
-	Contact       string  `json:"contact,optional"`        //联系方式
-	Remark        string  `json:"remark,optional"`         //备注
-	CreateBy      string  `json:"create_by,optional"`      //创建人
-	CreatedAt     int64   `json:"created_at"`              //
-	UpdatedAt     int64   `json:"updated_at"`              //
-}
-
-type WarehouseZoneListRequest struct {
-	WarehouseId string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`                                                //仓库Id
-	Type        string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产库区 跨境库区 电商库区 冷链库区 合规库区 专用库区 跨渠道库区 自动化库区 第三方物流库区" comment:"库区类型"` //库区类型
-	Name        string `form:"name,optional" validate:"omitempty" comment:"库区名称"`                                                              //库区名称
-	Code        string `form:"code,optional" validate:"omitempty" comment:"库区编号"`                                                              //库区编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status      string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"库区状态"`                                         //库区状态：不允许查询已删除的数据库
-}
-
-type WarehouseZoneListResponse struct {
-	Code int                   `json:"code"`
-	Msg  string                `json:"msg"`
-	Data WarehouseZonePaginate `json:"data"`
-}
-
-type WarehouseZonePaginate struct {
-	Total int64           `json:"total"`
-	List  []WarehouseZone `json:"list"` //库区列表
-}
-
-type WarehouseZoneRequest struct {
-	Id           string  `json:"id,optional" validate:"omitempty,mongodb" comment:"库区"`
-	WarehouseId  string  `json:"warehouse_id,optional" validate:"required,mongodb" comment:"仓库"`
-	Name         string  `json:"name,optional" validate:"required" comment:"库区名称"`             //库区名称
-	Code         string  `json:"code,optional" validate:"required" comment:"库区编号"`             //库区编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Image        string  `json:"image,optional" validate:"required" comment:"库区图片"`            //库区图片
-	Capacity     float64 `json:"capacity,optional" validate:"omitempty,gte=0" comment:"库区容量"`  // 库区容量
-	CapacityUnit string  `json:"capacity_unit,optional" validate:"omitempty" comment:"库区容量单位"` // 库区容量单位：面积、体积或其他度量单位
-	Manager      string  `json:"manager,optional" validate:"omitempty" comment:"负责人"`          //负责人
-	Contact      string  `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`  //联系方式
-	Remark       string  `json:"remark,optional" validate:"omitempty" comment:"备注"`            //备注
-}
-
-type WarehouseZoneStatusRequest struct {
-	Id     string `json:"id" validate:"required" comment:"库区"`
-	Status string `json:"status" validate:"required,oneof=激活 禁用 盘点中 关闭 删除" comment:"库区状态"` //库区状态
-}
-
-type WarehouseZonesRequest struct {
-	Page        int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size        int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	WarehouseId string `form:"warehouse_id,optional" validate:"omitempty,mongodb" comment:"仓库"`                                                //仓库Id
-	Type        string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产库区 跨境库区 电商库区 冷链库区 合规库区 专用库区 跨渠道库区 自动化库区 第三方物流库区" comment:"库区类型"` //库区类型
-	Name        string `form:"name,optional" validate:"omitempty" comment:"库区名称"`                                                              //库区名称
-	Code        string `form:"code,optional" validate:"omitempty" comment:"库区编号"`                                                              //库区编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status      string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"库区状态"`                                         //库区状态：不允许查询已删除的数据库
-}
-
-type WarehouseZonesResponse struct {
-	Code int                   `json:"code"`
-	Msg  string                `json:"msg"`
-	Data WarehouseZonePaginate `json:"data"`
-}
-
-type WarehousesRequest struct {
-	Page   int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size   int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	Type   string `form:"type,optional" validate:"omitempty,oneof=分销中心 生产仓库 跨境仓库 电商仓库 冷链仓库 合规仓库 专用仓库 跨渠道仓库 自动化仓库 第三方物流仓库 " comment:"仓库类型"` //仓库类型
-	Name   string `form:"name,optional" validate:"omitempty" comment:"仓库名称"`                                                               //仓库名称
-	Code   string `form:"code,optional" validate:"omitempty" comment:"仓库编号"`                                                               //仓库编号：分配给客户的唯一标识符或编号，用于快速识别和检索客户信息
-	Status string `form:"status,optional" validate:"omitempty,oneof=激活 禁用 盘点中 关闭" comment:"仓库状态"`                                          //仓库状态：不允许查询已删除的数据库
-}
-
-type WarehousesResponse struct {
-	Code int               `json:"code"`
-	Msg  string            `json:"msg"`
-	Data WarehousePaginate `json:"data"`
-}
-
-type Warehousing struct {
-	WarehouseId     string `json:"warehouse_id,optional"`      //仓库id
-	WarehouseZoneId string `json:"warehouse_zone_id,optional"` //库区id
-	WarehouseRackId string `json:"warehouse_rack_id,optional"` //货架id
-	WarehouseBinId  string `json:"warehouse_bin_id,optional"`  //货位id
 }

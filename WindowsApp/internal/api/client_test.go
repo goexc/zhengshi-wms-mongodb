@@ -80,17 +80,12 @@ func TestClientSendsCompleteFilterContracts(t *testing.T) {
 		Name: "螺栓", CategoryID: "category", Material: "碳钢", Specification: "M8",
 		Model: "A-1", SurfaceTreatment: "镀锌", StrengthGrade: "8.8",
 	})
-	_, _ = client.Inventory(context.Background(), 1, 20, InventoryFilters{
-		Type: "采购入库", MaterialName: "螺栓", MaterialModel: "A-1",
-		WarehouseID: "warehouse", WarehouseZoneID: "zone", WarehouseRackID: "rack", WarehouseBinID: "bin",
-	})
 	_, _ = client.InboundReceipts(context.Background(), 1, 20, InboundFilters{
 		Code: "RK-001", Status: "在途", Type: "采购入库", SupplierID: "supplier", CustomerID: "customer",
 	})
 
 	want := []string{
 		"/material?category_id=category&material=%E7%A2%B3%E9%92%A2&model=A-1&name=%E8%9E%BA%E6%A0%93&page=1&size=20&specification=M8&strength_grade=8.8&surface_treatment=%E9%95%80%E9%94%8C",
-		"/inventory?material_model=A-1&material_name=%E8%9E%BA%E6%A0%93&page=1&size=20&type=%E9%87%87%E8%B4%AD%E5%85%A5%E5%BA%93&warehouse_bin_id=bin&warehouse_id=warehouse&warehouse_rack_id=rack&warehouse_zone_id=zone",
 		"/inbound/receipt?code=RK-001&customer_id=customer&page=1&size=20&status=%E5%9C%A8%E9%80%94&supplier_id=supplier&type=%E9%87%87%E8%B4%AD%E5%85%A5%E5%BA%93",
 	}
 	if len(queries) != len(want) {
@@ -177,73 +172,94 @@ func TestInboundRecordDecodesBatchMetadata(t *testing.T) {
 
 func TestClientUsesInboundLifecycleContracts(t *testing.T) {
 	var requests []string
-	var payloads []InboundReceiptRequest
-	var check InboundCheckRequest
+	var addPayload InboundReceiptAddRequest
+	var updatePayload InboundReceiptUpdateRequest
+	var approvePayload InboundFinanceApproveRequest
+	var rejectPayload InboundFinanceRejectRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/inbound/receipt":
-			var payload InboundReceiptRequest
-			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			if err := json.NewDecoder(r.Body).Decode(&addPayload); err != nil {
 				t.Fatal(err)
 			}
-			payloads = append(payloads, payload)
+			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":{"id":"receipt","code":"I-20261223-001"}}`))
+			return
 		case r.Method == http.MethodPut && r.URL.Path == "/inbound/receipt":
-			var payload InboundReceiptRequest
-			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			if err := json.NewDecoder(r.Body).Decode(&updatePayload); err != nil {
 				t.Fatal(err)
 			}
-			payloads = append(payloads, payload)
-		case r.Method == http.MethodPatch && r.URL.Path == "/inbound/receipt/check":
-			if err := json.NewDecoder(r.Body).Decode(&check); err != nil {
+		case r.Method == http.MethodPost && r.URL.Path == "/inbound/receipt/finance-reject":
+			if err := json.NewDecoder(r.Body).Decode(&rejectPayload); err != nil {
 				t.Fatal(err)
 			}
+		case r.Method == http.MethodPost && r.URL.Path == "/inbound/receipt/finance-approve":
+			if err := json.NewDecoder(r.Body).Decode(&approvePayload); err != nil {
+				t.Fatal(err)
+			}
+		case r.Method == http.MethodGet && r.URL.Path == "/inbound/receipt/remove-preview":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":{"id":"receipt","code":"I-20261223-001","allowed":true,"preview_token":"tok123"}}`))
+			return
 		}
 		_, _ = w.Write([]byte(`{"code":200,"msg":"成功"}`))
 	}))
 	defer server.Close()
 
 	client := NewClient(server.URL)
-	request := InboundReceiptRequest{
-		ID: "receipt", Code: "RK-001", Type: "采购入库", SupplierID: "supplier",
-		TotalAmount: 25, ReceivingDate: 123,
-		Materials: []InboundMaterialRequest{{
-			Index: 1, ID: "material", Price: 12.5, EstimatedQuantity: 2,
-			Position: []string{"warehouse", "zone", "rack", "bin"},
-		}},
-		Annex: []string{"receipt.png"}, Remark: "测试",
+	created, err := client.CreateInboundReceipt(context.Background(), InboundReceiptAddRequest{
+		Code: "I-20261223-001", Type: "采购入库", SupplierID: "supplier", ReceivingDate: 123,
+		Materials: []InboundSimpleMaterial{{MaterialID: "material", Quantity: 2}},
+		Annex:     []string{"inbound/receipt/2026/12/a.png"}, Remark: "测试",
+	})
+	if err != nil || created.ID != "receipt" {
+		t.Fatalf("create = %#v err=%v", created, err)
 	}
-	if err := client.CreateInboundReceipt(context.Background(), request); err != nil {
+	if err := client.UpdateInboundReceipt(context.Background(), InboundReceiptUpdateRequest{
+		ID: "receipt", RevisionNo: 1, Type: "采购入库", SupplierID: "supplier", ReceivingDate: 123,
+		Materials: []InboundSimpleMaterial{{MaterialID: "material", Quantity: 3}},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.UpdateInboundReceipt(context.Background(), request); err != nil {
+	if err := client.FinanceRejectInbound(context.Background(), InboundFinanceRejectRequest{ID: "receipt", RevisionNo: 2, Reason: "附件模糊"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.CheckInboundReceipt(context.Background(), "receipt", "审核通过"); err != nil {
+	if err := client.FinanceApproveInbound(context.Background(), InboundFinanceApproveRequest{
+		ID: "receipt", RevisionNo: 3, TaxMode: "tax_included",
+		Materials: []InboundPricedMaterial{{MaterialID: "material", Quantity: 3, Price: 12.5, TaxMode: "tax_included"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.DeleteInboundReceipt(context.Background(), "receipt"); err != nil {
+	prev, err := client.PreviewDeleteInbound(context.Background(), "receipt")
+	if err != nil || !prev.Allowed || prev.PreviewToken != "tok123" {
+		t.Fatalf("preview = %#v err=%v", prev, err)
+	}
+	if err := client.DeleteInboundReceiptWithToken(context.Background(), "receipt", prev.PreviewToken); err != nil {
 		t.Fatal(err)
 	}
 
 	want := []string{
 		"POST /inbound/receipt?",
 		"PUT /inbound/receipt?",
-		"PATCH /inbound/receipt/check?",
-		"DELETE /inbound/receipt?id=receipt",
+		"POST /inbound/receipt/finance-reject?",
+		"POST /inbound/receipt/finance-approve?",
+		"GET /inbound/receipt/remove-preview?id=receipt",
+		"DELETE /inbound/receipt?id=receipt&preview_token=tok123",
 	}
 	if !reflect.DeepEqual(requests, want) {
 		t.Fatalf("requests = %#v, want %#v", requests, want)
 	}
-	if len(payloads) != 2 || payloads[0].ID != "" || payloads[1].ID != "receipt" {
-		t.Fatalf("payloads = %#v", payloads)
+	if len(addPayload.Materials) != 1 || addPayload.Materials[0].Quantity != 2 {
+		t.Fatalf("addPayload = %#v", addPayload)
 	}
-	if len(payloads[0].Materials) != 1 || len(payloads[0].Materials[0].Position) != 4 {
-		t.Fatalf("materials = %#v", payloads[0].Materials)
+	if updatePayload.ID != "receipt" || len(updatePayload.Materials) != 1 || updatePayload.Materials[0].Quantity != 3 {
+		t.Fatalf("updatePayload = %#v", updatePayload)
 	}
-	if check.ID != "receipt" || check.Status != "审核通过" {
-		t.Fatalf("check = %#v", check)
+	if rejectPayload.ID != "receipt" || rejectPayload.Reason != "附件模糊" {
+		t.Fatalf("rejectPayload = %#v", rejectPayload)
+	}
+	if approvePayload.ID != "receipt" || len(approvePayload.Materials) != 1 || approvePayload.Materials[0].Price != 12.5 {
+		t.Fatalf("approvePayload = %#v", approvePayload)
 	}
 }
 
@@ -260,14 +276,14 @@ func TestClientReturnsBusinessError(t *testing.T) {
 	}
 }
 
-func TestClientUsesExistingOutboundAndInventoryContracts(t *testing.T) {
+func TestClientUsesExistingOutboundContracts(t *testing.T) {
 	var requests []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/outbound/page", "/inventory/record":
-			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":{"total":0,"quantity":0,"list":[]}}`))
+		case "/outbound/page":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":{"total":0,"list":[]}}`))
 		case "/outbound/materials":
 			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":[]}`))
 		case "/carrier", "/customer/list":
@@ -285,7 +301,6 @@ func TestClientUsesExistingOutboundAndInventoryContracts(t *testing.T) {
 		StartTime: 100, EndTime: 200,
 	})
 	_, _ = client.OutboundMaterials(context.Background(), "CK-001")
-	_, _ = client.InventoryHistory(context.Background(), 1, 20, InventoryFilters{MaterialName: "螺栓"})
 	_, _ = client.Carriers(context.Background())
 	_, _ = client.Customers(context.Background())
 	_ = client.ReceiptOutbound(context.Background(), OutboundReceiptRequest{
@@ -296,7 +311,6 @@ func TestClientUsesExistingOutboundAndInventoryContracts(t *testing.T) {
 	want := []string{
 		"GET /outbound/page?code=CK-001&customer_id=customer&end_time=200&page=2&size=20&start_time=100&status=%E5%B7%B2%E5%87%BA%E5%BA%93&type=%E9%94%80%E5%94%AE%E5%87%BA%E5%BA%93",
 		"GET /outbound/materials?order_code=CK-001",
-		"GET /inventory/record?material_name=%E8%9E%BA%E6%A0%93&page=1&size=20",
 		"GET /carrier?page=1&size=100",
 		"GET /customer/list?",
 		"PATCH /outbound/receipt?",
@@ -402,7 +416,7 @@ func TestOperationTimeoutPolicyAndCallerDeadline(t *testing.T) {
 	}
 }
 
-func TestClientUsesDirectoryWarehouseAndSummaryContracts(t *testing.T) {
+func TestClientUsesDirectoryAndSummaryContracts(t *testing.T) {
 	var requests []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
@@ -424,28 +438,12 @@ func TestClientUsesDirectoryWarehouseAndSummaryContracts(t *testing.T) {
 	_, _ = client.SupplierDirectory(context.Background(), 2, 20, filters)
 	_, _ = client.CustomerDirectory(context.Background(), 3, 50, filters)
 	_, _ = client.CarrierDirectory(context.Background(), 1, 10, filters)
-	_, _ = client.Warehouses(context.Background(), 1, 20, WarehouseFilters{
-		Type: "生产仓库", Name: "一号", Code: "WH-01", Status: "激活",
-	})
-	_, _ = client.WarehouseZones(context.Background(), 1, 20, WarehouseFilters{
-		Name: "原料区", WarehouseID: "warehouse",
-	})
-	_, _ = client.WarehouseRacks(context.Background(), 1, 20, WarehouseFilters{
-		Name: "A架", WarehouseID: "warehouse", WarehouseZoneID: "zone",
-	})
-	_, _ = client.WarehouseBins(context.Background(), 1, 20, WarehouseFilters{
-		Name: "A01", WarehouseID: "warehouse", WarehouseZoneID: "zone", WarehouseRackID: "rack",
-	})
 	_, _ = client.OutboundSummary(context.Background(), "customer", 100, 200)
 
 	want := []string{
 		"GET /supplier?code=ZS&contact=18800000000&email=audit%40example.com&level=3&manager=%E7%8E%8B&name=%E6%AD%A3%E6%97%B6&page=2&size=20",
 		"GET /customer?code=ZS&contact=18800000000&email=audit%40example.com&manager=%E7%8E%8B&name=%E6%AD%A3%E6%97%B6&page=3&size=50",
 		"GET /carrier?code=ZS&contact=18800000000&email=audit%40example.com&manager=%E7%8E%8B&name=%E6%AD%A3%E6%97%B6&page=1&size=10",
-		"GET /warehouse?code=WH-01&name=%E4%B8%80%E5%8F%B7&page=1&size=20&status=%E6%BF%80%E6%B4%BB&type=%E7%94%9F%E4%BA%A7%E4%BB%93%E5%BA%93",
-		"GET /warehouse_zone?name=%E5%8E%9F%E6%96%99%E5%8C%BA&page=1&size=20&warehouse_id=warehouse",
-		"GET /warehouse_rack?name=A%E6%9E%B6&page=1&size=20&warehouse_id=warehouse&warehouse_zone_id=zone",
-		"GET /warehouse_bin?name=A01&page=1&size=20&warehouse_id=warehouse&warehouse_rack_id=rack&warehouse_zone_id=zone",
 		"GET /outbound/summary?customer_id=customer&end_date=200&start_date=100",
 	}
 	if len(requests) != len(want) {

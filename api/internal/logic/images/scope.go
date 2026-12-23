@@ -23,6 +23,26 @@ func scopeAllowed(ctx context.Context, s *svc.ServiceContext, scope string, writ
 		path = "/customer/invoice"
 	case "supplier_invoice":
 		path = "/supplier/invoice"
+	case "inbound_receipt":
+		if write {
+			for _, candidate := range []struct {
+				p string
+				m string
+			}{
+				{"/inbound/receipt", http.MethodPost},
+				{"/inbound/receipt", http.MethodPut},
+				{"/inbound/receipt/fast", http.MethodPost},
+				{"/inbound/receipt/finance-approve", http.MethodPost},
+				{"/inbound/receipt/correct", http.MethodPatch},
+			} {
+				if allowed, e := s.EnforceEnabledRoles(ctx, uid, candidate.p, candidate.m); e == nil && allowed {
+					return true
+				}
+			}
+			return false
+		}
+		allowed, e := s.EnforceEnabledRoles(ctx, uid, "/inbound/receipt", http.MethodGet)
+		return e == nil && allowed
 	case "outbound_receipt":
 		if write {
 			for _, candidate := range []struct {

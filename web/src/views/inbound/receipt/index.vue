@@ -1,496 +1,710 @@
 <script setup lang="ts">
-
-import {InboundReceiptStatus, InboundReceiptTypes} from "@/enums/inbound.ts";
-import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
-import {onMounted, ref} from "vue";
+import { computed, onMounted, ref } from "vue";
+import { ElMessage } from "element-plus";
+import NP from "number-precision";
 import {
+  InboundFilterTypes,
+  InboundLedgerStatusLabels,
+  InboundPriceStatusOptions,
+} from "@/enums/inbound.ts";
+import { reqInboundReceipts } from "@/api/inbound";
+import type {
   InboundReceipt,
   InboundReceiptsRequest,
 } from "@/api/inbound/types.ts";
-import {reqInboundReceipts, reqRemoveInboundReceipt} from "@/api/inbound";
-import {ElMessage} from "element-plus";
-import {Sizes, Types} from "@/utils/enum.ts";
-import Order from "@/views/inbound/receipt/components/Order.vue";
-import Status from "./components/Status.vue";
-import Inbound from "./components/Inbound.vue";
-import Revise from "./components/Revise.vue";
+import { useAuthStore } from "@/store/modules/auth.ts";
+import { DateFormat, TimeFormat } from "@/utils/time.ts";
+import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
+import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import DocumentLockDialog from "@/components/Finance/DocumentLockDialog.vue";
-import NP from "number-precision";
-import Record from "@/views/inbound/receipt/components/Record.vue";
+import QuickInbound from "./components/QuickInbound.vue";
+import FastInbound from "./components/FastInbound.vue";
+import FinanceApprove from "./components/FinanceApprove.vue";
+import Revise from "./components/Revise.vue";
+import Correct from "./components/Correct.vue";
+import Remove from "./components/Remove.vue";
+import Record from "./components/Record.vue";
 
-const initInboundReceiptsRequest = () => {
-  return <InboundReceiptsRequest>{
-    page: 1,
-    size: 10,
-    status: '',
-    type: '',
-    code: '',
-    supplier_id: '',
-    customer_id: '',
-    include_auto_in: false,
-  }
-}
+defineOptions({ name: "InboundReceiptList" });
 
-//初始化入库单
-const initReceipt = () => {
-  return <InboundReceipt>{
-    id: '',
-    code: '',
-    type: '',
-    status: '',
-    total_amount: 0,
-    supplier_id: '',
-    customer_id: '',
-    receiving_date: 0,
-    materials: [],
-    annex: [],
-    remark: '',
-  }
-}
+const ossDomain = import.meta.env.VITE_OSS_DOMAIN as string;
+const authStore = useAuthStore();
+const permSet = computed(() => new Set((authStore.authButtonListGet || []).map((b) => b.perms)));
+const hasPerm = (perm: string) => permSet.value.has(perm);
 
-const form = ref<InboundReceiptsRequest>(initInboundReceiptsRequest())
-const total = ref<number>(0)
-const loading = ref<boolean>(false)
-const receipts = ref<InboundReceipt[]>([])
-const receipt = ref<InboundReceipt>()
-const getReceipts = async () => {
-  const res = await reqInboundReceipts(form.value)
-  if (res.code === 200) {
-    receipts.value = res.data.list
-    total.value = res.data.total
+// 价格与财务操作权限隔离（对齐出库：无价格权限的仓管人员完全不可见单价与金额）
+const canViewPrice = computed(
+  () =>
+    hasPerm("inbound:price:view") ||
+    hasPerm("inbound:receipt:finance_approve") ||
+    hasPerm("inbound:receipt:revise") ||
+    hasPerm("inbound:receipt:fast"),
+);
+const canAdd = computed(() => hasPerm("inbound:receipt:add"));
+const canEdit = computed(() => hasPerm("inbound:receipt:edit") || hasPerm("inbound:receipt:add"));
+const canFinanceApprove = computed(
+  () => hasPerm("inbound:receipt:finance_approve") || hasPerm("inbound:receipt:revise"),
+);
+const canFastAdd = computed(
+  () => hasPerm("inbound:receipt:fast") || hasPerm("inbound:receipt:finance_approve"),
+);
+const canReviseOrCorrect = computed(
+  () => hasPerm("inbound:receipt:revise") || hasPerm("inbound:receipt:finance_approve"),
+);
+const canLock = computed(
+  () => hasPerm("inbound:receipt:revise") || hasPerm("inbound:receipt:finance_approve"),
+);
+const canDelete = computed(() => hasPerm("inbound:receipt:delete"));
+const canViewRecord = computed(() => hasPerm("inbound:receipt:record") || hasPerm("inbound:receipt:list"));
+
+type TabKey = "pending_finance" | "approved" | "all";
+const activeTab = ref<TabKey>("pending_finance");
+const pendingFinanceCount = ref(0);
+const dateRange = ref<[string, string] | null>(null);
+
+const initQuery = (): InboundReceiptsRequest => ({
+  page: 1,
+  size: 20,
+  code: "",
+  type: "",
+  finance_status:
+    activeTab.value === "pending_finance"
+      ? "pending_review"
+      : activeTab.value === "approved"
+        ? "approved"
+        : "",
+  pending_finance: activeTab.value === "pending_finance" ? 1 : 0,
+  price_status: "",
+  model: "",
+  supplier_id: "",
+  customer_id: "",
+  start_time: 0,
+  end_time: 0,
+  include_auto_in: false,
+});
+
+const query = ref<InboundReceiptsRequest>(initQuery());
+const loading = ref(false);
+const total = ref(0);
+const receipts = ref<InboundReceipt[]>([]);
+const currentReceipt = ref<InboundReceipt | undefined>(undefined);
+
+const syncDateRange = () => {
+  if (dateRange.value && dateRange.value[0] && dateRange.value[1]) {
+    query.value.start_time = Number(dateRange.value[0]);
+    query.value.end_time = Number(dateRange.value[1]) + 86399;
   } else {
-    receipts.value = []
-    total.value = 0
-    ElMessage.error(res.msg)
+    query.value.start_time = 0;
+    query.value.end_time = 0;
   }
-}
+};
 
-const lockMode = ref<'lock' | 'unlock'>('lock')
-const lockFlagLabel = (f: string) => ({ reconciled: '已对账', invoiced: '已开票', paid: '已回款' }[f] || f)
-const openRevise = (row: InboundReceipt) => {
-  receipt.value = row
-  action.value = 'revise'
-  title.value = `入库核价：${row.code}`
-  visible.value = true
-}
-const openLock = (row: InboundReceipt, mode: 'lock' | 'unlock') => {
-  receipt.value = row
-  lockMode.value = mode
-  action.value = 'lock'
-  title.value = mode === 'lock' ? `锁定入库单：${row.code}` : `解锁入库单：${row.code}`
-  visible.value = true
-}
+const refreshPendingBadge = async () => {
+  const res = await reqInboundReceipts({ page: 1, size: 5, pending_finance: 1 });
+  if (res.code === 200) {
+    pendingFinanceCount.value = res.data.total || 0;
+  }
+};
+
+const getReceipts = async () => {
+  loading.value = true;
+  try {
+    syncDateRange();
+    query.value.finance_status =
+      activeTab.value === "pending_finance"
+        ? "pending_review"
+        : activeTab.value === "approved"
+          ? "approved"
+          : "";
+    query.value.pending_finance = activeTab.value === "pending_finance" ? 1 : 0;
+    const res = await reqInboundReceipts(query.value);
+    if (res.code === 200) {
+      receipts.value = res.data.list || [];
+      total.value = res.data.total || 0;
+    } else {
+      receipts.value = [];
+      total.value = 0;
+      ElMessage.error(res.msg || "查询入库单失败");
+    }
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleTabChange = async () => {
+  query.value.page = 1;
+  await getReceipts();
+};
+
+const handleSearch = async () => {
+  query.value.page = 1;
+  await getReceipts();
+};
 
 const reset = async () => {
-  form.value = initInboundReceiptsRequest()
-  await getReceipts()
-}
+  dateRange.value = null;
+  query.value = initQuery();
+  await getReceipts();
+};
 
-//dialog
-const visible = ref<boolean>(false)
-const title = ref<string>('')
-const action = ref<string>('')
+// 弹窗调度
+type DialogAction = "" | "add" | "edit" | "fast" | "approve" | "revise" | "correct" | "remove" | "lock" | "record";
+const visible = ref(false);
+const title = ref("");
+const action = ref<DialogAction>("");
+const lockMode = ref<"lock" | "unlock">("lock");
 
-//创建入库单
-const add = async () => {
-  title.value = '创建入库单'
-  visible.value = true
-  action.value = 'add'
-  receipt.value = initReceipt()
-}
+const dialogWidth = computed(() => {
+  switch (action.value) {
+    case "approve":
+      return "92%";
+    case "add":
+    case "edit":
+    case "fast":
+    case "correct":
+    case "record":
+      return "960px";
+    case "revise":
+      return "840px";
+    case "remove":
+      return "640px";
+    default:
+      return "560px";
+  }
+});
 
-//修改入库单
-const edit = async (item: InboundReceipt) => {
-  title.value = `编辑入库单[${item.code}]`
-  visible.value = true
-  action.value = 'edit'
-  receipt.value = item
-}
+const openAdd = () => {
+  currentReceipt.value = undefined;
+  action.value = "add";
+  title.value = "仓库一步入库（无价）";
+  visible.value = true;
+};
 
-//审核入库单
-const check = async (item: InboundReceipt) => {
-  title.value = `审核入库单`
-  visible.value = true
-  action.value = 'check'
-  receipt.value = item
-}
+const openFast = () => {
+  currentReceipt.value = undefined;
+  action.value = "fast";
+  title.value = "财务一步带价录单";
+  visible.value = true;
+};
 
-//入库
-const inbound = async (item: InboundReceipt) => {
-  title.value = `批次入库`
-  visible.value = true
-  action.value = 'inbound'
-  receipt.value = item
-}
+const openEdit = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "edit";
+  title.value = `修改未核价入库单：${row.code}`;
+  visible.value = true;
+};
 
-//入库记录
-const record = async (item: InboundReceipt)=>{
-  title.value = `入库记录`
-  visible.value = true
-  action.value = 'record'
-  receipt.value = item
-}
+const openApprove = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "approve";
+  title.value = `财务核价入账：${row.code}`;
+  visible.value = true;
+};
 
-//表单提交成功
+const openRevise = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "revise";
+  title.value = `调价与计税修正：${row.code}`;
+  visible.value = true;
+};
+
+const openCorrect = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "correct";
+  title.value = `原单修正：${row.code}`;
+  visible.value = true;
+};
+
+const openRemove = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "remove";
+  title.value = `删除入库单预览：${row.code}`;
+  visible.value = true;
+};
+
+const openLock = (row: InboundReceipt, mode: "lock" | "unlock") => {
+  currentReceipt.value = row;
+  lockMode.value = mode;
+  action.value = "lock";
+  title.value = mode === "lock" ? `锁定入库单：${row.code}` : `解锁入库单：${row.code}`;
+  visible.value = true;
+};
+
+const openRecord = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "record";
+  title.value = `历史分批入库记录：${row.code}`;
+  visible.value = true;
+};
+
 const handleSuccess = async () => {
-  await getReceipts()
-  visible.value = false
-}
+  visible.value = false;
+  await Promise.all([getReceipts(), refreshPendingBadge()]);
+};
 
-//删除入库单
-const remove = async (item: InboundReceipt) => {
-  const res = await reqRemoveInboundReceipt(item.id)
-  if (res.code === 200) {
-    ElMessage.success(res.msg)
-    await getReceipts()
-  } else {
-    ElMessage.error(res.msg)
-  }
-}
+const lockFlagLabel = (f: string) => ({ reconciled: "已对账", invoiced: "已开票", paid: "已回款" }[f] || f);
 
-//入库类型样式
-const typeType = (t:string)=>{
+const typeTagType = (t: string) => {
   switch (t) {
-    case '采购入库':
-      return 'primary'
-    case '外协入库':
-      return 'success'
-    case '生产入库':
-      return 'info'
-    case '退货入库':
-      return 'danger'
+    case "采购入库":
+      return "primary";
+    case "外协入库":
+      return "success";
+    case "退货入库":
+      return "danger";
     default:
-      return 'info'
+      return "info";
   }
-}
+};
 
-//入库状态样式
-const statusType = (status:string)=>{
-  switch (status) {
-    case '未发货':
-      return 'info'
-    case '在途':
-      return 'warning'
-    case '部分入库':
-      return ''
-    case '作废':
-      return 'danger'
-    case '入库完成':
-      return 'success'
-    default:
-      return ''
-  }
-}
+const isPendingFinance = (row: InboundReceipt) => row.finance_status === "pending_review";
+const isLocked = (row: InboundReceipt) => Boolean(row.lock_flags && row.lock_flags.length > 0);
+const isLegacyProduction = (row: InboundReceipt) => row.type === "生产入库";
 
 onMounted(async () => {
-  await getReceipts()
-})
+  // 无财务权限的用户（仓管）与财务人员均默认进入待核价队列，清晰查看待处理单据
+  await Promise.all([getReceipts(), refreshPendingBadge()]);
+});
 </script>
 
 <template>
-  <div>
-    <el-card>
+  <div class="inbound-page">
+    <!-- 工作队列 Tabs -->
+    <el-card shadow="never" class="mb-3">
+      <div class="top-header">
+        <el-tabs v-model="activeTab" class="queue-tabs" @tab-change="handleTabChange">
+          <el-tab-pane name="pending_finance">
+            <template #label>
+              <span>待财务核价</span>
+              <el-badge v-if="pendingFinanceCount > 0" :value="pendingFinanceCount" type="danger" class="ml-1" />
+            </template>
+          </el-tab-pane>
+          <el-tab-pane label="已核验入账" name="approved" />
+          <el-tab-pane label="全部单据" name="all" />
+        </el-tabs>
+
+        <div class="top-actions">
+          <el-button v-if="canAdd" type="primary" icon="DocumentAdd" @click="openAdd">
+            仓库一步入库
+          </el-button>
+          <el-button v-if="canFastAdd" type="success" plain icon="Promotion" @click="openFast">
+            财务一步录单
+          </el-button>
+        </div>
+      </div>
+
+      <!-- 筛选表单 -->
       <el-form
-          v-auth="'inbound:receipt:list'"
-          @submit.prevent="() => { form.page = 1; getReceipts() }"
-          inline
-          size="default"
-          style="display: flex; flex-wrap: wrap;"
+        v-auth="'inbound:receipt:list'"
+        inline
+        size="default"
+        class="filter-form"
+        @submit.prevent="handleSearch"
       >
-        <el-form-item
-            label="入库状态"
-        >
-          <el-radio-group v-model.trim="form.status">
-            <el-radio-button plain label="">全部</el-radio-button>
-            <el-radio-button v-for="(item, idx) in InboundReceiptStatus" :key="idx" plain :label="item.label"/>
+        <el-form-item label="入库类型">
+          <el-radio-group v-model="query.type" @change="handleSearch">
+            <el-radio-button value="" label="">全部</el-radio-button>
+            <el-radio-button v-for="t in InboundFilterTypes" :key="t" :value="t" :label="t" />
           </el-radio-group>
         </el-form-item>
-        <el-form-item
-            label="入库类型"
-        >
-          <el-radio-group v-model.trim="form.type">
-            <el-radio-button plain label="">全部</el-radio-button>
-            <el-radio-button v-for="(item, idx) in InboundReceiptTypes" :key="idx" plain :label="item"/>
-          </el-radio-group>
+        <el-form-item label="入库单号">
+          <el-input v-model.trim="query.code" clearable placeholder="单号关键字" style="width: 170px" />
         </el-form-item>
-        <el-form-item
-            label="入库单号"
-        >
-          <el-input
-              v-model.trim="form.code"
-              clearable
-              placeholder="请填写入库单号"/>
+        <el-form-item label="物料型号">
+          <el-input v-model.trim="query.model" clearable placeholder="型号关键字" style="width: 160px" />
         </el-form-item>
-        <SupplierPageItem
-            :form="form"
-        />
-        <el-form-item label="">
-          <el-checkbox v-model="form.include_auto_in" @change="() => { form.page = 1; getReceipts() }">显示历史自动补库(AUTO_IN)</el-checkbox>
-        </el-form-item>
-        <el-form-item label=" ">
-          <perms-button
-              perms="inbound:receipt:list"
-              :type="Types.primary"
-              :size="Sizes.default"
-              :plain="true"
-              native-type="submit"
+        <SupplierPageItem :form="query" />
+        <CustomerPageItem :form="query" />
+        <el-form-item label="入库日期">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="X"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 240px"
           />
-          <perms-button
-              perms="inbound:receipt:list"
-              :type="Types.empty"
-              :size="Sizes.default"
-              :plain="true"
-              icon="Refresh"
-              text="重置"
-              @click="reset"
-          />
+        </el-form-item>
+        <el-form-item v-if="canViewPrice && activeTab !== 'pending_finance'" label="定价状态">
+          <el-select v-model="query.price_status" clearable style="width: 140px">
+            <el-option v-for="opt in InboundPriceStatusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="activeTab === 'all'">
+          <el-checkbox v-model="query.include_auto_in" @change="handleSearch">含历史 AUTO_IN</el-checkbox>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" plain native-type="submit" icon="Search">查询</el-button>
+          <el-button plain icon="Refresh" @click="reset">重置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
 
-    <!-- 入库单列表 -->
-    <perms-button
-        class="m-t-2"
-        perms="inbound:receipt:add"
-        :type="Types.primary"
-        :size="Sizes.default"
-        :plain="true"
-        @click="add"
-    />
-    <el-table
-        class="table"
-        border
-        stripe
-        :data="receipts"
-    >
-      <template #empty>
-        <el-empty/>
-      </template>
-      <el-table-column type="expand">
-        <template #default="props">
-          <div class="m-4">
-            <el-text size="small" type="info">物料列表</el-text>
-            <el-table
-                :data="props.row.materials"
-                size="small"
-                :border="true"
-            >
-              <el-table-column label="序号" prop="index" width="80px"/>
-              <el-table-column label="物料名称" prop="name"/>
-              <el-table-column label="物料规格" prop="model"/>
-              <el-table-column label="计划数量" prop="estimated_quantity" align="center"/>
-              <el-table-column label="已入库数量" prop="actual_quantity" align="center"/>
-              <el-table-column label="单价" prop="price" align="center"/>
-              <el-table-column label="实际金额" align="center">
-                <template #default="{row}">
-                {{ NP.times(row.price, row.actual_quantity).toFixed(3) }}
-                </template>
-              </el-table-column>
-              <el-table-column label="入库状态" prop="status" align="center">
-                <template #default="{row}">
-<!--                  {{ InboundReceiptStatus.find(item => item.value === row.status)?.label }}-->
-                  {{row.status}}
-                </template>
-              </el-table-column>
-            </el-table>
-          </div>
+    <!-- 入库单主表 -->
+    <el-card shadow="never">
+      <el-table v-loading="loading" border stripe :data="receipts" row-key="id">
+        <template #empty>
+          <el-empty description="暂无符合条件的入库单" />
         </template>
-      </el-table-column>
-      <el-table-column prop="code" label="入库单编号"/>
-      <el-table-column prop="type" label="入库类型" width="110px" align="center">
-        <template #default="{row}">
-          <el-text size="default" :type="typeType(row.type)">{{row.type}}</el-text>
-        </template>
-      </el-table-column>
-      <el-table-column prop="status" label="入库状态" width="120px" align="center">
-        <template #default="{row}">
-          <el-tag size="default" :type="statusType(row.status)">{{row.status}}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="supplier_name" label="供应商">
-        <template #default="{row}">
-          <span v-if="row.supplier_name">{{ row.supplier_name }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="customer_name" label="客户">
-        <template #default="{row}">
-          <span v-if="row.customer_name">{{ row.customer_name }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="total_amount" label="物料金额" width="120px">
-        <template #default="{row}">
-        <el-text v-if="row.total_amount>=0" type="primary" size="small">￥{{NP.plus(row.total_amount,0)}}</el-text>
-        <el-text v-else type="danger" size="small">￥{{row.total_amount}}</el-text>
-        </template>
-      </el-table-column>
-      <el-table-column label="计税" width="80px" align="center">
-        <template #default="{row}">
-          <el-tag size="small" :type="row.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
-            {{ row.tax_mode === 'tax_excluded' ? '未税' : '含税' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="锁定状态" width="150px" align="center">
-        <template #default="{row}">
-          <template v-if="row.lock_flags && row.lock_flags.length > 0">
-            <el-tag v-for="f in row.lock_flags" :key="f" type="warning" size="small" class="mr-1">{{ lockFlagLabel(f) }}</el-tag>
+
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div class="expand-box">
+              <el-alert
+                v-if="row.reject_reason"
+                type="error"
+                :closable="false"
+                show-icon
+                class="mb-2"
+                :title="`财务退回待修改原因：${row.reject_reason}`"
+              />
+              <div v-if="row.annex && row.annex.length > 0" class="expand-annex mb-3">
+                <el-text size="small" type="info" class="mr-2">送货单/回单附件：</el-text>
+                <el-image
+                  v-for="(img, idx) in row.annex"
+                  :key="img"
+                  :src="img.endsWith('.svg') ? `${ossDomain}${img}` : `${ossDomain}${img}_148x148`"
+                  :preview-src-list="row.annex.map((u: string) => `${ossDomain}${u}`)"
+                  :initial-index="idx"
+                  preview-teleported
+                  fit="cover"
+                  class="expand-thumb"
+                />
+              </div>
+
+              <el-table :data="row.materials" size="small" border>
+                <el-table-column label="序号" prop="index" width="60" align="center" />
+                <el-table-column label="物料名称" prop="name" min-width="150" />
+                <el-table-column label="型号" prop="model" min-width="130" />
+                <el-table-column label="规格" prop="specification" min-width="110" />
+                <el-table-column label="实收数量" width="120" align="center">
+                  <template #default="{ row: m }">
+                    <b>{{ m.quantity || m.actual_quantity || m.estimated_quantity }}</b> {{ m.unit }}
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="canViewPrice" label="单价" width="110" align="right">
+                  <template #default="{ row: m }">
+                    <span v-if="m.price > 0">￥{{ Number(m.price).toFixed(3) }}</span>
+                    <el-tag v-else size="small" type="warning">未定价</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="canViewPrice" label="计税" width="80" align="center">
+                  <template #default="{ row: m }">
+                    <el-tag size="small" :type="m.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
+                      {{ m.tax_mode === "tax_excluded" ? "未税" : "含税" }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="canViewPrice" label="小计金额" width="120" align="right">
+                  <template #default="{ row: m }">
+                    ￥{{ NP.times(Number(m.price || 0), Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0)).toFixed(2) }}
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div class="expand-meta">
+                <span>录单人：{{ row.creator_name || "—" }}</span>
+                <span>创建时间：{{ TimeFormat(row.created_at) }}</span>
+                <span v-if="row.approved_by">核价人：{{ row.approved_by }}（{{ TimeFormat(row.approved_at) }}）</span>
+                <span v-if="row.carrier_name">承运商：{{ row.carrier_name }}</span>
+                <span v-if="canViewPrice && (row.carrier_cost || row.other_cost)">
+                  运费 ￥{{ Number(row.carrier_cost || 0).toFixed(2) }} / 杂费 ￥{{ Number(row.other_cost || 0).toFixed(2) }}
+                </span>
+              </div>
+            </div>
           </template>
-          <el-text v-else type="info" size="small">未锁定</el-text>
-        </template>
-      </el-table-column>
-      <el-table-column prop="remark" label="备注"/>
-      <el-table-column label="操作" width="360px">
-        <template #default="{row}">
-          <perms-button
-              v-if="['待审核', '审核不通过'].includes(row.status)"
-              perms="inbound:receipt:edit"
-              :type="Types.primary"
-              :size="Sizes.small"
-              :plain="true"
-              @click="edit(row)"
-          />
-          <perms-button
-              v-if="row.status === '待审核'"
-              perms="inbound:receipt:check"
-              :type="Types.warning"
-              :size="Sizes.small"
-              :plain="true"
-              @click="check(row)"
-          />
-          <el-popconfirm
-              v-if="['待审核', '审核不通过'].includes(row.status)"
-              :title="`确定删除入库单[${row.code}]吗?`"
-              icon="InfoFilled"
-              icon-color="#F56C6C"
-              cancel-button-text="取消"
-              confirm-button-text="确认删除"
-              cancel-button-type="info"
-              confirm-button-type="danger"
-              @confirm="remove(row)"
-              width="300"
-          >
-            <template #reference>
-              <perms-button
-                  perms="inbound:receipt:delete"
-                  :type="Types.danger"
-                  :size="Sizes.small"
-                  :plain="true"/>
+        </el-table-column>
+
+        <el-table-column prop="code" label="入库单号" min-width="165">
+          <template #default="{ row }">
+            <div class="font-medium">{{ row.code }}</div>
+            <el-tag v-if="row.reject_reason" type="danger" size="small" effect="dark" class="mt-1">已退回待改</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="type" label="入库类型" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="typeTagType(row.type)">{{ row.type }}</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="入库日期" width="110" align="center">
+          <template #default="{ row }">{{ DateFormat(row.receiving_date || row.created_at) }}</template>
+        </el-table-column>
+
+        <el-table-column label="往来单位" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span>{{ row.supplier_name || row.customer_name || "—" }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="核验状态" width="115" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="isPendingFinance(row)" type="warning" size="small">待财务核价</el-tag>
+            <el-tag v-else type="success" size="small">已核验</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column v-if="canViewPrice" label="物料金额" width="120" align="right">
+          <template #default="{ row }">
+            <template v-if="isPendingFinance(row)">
+              <el-text type="info" size="small">待核价</el-text>
             </template>
-          </el-popconfirm>
-          <perms-button
-              v-if="!['待审核', '审核不通过', '入库完成'].includes(row.status)"
-              perms="inbound:receipt:receive"
-              :type="Types.success"
-              :size="Sizes.small"
-              :plain="true"
-              @click="inbound(row)"
-          />
-          <perms-button
-              v-if="['部分入库', '入库完成'].includes(row.status)"
-              perms="inbound:receipt:record"
-              :type="Types.primary"
-              :size="Sizes.small"
-              :plain="true"
-              @click="record(row)"
-          />
-          <el-button
-              v-if="['部分入库', '入库完成'].includes(row.status)"
-              type="warning"
-              size="small"
-              plain
-              @click="openRevise(row)"
-          >核价</el-button>
-          <el-button
-              v-if="!(row.lock_flags && row.lock_flags.length > 0)"
-              type="info"
-              size="small"
-              plain
-              @click="openLock(row, 'lock')"
-          >锁定</el-button>
-          <el-button
-              v-else
-              type="danger"
-              size="small"
-              plain
-              @click="openLock(row, 'unlock')"
-          >解锁</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!--   分页   -->
-    <el-pagination
-        v-model:current-page="form.page"
-        v-model:page-size="form.size"
-        @size-change="getReceipts"
-        @current-change="getReceipts"
-        :page-sizes="[10, 20, 30, 40]"
-        background
-        layout="total, sizes, prev, pager, next, ->,jumper"
-        :pager-count="9"
-        :disabled="loading"
-        :hide-on-single-page="false"
-        :total="total"
-    ></el-pagination>
+            <template v-else>
+              <el-text :type="row.total_amount >= 0 ? 'primary' : 'danger'" tag="b">
+                ￥{{ Number(row.total_amount || 0).toFixed(2) }}
+              </el-text>
+              <div v-if="row.unpriced_line_count > 0">
+                <el-tag type="warning" size="small">{{ row.unpriced_line_count }}项未定价</el-tag>
+              </div>
+            </template>
+          </template>
+        </el-table-column>
+
+        <el-table-column v-if="canViewPrice" label="计税 / 账务" width="135" align="center">
+          <template #default="{ row }">
+            <template v-if="!isPendingFinance(row)">
+              <el-tag size="small" :type="row.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
+                {{ row.tax_mode === "tax_excluded" ? "未税" : "含税" }}
+              </el-tag>
+              <el-tag
+                v-if="row.ledger_status"
+                size="small"
+                effect="plain"
+                :type="row.ledger_status === 'posted' || row.ledger_status === 'adjusted' ? 'success' : 'warning'"
+                class="ml-1"
+              >
+                {{ InboundLedgerStatusLabels[row.ledger_status] || row.ledger_status }}
+              </el-tag>
+            </template>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="附件" width="66" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.annex && row.annex.length > 0" size="small" type="info">{{ row.annex.length }}张</el-tag>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="锁定" width="120" align="center">
+          <template #default="{ row }">
+            <template v-if="isLocked(row)">
+              <el-tag v-for="f in row.lock_flags" :key="f" type="warning" size="small" class="mr-1">
+                {{ lockFlagLabel(f) }}
+              </el-tag>
+            </template>
+            <el-text v-else type="info" size="small">未锁</el-text>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
+
+        <el-table-column label="操作" width="320" fixed="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <!-- 待财务核价阶段操作 -->
+              <el-button
+                v-if="isPendingFinance(row) && canEdit && !isLocked(row)"
+                type="primary"
+                size="small"
+                plain
+                @click="openEdit(row)"
+              >修改</el-button>
+              <el-button
+                v-if="isPendingFinance(row) && canFinanceApprove && !isLegacyProduction(row)"
+                type="success"
+                size="small"
+                @click="openApprove(row)"
+              >核价入账</el-button>
+
+              <!-- 已核验阶段操作 -->
+              <el-button
+                v-if="!isPendingFinance(row) && canReviseOrCorrect && !isLegacyProduction(row) && !isLocked(row)"
+                type="warning"
+                size="small"
+                plain
+                @click="openRevise(row)"
+              >调价</el-button>
+              <el-button
+                v-if="!isPendingFinance(row) && canReviseOrCorrect && !isLegacyProduction(row) && !row.has_legacy_records && !isLocked(row)"
+                type="primary"
+                size="small"
+                plain
+                @click="openCorrect(row)"
+              >原单修正</el-button>
+
+              <!-- 锁定/解锁 -->
+              <el-button
+                v-if="canLock && !isLocked(row)"
+                type="info"
+                size="small"
+                plain
+                @click="openLock(row, 'lock')"
+              >锁定</el-button>
+              <el-button
+                v-if="canLock && isLocked(row)"
+                type="danger"
+                size="small"
+                plain
+                @click="openLock(row, 'unlock')"
+              >解锁</el-button>
+
+              <!-- 历史旧单分批只读追溯 -->
+              <el-button
+                v-if="row.has_legacy_records && canViewRecord"
+                size="small"
+                plain
+                @click="openRecord(row)"
+              >历史批次</el-button>
+
+              <!-- 安全删除预览 -->
+              <el-button
+                v-if="canDelete && !isLocked(row) && !row.has_legacy_records"
+                type="danger"
+                size="small"
+                plain
+                @click="openRemove(row)"
+              >删除</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="mt-4 flex justify-end">
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.size"
+          :page-sizes="[10, 20, 30, 50]"
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="total"
+          @size-change="getReceipts"
+          @current-change="getReceipts"
+        />
+      </div>
+    </el-card>
+
+    <!-- 统一弹窗容器 -->
     <el-dialog
-        v-model.trim="visible"
-        :title="title"
-        draggable
-        :fullscreen="['add', 'edit', 'inbound', 'record'].includes(action)"
-        :close-on-click-modal="false"
-        align-center
-        width="600px"
+      v-model="visible"
+      :title="title"
+      :width="dialogWidth"
+      draggable
+      :close-on-click-modal="false"
+      top="4vh"
+      destroy-on-close
     >
-      <Order
-          v-if="visible&&['add', 'edit'].includes(action)"
-          :form="receipt"
-          :action="action"
-          @cancel="visible=false"
-          @success="handleSuccess"
+      <QuickInbound
+        v-if="visible && (action === 'add' || action === 'edit')"
+        :mode="action === 'edit' ? 'edit' : 'add'"
+        :receipt="currentReceipt"
+        @cancel="visible = false"
+        @success="handleSuccess"
       />
-      <Status
-          v-if="visible&&action === 'check'"
-          :receipt="receipt"
-          @cancel="visible=false"
-          @success="handleSuccess"
+      <FastInbound
+        v-if="visible && action === 'fast'"
+        @cancel="visible = false"
+        @success="handleSuccess"
       />
-      <Inbound
-          v-if="visible&&action === 'inbound'"
-          :form="receipt"
-          @cancel="visible=false"
-          @success="handleSuccess"
+      <FinanceApprove
+        v-if="visible && action === 'approve' && currentReceipt"
+        :receipt="currentReceipt"
+        @cancel="visible = false"
+        @success="handleSuccess"
+      />
+      <Revise
+        v-if="visible && action === 'revise' && currentReceipt"
+        :receipt="currentReceipt"
+        @cancel="visible = false"
+        @success="handleSuccess"
+      />
+      <Correct
+        v-if="visible && action === 'correct' && currentReceipt"
+        :receipt="currentReceipt"
+        @cancel="visible = false"
+        @success="handleSuccess"
+      />
+      <Remove
+        v-if="visible && action === 'remove' && currentReceipt"
+        :id="currentReceipt.id"
+        :code="currentReceipt.code"
+        @cancel="visible = false"
+        @success="handleSuccess"
       />
       <Record
-          v-if="visible&&action === 'record'"
-          :form="receipt"
-        />
-      <Revise
-          v-if="visible && action === 'revise' && receipt"
-          :receipt="receipt"
-          @cancel="visible = false"
-          @success="handleSuccess"
+        v-if="visible && action === 'record' && currentReceipt"
+        :form="currentReceipt"
+        :can-view-price="canViewPrice"
       />
       <DocumentLockDialog
-          v-if="visible && action === 'lock' && receipt"
-          doc-type="inbound"
-          :ids="[receipt.id]"
-          :codes="[receipt.code]"
-          :mode="lockMode"
-          @cancel="visible = false"
-          @success="handleSuccess"
+        v-if="visible && action === 'lock' && currentReceipt"
+        doc-type="inbound"
+        :ids="[currentReceipt.id]"
+        :codes="[currentReceipt.code]"
+        :mode="lockMode"
+        @cancel="visible = false"
+        @success="handleSuccess"
       />
     </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
-.data {
-  margin: 20px 0;
+.inbound-page {
+  .top-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .queue-tabs {
+    flex: 1;
+    :deep(.el-tabs__header) {
+      margin: 0;
+    }
+  }
+  .top-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .expand-box {
+    padding: 12px 18px;
+    background: #fafafa;
+  }
+  .expand-annex {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .expand-thumb {
+    width: 60px;
+    height: 60px;
+    border-radius: 4px;
+    border: 1px solid #dcdfe6;
+  }
+  .expand-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: #606266;
+  }
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
 }
-
-.table {
-  margin: 20px 0;
-}
-
 </style>

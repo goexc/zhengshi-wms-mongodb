@@ -276,8 +276,6 @@ func (ui *mainUI) registerPageLayouts(key string) {
 		if ui.imageAssets != nil {
 			ui.registerTableLayout("image_assets.results", ui.imageAssets.table)
 		}
-	case "inventory":
-		ui.registerTableLayout("inventory.results", ui.inventoryTable)
 	case "inbound":
 		ui.registerTableLayout("inbound.results", ui.inboundTable)
 	case "outbound":
@@ -293,11 +291,6 @@ func (ui *mainUI) registerPageLayouts(key string) {
 	case "partner":
 		if ui.partner != nil {
 			ui.registerTableLayout("partner.results", ui.partner.table)
-		}
-	case "warehouse":
-		if ui.warehouse != nil {
-			ui.registerTableLayout("warehouse.results", ui.warehouse.table)
-			ui.registerSplitterLayout("warehouse.workspace", ui.warehouse.splitter)
 		}
 	case "admin":
 		if ui.admin != nil {

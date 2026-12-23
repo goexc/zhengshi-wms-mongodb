@@ -689,9 +689,6 @@ func (ui *mainUI) submitFastOutbound() {
 func (ui *mainUI) refreshAfterFastOutbound(customerID string) {
 	ui.loadOutbound()
 	ui.loadDashboard()
-	if ui.inventoryTab != nil {
-		ui.loadInventory()
-	}
 	if ui.customerFinance != nil && strings.TrimSpace(ui.customerFinance.customer.ID) == strings.TrimSpace(customerID) {
 		ui.loadCustomerFinanceTransactions()
 	}

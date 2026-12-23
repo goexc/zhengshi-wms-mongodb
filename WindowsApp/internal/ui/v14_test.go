@@ -9,19 +9,24 @@ import (
 )
 
 func TestTopLevelMenusFollowPermissionMatrix(t *testing.T) {
-	minimal := availableTopLevelMenuSpecs(api.Perms{}, false, false, false)
+	minimal := availableTopLevelMenuSpecs(api.Perms{}, false, false)
 	if got := menuSpecKeys(minimal); !reflect.DeepEqual(got, []string{"global_lookup", "operations", "profile", "system"}) {
 		t.Fatalf("minimal keys = %#v", got)
 	}
 
 	perms := api.Perms{Menus: []api.Menu{
-		{Path: "/material/list"}, {Path: "/inventory/index"}, {Path: "/inbound/receipt"},
+		{Path: "/material/list"}, {Path: "/inventory/index"}, {Path: "/warehouse/warehouse"}, {Path: "/inbound/receipt"},
 		{Path: "/outbound/receipt"}, {Path: "/outbound/report"}, {Path: "/acl/user"},
 	}}
-	full := availableTopLevelMenuSpecs(perms, true, true, true)
-	for _, key := range []string{"dashboard", "material", "inventory", "inbound", "outbound", "outbound_report", "partner", "warehouse", "admin"} {
+	full := availableTopLevelMenuSpecs(perms, true, true)
+	for _, key := range []string{"dashboard", "material", "inbound", "outbound", "outbound_report", "partner", "admin"} {
 		if stringIndex(menuSpecKeys(full), key) < 0 {
 			t.Errorf("expected permitted menu %q in %#v", key, full)
+		}
+	}
+	for _, retired := range []string{"inventory", "warehouse"} {
+		if stringIndex(menuSpecKeys(full), retired) >= 0 {
+			t.Errorf("retired menu %q must not appear in %#v", retired, full)
 		}
 	}
 }

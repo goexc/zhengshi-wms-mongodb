@@ -13,16 +13,15 @@ import (
 )
 
 func TestWriteQueryExportIncludesMetadataAndRows(t *testing.T) {
-	target := filepath.Join(t.TempDir(), "inventory.xlsx")
+	target := filepath.Join(t.TempDir(), "inbound.xlsx")
 	queriedAt := time.Date(2026, 8, 21, 10, 30, 0, 0, time.Local)
-	items := []api.Inventory{{
-		Type: "采购入库", ReceiptCode: "I-001", ReceiveCode: "R-001", WarehouseName: "主仓",
-		WarehouseZoneName: "A区", WarehouseRackName: "A架", WarehouseBinName: "A01",
-		Name: "测试物料", Model: "M-1", Unit: "件", Quantity: 10, AvailableQuantity: 8, LockedQuantity: 2,
+	items := []api.InboundReceipt{{
+		Code: "I-001", Type: "采购入库", Status: "审核通过", SupplierName: "测试供应商",
+		TotalAmount: 100, Materials: []api.InboundMaterial{{EstimatedQuantity: 10, ActualQuantity: 8}},
 	}}
 	if err := writeQueryExportXLSXAtomic(
-		context.Background(), target, "当前库存查询结果", "仓库=主仓", "现有库存查询接口",
-		inventoryExportColumns(), inventoryExportRows(items), queriedAt,
+		context.Background(), target, "入库单查询结果", "入库类型=采购入库", "现有入库单查询接口",
+		inboundExportColumns(), inboundExportRows(items), queriedAt,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +31,7 @@ func TestWriteQueryExportIncludesMetadataAndRows(t *testing.T) {
 	}
 	defer book.Close()
 	for cell, want := range map[string]string{
-		"A1": "当前库存查询结果", "A2": "查询时间：2026-08-21 10:30:00", "A6": "类型", "B7": "I-001", "H7": "测试物料",
+		"A1": "入库单查询结果", "A2": "查询时间：2026-08-21 10:30:00", "A6": "入库单号", "A7": "I-001", "D7": "测试供应商",
 	} {
 		got, err := book.GetCellValue("查询结果", cell)
 		if err != nil || got != want {
@@ -73,10 +72,17 @@ func TestWriteAtomicTargetDoesNotReplaceFileAfterCancellation(t *testing.T) {
 
 func TestQueryExportRowsPreserveServerValues(t *testing.T) {
 	inboundRows := inboundExportRows([]api.InboundReceipt{{
-		Code: "I-1", Materials: []api.InboundMaterial{{EstimatedQuantity: 3, ActualQuantity: 2}}, Annex: []string{"a.png"},
+		Code: "I-1", FinanceStatus: "approved", TotalAmount: 150,
+		Materials: []api.InboundMaterial{{Quantity: 2, EstimatedQuantity: 3, ActualQuantity: 2}}, Annex: []string{"a.png"},
 	}})
-	if len(inboundRows) != 1 || inboundRows[0][0] != "I-1" || inboundRows[0][7] != float64(3) || inboundRows[0][8] != float64(2) {
+	if len(inboundRows) != 1 || inboundRows[0][0] != "I-1" || inboundRows[0][7] != float64(2) || inboundRows[0][8] != "已核验" || inboundRows[0][9] != 150.0 {
 		t.Fatalf("inbound rows = %#v", inboundRows)
+	}
+	hiddenInboundRows := inboundExportRowsWithPrice([]api.InboundReceipt{{
+		Code: "I-1", FinanceStatus: "approved", TotalAmount: 150,
+	}}, false)
+	if len(hiddenInboundRows) != 1 || hiddenInboundRows[0][9] != "" {
+		t.Fatalf("hidden inbound price rows = %#v", hiddenInboundRows)
 	}
 	outboundRows := outboundExportRows([]api.OutboundOrder{{Code: "O-1", Status: "已签收", FinanceStatus: "pending_review", DeliveryHasMark: true, TotalAmount: 99.5}})
 	if len(outboundRows) != 1 || outboundRows[0][3] != "待核价 / 纸单涂改" || outboundRows[0][7] != 99.5 {

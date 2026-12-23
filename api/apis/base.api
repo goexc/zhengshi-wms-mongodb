@@ -38,11 +38,3 @@ type MetaProps {
 	Perms      string `json:"perms,optional"` //权限标识
 }
 
-//仓储位置
-type Warehousing {
-	WarehouseId     string `json:"warehouse_id,optional"` //仓库id
-	WarehouseZoneId string `json:"warehouse_zone_id,optional"` //库区id
-	WarehouseRackId string `json:"warehouse_rack_id,optional"` //货架id
-	WarehouseBinId  string `json:"warehouse_bin_id,optional"` //货位id
-}
-

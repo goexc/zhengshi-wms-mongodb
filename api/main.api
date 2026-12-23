@@ -17,10 +17,6 @@ import (
 	"apis/department.api"
 	"apis/user.api"
 	"apis/account.api"
-	"apis/warehouse.api"
-	"apis/warehouse_zone.api"
-	"apis/warehouse_rack.api"
-	"apis/warehouse_bin.api"
 	"apis/company.api"
 	"apis/carrier.api"
 	"apis/supplier.api"
@@ -32,7 +28,6 @@ import (
 	"apis/material.api"
 	"apis/inbound.api"
 	"apis/outbound.api"
-	"apis/inventory.api"
 	"apis/plan.api"
 	"apis/images.api"
 	"apis/app_version.api"
@@ -369,122 +364,6 @@ service main {
 	patch /status (CarrierStatusRequest) returns (BaseResponse)
 }
 
-// 仓库管理
-@server (
-	jwt:    Auth
-	group:  warehouse
-	prefix: warehouse
-)
-service main {
-	@doc "仓库/库区/货架/货位树"
-	@handler tree
-	get /tree returns (WarehouseTreeResponse)
-
-	@doc "仓库列表"
-	@handler list
-	get /list (WarehouseListRequest) returns (WarehouseListResponse)
-
-	@doc "仓库分页"
-	@handler paginate
-	get / (WarehousesRequest) returns (WarehousesResponse)
-
-	@doc "添加仓库"
-	@handler add
-	post / (WarehouseRequest) returns (BaseResponse)
-
-	@doc "修改仓库"
-	@handler update
-	put / (WarehouseRequest) returns (BaseResponse)
-
-	@doc "修改仓库状态/删除仓库"
-	@handler status
-	patch /status (WarehouseStatusRequest) returns (BaseResponse)
-}
-
-// 库区管理
-@server (
-	jwt:    Auth
-	group:  warehouse_zone
-	prefix: warehouse_zone
-)
-service main {
-	@doc "库区列表"
-	@handler list
-	get /list (WarehouseZoneListRequest) returns (WarehouseZoneListResponse)
-
-	@doc "库区分页"
-	@handler paginate
-	get / (WarehouseZonesRequest) returns (WarehouseZonesResponse)
-
-	@doc "添加库区"
-	@handler add
-	post / (WarehouseZoneRequest) returns (BaseResponse)
-
-	@doc "修改库区"
-	@handler update
-	put / (WarehouseZoneRequest) returns (BaseResponse)
-
-	@doc "修改库区状态/删除库区"
-	@handler status
-	patch /status (WarehouseZoneStatusRequest) returns (BaseResponse)
-}
-
-// 货架管理
-@server (
-	jwt:    Auth
-	group:  warehouse_rack
-	prefix: warehouse_rack
-)
-service main {
-	@doc "货架列表"
-	@handler list
-	get /list (WarehouseRackListRequest) returns (WarehouseRackListResponse)
-
-	@doc "货架分页"
-	@handler paginate
-	get / (WarehouseRacksRequest) returns (WarehouseRacksResponse)
-
-	@doc "添加货架"
-	@handler add
-	post / (WarehouseRackRequest) returns (BaseResponse)
-
-	@doc "修改货架"
-	@handler update
-	put / (WarehouseRackRequest) returns (BaseResponse)
-
-	@doc "修改货架状态/删除货架"
-	@handler status
-	patch /status (WarehouseRackStatusRequest) returns (BaseResponse)
-}
-
-// 货位管理
-@server (
-	jwt:    Auth
-	group:  warehouse_bin
-	prefix: warehouse_bin
-)
-service main {
-	@doc "货位列表"
-	@handler list
-	get /list (WarehouseBinListRequest) returns (WarehouseBinListResponse)
-
-	@doc "货位分页"
-	@handler paginate
-	get / (WarehouseBinsRequest) returns (WarehouseBinsResponse)
-
-	@doc "添加货位"
-	@handler add
-	post / (WarehouseBinRequest) returns (BaseResponse)
-
-	@doc "修改货位"
-	@handler update
-	put / (WarehouseBinRequest) returns (BaseResponse)
-
-	@doc "修改货位状态/删除货位"
-	@handler status
-	patch /status (WarehouseBinStatusRequest) returns (BaseResponse)
-}
-
 // 物料管理
 @server (
 	jwt:    Auth
@@ -618,37 +497,61 @@ service main {
 	@handler page
 	get / (InboundReceiptsRequest) returns (InboundReceiptsResponse)
 
-	@doc "创建入库单"
+	@doc "仓管一步入库（无价，直达已入库/待核价）"
 	@handler add
-	post / (InboundReceiptAddRequest) returns (BaseResponse)
+	post / (InboundReceiptAddRequest) returns (InboundReceiptCreateResponse)
 
-	@doc "修改入库单"
+	@doc "修改未核价入库单"
 	@handler update
 	put / (InboundReceiptUpdateRequest) returns (BaseResponse)
 
-	@doc "审核入库单"
-	@handler check
-	patch /check (InboundReceiptCheckRequest) returns (BaseResponse)
+	@doc "财务一步带价录单（直达已核验并记应付/冲应收）"
+	@handler fastAdd
+	post /fast (InboundFastRequest) returns (InboundReceiptCreateResponse)
+
+	@doc "财务核价入账"
+	@handler financeApprove
+	post /finance-approve (InboundFinanceApproveRequest) returns (BaseResponse)
+
+	@doc "财务退回待修改"
+	@handler financeReject
+	post /finance-reject (InboundFinanceRejectRequest) returns (BaseResponse)
+
+	@doc "入库单删除预览"
+	@handler removePreview
+	get /remove-preview (InboundReceiptIdRequest) returns (InboundRemovePreviewResponse)
 
 	@doc "删除入库单"
 	@handler remove
-	delete / (InboundReceiptIdRequest) returns (BaseResponse)
+	delete / (InboundReceiptRemoveRequest) returns (BaseResponse)
 
-	@doc "批次入库"
-	@handler receive
-	post /receive (InboundReceiptReceiveRequest) returns (BaseResponse)
-
-	@doc "入库记录"
+	@doc "历史批次入库记录（只读兼容）"
 	@handler record
 	get /receive (InboundReceivedRecordsRequest) returns (InboundReceivedRecordsResponse)
 
-	@doc "入库单核价与计税修正"
+	@doc "已核验入库单调价与计税修正"
 	@handler revise
 	patch /revise (InboundReceiptReviseRequest) returns (BaseResponse)
+
+	@doc "已核验入库单原单修正"
+	@handler correct
+	patch /correct (InboundReceiptCorrectRequest) returns (BaseResponse)
 
 	@doc "入库单锁定/解锁"
 	@handler lock
 	patch /lock (DocumentLockRequest) returns (BaseResponse)
+
+	@doc "往来单位历史常供/退货物料"
+	@handler partnerMaterials
+	get /partner-materials (InboundPartnerMaterialsRequest) returns (InboundPartnerMaterialsResponse)
+
+	@doc "批量查询入库参考单价"
+	@handler latestPrices
+	post /latest-prices (InboundLatestPricesRequest) returns (InboundLatestPricesResponse)
+
+	@doc "入库对账汇总报表"
+	@handler summary
+	get /summary (InboundSummaryRequest) returns (InboundSummaryResponse)
 }
 
 // 出库单管理
@@ -741,26 +644,6 @@ service main {
 	@doc "出库单汇总"
 	@handler summary
 	get /summary (OutboundSummaryRequest) returns (OutboundSummaryResponse)
-}
-
-//库存管理
-@server (
-	jwt:    Auth
-	group:  inventory
-	prefix: inventory
-)
-service main {
-	@doc "库存管理"
-	@handler page
-	get / (InventorysRequest) returns (InventorysResponse)
-
-	@doc "物料库存(用于确认出库单时，查询物料库存)"
-	@handler list
-	get /list (InventoryListRequest) returns (InventoryListResponse)
-
-	@doc "库存记录"
-	@handler record
-	get /record (InventorysRequest) returns (InventorysResponse)
 }
 
 //客户交易流水

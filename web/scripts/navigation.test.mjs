@@ -34,7 +34,7 @@ test('legacy titles, English route names and component aliases resolve without r
 test('every existing Web page has a Chinese fallback when stored metadata is English', () => {
   const pages = readdirSync(new URL('../src/views/', import.meta.url), { recursive: true })
     .map(path => path.replaceAll('\\', '/')).filter(path => path.endsWith('.vue') && !path.includes('/components/'));
-  assert.ok(pages.length >= 34);
+  assert.ok(pages.length >= 27);
   for (const [index, component] of pages.entries()) {
     const label = getNavigationTitle(menu(`/custom-route-${index}`, 0, { name: `Page${index}`, component: `/${component}`, meta: { title: 'English Title' } }));
     assert.match(label, /[\u3400-\u9fff]/, `Missing Chinese title for ${component}`);
@@ -42,10 +42,10 @@ test('every existing Web page has a Chinese fallback when stored metadata is Eng
 });
 
 test('finance follows partners at the same level, preserving identities and unrelated relative order', () => {
-  const input = [menu('/finance', 60, { name: 'Finance', children: [menu('/finance/invoice', 2), menu('/finance/acceptance', 1)] }), menu('/acl', 5), menu('/home', 0), menu('/warehouse', 4), menu('/business_partner', 3)];
+  const input = [menu('/finance', 60, { name: 'Finance', children: [menu('/finance/invoice', 2), menu('/finance/acceptance', 1)] }), menu('/acl', 5), menu('/home', 0), menu('/material', 4), menu('/business_partner', 3)];
   const before = structuredClone(input);
   const result = prepareNavigationMenus(input);
-  assert.deepEqual(plain(result.map(item => item.path)), ['/home', '/business_partner', '/finance', '/warehouse', '/acl']);
+  assert.deepEqual(plain(result.map(item => item.path)), ['/home', '/business_partner', '/finance', '/material', '/acl']);
   const finance = result[2];
   assert.equal(finance.parent_id, 'root');
   assert.equal(finance.name, 'Finance');
@@ -63,11 +63,17 @@ test('nested roots and restricted menus do not invent, reparent or reveal entrie
   assert.equal(prepareNavigationMenus(restricted)[1].children.length, 1);
   const hiddenPartner = [menu('/business_partner', 3, { meta: { hidden: true } }), menu('/acl', 5), menu('/finance', 60)];
   assert.deepEqual(plain(prepareNavigationMenus(hiddenPartner).map(item => item.path)), ['/business_partner', '/acl', '/finance']);
-  assert.deepEqual(plain(prepareNavigationMenus([menu('/supplier'), menu('/business_partner/supplier')]).map(item => item.path)), ['/business_partner/supplier']);
+  assert.deepEqual(plain(prepareNavigationMenus([
+    menu('/supplier'),
+    menu('/warehouse', 1, { children: [menu('/warehouse/warehouse'), menu('/warehouse/zone'), menu('/warehouse/rack'), menu('/warehouse/bin')] }),
+    menu('/inventory', 2, { children: [menu('/inventory/record')] }),
+    menu('/product', 3, { children: [menu('/product/spu'), menu('/product/sku')] }),
+    menu('/business_partner/supplier'),
+  ]).map(item => item.path)), ['/business_partner/supplier']);
 });
 
 test('authorized menu loading uses the same normalized titles for dynamic routes without changing permissions', async () => {
-  const response = { menus: [menu('/finance', 60), menu('/warehouse', 4), menu('/business_partner', 3)], buttons: [{ name: '查看', perms: 'finance:invoice:list' }] };
+  const response = { menus: [menu('/finance', 60), menu('/material', 4), menu('/business_partner', 3)], buttons: [{ name: '查看', perms: 'finance:invoice:list' }] };
   const original = structuredClone(response);
   const { useAuthStore: definition } = evaluate(source('../src/store/modules/auth.ts'), {
     pinia: { defineStore: (_id, definition) => definition },
@@ -76,10 +82,10 @@ test('authorized menu loading uses the same normalized titles for dynamic routes
   });
   const state = definition.state();
   await definition.actions.getAuthMenuList.call(state);
-  assert.deepEqual(plain(state.authMenuList.map(item => item.path)), ['/business_partner', '/finance', '/warehouse']);
+  assert.deepEqual(plain(state.authMenuList.map(item => item.path)), ['/business_partner', '/finance', '/material']);
   assert.strictEqual(state.authButtonList, response.buttons);
   assert.deepEqual(response, original);
-  assert.deepEqual(plain(definition.getters.flatMenuListGet(state).map(item => item.meta.title)), ['合作伙伴', '客户财务', '仓储管理']);
+  assert.deepEqual(plain(definition.getters.flatMenuListGet(state).map(item => item.meta.title)), ['合作伙伴', '客户财务', '物料管理']);
 });
 
 test('actual router guard shows Chinese browser titles while keeping route names for permissions', async () => {
@@ -98,7 +104,7 @@ test('actual router guard shows Chinese browser titles while keeping route names
     '@/utils/menu.ts': navigation,
     '@/utils/authSession.ts': { registerSessionHandlers() {} },
   }, { document: browserDocument });
-  for (const [path, name, expected] of [['/finance/acceptance', 'Finance_acceptance', '客户承兑'], ['/finance/invoice', 'Finance_invoice', '销售开票记录'], ['/warehouse/rack', 'WarehouseRack', '货架管理']]) {
+  for (const [path, name, expected] of [['/finance/acceptance', 'Finance_acceptance', '客户承兑'], ['/finance/invoice', 'Finance_invoice', '销售开票记录'], ['/material/category', 'MaterialCategory', '物料分类']]) {
     await guard({ path, name, meta: { title: 'English' } }, {});
     assert.equal(browserDocument.title, `${expected} - 正时 WMS`);
     assert.equal(routeNames.at(-1), name);

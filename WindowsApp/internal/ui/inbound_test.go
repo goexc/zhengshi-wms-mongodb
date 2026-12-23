@@ -1,39 +1,29 @@
 package ui
 
 import (
-	"reflect"
 	"testing"
 
 	"zhengshi-wms-windowsapp/internal/api"
 )
 
-func TestFlattenPositionsPreservesWarehousePath(t *testing.T) {
-	tree := []api.WarehouseNode{{
-		ID: "w", Name: "一号仓",
-		Children: []api.WarehouseNode{{
-			ID: "z", Name: "A区",
-			Children: []api.WarehouseNode{{ID: "b", Name: "A-01"}},
-		}},
-	}}
-	got := flattenPositions(tree)
-	if len(got) != 1 {
-		t.Fatalf("positions = %d", len(got))
-	}
-	if got[0].Label != "一号仓 / A区 / A-01" {
-		t.Fatalf("label = %q", got[0].Label)
-	}
-	if !reflect.DeepEqual(got[0].IDs, []string{"w", "z", "b"}) {
-		t.Fatalf("ids = %#v", got[0].IDs)
-	}
-}
-
 func TestHasButtonUsesExactPermission(t *testing.T) {
-	buttons := []api.Button{{Name: "批次入库", Perms: "inbound:receipt:receive"}}
-	if !hasButton(buttons, "inbound:receipt:receive") {
-		t.Fatal("expected receive permission")
+	buttons := []api.Button{{Name: "核价入账", Perms: "inbound:receipt:finance_approve"}}
+	if !hasButton(buttons, "inbound:receipt:finance_approve") {
+		t.Fatal("expected finance_approve permission")
 	}
 	if hasButton(buttons, "inbound:receipt:delete") {
 		t.Fatal("unexpected delete permission")
+	}
+}
+
+func TestCanViewInboundPriceMatrix(t *testing.T) {
+	if canViewInboundPrice([]api.Button{{Perms: "inbound:receipt:list"}, {Perms: "inbound:receipt:add"}}) {
+		t.Fatal("warehouse actor without price permission must not view inbound prices")
+	}
+	for _, perm := range []string{"inbound:price:view", "inbound:receipt:finance_approve", "inbound:receipt:revise", "inbound:receipt:fast"} {
+		if !canViewInboundPrice([]api.Button{{Perms: perm}}) {
+			t.Fatalf("permission %q should allow viewing inbound prices", perm)
+		}
 	}
 }
 
@@ -49,24 +39,27 @@ func TestParseNonNegativeNumberAllowsExistingOptionalCostContract(t *testing.T) 
 	}
 }
 
-func TestInboundLifecycleStatusMatrixMatchesServerRules(t *testing.T) {
-	for _, status := range []string{"待审核", "审核不通过"} {
-		if !canEditInbound(status) || !canDeleteInbound(status) {
-			t.Fatalf("status %q should allow edit and delete", status)
-		}
+func TestInboundLifecycleStatusMatrixMatchesSimplifiedRules(t *testing.T) {
+	pending := api.InboundReceipt{Type: "采购入库", Status: "已入库", FinanceStatus: "pending_review"}
+	approved := api.InboundReceipt{Type: "采购入库", Status: "已入库", FinanceStatus: "approved"}
+	locked := api.InboundReceipt{Type: "采购入库", Status: "已入库", FinanceStatus: "approved", LockFlags: []string{"reconciled"}}
+	legacy := api.InboundReceipt{Type: "采购入库", Status: "入库完成", FinanceStatus: "approved", HasLegacyRecords: true}
+	prod := api.InboundReceipt{Type: "生产入库", Status: "入库完成", FinanceStatus: "approved"}
+
+	if !canEditInbound(pending) || !canApproveInbound(pending) || canReviseInbound(pending) || !canDeleteInbound(pending) {
+		t.Fatalf("unexpected pending permissions: %+v", pending)
 	}
-	if !canCheckInbound("待审核") || canCheckInbound("审核不通过") {
-		t.Fatal("check status matrix mismatch")
+	if canEditInbound(approved) || canApproveInbound(approved) || !canReviseInbound(approved) || !canDeleteInbound(approved) {
+		t.Fatalf("unexpected approved permissions: %+v", approved)
 	}
-	for _, status := range []string{"待审核", "审核不通过", "作废", "入库完成"} {
-		if canReceiveInbound(status) {
-			t.Fatalf("status %q must not allow receiving", status)
-		}
+	if canEditInbound(locked) || canApproveInbound(locked) || canReviseInbound(locked) || canDeleteInbound(locked) {
+		t.Fatalf("locked receipt must disable edit/approve/revise/delete: %+v", locked)
 	}
-	for _, status := range []string{"审核通过", "未发货", "在途", "部分入库"} {
-		if !canReceiveInbound(status) {
-			t.Fatalf("status %q should allow receiving", status)
-		}
+	if canDeleteInbound(legacy) {
+		t.Fatal("legacy multi-batch receipt must not allow direct delete")
+	}
+	if canApproveInbound(prod) || canReviseInbound(prod) {
+		t.Fatal("legacy production inbound receipt must not allow approve/revise")
 	}
 }
 
@@ -82,22 +75,27 @@ func TestParsePositiveInboundNumber(t *testing.T) {
 	}
 }
 
-func TestInboundMaterialDetailRowsPreserveOneBasedIndexAndFallback(t *testing.T) {
+func TestInboundMaterialDetailRowsPreserveIndexAndPriceIsolation(t *testing.T) {
 	receipt := api.InboundReceipt{
 		Materials: []api.InboundMaterial{
-			{Index: 1, Name: "钢板", Model: "Q235", Unit: "吨", EstimatedQuantity: 10, ActualQuantity: 4, Status: "部分入库"},
-			{Index: 2, Name: "角钢", Model: "L50", Unit: "根", EstimatedQuantity: 5, ActualQuantity: 5, Status: "入库完成"},
-			{Index: 0, Name: "旧数据物料", Model: "OLD", Unit: "件", EstimatedQuantity: 2, ActualQuantity: 0, Status: "未发货"},
+			{Index: 1, Name: "钢板", Model: "Q235", Unit: "吨", Quantity: 4, Price: 100, TaxMode: "tax_included"},
+			{Index: 2, Name: "角钢", Model: "L50", Unit: "根", ActualQuantity: 5, Price: 0, TaxMode: "tax_excluded"},
+			{Index: 0, Name: "旧数据物料", Model: "OLD", Unit: "件", EstimatedQuantity: 2, Price: 10},
 		},
 	}
-	rows := inboundMaterialDetailRows(receipt)
+	rows := inboundMaterialDetailRowsWithPrice(receipt, true)
 	if len(rows) != 3 {
 		t.Fatalf("len(rows) = %d, want 3", len(rows))
 	}
 	if rows[0].Index != "1" || rows[1].Index != "2" || rows[2].Index != "3" {
 		t.Fatalf("indexes = [%s, %s, %s], want [1, 2, 3]", rows[0].Index, rows[1].Index, rows[2].Index)
 	}
-	if rows[0].Remaining != "6" || rows[1].Remaining != "0" {
-		t.Fatalf("unexpected remaining values: %#v", rows)
+	if rows[0].Subtotal != "400.00" || rows[1].Price != "未定价" {
+		t.Fatalf("unexpected priced rows: %#v", rows)
+	}
+
+	hidden := inboundMaterialDetailRowsWithPrice(receipt, false)
+	if hidden[0].Price != "—" || hidden[0].Subtotal != "—" {
+		t.Fatalf("hidden price rows leaked values: %#v", hidden[0])
 	}
 }

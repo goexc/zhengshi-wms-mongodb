@@ -49,10 +49,7 @@ const canViewPrice = computed(
     hasPerm("outbound:order:fast"),
 );
 const canDispatch = computed(
-  () =>
-    hasPerm("outbound:order:dispatch") ||
-    hasPerm("outbound:order:add") ||
-    hasPerm("outbound:order:list"),
+  () => hasPerm("outbound:order:dispatch") || hasPerm("outbound:order:add"),
 );
 const canReceipt = computed(
   () => hasPerm("outbound:order:receipt") || hasPerm("outbound:order:dispatch"),
@@ -63,6 +60,12 @@ const canFinanceApprove = computed(
     hasPerm("outbound:order:finance_approve") ||
     hasPerm("outbound:order:revise") ||
     hasPerm("outbound:price:view"),
+);
+const canFastOutbound = computed(
+  () =>
+    hasPerm("outbound:order:fast") ||
+    hasPerm("outbound:order:finance_approve") ||
+    hasPerm("outbound:order:revise"),
 );
 
 type TabKey = "dispatched" | "pending_finance" | "signed" | "all";
@@ -549,7 +552,7 @@ onMounted(async () => {
           >
             极速开单
           </el-button>
-          <FastOutbound v-if="canViewPrice" @success="getReceipts" />
+          <FastOutbound v-if="canFastOutbound" @success="getReceipts" />
         </div>
         <div class="action-hint">
           黄联纸单凭证视图：完整展开出库单明细、大写金额与单号二维码，支持扫码查单、改单、签收与核价入账

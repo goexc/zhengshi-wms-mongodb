@@ -419,7 +419,7 @@ func (ui *mainUI) showSelectedGlobalLookupDetail() {
 	case "material":
 		ShowMaterialDetail(ui.window, ui.session.Client, config.ImageBaseURL(), result.Material)
 	case "inbound":
-		ShowInboundDetail(ui.window, ui.session.Client, config.ImageBaseURL(), result.Inbound)
+		ShowInboundDetailWithPrice(ui.window, ui.session.Client, config.ImageBaseURL(), result.Inbound, canViewInboundPrice(ui.session.Perms.Buttons))
 	case "outbound":
 		ui.showOutboundDetailByCode(result.Outbound.Code)
 	}

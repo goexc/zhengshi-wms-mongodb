@@ -298,11 +298,16 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 }
 
 func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerBucket, supplierIDs []string, rangeStartDay, rangeEndDay int) error {
-	// 采购入库 + 外协入库（非作废、排除历史 AUTO_IN_）
+	// 采购入库 + 外协入库（非作废、已财务核验、排除历史 AUTO_IN_）
 	rcCur, err := l.svcCtx.InboundReceiptModel.Find(l.ctx, bson.M{
 		"supplier_id": bson.M{"$in": supplierIDs},
 		"type":        bson.M{"$in": bson.A{"采购入库", "外协入库"}},
 		"status":      bson.M{"$ne": "作废"},
+		"$or": bson.A{
+			bson.M{"finance_status": code.InboundFinanceStatusApproved},
+			bson.M{"finance_status": ""},
+			bson.M{"finance_status": bson.M{"$exists": false}},
+		},
 	})
 	if err != nil {
 		return err
@@ -324,30 +329,56 @@ func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerB
 	}
 
 	if len(receiptIDs) > 0 {
-		recCur, e := l.svcCtx.InboundReceiptReceiveModel.Find(l.ctx, bson.M{
-			"inbound_receipt_id": bson.M{"$in": receiptIDs},
-		})
-		if e != nil {
-			return e
+		// 双轨读取：存在历史批次子记录的旧单按旧批次聚合；无批次子记录的新版单表入库单直接按主单聚合
+		legacyMatched := make(map[string]bool)
+		if l.svcCtx.InboundReceiptReceiveModel != nil {
+			recCur, e := l.svcCtx.InboundReceiptReceiveModel.Find(l.ctx, bson.M{
+				"inbound_receipt_id": bson.M{"$in": receiptIDs},
+			})
+			if e != nil {
+				return e
+			}
+			defer recCur.Close(l.ctx)
+			var records []model.InboundReceive
+			if e = recCur.All(l.ctx, &records); e != nil {
+				return e
+			}
+			for _, rec := range records {
+				legacyMatched[rec.InboundReceiptId] = true
+				r, ok := receiptByID[rec.InboundReceiptId]
+				if !ok {
+					continue
+				}
+				b, ok := buckets[r.SupplierId]
+				if !ok {
+					continue
+				}
+				billableMinor, unpriced := inboundBatchBillable(r, rec)
+				bizDate := rec.ReceivingDate
+				if bizDate == 0 {
+					bizDate = r.ReceivingDate
+				}
+				b.addEvent(bizDate, false, billableMinor, unpriced, rangeStartDay, rangeEndDay)
+			}
 		}
-		defer recCur.Close(l.ctx)
-		var records []model.InboundReceive
-		if e = recCur.All(l.ctx, &records); e != nil {
-			return e
-		}
-		for _, rec := range records {
-			r, ok := receiptByID[rec.InboundReceiptId]
-			if !ok {
+
+		for _, rid := range receiptIDs {
+			if legacyMatched[rid] {
+				continue
+			}
+			r := receiptByID[rid]
+			// 仅统计已入库/历史已收货单据，跳过历史未收货的草稿老单
+			if r.Status != code.InboundStatusReceived && r.Status != "部分入库" && r.Status != "入库完成" {
 				continue
 			}
 			b, ok := buckets[r.SupplierId]
 			if !ok {
 				continue
 			}
-			billableMinor, unpriced := inboundBatchBillable(r, rec)
-			bizDate := rec.ReceivingDate
+			billableMinor, unpriced := inboundReceiptBillable(r)
+			bizDate := r.ReceivingDate
 			if bizDate == 0 {
-				bizDate = r.ReceivingDate
+				bizDate = r.CreatedAt
 			}
 			b.addEvent(bizDate, false, billableMinor, unpriced, rangeStartDay, rangeEndDay)
 		}
@@ -408,11 +439,16 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 		b.addEvent(bizDate, false, billableMinor, unpriced, rangeStartDay, rangeEndDay)
 	}
 
-	// 扣减客户退货入库实收批次（含税部分才扣减开票池）
+	// 扣减客户退货入库（含税部分才扣减开票池；双轨兼容历史批次旧单与新版单表已核验入库单）
 	retCur, err := l.svcCtx.InboundReceiptModel.Find(l.ctx, bson.M{
 		"customer_id": bson.M{"$in": customerIDs},
 		"type":        "退货入库",
 		"status":      bson.M{"$ne": "作废"},
+		"$or": bson.A{
+			bson.M{"finance_status": code.InboundFinanceStatusApproved},
+			bson.M{"finance_status": ""},
+			bson.M{"finance_status": bson.M{"$exists": false}},
+		},
 	})
 	if err != nil {
 		return err
@@ -430,34 +466,61 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 		retIDs = append(retIDs, rid)
 	}
 	if len(retIDs) > 0 {
-		recCur, e := l.svcCtx.InboundReceiptReceiveModel.Find(l.ctx, bson.M{
-			"inbound_receipt_id": bson.M{"$in": retIDs},
-		})
-		if e != nil {
-			return e
+		legacyMatched := make(map[string]bool)
+		if l.svcCtx.InboundReceiptReceiveModel != nil {
+			recCur, e := l.svcCtx.InboundReceiptReceiveModel.Find(l.ctx, bson.M{
+				"inbound_receipt_id": bson.M{"$in": retIDs},
+			})
+			if e != nil {
+				return e
+			}
+			defer recCur.Close(l.ctx)
+			var records []model.InboundReceive
+			if e = recCur.All(l.ctx, &records); e != nil {
+				return e
+			}
+			for _, rec := range records {
+				legacyMatched[rec.InboundReceiptId] = true
+				r, ok := retByID[rec.InboundReceiptId]
+				if !ok {
+					continue
+				}
+				b, ok := buckets[r.CustomerId]
+				if !ok {
+					continue
+				}
+				billableMinor, unpriced := inboundBatchBillable(r, rec)
+				// 退货入库金额为负（已在新逻辑中存负值），老数据可能存正值，统一确保为负值以扣减销售开票池
+				if billableMinor > 0 {
+					billableMinor = -billableMinor
+				}
+				bizDate := rec.ReceivingDate
+				if bizDate == 0 {
+					bizDate = r.ReceivingDate
+				}
+				b.addEvent(bizDate, false, billableMinor, unpriced, rangeStartDay, rangeEndDay)
+			}
 		}
-		defer recCur.Close(l.ctx)
-		var records []model.InboundReceive
-		if e = recCur.All(l.ctx, &records); e != nil {
-			return e
-		}
-		for _, rec := range records {
-			r, ok := retByID[rec.InboundReceiptId]
-			if !ok {
+
+		for _, rid := range retIDs {
+			if legacyMatched[rid] {
+				continue
+			}
+			r := retByID[rid]
+			if r.Status != code.InboundStatusReceived && r.Status != "部分入库" && r.Status != "入库完成" {
 				continue
 			}
 			b, ok := buckets[r.CustomerId]
 			if !ok {
 				continue
 			}
-			billableMinor, unpriced := inboundBatchBillable(r, rec)
-			// 退货入库金额为负（已在新逻辑中存负值），老数据可能存正值，统一确保为负值以扣减销售开票池
+			billableMinor, unpriced := inboundReceiptBillable(r)
 			if billableMinor > 0 {
 				billableMinor = -billableMinor
 			}
-			bizDate := rec.ReceivingDate
+			bizDate := r.ReceivingDate
 			if bizDate == 0 {
-				bizDate = r.ReceivingDate
+				bizDate = r.CreatedAt
 			}
 			b.addEvent(bizDate, false, billableMinor, unpriced, rangeStartDay, rangeEndDay)
 		}
@@ -482,6 +545,37 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 		}
 	}
 	return nil
+}
+
+func inboundReceiptBillable(receipt model.InboundReceipt) (int64, int) {
+	hasTaxMeta := receipt.TaxableAmountMinor != 0 || receipt.UnpricedLineCount > 0 || receipt.TaxMode != ""
+	if !hasTaxMeta {
+		for _, m := range receipt.Materials {
+			if m.TaxMode != "" {
+				hasTaxMeta = true
+				break
+			}
+		}
+	}
+	if hasTaxMeta {
+		return receipt.TaxableAmountMinor, receipt.UnpricedLineCount
+	}
+	unpriced := 0
+	sum := decimal.Zero
+	for _, m := range receipt.Materials {
+		qty := m.ActualQuantity
+		if qty <= 0 {
+			qty = m.EstimatedQuantity
+		}
+		if qty > 0 && m.Price <= 0 {
+			unpriced++
+		}
+		sum = sum.Add(decimal.NewFromFloat(qty).Mul(decimal.NewFromFloat(m.Price)))
+	}
+	if receipt.TotalAmount != 0 {
+		return code.MoneyToMinor(receipt.TotalAmount), unpriced
+	}
+	return code.DecimalToMinor(sum), unpriced
 }
 
 func inboundBatchBillable(receipt model.InboundReceipt, rec model.InboundReceive) (int64, int) {

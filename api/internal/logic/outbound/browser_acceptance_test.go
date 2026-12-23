@@ -3,7 +3,6 @@ package outbound_test
 import (
 	customerhandler "api/internal/handler/customer"
 	transactionhandler "api/internal/handler/customer/transaction"
-	inventoryhandler "api/internal/handler/inventory"
 	materialhandler "api/internal/handler/material"
 	outboundhandler "api/internal/handler/outbound"
 	supplierhandler "api/internal/handler/supplier"
@@ -168,7 +167,6 @@ func (h *browserAcceptanceHarness) handler() http.Handler {
 		"GET /outbound/materials": outboundhandler.MaterialsHandler(h.svc), "GET /outbound/remove-preview": outboundhandler.RemovePreviewHandler(h.svc),
 		"DELETE /outbound": h.remove(outboundhandler.RemoveHandler(h.svc)), "GET /customer": customerhandler.PageHandler(h.svc),
 		"GET /customer/list": customerhandler.ListHandler(h.svc), "GET /customer/transaction": transactionhandler.PageHandler(h.svc),
-		"GET /inventory": inventoryhandler.PageHandler(h.svc), "GET /inventory/list": inventoryhandler.ListHandler(h.svc),
 		"GET /supplier": supplierhandler.PaginateHandler(h.svc), "GET /material": materialhandler.ListHandler(h.svc),
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

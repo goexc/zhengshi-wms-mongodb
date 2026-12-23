@@ -13,18 +13,41 @@ import (
 	"zhengshi-wms-windowsapp/internal/config"
 )
 
-var inboundStatuses = []string{"全部状态", "待审核", "审核不通过", "审核通过", "未发货", "在途", "部分入库", "作废", "入库完成"}
-var inboundTypes = []string{"全部类型", "采购入库", "外协入库", "生产入库", "退货入库"}
+type inboundQueueSpec struct {
+	Label          string
+	FinanceStatus  string
+	PendingFinance int
+}
+
+var inboundQueues = []inboundQueueSpec{
+	{Label: "待财务核价", FinanceStatus: "pending_review", PendingFinance: 1},
+	{Label: "已核验入账", FinanceStatus: "approved"},
+	{Label: "全部单据"},
+}
+
+var inboundQueueLabels = []string{"待财务核价", "已核验入账", "全部单据"}
+var inboundTypes = []string{"全部类型", "采购入库", "外协入库", "退货入库", "生产入库"}
+var inboundNewTypes = []string{"采购入库", "外协入库", "退货入库"}
+
+func inboundQueueIndexByLabel(label string) int {
+	for i, q := range inboundQueues {
+		if q.Label == label {
+			return i
+		}
+	}
+	return -1
+}
 
 type inboundRow struct {
-	Code         string
-	Type         string
-	Status       string
-	BusinessName string
-	PlanDate     string
-	MaterialInfo string
-	Amount       string
-	Remark       string
+	Code          string
+	Type          string
+	FinanceStatus string
+	BusinessName  string
+	ReceiveDate   string
+	MaterialInfo  string
+	Amount        string
+	LockInfo      string
+	Remark        string
 }
 
 type inboundListState struct {
@@ -41,9 +64,10 @@ type inboundListState struct {
 	inboundNext             *walk.PushButton
 	inboundAdd              *walk.PushButton
 	inboundEdit             *walk.PushButton
-	inboundCheck            *walk.PushButton
+	inboundApprove          *walk.PushButton
+	inboundRevise           *walk.PushButton
+	inboundLock             *walk.PushButton
 	inboundDelete           *walk.PushButton
-	inboundReceive          *walk.PushButton
 	inboundExport           *walk.PushButton
 	inboundExportStop       *walk.PushButton
 	inboundActionHint       *walk.Label
@@ -62,21 +86,38 @@ type inboundListState struct {
 }
 
 func (ui *mainUI) inboundPageWidget() TabPage {
+	showPrice := canViewInboundPrice(ui.session.Perms.Buttons)
+	columns := []TableViewColumn{
+		{Title: "入库单号", DataMember: "Code", Width: 155},
+		{Title: "类型", DataMember: "Type", Width: 88},
+		{Title: "核验状态", DataMember: "FinanceStatus", Width: 100},
+		{Title: "供应商/客户", DataMember: "BusinessName", Width: 155},
+		{Title: "入库日期", DataMember: "ReceiveDate", Width: 100},
+		{Title: "物料/数量", DataMember: "MaterialInfo", Width: 125},
+	}
+	if showPrice {
+		columns = append(columns, TableViewColumn{Title: "物料金额", DataMember: "Amount", Width: 98})
+	}
+	columns = append(columns,
+		TableViewColumn{Title: "锁定", DataMember: "LockInfo", Width: 90},
+		TableViewColumn{Title: "备注", DataMember: "Remark", Width: 170},
+	)
+
 	return TabPage{
 		AssignTo: &ui.inboundTab,
 		Title:    closableTabTitle("入库工作台"),
 		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 10},
 		Children: []Widget{
-			Label{Text: "入库工作台", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
-			Label{Text: "按 Web 端单据筛选条件查询，选中入库单后可查看详情、收货记录或执行批次收货。", TextColor: secondaryTextColor()},
+			Label{Text: "入库工作台（精简闭环）", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
+			Label{Text: "仓管无价一步入库 → 财务核价入账（采购/外协自动记供应商应付，退货冲减客户应收）；付款请在供应商流水中手工记录。", TextColor: secondaryTextColor()},
 			GroupBox{
-				Title:  "筛选条件",
+				Title:  "队列与筛选",
 				Layout: Grid{Columns: 8, Margins: Margins{Left: 14, Top: 12, Right: 14, Bottom: 14}, Spacing: 8},
 				Children: []Widget{
 					Label{Text: "入库单号"},
-					LineEdit{AssignTo: &ui.inboundSearch, MinSize: Size{Width: 180, Height: 28}, ToolTipText: "现有接口按完整单号查询", Accessibility: Accessibility{Name: "入库单号筛选"}},
-					Label{Text: "状态"},
-					ComboBox{AssignTo: &ui.inboundStatus, Model: inboundStatuses, CurrentIndex: ui.initialWorkspaceFilterIndex("inbound_status", len(inboundStatuses)), MinSize: Size{Width: 130, Height: 28}, Accessibility: Accessibility{Name: "入库状态筛选"}},
+					LineEdit{AssignTo: &ui.inboundSearch, MinSize: Size{Width: 180, Height: 28}, CueBanner: "单号关键字", Accessibility: Accessibility{Name: "入库单号筛选"}},
+					Label{Text: "工作队列"},
+					ComboBox{AssignTo: &ui.inboundStatus, Model: inboundQueueLabels, CurrentIndex: ui.initialWorkspaceFilterIndex("inbound_status", len(inboundQueueLabels)), MinSize: Size{Width: 130, Height: 28}, Accessibility: Accessibility{Name: "入库队列筛选"}},
 					Label{Text: "类型"},
 					ComboBox{AssignTo: &ui.inboundType, Model: inboundTypes, CurrentIndex: ui.initialWorkspaceFilterIndex("inbound_type", len(inboundTypes)), MinSize: Size{Width: 130, Height: 28}, Accessibility: Accessibility{Name: "入库类型筛选"}},
 					Label{Text: "供应商"},
@@ -84,7 +125,7 @@ func (ui *mainUI) inboundPageWidget() TabPage {
 					Label{Text: "客户"},
 					ComboBox{
 						AssignTo: &ui.inboundCustomer, Model: []string{"全部客户（正在加载）"}, CurrentIndex: 0,
-						MinSize: Size{Width: 190, Height: 28}, ToolTipText: "退货入库按客户筛选；全部类型时也可单独使用", Accessibility: Accessibility{Name: "入库客户筛选"},
+						MinSize: Size{Width: 190, Height: 28}, ToolTipText: "退货入库按客户筛选", Accessibility: Accessibility{Name: "入库客户筛选"},
 					},
 					HSpacer{ColumnSpan: 6},
 					Composite{
@@ -92,8 +133,8 @@ func (ui *mainUI) inboundPageWidget() TabPage {
 						Layout:     HBox{Spacing: 8},
 						Children: []Widget{
 							HSpacer{},
-							PushButton{AssignTo: &ui.inboundReset, Text: "重置", MinSize: Size{Width: 88, Height: 30}, Accessibility: Accessibility{Name: "重置入库筛选条件"}, OnClicked: ui.resetInboundFilters},
-							PushButton{AssignTo: &ui.inboundQuery, Text: "查询", MinSize: Size{Width: 96, Height: 30}, Accessibility: Accessibility{Name: "查询入库单"}, OnClicked: func() {
+							PushButton{AssignTo: &ui.inboundReset, Text: "重置", MinSize: Size{Width: 88, Height: 30}, OnClicked: ui.resetInboundFilters},
+							PushButton{AssignTo: &ui.inboundQuery, Text: "查询", MinSize: Size{Width: 96, Height: 30}, OnClicked: func() {
 								ui.inboundPage = 1
 								ui.loadInbound()
 							}},
@@ -102,65 +143,51 @@ func (ui *mainUI) inboundPageWidget() TabPage {
 				},
 			},
 			TableView{
-				AssignTo:         &ui.inboundTable,
-				AlternatingRowBG: true,
-				ColumnsOrderable: true,
-				StretchFactor:    1,
-				Accessibility:    Accessibility{Name: "入库单查询结果表格", Description: "选择后可查看详情或执行有权限的入库操作"},
-				Columns: []TableViewColumn{
-					{Title: "入库单号", DataMember: "Code", Width: 145},
-					{Title: "类型", DataMember: "Type", Width: 90},
-					{Title: "状态", DataMember: "Status", Width: 90},
-					{Title: "供应商/客户", DataMember: "BusinessName", Width: 150},
-					{Title: "计划日期", DataMember: "PlanDate", Width: 100},
-					{Title: "物料进度", DataMember: "MaterialInfo", Width: 150},
-					{Title: "金额", DataMember: "Amount", Width: 90},
-					{Title: "备注", DataMember: "Remark", Width: 180},
-				},
+				AssignTo:              &ui.inboundTable,
+				AlternatingRowBG:      true,
+				ColumnsOrderable:      true,
+				StretchFactor:         1,
+				Accessibility:         Accessibility{Name: "入库单列表"},
+				Columns:               columns,
 				OnCurrentIndexChanged: ui.updateInboundActionButtons,
 				OnItemActivated:       ui.showInboundDetail,
 			},
 			Label{
-				AssignTo: &ui.inboundActionHint, Text: "选择一张入库单后，可按权限和当前状态执行操作。",
-				TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "入库单操作提示"},
+				AssignTo: &ui.inboundActionHint, Text: "选择一张入库单后，可按权限与核验状态执行操作。",
+				TextColor: secondaryTextColor(),
 			},
 			Composite{Layout: VBox{Spacing: 6}, Children: []Widget{
 				Composite{Layout: HBox{Spacing: 6}, Children: []Widget{
 					Label{Text: "当前单据操作", Font: Font{Bold: true}},
-					PushButton{AssignTo: &ui.inboundAdd, Text: "新建", Enabled: hasButton(ui.session.Perms.Buttons, "inbound:receipt:add"), Accessibility: Accessibility{Name: "新建入库单"}, OnClicked: ui.newInboundReceipt},
-					PushButton{AssignTo: &ui.inboundEdit, Text: "编辑", Enabled: false, Accessibility: Accessibility{Name: "编辑选中的入库单"}, OnClicked: ui.editSelectedInbound},
-					PushButton{AssignTo: &ui.inboundCheck, Text: "审核", Enabled: false, Accessibility: Accessibility{Name: "审核选中的入库单"}, OnClicked: ui.checkSelectedInbound},
-					PushButton{AssignTo: &ui.inboundDelete, Text: "删除", Enabled: false, Accessibility: Accessibility{Name: "删除选中的入库单"}, OnClicked: ui.deleteSelectedInbound},
-					PushButton{Text: "详情/收货记录", Accessibility: Accessibility{Name: "查看选中入库单详情和收货记录"}, OnClicked: ui.showInboundDetail},
-					PushButton{AssignTo: &ui.inboundReceive, Text: "批次收货", Enabled: false, Accessibility: Accessibility{Name: "对选中的入库单执行批次收货"}, OnClicked: ui.receiveSelectedInbound},
+					PushButton{AssignTo: &ui.inboundAdd, Text: "一步入库", Enabled: hasButton(ui.session.Perms.Buttons, "inbound:receipt:add"), OnClicked: ui.newInboundReceipt},
+					PushButton{AssignTo: &ui.inboundEdit, Text: "修改", Enabled: false, OnClicked: ui.editSelectedInbound},
+					PushButton{AssignTo: &ui.inboundApprove, Text: "核价入账", Enabled: false, OnClicked: ui.approveSelectedInbound},
+					PushButton{AssignTo: &ui.inboundRevise, Text: "调价", Enabled: false, OnClicked: ui.reviseSelectedInbound},
+					PushButton{AssignTo: &ui.inboundLock, Text: "锁定/解锁", Enabled: false, OnClicked: ui.lockSelectedInbound},
+					PushButton{Text: "详情/附件", OnClicked: ui.showInboundDetail},
+					PushButton{AssignTo: &ui.inboundDelete, Text: "删除", Enabled: false, OnClicked: ui.deleteSelectedInbound},
 					HSpacer{},
-					PushButton{
-						AssignTo: &ui.inboundExport, Text: "导出当前筛选", MinSize: Size{Width: 108, Height: 30},
-						Accessibility: Accessibility{Name: "导出当前入库筛选的全部结果到 Excel"}, OnClicked: ui.exportInboundQuery,
-					},
-					PushButton{
-						AssignTo: &ui.inboundExportStop, Text: "取消导出", Enabled: false, MinSize: Size{Width: 88, Height: 30},
-						Accessibility: Accessibility{Name: "取消当前入库导出并清理未完成文件"}, OnClicked: ui.cancelInboundExport,
-					},
+					PushButton{AssignTo: &ui.inboundExport, Text: "导出当前筛选", MinSize: Size{Width: 108, Height: 30}, OnClicked: ui.exportInboundQuery},
+					PushButton{AssignTo: &ui.inboundExportStop, Text: "取消导出", Enabled: false, MinSize: Size{Width: 88, Height: 30}, OnClicked: ui.cancelInboundExport},
 				}},
 				Composite{Layout: HBox{Spacing: 6}, Children: []Widget{
-					Label{AssignTo: &ui.inboundInfo, Text: "尚未加载", Accessibility: Accessibility{Name: "入库查询分页状态"}},
+					Label{AssignTo: &ui.inboundInfo, Text: "尚未加载"},
 					HSpacer{},
 					Label{Text: "每页"},
-					ComboBox{AssignTo: &ui.inboundSize, Model: pageSizeLabels, CurrentIndex: ui.initialPageSizeIndex("inbound", len(pageSizeLabels)), MinSize: Size{Width: 92}, Accessibility: Accessibility{Name: "入库结果每页数量"}, OnCurrentIndexChanged: func() {
+					ComboBox{AssignTo: &ui.inboundSize, Model: pageSizeLabels, CurrentIndex: ui.initialPageSizeIndex("inbound", len(pageSizeLabels)), MinSize: Size{Width: 92}, OnCurrentIndexChanged: func() {
 						if ui.window != nil && ui.inboundSize != nil && ui.inboundSize.CurrentIndex() >= 0 {
 							ui.inboundPage = 1
 							ui.loadInbound()
 						}
 					}},
-					PushButton{AssignTo: &ui.inboundPrev, Text: "上一页", Accessibility: Accessibility{Name: "上一页入库结果"}, OnClicked: func() {
+					PushButton{AssignTo: &ui.inboundPrev, Text: "上一页", OnClicked: func() {
 						if ui.inboundPage > 1 {
 							ui.inboundPage--
 							ui.loadInbound()
 						}
 					}},
-					PushButton{AssignTo: &ui.inboundNext, Text: "下一页", Accessibility: Accessibility{Name: "下一页入库结果"}, OnClicked: func() { ui.inboundPage++; ui.loadInbound() }},
-					PushButton{Text: "跳转页", Accessibility: Accessibility{Name: "跳转到指定入库结果页"}, OnClicked: func() {
+					PushButton{AssignTo: &ui.inboundNext, Text: "下一页", OnClicked: func() { ui.inboundPage++; ui.loadInbound() }},
+					PushButton{Text: "跳转页", OnClicked: func() {
 						if page, ok := promptPageNumber(ui.window, ui.inboundPage, ui.inboundTotal, selectedPageSize(ui.inboundSize)); ok {
 							ui.inboundPage = page
 							ui.loadInbound()
@@ -170,6 +197,21 @@ func (ui *mainUI) inboundPageWidget() TabPage {
 			}},
 		},
 	}
+}
+
+func (ui *mainUI) currentInboundFilters() api.InboundFilters {
+	filters := api.InboundFilters{Code: ui.inboundSearch.Text()}
+	if idx := ui.inboundStatus.CurrentIndex(); idx >= 0 && idx < len(inboundQueues) {
+		q := inboundQueues[idx]
+		filters.FinanceStatus = q.FinanceStatus
+		filters.PendingFinance = q.PendingFinance
+	}
+	if ui.inboundType.CurrentIndex() > 0 {
+		filters.Type = ui.inboundType.Text()
+	}
+	filters.SupplierID = selectedOptionID(ui.inboundSupplier, ui.inboundSupplierOptions)
+	filters.CustomerID = selectedOptionID(ui.inboundCustomer, ui.inboundCustomerOptions)
+	return filters
 }
 
 func hasButton(buttons []api.Button, permission string) bool {
@@ -203,15 +245,9 @@ func (ui *mainUI) loadInbound() {
 	size := selectedPageSize(ui.inboundSize)
 	ui.inboundGeneration++
 	generation := ui.inboundGeneration
-	filters := api.InboundFilters{Code: ui.inboundSearch.Text()}
-	if ui.inboundStatus.CurrentIndex() > 0 {
-		filters.Status = ui.inboundStatus.Text()
-	}
-	if ui.inboundType.CurrentIndex() > 0 {
-		filters.Type = ui.inboundType.Text()
-	}
-	filters.SupplierID = selectedOptionID(ui.inboundSupplier, ui.inboundSupplierOptions)
-	filters.CustomerID = selectedOptionID(ui.inboundCustomer, ui.inboundCustomerOptions)
+	filters := ui.currentInboundFilters()
+	showPrice := canViewInboundPrice(ui.session.Perms.Buttons)
+
 	ui.inboundInfo.SetText("正在加载线上入库单……")
 	ui.inboundPrev.SetEnabled(false)
 	ui.inboundNext.SetEnabled(false)
@@ -242,24 +278,54 @@ func (ui *mainUI) loadInbound() {
 			}
 			rows := make([]inboundRow, 0, len(result.List))
 			for _, receipt := range result.List {
-				estimated, actual := 0.0, 0.0
+				qty := 0.0
 				for _, material := range receipt.Materials {
-					estimated += material.EstimatedQuantity
-					actual += material.ActualQuantity
+					q := material.Quantity
+					if q <= 0 {
+						q = material.ActualQuantity
+					}
+					if q <= 0 {
+						q = material.EstimatedQuantity
+					}
+					qty += q
 				}
 				business := receipt.SupplierName
 				if business == "" {
 					business = receipt.CustomerName
 				}
-				planDate := ""
+				recDate := ""
 				if receipt.ReceivingDate > 0 {
-					planDate = time.Unix(receipt.ReceivingDate, 0).Format("2006-01-02")
+					recDate = time.Unix(receipt.ReceivingDate, 0).Format("2006-01-02")
+				}
+				finLabel := "已核验"
+				if receipt.FinanceStatus == "pending_review" {
+					finLabel = "待核价"
+					if strings.TrimSpace(receipt.RejectReason) != "" {
+						finLabel = "退回待改"
+					}
+				}
+				amtText := ""
+				if showPrice {
+					if receipt.FinanceStatus == "pending_review" {
+						amtText = "待核价"
+					} else {
+						amtText = fmt.Sprintf("%.2f", receipt.TotalAmount)
+					}
+				}
+				lockText := "未锁"
+				if len(receipt.LockFlags) > 0 {
+					lockText = strings.Join(receipt.LockFlags, "/")
 				}
 				rows = append(rows, inboundRow{
-					Code: receipt.Code, Type: receipt.Type, Status: receipt.Status,
-					BusinessName: business, PlanDate: planDate,
-					MaterialInfo: fmt.Sprintf("%g / %g", actual, estimated),
-					Amount:       fmt.Sprintf("%.2f", receipt.TotalAmount), Remark: receipt.Remark,
+					Code:          receipt.Code,
+					Type:          receipt.Type,
+					FinanceStatus: finLabel,
+					BusinessName:  business,
+					ReceiveDate:   recDate,
+					MaterialInfo:  fmt.Sprintf("%d项 · 共%g", len(receipt.Materials), qty),
+					Amount:        amtText,
+					LockInfo:      lockText,
+					Remark:        receipt.Remark,
 				})
 			}
 			if modelErr := ui.inboundTable.SetModel(rows); modelErr != nil {
@@ -291,21 +357,7 @@ func (ui *mainUI) showInboundDetail() {
 	if !ok {
 		return
 	}
-	ShowInboundDetail(ui.window, ui.session.Client, config.ImageBaseURL(), receipt)
-}
-
-func (ui *mainUI) receiveSelectedInbound() {
-	receipt, ok := ui.selectedInbound()
-	if !ok {
-		return
-	}
-	if !canReceiveInbound(receipt.Status) {
-		walk.MsgBox(ui.window, "当前状态不可收货", fmt.Sprintf("入库单状态为“%s”，服务端不会允许批次收货。", receipt.Status), walk.MsgBoxIconWarning)
-		return
-	}
-	if ReceiveInbound(ui.window, ui.session.Client, receipt) {
-		ui.loadInbound()
-	}
+	ShowInboundDetailWithPrice(ui.window, ui.session.Client, config.ImageBaseURL(), receipt, canViewInboundPrice(ui.session.Perms.Buttons))
 }
 
 func hasMenu(menus []api.Menu, namePart, pathPart string) bool {

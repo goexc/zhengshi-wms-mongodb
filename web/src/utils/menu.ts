@@ -27,26 +27,17 @@ const pageTitles: Record<string, string> = {
   "/material/category": "物料分类",
   "/material/list": "物料管理",
   "/material/quote": "客户新增物料报价",
-  "/warehouse": "仓储管理",
-  "/warehouse/warehouse": "仓库管理",
-  "/warehouse/zone": "库区管理",
-  "/warehouse/rack": "货架管理",
-  "/warehouse/bin": "货位管理",
-  "/inventory": "库存管理",
-  "/inventory/record": "库存记录",
   "/inbound": "入库管理",
   "/inbound/receipt": "入库单管理",
   "/inbound/report": "入库报表",
   "/outbound": "出库管理",
   "/outbound/receipt": "出库单管理",
+  "/outbound/receipt2": "出库单管理",
   "/outbound/order": "出库订单管理",
   "/outbound/fast": "快速出库",
   "/outbound/report": "出库报表",
   "/plan": "计划管理",
   "/image": "素材管理",
-  "/product": "产品管理",
-  "/product/sku": "商品规格管理（SKU）",
-  "/product/spu": "标准产品管理（SPU）",
   "/screen": "数据大屏",
   "/403": "无权访问",
   "/404": "页面不存在",
@@ -78,7 +69,7 @@ export function getNavigationTitle(item: NavigationItem): string {
 
 /** Normalize only the authorized menu tree; finance remains a sibling group. */
 export function prepareNavigationMenus(menuList: Menu[]): Menu[] {
-  const result = filterRetiredSupplierMenus(menuList);
+  const result = filterRetiredOutboundMenus(filterRetiredMenus(menuList));
   const prepare = (items: Menu[]): Menu[] => {
     const sorted = items.map((item) => ({
       ...item,
@@ -98,17 +89,55 @@ export function prepareNavigationMenus(menuList: Menu[]): Menu[] {
   return prepare(result);
 }
 
-/** 删除旧供应商管理入口，兼容数据库中尚未清理的动态菜单。 */
-export function filterRetiredSupplierMenus(menuList: Menu[]): Menu[] {
-  const isRetiredPath = (value: string) => /^\/supplier(?:\/|$)/.test(value.trim());
-  const isRetiredComponent = (value: string) => /^\/?supplier(?:\/|$)/.test(value.trim());
+const RETIRED_MODULE_PATH_RE = /^\/(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product)(?:\/|$)/;
+const RETIRED_MODULE_COMPONENT_RE = /^\/?(?:src\/views\/)?(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product)(?:\/|$)/;
+
+/** 过滤已退役页面入口（旧供应商、仓储管理、库存管理、产品管理），兼容数据库中尚未清理的动态菜单。 */
+export function filterRetiredMenus(menuList: Menu[]): Menu[] {
+  const isRetiredPath = (value: string) => RETIRED_MODULE_PATH_RE.test(value.trim());
+  const isRetiredComponent = (value: string) => RETIRED_MODULE_COMPONENT_RE.test(value.trim());
 
   return menuList
     .filter((item) => !isRetiredPath(item.path) && !isRetiredComponent(item.component))
     .map((item) => ({
       ...item,
-      ...(item.children ? { children: filterRetiredSupplierMenus(item.children) } : {}),
+      ...(item.children ? { children: filterRetiredMenus(item.children) } : {}),
     }));
+}
+
+/** 删除旧供应商及退役模块入口，兼容既有调用与单测。 */
+export function filterRetiredSupplierMenus(menuList: Menu[]): Menu[] {
+  return filterRetiredMenus(menuList);
+}
+
+/** 删除已物理移除页面的旧版出库子菜单（/outbound/fast、/outbound/order），兼容旧库数据。 */
+export function filterRetiredOutboundMenus(menuList: Menu[]): Menu[] {
+  const isRetiredPath = (value: string) =>
+    /^\/outbound\/(?:fast|order)(?:\/|$)/.test(value.trim());
+  const isRetiredComponent = (value: string) =>
+    /^\/?(?:src\/views\/)?outbound\/(?:fast|order)(?:\/|$)/.test(value.trim());
+
+  return menuList
+    .filter((item) => !isRetiredPath(item.path) && !isRetiredComponent(item.component))
+    .map((item) => ({
+      ...item,
+      ...(item.children ? { children: filterRetiredOutboundMenus(item.children) } : {}),
+    }));
+}
+
+const LEGACY_COMPONENT_ALIASES: Record<string, string> = {
+  "/outbound/receipt/index": "/outbound/receipt/index2",
+};
+
+/** 标准化动态菜单的视图组件路径，并把已退役的旧出库视图安全映射到现行视图。 */
+export function normalizeMenuComponentPath(component?: string): string {
+  const trimmed = textValue(component)
+    .replace(/^\/?src\/views\//, "/")
+    .replace(/\.vue$/i, "")
+    .replace(/\/+$/, "");
+  if (!trimmed) return "";
+  const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return LEGACY_COMPONENT_ALIASES[normalized] || normalized;
 }
 
 /**

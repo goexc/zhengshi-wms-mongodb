@@ -106,6 +106,14 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Keys:    bson.D{{Key: "materials.id", Value: 1}},
 					Options: options.Index().SetName("idx_inbound_receipt_materials_id").SetBackground(true),
 				},
+				{
+					Keys:    bson.D{{Key: "finance_status", Value: 1}, {Key: "receiving_date", Value: -1}, {Key: "_id", Value: -1}},
+					Options: options.Index().SetName("idx_inbound_receipt_finance_date").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "receiving_date", Value: -1}},
+					Options: options.Index().SetName("idx_inbound_receipt_supplier_date").SetBackground(true),
+				},
 			},
 		},
 		{
@@ -225,6 +233,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Options: options.Index().SetName("idx_supplier_transaction_partner_time").SetBackground(true),
 				},
 				{
+					Keys:    bson.D{{Key: "source_type", Value: 1}, {Key: "source_id", Value: 1}},
+					Options: options.Index().SetName("idx_supplier_transaction_source").SetBackground(true),
+				},
+				{
 					Keys: bson.M{"idempotency_key": 1},
 					Options: options.Index().
 						SetUnique(true).
@@ -287,46 +299,6 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 				{
 					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "status", Value: 1}},
 					Options: options.Index().SetName("idx_plan_supplier_status").SetBackground(true),
-				},
-			},
-		},
-		{
-			name:       "warehouse",
-			collection: svcCtx.WarehouseModel,
-			indexes: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
-					Options: options.Index().SetName("idx_warehouse_status_created").SetBackground(true),
-				},
-			},
-		},
-		{
-			name:       "warehouse_zone",
-			collection: svcCtx.WarehouseZoneModel,
-			indexes: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "warehouse_id", Value: 1}, {Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
-					Options: options.Index().SetName("idx_warehouse_zone_wh_status_created").SetBackground(true),
-				},
-			},
-		},
-		{
-			name:       "warehouse_rack",
-			collection: svcCtx.WarehouseRackModel,
-			indexes: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "warehouse_id", Value: 1}, {Key: "warehouse_zone_id", Value: 1}, {Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
-					Options: options.Index().SetName("idx_warehouse_rack_zone_status_created").SetBackground(true),
-				},
-			},
-		},
-		{
-			name:       "warehouse_bin",
-			collection: svcCtx.WarehouseBinModel,
-			indexes: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "warehouse_id", Value: 1}, {Key: "warehouse_zone_id", Value: 1}, {Key: "warehouse_rack_id", Value: 1}, {Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
-					Options: options.Index().SetName("idx_warehouse_bin_rack_status_created").SetBackground(true),
 				},
 			},
 		},

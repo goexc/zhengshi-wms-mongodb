@@ -223,8 +223,6 @@ const KNOWN_WEB_LEGACY_ROUTES = new Set([
   "PATCH /outbound/check",
   // 历史遗留未调用的接口封装
   "GET /carrier/list",
-  "GET /inbound/receipt/list",
-  "PATCH /inbound/receipt/material",
   "GET /material/list",
   "GET /supplier/orders",
   "DELETE /supplier/orders",

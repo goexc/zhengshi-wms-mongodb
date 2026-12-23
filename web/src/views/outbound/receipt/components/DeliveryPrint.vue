@@ -66,8 +66,11 @@ function escapeHtml(text: string | number | undefined): string {
 async function initPrintData() {
   loading.value = true;
   try {
+    const fallbackMaterials = Array.isArray(props.order.materials)
+      ? [...props.order.materials].sort((a, b) => a.index - b.index)
+      : [];
     const [matRes, qrUrl] = await Promise.all([
-      reqOutboundOrderMaterials({ order_code: props.order.code }),
+      reqOutboundOrderMaterials({ order_code: props.order.code }).catch(() => null),
       QRCode.toDataURL(props.order.code, {
         errorCorrectionLevel: "Q",
         margin: 1,
@@ -76,10 +79,13 @@ async function initPrintData() {
       }),
     ]);
     qrDataUrl.value = qrUrl;
-    if (matRes.code === 200) {
+    if (matRes && matRes.code === 200) {
       materials.value = (matRes.data || []).sort((a, b) => a.index - b.index);
+    } else if (fallbackMaterials.length > 0) {
+      // 仅开通极速开单接口、未单独分配明细查询接口的角色，仍可使用本次开单快照直接打印 A5 无价送货单
+      materials.value = fallbackMaterials;
     } else {
-      ElMessage.error(matRes.msg || "加载发货物料失败");
+      ElMessage.error(matRes?.msg || "加载发货物料失败");
     }
   } finally {
     loading.value = false;

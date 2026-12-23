@@ -1,12 +1,14 @@
 import type { App, Component, Plugin } from "vue";
 import {
   ElAlert,
+  ElBadge,
   ElBreadcrumb,
   ElBreadcrumbItem,
   ElButton,
   ElButtonGroup,
   ElCard,
   ElCascader,
+  ElCheckTag,
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,
@@ -69,12 +71,14 @@ import { Lock, User } from "@element-plus/icons-vue";
 // 按需引入样式（仅包含项目实际使用的 Element Plus 组件与暗黑模式变量）
 import "element-plus/es/components/base/style/css";
 import "element-plus/es/components/alert/style/css";
+import "element-plus/es/components/badge/style/css";
 import "element-plus/es/components/breadcrumb/style/css";
 import "element-plus/es/components/breadcrumb-item/style/css";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/button-group/style/css";
 import "element-plus/es/components/card/style/css";
 import "element-plus/es/components/cascader/style/css";
+import "element-plus/es/components/check-tag/style/css";
 import "element-plus/es/components/checkbox/style/css";
 import "element-plus/es/components/checkbox-group/style/css";
 import "element-plus/es/components/col/style/css";
@@ -135,12 +139,14 @@ import "element-plus/theme-chalk/dark/css-vars.css";
 
 const ELEMENT_PLUS_COMPONENTS: Array<Plugin & { name?: string }> = [
   ElAlert,
+  ElBadge,
   ElBreadcrumb,
   ElBreadcrumbItem,
   ElButton,
   ElButtonGroup,
   ElCard,
   ElCascader,
+  ElCheckTag,
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,

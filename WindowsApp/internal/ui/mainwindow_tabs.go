@@ -19,7 +19,6 @@ type mainUITabs struct {
 	materialQuoteTab       *walk.TabPage
 	materialQuoteEditorTab *walk.TabPage
 	imageAssetTab          *walk.TabPage
-	inventoryTab           *walk.TabPage
 	inboundTab             *walk.TabPage
 	inboundEditorTab       *walk.TabPage
 	outboundTab            *walk.TabPage
@@ -28,8 +27,6 @@ type mainUITabs struct {
 	outboundReportTab      *walk.TabPage
 	partnerTab             *walk.TabPage
 	partnerEditorTab       *walk.TabPage
-	warehouseTab           *walk.TabPage
-	warehouseEditorTab     *walk.TabPage
 	adminTab               *walk.TabPage
 	profileTab             *walk.TabPage
 	systemTab              *walk.TabPage
@@ -166,10 +163,6 @@ func (ui *mainUI) closeTabAt(index int) {
 		ui.closePartnerEditor(false)
 		return
 	}
-	if page == ui.warehouseEditorTab {
-		ui.closeWarehouseEditor(false)
-		return
-	}
 	if page == ui.customerFinanceTab {
 		ui.closeCustomerFinanceTab()
 		return
@@ -232,9 +225,6 @@ func (ui *mainUI) disposeDetachedTabs() {
 	if ui.partnerEditor != nil {
 		ui.partnerEditor.dispose()
 	}
-	if ui.warehouseEditor != nil {
-		ui.warehouseEditor.dispose()
-	}
 	if ui.materialEditor != nil {
 		ui.materialEditor.dispose()
 	}
@@ -259,8 +249,8 @@ func (ui *mainUI) disposeDetachedTabs() {
 	for _, page := range []*walk.TabPage{
 		ui.dashboardTab, ui.globalLookupTab, ui.operationTab, ui.documentTab, ui.materialTab, ui.materialEditorTab, ui.materialCategoryTab, ui.materialQuoteTab, ui.materialQuoteEditorTab,
 		ui.imageAssetTab,
-		ui.inventoryTab, ui.inboundTab, ui.inboundEditorTab, ui.outboundTab, ui.outboundEditorTab, ui.fastOutboundTab,
-		ui.outboundReportTab, ui.partnerTab, ui.partnerEditorTab, ui.warehouseTab, ui.warehouseEditorTab, ui.adminTab, ui.profileTab,
+		ui.inboundTab, ui.inboundEditorTab, ui.outboundTab, ui.outboundEditorTab, ui.fastOutboundTab,
+		ui.outboundReportTab, ui.partnerTab, ui.partnerEditorTab, ui.adminTab, ui.profileTab,
 		ui.businessTraceTab,
 		ui.customerFinanceTab,
 	} {
@@ -312,8 +302,6 @@ func (ui *mainUI) pageDeclaration(key string) (TabPage, error) {
 		return ui.materialQuotePageWidget(), nil
 	case "image_assets":
 		return ui.imageAssetPageWidget(), nil
-	case "inventory":
-		return ui.inventoryPageWidget(), nil
 	case "inbound":
 		return ui.inboundPageWidget(), nil
 	case "outbound":
@@ -322,8 +310,6 @@ func (ui *mainUI) pageDeclaration(key string) (TabPage, error) {
 		return ui.outboundReportPageWidget(), nil
 	case "partner":
 		return ui.partnerPageWidget(), nil
-	case "warehouse":
-		return ui.warehousePageWidget(), nil
 	case "admin":
 		return ui.adminPageWidget(), nil
 	case "profile":
@@ -417,8 +403,6 @@ func (ui *mainUI) tabForKey(key string) *walk.TabPage {
 		return ui.materialQuoteEditorTab
 	case "image_assets":
 		return ui.imageAssetTab
-	case "inventory":
-		return ui.inventoryTab
 	case "inbound":
 		return ui.inboundTab
 	case "inbound_editor":
@@ -439,10 +423,6 @@ func (ui *mainUI) tabForKey(key string) *walk.TabPage {
 		return ui.partnerTab
 	case "partner_editor":
 		return ui.partnerEditorTab
-	case "warehouse":
-		return ui.warehouseTab
-	case "warehouse_editor":
-		return ui.warehouseEditorTab
 	case "admin":
 		return ui.adminTab
 	case "profile":
@@ -482,8 +462,6 @@ func (ui *mainUI) keyForTab(page *walk.TabPage) string {
 		return "material_quote_editor"
 	case ui.imageAssetTab:
 		return "image_assets"
-	case ui.inventoryTab:
-		return "inventory"
 	case ui.inboundTab:
 		return "inbound"
 	case ui.inboundEditorTab:
@@ -504,10 +482,6 @@ func (ui *mainUI) keyForTab(page *walk.TabPage) string {
 		return "partner"
 	case ui.partnerEditorTab:
 		return "partner_editor"
-	case ui.warehouseTab:
-		return "warehouse"
-	case ui.warehouseEditorTab:
-		return "warehouse_editor"
 	case ui.adminTab:
 		return "admin"
 	case ui.profileTab:
@@ -569,19 +543,6 @@ func (ui *mainUI) initializePage(key string) {
 		ui.initializeMaterialQuotePage()
 	case "image_assets":
 		ui.initializeImageAssetPage()
-	case "inventory":
-		if ui.inventoryTab == nil || ui.inventoryName == nil {
-			return
-		}
-		ui.inventoryGeneration++
-		ui.applyWarehouseOptions()
-		ui.inventoryName.KeyDown().Attach(func(key walk.Key) {
-			if key == walk.KeyReturn {
-				ui.inventoryPage = 1
-				ui.loadInventory()
-			}
-		})
-		ui.loadInventory()
 	case "inbound":
 		if ui.inboundTab == nil || ui.inboundSearch == nil {
 			return
@@ -602,8 +563,6 @@ func (ui *mainUI) initializePage(key string) {
 		ui.initializeOutboundReportPage()
 	case "partner":
 		ui.initializePartnerPage()
-	case "warehouse":
-		ui.initializeWarehousePage()
 	case "admin":
 		ui.initializeAdminPage()
 	case "profile":
@@ -668,41 +627,6 @@ func (ui *mainUI) releasePage(key string) {
 		ui.releaseMaterialQuotePage()
 	case "image_assets":
 		ui.releaseImageAssetPage()
-	case "inventory":
-		ui.inventoryGeneration++
-		if ui.inventoryCancel != nil {
-			ui.inventoryCancel()
-		}
-		if ui.inventoryExportCancel != nil {
-			ui.inventoryExportCancel()
-		}
-		ui.inventoryExportGeneration++
-		ui.inventoryExportBusy = false
-		ui.inventoryTab = nil
-		ui.inventoryMode = nil
-		ui.inventoryType = nil
-		ui.inventoryName = nil
-		ui.inventoryModel = nil
-		ui.inventoryWarehouse = nil
-		ui.inventoryZone = nil
-		ui.inventoryRack = nil
-		ui.inventoryBin = nil
-		ui.inventoryTable = nil
-		ui.inventoryInfo = nil
-		ui.inventoryQuery = nil
-		ui.inventoryReset = nil
-		ui.inventoryPrev = nil
-		ui.inventoryNext = nil
-		ui.inventorySize = nil
-		ui.inventoryTrace = nil
-		ui.inventoryExport = nil
-		ui.inventoryExportStop = nil
-		ui.inventoryZoneNodes = nil
-		ui.inventoryRackNodes = nil
-		ui.inventoryBinNodes = nil
-		ui.inventoryPage = 1
-		ui.inventoryTotal = 0
-		ui.inventoryRows = nil
 	case "inbound":
 		ui.inboundGeneration++
 		if ui.inboundCancel != nil {
@@ -727,9 +651,10 @@ func (ui *mainUI) releasePage(key string) {
 		ui.inboundNext = nil
 		ui.inboundAdd = nil
 		ui.inboundEdit = nil
-		ui.inboundCheck = nil
+		ui.inboundApprove = nil
+		ui.inboundRevise = nil
+		ui.inboundLock = nil
 		ui.inboundDelete = nil
-		ui.inboundReceive = nil
 		ui.inboundExport = nil
 		ui.inboundExportStop = nil
 		ui.inboundActionHint = nil
@@ -743,8 +668,6 @@ func (ui *mainUI) releasePage(key string) {
 		ui.releaseOutboundReportPage()
 	case "partner":
 		ui.releasePartnerPage()
-	case "warehouse":
-		ui.releaseWarehousePage()
 	case "admin":
 		ui.releaseAdminPage()
 	case "profile":
@@ -771,19 +694,6 @@ func (ui *mainUI) applyMaterialCategoryOptions() {
 	}
 	_ = ui.materialCategory.SetModel(optionLabels(label, ui.materialCategoryOptions))
 	ui.materialCategory.SetCurrentIndex(0)
-}
-
-func (ui *mainUI) applyWarehouseOptions() {
-	if ui.inventoryWarehouse == nil || !ui.warehouseReady {
-		return
-	}
-	label := "全部仓库"
-	if ui.warehouseFailed {
-		label = "仓库加载失败"
-	}
-	_ = ui.inventoryWarehouse.SetModel(nodeLabels(label, ui.inventoryWarehouseNodes))
-	ui.inventoryWarehouse.SetCurrentIndex(0)
-	ui.updateInventoryZones()
 }
 
 func (ui *mainUI) applySupplierOptions() {

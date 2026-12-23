@@ -6,12 +6,6 @@ import Pagination from "@/components/Pagination/index.vue";
 import PermsButton from "@/components/PermsButton/index.vue";
 import PermsLink from "@/components/PermsLink/index.vue";
 import ImageUpload from "@/components/ImageUpload/index.vue";
-import WarehousePageItem from "@/components/Warehouse/WarehousePageItem.vue";
-import WarehouseListItem from "@/components/Warehouse/WarehouseListItem.vue";
-import ZonePageItem from "@/components/WarehouseZone/ZonePageItem.vue";
-import ZoneListItem from "@/components/WarehouseZone/ZoneListItem.vue";
-import RackListItem from "@/components/WarehouseRack/RackListItem.vue";
-import RackPageItem from "@/components/WarehouseRack/RackPageItem.vue";
 import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
@@ -23,12 +17,6 @@ const allGlobalComponent: any = {
   PermsButton,
   PermsLink,
   ImageUpload,
-  WarehousePageItem,
-  WarehouseListItem,
-  ZonePageItem,
-  ZoneListItem,
-  RackPageItem,
-  RackListItem,
   MaterialCategoryListItem,
   SupplierPageItem,
   SupplierListItem,

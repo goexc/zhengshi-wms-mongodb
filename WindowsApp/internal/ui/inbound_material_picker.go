@@ -214,45 +214,29 @@ func selectBusinessMaterial(owner walk.Form, client *api.Client, purpose string)
 	return result, selected
 }
 
-func editInboundMaterialDetails(owner walk.Form, row *inboundEditorMaterial, positions []positionOption) bool {
+func editInboundMaterialDetails(owner walk.Form, row *inboundEditorMaterial) bool {
 	var dlg *walk.Dialog
-	var priceEdit, quantityEdit *walk.LineEdit
-	var positionCombo *walk.ComboBox
+	var quantityEdit *walk.LineEdit
 	var info *walk.Label
 	var saveButton, cancelButton *walk.PushButton
-	labels := []string{"不指定计划仓位"}
-	for _, position := range positions {
-		labels = append(labels, position.Label)
-	}
-	positionIndex := 0
-	for index, position := range positions {
-		if stringSlicesEqual(position.IDs, row.Request.Position) {
-			positionIndex = index + 1
-			break
-		}
-	}
 	err := Dialog{
 		AssignTo: &dlg,
-		Title:    "编辑入库物料 - " + row.Name,
-		MinSize:  Size{Width: 560, Height: 300},
-		Size:     Size{Width: 680, Height: 360},
+		Title:    "设置实收入库数量 - " + row.Name,
+		MinSize:  Size{Width: 460, Height: 220},
+		Size:     Size{Width: 520, Height: 260},
 		Layout:   VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: row.Name, Font: Font{Family: "Microsoft YaHei UI", PointSize: 14, Bold: true}},
 			Label{Text: fmt.Sprintf("型号：%s    单位：%s", displayMaterialValue(row.Model), displayMaterialValue(row.Unit)), TextColor: secondaryTextColor()},
 			GroupBox{
-				Title:  "本次入库计划",
+				Title:  "本次实收数量（无价）",
 				Layout: Grid{Columns: 2, Margins: Margins{Left: 12, Top: 10, Right: 12, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
-					Label{Text: "单价 *"},
-					LineEdit{AssignTo: &priceEdit, Text: fmt.Sprintf("%g", row.Request.Price), CueBanner: "非负数字", Accessibility: Accessibility{Name: "物料单价"}},
-					Label{Text: "预计数量 *"},
-					LineEdit{AssignTo: &quantityEdit, Text: fmt.Sprintf("%g", row.Request.EstimatedQuantity), CueBanner: "大于 0", Accessibility: Accessibility{Name: "物料预计入库数量"}},
-					Label{Text: "计划仓位"},
-					ComboBox{AssignTo: &positionCombo, Model: labels, CurrentIndex: positionIndex, MinSize: Size{Width: 380, Height: 28}, Accessibility: Accessibility{Name: "物料计划仓位"}},
+					Label{Text: "实收数量 *"},
+					LineEdit{AssignTo: &quantityEdit, Text: fmt.Sprintf("%g", row.Request.Quantity), CueBanner: "大于 0", Accessibility: Accessibility{Name: "物料实收入库数量"}},
 				},
 			},
-			Label{AssignTo: &info, Text: "仓位是可选字段；最终合法性仍由服务端校验。", TextColor: secondaryTextColor()},
+			Label{AssignTo: &info, Text: "单价由财务在「核价入账」环节统一核定。", TextColor: secondaryTextColor()},
 			VSpacer{},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
 				HSpacer{},
@@ -267,33 +251,17 @@ func editInboundMaterialDetails(owner walk.Form, row *inboundEditorMaterial, pos
 	}
 	accepted := false
 	apply := func() {
-		price, parseErr := parsePositiveInboundNumber(priceEdit.Text(), "单价", true)
-		if parseErr != nil {
-			info.SetText(parseErr.Error())
-			priceEdit.SetFocus()
-			return
-		}
-		quantity, parseErr := parsePositiveInboundNumber(quantityEdit.Text(), "预计数量", false)
+		quantity, parseErr := parsePositiveInboundNumber(quantityEdit.Text(), "实收数量", false)
 		if parseErr != nil {
 			info.SetText(parseErr.Error())
 			quantityEdit.SetFocus()
 			return
 		}
-		row.Request.Price = price
-		row.Request.EstimatedQuantity = quantity
-		row.Request.Position = nil
-		if index := positionCombo.CurrentIndex() - 1; index >= 0 && index < len(positions) {
-			row.Request.Position = append([]string(nil), positions[index].IDs...)
-		}
+		row.Request.Quantity = quantity
 		accepted = true
 		dlg.Accept()
 	}
 	saveButton.Clicked().Attach(apply)
-	priceEdit.KeyDown().Attach(func(key walk.Key) {
-		if key == walk.KeyReturn {
-			quantityEdit.SetFocus()
-		}
-	})
 	quantityEdit.KeyDown().Attach(func(key walk.Key) {
 		if key == walk.KeyReturn {
 			apply()

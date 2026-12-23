@@ -68,31 +68,6 @@ func TestClearAttachmentPreviewDisposesBitmapWhenRefreshFails(t *testing.T) {
 	}
 }
 
-func TestFlattenWarehouseTreeKeepsLevelsAndParentIDs(t *testing.T) {
-	tree := []api.WarehouseNode{{
-		ID: "warehouse", Name: "一号仓",
-		Children: []api.WarehouseNode{{
-			ID: "zone", Name: "原料区",
-			Children: []api.WarehouseNode{{
-				ID: "rack", Name: "A架",
-				Children: []api.WarehouseNode{{ID: "bin", Name: "A01"}},
-			}},
-		}},
-	}}
-
-	entries := flattenWarehouseTree(tree)
-	if len(entries) != 4 {
-		t.Fatalf("entries = %#v", entries)
-	}
-	bin := entries[3]
-	if bin.Level != 3 || bin.Path != "一号仓 / 原料区 / A架 / A01" {
-		t.Fatalf("bin = %#v", bin)
-	}
-	if bin.WarehouseID != "warehouse" || bin.ZoneID != "zone" || bin.RackID != "rack" {
-		t.Fatalf("bin parent ids = %#v", bin)
-	}
-}
-
 func TestReportCalculationsAndGroupingMatchDisplayContract(t *testing.T) {
 	rows := []api.OutboundSummaryRecord{
 		{OrderCode: "CK-2", MaterialID: "m2", Model: "B", Quantity: 0.1, Price: 0.2, ReceiptDate: 200, Index: 2},
@@ -263,12 +238,5 @@ func TestWriteOutboundReportXLSXProducesMaterialWorkbook(t *testing.T) {
 func TestWebAlignedFilterLabels(t *testing.T) {
 	if got := supplierLevelLabels(); len(got) != 4 || got[1] != "一级" || got[3] != "三级" {
 		t.Fatalf("supplier levels = %#v", got)
-	}
-	warehouse := warehouseKind{Types: []string{"生产仓库", "冷链仓库"}}
-	if got := warehouseTypeLabels(warehouse); len(got) != 3 || got[0] != "全部类型" || got[2] != "冷链仓库" {
-		t.Fatalf("warehouse types = %#v", got)
-	}
-	if got := warehouseTypeLabels(warehouseKind{}); len(got) != 1 || got[0] != "不适用" {
-		t.Fatalf("unsupported warehouse types = %#v", got)
 	}
 }

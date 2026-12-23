@@ -82,6 +82,17 @@ func TestScopePermissions(t *testing.T) {
 	if !scopeAllowed(ctx, s, "outbound_receipt", false) {
 		t.Fatal("outbound_receipt read should be allowed for outbound page viewers")
 	}
+	if scopeAllowed(ctx, s, "inbound_receipt", true) || scopeAllowed(ctx, s, "inbound_receipt", false) {
+		t.Fatal("ungranted inbound_receipt scope must be rejected")
+	}
+	_, _ = s.Enforcer.AddPolicy("user_tester", "/inbound/receipt", "POST")
+	if !scopeAllowed(ctx, s, "inbound_receipt", true) {
+		t.Fatal("inbound_receipt upload should be allowed for inbound creators")
+	}
+	_, _ = s.Enforcer.AddPolicy("user_tester", "/inbound/receipt", "GET")
+	if !scopeAllowed(ctx, s, "inbound_receipt", false) {
+		t.Fatal("inbound_receipt read should be allowed for inbound viewers")
+	}
 }
 
 func TestInvalidUploadRejectedBeforeStorage(t *testing.T) {

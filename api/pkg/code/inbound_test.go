@@ -27,3 +27,35 @@ func TestMaterial2InboundReceiptStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestInboundSimplifiedHelpers(t *testing.T) {
+	if !IsAllowedNewInboundType("采购入库") || !IsAllowedNewInboundType("外协入库") || !IsAllowedNewInboundType("退货入库") {
+		t.Fatal("expected purchase/outsourcing/return inbound types to be allowed")
+	}
+	if IsAllowedNewInboundType("生产入库") {
+		t.Fatal("production inbound must not be allowed for new receipts")
+	}
+	if !IsSupplierPayableInboundType("采购入库") || !IsSupplierPayableInboundType("外协入库") || IsSupplierPayableInboundType("退货入库") {
+		t.Fatal("unexpected supplier payable classification")
+	}
+	if !IsCustomerReturnInboundType("退货入库") || IsCustomerReturnInboundType("采购入库") {
+		t.Fatal("unexpected customer return classification")
+	}
+	if EffectiveInboundFinanceStatus("") != InboundFinanceStatusApproved {
+		t.Fatal("empty finance status must default to approved for legacy compatibility")
+	}
+	if EffectiveInboundFinanceStatus(InboundFinanceStatusPendingReview) != InboundFinanceStatusPendingReview {
+		t.Fatal("pending_review finance status mismatch")
+	}
+	if ComputeInboundPriceStatus(2, 2) != OutboundPriceStatusUnpriced ||
+		ComputeInboundPriceStatus(2, 1) != OutboundPriceStatusPartialPriced ||
+		ComputeInboundPriceStatus(2, 0) != OutboundPriceStatusFullyPriced {
+		t.Fatal("unexpected price status calculation")
+	}
+	if dir, ok := ResolvePartnerTransactionDirection(PartnerTxTypeAPAdjustment, PartnerDirectionPayableDecrease); !ok || dir != PartnerDirectionPayableDecrease {
+		t.Fatalf("expected ap_adjustment decrease allowed, got %q %v", dir, ok)
+	}
+	if _, ok := ResolvePartnerTransactionDirection(PartnerTxTypeAPAdjustment, ""); ok {
+		t.Fatal("ap_adjustment without direction must be rejected")
+	}
+}

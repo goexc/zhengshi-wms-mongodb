@@ -45,9 +45,8 @@ func dashboardCardSpecs(perms api.Perms) []dashboardCardSpec {
 	var result []dashboardCardSpec
 	if hasMenuPath(perms.Menus, "/inbound/receipt") && hasButton(perms.Buttons, "inbound:receipt:list") {
 		result = append(result,
-			dashboardCardSpec{Key: "inbound_pending", Label: "入库待审核", Module: "inbound", Status: "待审核", Hint: "等待业务审核", MenuPath: "/inbound/receipt"},
-			dashboardCardSpec{Key: "inbound_rejected", Label: "入库审核不通过", Module: "inbound", Status: "审核不通过", Hint: "需要修改或删除", MenuPath: "/inbound/receipt"},
-			dashboardCardSpec{Key: "inbound_partial", Label: "入库部分入库", Module: "inbound", Status: "部分入库", Hint: "等待继续收货", MenuPath: "/inbound/receipt"},
+			dashboardCardSpec{Key: "inbound_pending_finance", Label: "入库待核价", Module: "inbound", Status: "待财务核价", Hint: "仓库已入库，等待财务核价入账", MenuPath: "/inbound/receipt"},
+			dashboardCardSpec{Key: "inbound_approved", Label: "入库已核验", Module: "inbound", Status: "已核验入账", Hint: "已完成核价与应付/退货入账", MenuPath: "/inbound/receipt"},
 		)
 	}
 	if hasAnyMenuPath(perms.Menus, "/outbound/receipt", "/outbound/receipt2") && hasButton(perms.Buttons, "outbound:order:list") {
@@ -184,7 +183,16 @@ func (ui *mainUI) loadDashboard() {
 				switch spec.Module {
 				case "inbound":
 					var page api.InboundPage
-					page, err = ui.session.Client.InboundReceipts(ctx, 1, 5, api.InboundFilters{Status: spec.Status})
+					filters := api.InboundFilters{}
+					switch spec.Status {
+					case "待财务核价":
+						filters.PendingFinance = 1
+					case "已核验入账":
+						filters.FinanceStatus = "approved"
+					default:
+						filters.Status = spec.Status
+					}
+					page, err = ui.session.Client.InboundReceipts(ctx, 1, 5, filters)
 					total = page.Total
 				case "outbound":
 					var page api.OutboundPage
@@ -255,7 +263,7 @@ func (ui *mainUI) openDashboardCard(spec dashboardCardSpec) {
 		ui.inboundType.SetCurrentIndex(0)
 		ui.inboundSupplier.SetCurrentIndex(0)
 		ui.inboundCustomer.SetCurrentIndex(0)
-		if index := stringIndex(inboundStatuses, spec.Status); index >= 0 {
+		if index := inboundQueueIndexByLabel(spec.Status); index >= 0 {
 			ui.inboundStatus.SetCurrentIndex(index)
 		}
 		ui.inboundPage = 1
