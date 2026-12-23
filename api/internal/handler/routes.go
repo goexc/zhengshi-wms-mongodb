@@ -717,6 +717,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/",
 				Handler: materialprice.RemoveHandler(serverCtx),
 			},
+			{
+				// 批量查询客户最新参考单价
+				Method:  http.MethodPost,
+				Path:    "/latest",
+				Handler: materialprice.LatestHandler(serverCtx),
+			},
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/material/price"),
@@ -811,22 +817,10 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
 		[]rest.Route{
 			{
-				// 创建出库单
-				Method:  http.MethodPost,
-				Path:    "/",
-				Handler: outbound.AddHandler(serverCtx),
-			},
-			{
 				// 删除出库单
 				Method:  http.MethodDelete,
 				Path:    "/",
 				Handler: outbound.RemoveHandler(serverCtx),
-			},
-			{
-				// 确认出库单
-				Method:  http.MethodPatch,
-				Path:    "/confirm",
-				Handler: outbound.ConfirmHandler(serverCtx),
 			},
 			{
 				// 出库单原单号修正
@@ -835,16 +829,40 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.CorrectHandler(serverCtx),
 			},
 			{
-				// 出库
-				Method:  http.MethodPatch,
-				Path:    "/departure",
-				Handler: outbound.DepartureHandler(serverCtx),
+				// 客户历史常购物料列表
+				Method:  http.MethodGet,
+				Path:    "/customer-materials",
+				Handler: outbound.CustomerMaterialsHandler(serverCtx),
 			},
 			{
-				// 极速出库
+				// 仓库极速开单（直达已出库）
+				Method:  http.MethodPost,
+				Path:    "/dispatch",
+				Handler: outbound.DispatchHandler(serverCtx),
+			},
+			{
+				// 修改未签收出库单（仅已出库）
+				Method:  http.MethodPatch,
+				Path:    "/dispatch",
+				Handler: outbound.UpdateDispatchHandler(serverCtx),
+			},
+			{
+				// 极速签收（过渡期补录）
 				Method:  http.MethodPost,
 				Path:    "/fast_departure",
 				Handler: outbound.FastDepartureHandler(serverCtx),
+			},
+			{
+				// 财务核价入账
+				Method:  http.MethodPost,
+				Path:    "/finance-approve",
+				Handler: outbound.FinanceApproveHandler(serverCtx),
+			},
+			{
+				// 财务退回重签
+				Method:  http.MethodPost,
+				Path:    "/finance-reject",
+				Handler: outbound.FinanceRejectHandler(serverCtx),
 			},
 			{
 				// 出库单锁定/解锁
@@ -859,12 +877,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.MaterialsHandler(serverCtx),
 			},
 			{
-				// 确认打包
-				Method:  http.MethodPatch,
-				Path:    "/pack",
-				Handler: outbound.PackHandler(serverCtx),
-			},
-			{
 				// 出库单分页(不携带物料列表)
 				Method:  http.MethodGet,
 				Path:    "/page",
@@ -877,13 +889,7 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.Page2Handler(serverCtx),
 			},
 			{
-				// 确认拣货
-				Method:  http.MethodPatch,
-				Path:    "/pick",
-				Handler: outbound.PickHandler(serverCtx),
-			},
-			{
-				// 签收
+				// 签收（三端通用：已出库->已签收）
 				Method:  http.MethodPatch,
 				Path:    "/receipt",
 				Handler: outbound.ReceiptHandler(serverCtx),
@@ -899,12 +905,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodPatch,
 				Path:    "/revise",
 				Handler: outbound.ReviseHandler(serverCtx),
-			},
-			{
-				// 确认称重
-				Method:  http.MethodPatch,
-				Path:    "/weigh",
-				Handler: outbound.WeighHandler(serverCtx),
 			},
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),

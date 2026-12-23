@@ -69,7 +69,11 @@
 								>{{ totals.orderCount }} 张</text
 							>
 						</view>
-						<view class="wms-kpi-card wms-kpi-warn wms-kpi-gap" style="flex: 1.6">
+						<view
+							v-if="canViewPrice"
+							class="wms-kpi-card wms-kpi-warn wms-kpi-gap"
+							style="flex: 1.6"
+						>
 							<text class="wms-kpi-label wms-kpi-label-warn">物料金额合计（元）</text>
 							<text class="wms-kpi-value wms-kpi-value-warn"
 								>¥ {{ formatMoney(totals.amount) }}</text
@@ -122,14 +126,18 @@
 								<text class="report-calc-unit">{{ unitText(item.unit) }}</text>
 							</template>
 							<text v-else class="report-calc-missing">数量未提供</text>
-							<text class="report-calc-op">×</text>
-							<template v-if="hasMoney(item.price)">
-								<text class="report-calc-yen">¥</text>
-								<text class="report-calc-price">{{ formatMoney(item.price) }}</text>
+							<template v-if="canViewPrice">
+								<text class="report-calc-op">×</text>
+								<template v-if="hasMoney(item.price)">
+									<text class="report-calc-yen">¥</text>
+									<text class="report-calc-price">{{
+										formatMoney(item.price)
+									}}</text>
+								</template>
+								<text v-else class="report-calc-missing">—</text>
 							</template>
-							<text v-else class="report-calc-missing">—</text>
 						</view>
-						<view class="report-calc-rhs">
+						<view v-if="canViewPrice" class="report-calc-rhs">
 							<text class="report-calc-eq">=</text>
 							<template v-if="hasMoney(outboundLineAmount(item))">
 								<text class="report-calc-sub-yen">¥</text>
@@ -212,6 +220,13 @@ function outboundLineAmount(value: OutboundMaterial): number | null {
 }
 
 const { user } = useStore();
+const canViewPrice = computed(
+	(): boolean =>
+		user.hasPermission("outbound:price:view") ||
+		user.hasPermission("outbound:order:finance_approve") ||
+		user.hasPermission("outbound:order:revise") ||
+		user.hasPermission("outbound:order:fast")
+);
 const today = beijingTodayParts();
 function dateLabel(year: number, month: number, day: number): string {
 	return `${year}-${month < 10 ? "0" : ""}${month}-${day < 10 ? "0" : ""}${day}`;

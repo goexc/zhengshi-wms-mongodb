@@ -24,8 +24,32 @@
 						/>
 					</view>
 					<view class="order-search-action">
-						<cl-button fluid :pt="{ label: { size: 15 } }" @tap="searchNow"
+						<cl-button fluid :pt="{ label: { size: 14 } }" @tap="searchNow"
 							>搜索</cl-button
+						>
+					</view>
+					<view
+						class="order-scan-btn"
+						hover-class="order-scan-pressed"
+						@tap="scanOrderCode"
+					>
+						<cl-icon name="qr-scan-2-line" :size="18" color="#ffffff" />
+						<text class="order-scan-text">扫码</text>
+					</view>
+				</view>
+				<view class="order-status-row">
+					<view
+						v-for="tab in statusTabs"
+						:key="tab.label"
+						class="order-status-pill"
+						:class="{ 'order-status-pill-active': statusFilter == tab.status }"
+						hover-class="order-status-pill-pressed"
+						@tap="selectStatus(tab.status)"
+					>
+						<text
+							class="order-status-text"
+							:class="{ 'order-status-text-active': statusFilter == tab.status }"
+							>{{ tab.label }}</text
 						>
 					</view>
 				</view>
@@ -110,19 +134,67 @@
 					>供应商 · {{ companyName(order.supplier_name) }}</text
 				>
 
+				<view v-if="hasOrderFlags(order)" class="order-flag-row">
+					<text
+						v-if="order.status == '已出库' && order.reject_reason != ''"
+						class="order-flag-chip order-flag-danger"
+						>财务退回</text
+					>
+					<text
+						v-if="order.status == '已签收' && order.finance_status == 'pending_review'"
+						class="order-flag-chip order-flag-warn"
+						>待核价</text
+					>
+					<text v-if="order.delivery_has_mark" class="order-flag-chip order-flag-warn"
+						>纸单涂改</text
+					>
+					<text v-if="order.delivery_changed" class="order-flag-chip order-flag-info"
+						>现场改数</text
+					>
+					<text v-if="order.annex.length > 0" class="order-flag-chip order-flag-muted"
+						>回单 {{ order.annex.length }} 张</text
+					>
+				</view>
+
 				<view class="order-bottom-row">
-					<view class="order-amount-main">
+					<view v-if="canViewPrice" class="order-amount-main">
 						<text v-if="hasMoney(order.total_amount)" class="order-amount-yen">¥</text>
 						<text class="order-amount-num">{{ formatMoney(order.total_amount) }}</text>
 					</view>
+					<view v-else class="order-dispatch-main">
+						<text class="order-date-val">{{
+							order.departure_time > 0
+								? "出库 " + formatDate(order.departure_time)
+								: "已开单"
+						}}</text>
+					</view>
 					<view class="order-date-right">
+						<template v-if="order.status == '已出库' && (canReceipt || canEditUnsigned)">
+							<view
+								v-if="canEditUnsigned && !order.inventory_deducted"
+								class="order-edit-btn"
+								hover-class="order-edit-btn-pressed"
+								@tap.stop="openEdit(order)"
+							>
+								<text class="order-edit-btn-text">修改</text>
+							</view>
+							<view
+								v-if="canReceipt"
+								class="order-receipt-btn"
+								hover-class="order-receipt-btn-pressed"
+								@tap.stop="openReceipt(order)"
+							>
+								<text class="order-receipt-btn-text">去签收</text>
+							</view>
+						</template>
 						<text
+							v-else
 							class="order-date-val"
 							:class="order.receipt_time > 0 ? '' : 'order-date-pending'"
 							>{{
 								order.receipt_time > 0
 									? "签收 " + formatDate(order.receipt_time)
-									: "未签收"
+									: "待签收"
 							}}</text
 						>
 						<text class="order-chevron">›</text>
@@ -150,13 +222,18 @@ import { errorMessage, router, useStore, parseToObject } from "@/.cool";
 import WmsPage from "@/components/wms/Page.uvue";
 import CustomerPicker from "@/components/wms/CustomerPicker.uvue";
 import MaterialModelSelect from "@/components/wms/MaterialModelSelect.uvue";
-import { getOutboundPage, outboundQuery } from "@/services/outbound";
+import {
+	extractScanOrderCode,
+	getExactOutboundOrder,
+	getOutboundPage,
+	outboundQuery
+} from "@/services/outbound";
 import {
 	companyName as companyNameValue,
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue
 } from "@/utils/wms-format";
-import type { OutboundOrder, CustomerChoice } from "@/types/outbound";
+import type { OutboundOrder, CustomerChoice, OutboundStatusTab } from "@/types/outbound";
 
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
@@ -186,21 +263,45 @@ function hasMoney(value: number | null): boolean {
 function orderTone(status: string | null): string {
 	const value = (status ?? "").trim();
 	if (value == "已签收") return "success";
-	if (value == "预发货") return "warn";
-	if (
-		value == "待拣货" ||
-		value == "已拣货" ||
-		value == "已打包" ||
-		value == "已称重" ||
-		value == "已出库"
-	) {
-		return "info";
-	}
+	if (value == "已出库") return "warn";
 	return "muted";
 }
+function hasOrderFlags(order: OutboundOrder): boolean {
+	return (
+		(order.status == "已出库" && order.reject_reason != "") ||
+		(order.status == "已签收" && order.finance_status == "pending_review") ||
+		order.delivery_has_mark ||
+		order.delivery_changed ||
+		order.annex.length > 0
+	);
+}
+
+const statusTabs: OutboundStatusTab[] = [
+	{ label: "全部", status: "" },
+	{ label: "待签收", status: "已出库" },
+	{ label: "已签收", status: "已签收" }
+];
 
 const { user } = useStore();
+const canViewPrice = computed(
+	(): boolean =>
+		user.hasPermission("outbound:price:view") ||
+		user.hasPermission("outbound:order:finance_approve") ||
+		user.hasPermission("outbound:order:revise") ||
+		user.hasPermission("outbound:order:fast")
+);
+const canReceipt = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:receipt") ||
+		user.hasPermission("outbound:order:dispatch")
+);
+const canEditUnsigned = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:dispatch") ||
+		user.hasPermission("outbound:order:receipt")
+);
 const code = ref(""),
+	statusFilter = ref(""),
 	customerID = ref(""),
 	customerName = ref(""),
 	materialModel = ref("");
@@ -233,6 +334,7 @@ async function load(targetPage: number = 1): Promise<void> {
 	if (!refreshing.value) orders.value = [];
 	const query = outboundQuery(targetPage);
 	query.code = code.value.trim();
+	query.status = statusFilter.value;
 	query.customer_id = customerID.value;
 	query.model = materialModel.value;
 	loading.value = true;
@@ -308,6 +410,11 @@ function onCodeChange(value: string): void {
 	}
 	scheduleSearch();
 }
+function selectStatus(nextStatus: string): void {
+	if (statusFilter.value == nextStatus) return;
+	statusFilter.value = nextStatus;
+	searchNow();
+}
 function selectCustomer(item: CustomerChoice): void {
 	customerID.value = item.id;
 	customerName.value = item.name;
@@ -316,6 +423,7 @@ function selectCustomer(item: CustomerChoice): void {
 function reset(): void {
 	if (code.value != "") ignoredWatchCode = "";
 	code.value = "";
+	statusFilter.value = "";
 	customerID.value = "";
 	customerName.value = "";
 	materialModel.value = "";
@@ -332,12 +440,65 @@ function openOrder(order: OutboundOrder): void {
 		params: { outboundOrder: parseToObject(order) }
 	});
 }
+function openReceipt(order: OutboundOrder): void {
+	router.push({
+		path: "/pages/outbound/receipt",
+		query: { code: order.code },
+		params: { outboundOrder: parseToObject(order) }
+	});
+}
+function openEdit(order: OutboundOrder): void {
+	router.push({
+		path: "/pages/outbound/edit",
+		query: { code: order.code },
+		params: { outboundOrder: parseToObject(order) }
+	});
+}
+async function handleScannedCode(raw: string): Promise<void> {
+	const scanned = extractScanOrderCode(raw);
+	if (scanned == "") {
+		uni.showToast({ title: "未识别到有效单号", icon: "none" });
+		return;
+	}
+	try {
+		const found = await getExactOutboundOrder(scanned);
+		if (!alive) return;
+		if (found == null) {
+			uni.showToast({ title: `未找到出库单 ${scanned}`, icon: "none" });
+			return;
+		}
+		// 扫码查单统一进入详情页，未签收单据在详情页可直接修改或办理签收
+		openOrder(found);
+	} catch (cause) {
+		uni.showToast({ title: errorMessage(cause, "扫码查询失败，请重试"), icon: "none" });
+	}
+}
+function scanOrderCode(): void {
+	// #ifdef H5
+	uni.showToast({ title: "请在安卓 App 端使用扫码查单，或直接输入单号搜索", icon: "none" });
+	// #endif
+	// #ifndef H5
+	uni.scanCode({
+		onlyFromCamera: false,
+		scanType: ["qrCode", "barCode"],
+		success: (res) => {
+			handleScannedCode(res.result);
+		}
+	});
+	// #endif
+}
+function onOutboundChanged(): void {
+	if (alive && initialized) {
+		load(currentPage.value);
+	}
+}
 function clearSession(): void {
 	stopTimer();
 	invalidate();
 	initialized = false;
 	if (code.value != "") ignoredWatchCode = "";
 	code.value = "";
+	statusFilter.value = "";
 	customerID.value = "";
 	customerName.value = "";
 	materialModel.value = "";
@@ -386,6 +547,7 @@ watch(
 onMounted(() => {
 	uni.$on("wms.session.changed", clearSession);
 	uni.$on("wms.permissions.ready", ensureLoaded);
+	uni.$on("wms.outbound.changed", onOutboundChanged);
 	if (props.active) ensureLoaded();
 });
 onUnmounted(() => {
@@ -394,6 +556,7 @@ onUnmounted(() => {
 	stopTimer();
 	uni.$off("wms.session.changed", clearSession);
 	uni.$off("wms.permissions.ready", ensureLoaded);
+	uni.$off("wms.outbound.changed", onOutboundChanged);
 });
 </script>
 
@@ -410,9 +573,121 @@ onUnmounted(() => {
 	min-width: 0;
 }
 .order-search-action {
-	width: 68px;
+	width: 58px;
 	flex-shrink: 0;
-	margin-left: 8px;
+	margin-left: 6px;
+}
+.order-scan-btn {
+	height: 38px;
+	padding: 0 10px;
+	margin-left: 6px;
+	border-radius: 10px;
+	background-color: #00a86b;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+.order-scan-pressed {
+	background-color: #008564;
+}
+.order-scan-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #ffffff;
+	margin-left: 4px;
+}
+.order-status-row {
+	flex-direction: row;
+	align-items: center;
+	margin-top: 8px;
+}
+.order-status-pill {
+	padding: 4px 12px;
+	border-radius: 999px;
+	background-color: #edf7f2;
+	margin-right: 8px;
+}
+.order-status-pill-active {
+	background-color: #00a86b;
+}
+.order-status-pill-pressed {
+	opacity: 0.85;
+}
+.order-status-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 600;
+	color: #374f44;
+}
+.order-status-text-active {
+	color: #ffffff;
+}
+.order-flag-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 7px;
+}
+.order-flag-chip {
+	padding: 2px 7px;
+	border-radius: 6px;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	margin-right: 6px;
+	margin-bottom: 4px;
+}
+.order-flag-danger {
+	background-color: #fee2e2;
+	color: #b91c1c;
+}
+.order-flag-warn {
+	background-color: #fef3c7;
+	color: #b45309;
+}
+.order-flag-info {
+	background-color: #dbeafe;
+	color: #1d4ed8;
+}
+.order-flag-muted {
+	background-color: #edf7f2;
+	color: #374f44;
+}
+.order-dispatch-main {
+	flex-direction: row;
+	align-items: center;
+}
+.order-edit-btn {
+	padding: 5px 11px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	border: 1px solid #b8e3d0;
+	margin-right: 6px;
+}
+.order-edit-btn-pressed {
+	background-color: #cdeee0;
+}
+.order-edit-btn-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 700;
+	color: #047857;
+}
+.order-receipt-btn {
+	padding: 5px 12px;
+	border-radius: 999px;
+	background-color: #00a86b;
+	margin-right: 4px;
+}
+.order-receipt-btn-pressed {
+	background-color: #008564;
+}
+.order-receipt-btn-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 700;
+	color: #ffffff;
 }
 .order-filter-row {
 	flex-direction: row;

@@ -78,8 +78,12 @@ func TestQueryExportRowsPreserveServerValues(t *testing.T) {
 	if len(inboundRows) != 1 || inboundRows[0][0] != "I-1" || inboundRows[0][7] != float64(3) || inboundRows[0][8] != float64(2) {
 		t.Fatalf("inbound rows = %#v", inboundRows)
 	}
-	outboundRows := outboundExportRows([]api.OutboundOrder{{Code: "O-1", IsPack: 1, IsWeigh: 0}})
-	if len(outboundRows) != 1 || outboundRows[0][3] != "已打包 / 未称重" {
+	outboundRows := outboundExportRows([]api.OutboundOrder{{Code: "O-1", Status: "已签收", FinanceStatus: "pending_review", DeliveryHasMark: true, TotalAmount: 99.5}})
+	if len(outboundRows) != 1 || outboundRows[0][3] != "待核价 / 纸单涂改" || outboundRows[0][7] != 99.5 {
 		t.Fatalf("outbound rows = %#v", outboundRows)
+	}
+	hiddenPriceRows := outboundExportRowsWithPrice([]api.OutboundOrder{{Code: "O-1", Status: "已签收", TotalAmount: 99.5}}, false)
+	if len(hiddenPriceRows) != 1 || hiddenPriceRows[0][7] != "" {
+		t.Fatalf("hidden price rows = %#v", hiddenPriceRows)
 	}
 }

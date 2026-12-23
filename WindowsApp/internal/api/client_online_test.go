@@ -129,16 +129,16 @@ func TestOnlineReadOnlyWindowsContracts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = client.OutboundOrders(ctx, 1, 5, OutboundFilters{IsPack: -1, IsWeigh: -1}); err != nil {
+	if _, err = client.OutboundOrders(ctx, 1, 5, OutboundFilters{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(materials.List) > 0 && strings.TrimSpace(materials.List[0].Model) != "" {
-		if _, err = client.OutboundOrders(ctx, 1, 5, OutboundFilters{Model: materials.List[0].Model, IsPack: -1, IsWeigh: -1}); err != nil {
+		if _, err = client.OutboundOrders(ctx, 1, 5, OutboundFilters{Model: materials.List[0].Model}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, status := range []string{"预发货", "待拣货", "待打包", "待称重", "已出库"} {
-		if _, err = client.OutboundOrders(ctx, 1, 10, OutboundFilters{Status: status, IsPack: -1, IsWeigh: -1}); err != nil {
+	for _, status := range []string{"已出库", "已签收"} {
+		if _, err = client.OutboundOrders(ctx, 1, 10, OutboundFilters{Status: status}); err != nil {
 			t.Fatalf("outbound dashboard status %q: %v", status, err)
 		}
 	}
@@ -354,13 +354,17 @@ func TestOnlineOutboundCreateDeleteMutation(t *testing.T) {
 	if len(materials.List) == 0 {
 		t.Fatal("online material list is empty")
 	}
-	code := "WIN-V10-OUT-" + time.Now().Format("20060102150405.000000000")
-	request := OutboundOrderRequest{
-		Code: code, Type: "报废出库",
-		Materials: []OutboundMaterialRequest{{Index: 1, MaterialID: materials.List[0].ID, Price: 0, Quantity: 1}},
-		Remark:    "WindowsApp v1.0 线上接口联调测试；零单价且测试完成后自动删除",
+	customers, err := client.Customers(ctx)
+	if err != nil || len(customers) == 0 {
+		t.Skip("online customer list is empty")
 	}
-	if err = client.CreateOutbound(ctx, request); err != nil {
+	code := "WIN-V10-OUT-" + time.Now().Format("20060102150405.000000000")
+	request := OutboundDispatchRequest{
+		Code: code, Type: "赠品出库", CustomerID: customers[0].ID,
+		Materials: []OutboundDispatchMaterial{{MaterialID: materials.List[0].ID, Quantity: 1}},
+		Remark:    "WindowsApp 极速开单线上接口联调测试；测试完成后自动删除",
+	}
+	if _, err = client.DispatchOutbound(ctx, request); err != nil {
 		t.Fatal(err)
 	}
 	created, found, err := client.FindOutbound(ctx, "", code)
@@ -376,7 +380,7 @@ func TestOnlineOutboundCreateDeleteMutation(t *testing.T) {
 		defer cleanupCancel()
 		_ = client.DeleteOutbound(cleanupCtx, created.ID)
 	})
-	if created.Status != "预发货" || created.Type != "报废出库" || created.TotalAmount != 0 {
+	if created.Status != "已出库" || created.Type != "赠品出库" || created.TotalAmount != 0 {
 		t.Fatalf("created outbound = %#v", created)
 	}
 	if err = client.DeleteOutbound(ctx, created.ID); err != nil {

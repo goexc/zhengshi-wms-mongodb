@@ -101,14 +101,14 @@ func (ui *mainUI) fastOutboundPageWidget(state *fastOutboundUI) TabPage {
 	dateMax := time.Now().AddDate(1, 0, 0)
 	return TabPage{
 		AssignTo: &state.tab,
-		Title:    closableTabTitle("极速出库"),
+		Title:    closableTabTitle("极速签收"),
 		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 10},
 		Children: []Widget{
-			Label{Text: "极速出库", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
+			Label{Text: "极速签收（过渡期手写纸单补录）", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
 			Label{
-				Text:          "一次提交完成库存补足（需要时）、库存扣减、出库签收及客户应收记账。此操作直接写入线上数据，不会自动重试。",
+				Text:          "过渡期手写纸单补录入口：一次提交直接完成签收及客户应收记账。若仓库已通过【极速开单】打印送货单，请在【待核价】队列审核，切勿重复补录。",
 				TextColor:     walk.RGB(174, 50, 42),
-				Accessibility: Accessibility{Name: "极速出库业务影响提示"},
+				Accessibility: Accessibility{Name: "极速签收业务影响提示"},
 			},
 			GroupBox{
 				Title:  "基本信息",

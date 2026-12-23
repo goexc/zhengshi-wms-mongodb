@@ -24,11 +24,12 @@ func TestMaterialPriceIntegrationCreatedAt(t *testing.T) {
 		run  func(context.Context, *svc.ServiceContext, removalIntegrationFixture, float64) (*types.BaseResponse, error)
 	}{
 		{
-			name: "add",
+			name: "finance_approve",
 			run: func(ctx context.Context, s *svc.ServiceContext, f removalIntegrationFixture, price float64) (*types.BaseResponse, error) {
-				req := lifecycleAddRequest(f, "O-PRICE-ADD-"+primitive.NewObjectID().Hex())
-				req.Materials[0].Price = price
-				return NewAddLogic(ctx, s).Add(req)
+				return NewFinanceApproveLogic(ctx, s).FinanceApprove(&types.OutboundFinanceApproveRequest{
+					Code: f.Order.Code,
+					Materials: []types.OutboundCorrectMaterial{{MaterialId: f.Material.MaterialId, Price: price, Quantity: f.Material.Quantity}},
+				})
 			},
 		},
 		{
@@ -56,7 +57,7 @@ func TestMaterialPriceIntegrationCreatedAt(t *testing.T) {
 		t.Run(entry.name, func(t *testing.T) {
 			t.Run("existing_price_preserves_creation_time_and_identity", func(t *testing.T) {
 				s, ctx := newRemovalIntegrationService(t)
-				f := seedRemovalIntegrationFixture(t, s, "预发货")
+				f := seedRemovalIntegrationFixture(t, s, "已签收")
 				original := model.MaterialPrice{
 					Id: primitive.NewObjectID(), Material: f.Material.MaterialId, CustomerId: f.Customer.Id.Hex(),
 					CustomerName: f.Customer.Name, Price: 1, CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC).Unix(),
@@ -110,7 +111,7 @@ func TestMaterialPriceIntegrationCreatedAt(t *testing.T) {
 
 			t.Run("new_price_sets_creation_time_once", func(t *testing.T) {
 				s, ctx := newRemovalIntegrationService(t)
-				f := seedRemovalIntegrationFixture(t, s, "预发货")
+				f := seedRemovalIntegrationFixture(t, s, "已签收")
 				const price = 2.97
 				startedAt := time.Now().Unix()
 				response, err := entry.run(ctx, s, f, price)
@@ -140,7 +141,7 @@ func TestMaterialPriceIntegrationCreatedAt(t *testing.T) {
 
 			t.Run("zero_price_does_not_create_history", func(t *testing.T) {
 				s, ctx := newRemovalIntegrationService(t)
-				f := seedRemovalIntegrationFixture(t, s, "预发货")
+				f := seedRemovalIntegrationFixture(t, s, "已签收")
 				response, err := entry.run(ctx, s, f, 0)
 				lifecycleResponse(t, response, err, http.StatusOK)
 				lifecycleCount(t, ctx, s.MaterialPriceModel, 0)

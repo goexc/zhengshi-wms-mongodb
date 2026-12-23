@@ -1,25 +1,91 @@
 import { request, parseToObject } from "@/.cool";
-import type { OutboundQuery, OutboundOrder, OutboundPage, OutboundMaterial, OutboundTotals, OutboundUnitTotal } from "@/types/outbound";
+import type {
+	OutboundQuery,
+	OutboundOrder,
+	OutboundPage,
+	OutboundMaterial,
+	OutboundDispatchSnapshot,
+	OutboundDispatchUpdatePayload,
+	OutboundCustomerMaterial,
+	OutboundReceiptPayload,
+	OutboundTotals,
+	OutboundUnitTotal
+} from "@/types/outbound";
 
 function stringField(row: UTSJSONObject, key: string): string {
 	const value = row[key];
-	return typeof value == "string" ? value as string : "";
+	return typeof value == "string" ? (value as string) : "";
 }
 
 function numberField(row: UTSJSONObject, key: string): number | null {
 	const value = row[key];
-	return typeof value == "number" && isFinite(value as number) ? value as number : null;
+	return typeof value == "number" && isFinite(value as number) ? (value as number) : null;
+}
+
+function boolField(row: UTSJSONObject, key: string): boolean {
+	const value = row[key];
+	return typeof value == "boolean" ? (value as boolean) : false;
+}
+
+function stringArrayField(row: UTSJSONObject, key: string): string[] {
+	const value = row[key];
+	if (!Array.isArray(value)) return [] as string[];
+	const result: string[] = [];
+	(value as any[]).forEach((item: any) => {
+		if (typeof item == "string" && (item as string).trim() != "") {
+			result.push((item as string).trim());
+		}
+	});
+	return result;
+}
+
+function dispatchSnapshotsField(row: UTSJSONObject, key: string): OutboundDispatchSnapshot[] {
+	const value = row[key];
+	if (!Array.isArray(value)) return [] as OutboundDispatchSnapshot[];
+	return (value as any[]).map((raw: any): OutboundDispatchSnapshot => {
+		const item = parseToObject(raw);
+		return {
+			index: numberField(item, "index") ?? 0,
+			material_id: stringField(item, "material_id"),
+			name: stringField(item, "name"),
+			model: stringField(item, "model"),
+			specification: stringField(item, "specification"),
+			unit: stringField(item, "unit"),
+			quantity: numberField(item, "quantity") ?? 0
+		};
+	});
 }
 
 export function normalizeOutboundOrder(value: any): OutboundOrder {
 	const row = parseToObject(value);
 	return {
-		id: stringField(row, "id"), code: stringField(row, "code"), status: stringField(row, "status"), type: stringField(row, "type"),
-		customer_id: stringField(row, "customer_id"), customer_name: stringField(row, "customer_name"),
-		supplier_id: stringField(row, "supplier_id"), supplier_name: stringField(row, "supplier_name"),
-		carrier_name: stringField(row, "carrier_name"), carrier_cost: numberField(row, "carrier_cost"), other_cost: numberField(row, "other_cost"),
-		total_amount: numberField(row, "total_amount"), departure_time: numberField(row, "departure_time") ?? 0,
-		receipt_time: numberField(row, "receipt_time") ?? 0, remark: stringField(row, "remark")
+		id: stringField(row, "id"),
+		code: stringField(row, "code"),
+		status: stringField(row, "status"),
+		type: stringField(row, "type"),
+		customer_id: stringField(row, "customer_id"),
+		customer_name: stringField(row, "customer_name"),
+		supplier_id: stringField(row, "supplier_id"),
+		supplier_name: stringField(row, "supplier_name"),
+		carrier_name: stringField(row, "carrier_name"),
+		carrier_cost: numberField(row, "carrier_cost"),
+		other_cost: numberField(row, "other_cost"),
+		total_amount: numberField(row, "total_amount"),
+		departure_time: numberField(row, "departure_time") ?? 0,
+		receipt_time: numberField(row, "receipt_time") ?? 0,
+		finance_status: stringField(row, "finance_status"),
+		price_status: stringField(row, "price_status"),
+		ar_status: stringField(row, "ar_status"),
+		unpriced_line_count: numberField(row, "unpriced_line_count") ?? 0,
+		revision_no: numberField(row, "revision_no") ?? 0,
+		inventory_deducted: boolField(row, "inventory_deducted"),
+		delivery_changed: boolField(row, "delivery_changed"),
+		delivery_has_mark: boolField(row, "delivery_has_mark"),
+		delivery_remark: stringField(row, "delivery_remark"),
+		reject_reason: stringField(row, "reject_reason"),
+		annex: stringArrayField(row, "annex"),
+		dispatch_materials: dispatchSnapshotsField(row, "dispatch_materials"),
+		remark: stringField(row, "remark")
 	};
 }
 
@@ -27,17 +93,54 @@ export function normalizeOutboundMaterial(value: any): OutboundMaterial {
 	const row = parseToObject(value);
 	const code = stringField(row, "order_code");
 	return {
-		id: stringField(row, "id"), order_code: code != "" ? code : stringField(row, "code"),
-		material_id: stringField(row, "material_id"), index: numberField(row, "index") ?? 0,
-		name: stringField(row, "name"), model: stringField(row, "model"), specification: stringField(row, "specification"),
-		unit: stringField(row, "unit"), price: numberField(row, "price"), quantity: numberField(row, "quantity"), weight: numberField(row, "weight"),
-		departure_date: numberField(row, "departure_date") ?? 0, receipt_date: numberField(row, "receipt_date") ?? 0
+		id: stringField(row, "id"),
+		order_code: code != "" ? code : stringField(row, "code"),
+		material_id: stringField(row, "material_id"),
+		index: numberField(row, "index") ?? 0,
+		name: stringField(row, "name"),
+		model: stringField(row, "model"),
+		specification: stringField(row, "specification"),
+		unit: stringField(row, "unit"),
+		price: numberField(row, "price"),
+		quantity: numberField(row, "quantity"),
+		weight: numberField(row, "weight"),
+		departure_date: numberField(row, "departure_date") ?? 0,
+		receipt_date: numberField(row, "receipt_date") ?? 0
+	};
+}
+
+export function normalizeCustomerMaterial(value: any): OutboundCustomerMaterial {
+	const row = parseToObject(value);
+	return {
+		material_id: stringField(row, "material_id"),
+		name: stringField(row, "name"),
+		model: stringField(row, "model"),
+		specification: stringField(row, "specification"),
+		unit: stringField(row, "unit"),
+		material: stringField(row, "material"),
+		surface_treatment: stringField(row, "surface_treatment"),
+		strength_grade: stringField(row, "strength_grade"),
+		last_delivery_time: numberField(row, "last_delivery_time") ?? 0,
+		delivery_count: numberField(row, "delivery_count") ?? 0
 	};
 }
 
 export function outboundQuery(page: number = 1): OutboundQuery {
-	// Omitting these fields makes the Go zero-value filter for unpacked/unweighed orders.
-	return { page, size: 20, code: "", customer_id: "", model: "", status: "", type: "", is_pack: -1, is_weigh: -1 };
+	return { page, size: 20, code: "", customer_id: "", model: "", status: "", type: "", pending_finance: 0 };
+}
+
+export function extractScanOrderCode(raw: string): string {
+	const text = raw.trim();
+	if (text == "") return "";
+	const match = text.match(/(?:^|[?&])code=([^&\s]+)/i);
+	if (match != null && match.length > 1) {
+		try {
+			return decodeURIComponent((match[1] ?? "").trim());
+		} catch (_) {
+			return (match[1] ?? "").trim();
+		}
+	}
+	return text;
 }
 
 export async function getOutboundPage(query: OutboundQuery): Promise<OutboundPage> {
@@ -75,6 +178,97 @@ function materialRows(data: any | null): OutboundMaterial[] {
 export async function getOutboundMaterials(code: string): Promise<OutboundMaterial[]> {
 	const data = await request({ url: "/outbound/materials", method: "GET", data: { order_code: code } });
 	return materialRows(data).sort((a: OutboundMaterial, b: OutboundMaterial): number => a.index - b.index);
+}
+
+export async function getOutboundCustomerMaterials(
+	customerID: string,
+	keyword: string = "",
+	limit: number = 50
+): Promise<OutboundCustomerMaterial[]> {
+	if (customerID.trim() == "") return [] as OutboundCustomerMaterial[];
+	const data = await request({
+		url: "/outbound/customer-materials",
+		method: "GET",
+		data: { customer_id: customerID.trim(), keyword: keyword.trim(), limit }
+	});
+	if (data != null && !Array.isArray(data)) throw new Error("客户常购物料响应格式异常");
+	return ((data ?? ([] as any[])) as any[]).map(
+		(row: any): OutboundCustomerMaterial => normalizeCustomerMaterial(row)
+	);
+}
+
+export async function searchMaterialsForReceipt(keyword: string): Promise<OutboundCustomerMaterial[]> {
+	const kw = keyword.trim();
+	const raw = await request({
+		url: "/material",
+		method: "GET",
+		data: kw != "" ? { page: 1, size: 20, model: kw } : { page: 1, size: 20 }
+	});
+	const body = parseToObject(raw);
+	const list = body["list"];
+	const byModel: OutboundCustomerMaterial[] = Array.isArray(list)
+		? (list as any[]).map((item: any): OutboundCustomerMaterial => {
+				const row = parseToObject(item);
+				return {
+					material_id: stringField(row, "id"),
+					name: stringField(row, "name"),
+					model: stringField(row, "model"),
+					specification: stringField(row, "specification"),
+					unit: stringField(row, "unit"),
+					material: stringField(row, "material"),
+					surface_treatment: stringField(row, "surface_treatment"),
+					strength_grade: stringField(row, "strength_grade"),
+					last_delivery_time: 0,
+					delivery_count: 0
+				};
+		  })
+		: ([] as OutboundCustomerMaterial[]);
+	if (kw == "" || byModel.length >= 10) return byModel;
+	const rawName = await request({
+		url: "/material",
+		method: "GET",
+		data: { page: 1, size: 20, name: kw }
+	});
+	const nameBody = parseToObject(rawName);
+	const nameList = nameBody["list"];
+	if (!Array.isArray(nameList)) return byModel;
+	const seen: string[] = byModel.map((item: OutboundCustomerMaterial): string => item.material_id);
+	(nameList as any[]).forEach((item: any) => {
+		const row = parseToObject(item);
+		const id = stringField(row, "id");
+		if (id != "" && !seen.includes(id)) {
+			seen.push(id);
+			byModel.push({
+				material_id: id,
+				name: stringField(row, "name"),
+				model: stringField(row, "model"),
+				specification: stringField(row, "specification"),
+				unit: stringField(row, "unit"),
+				material: stringField(row, "material"),
+				surface_treatment: stringField(row, "surface_treatment"),
+				strength_grade: stringField(row, "strength_grade"),
+				last_delivery_time: 0,
+				delivery_count: 0
+			});
+		}
+	});
+	return byModel;
+}
+
+export async function submitOutboundReceipt(payload: OutboundReceiptPayload): Promise<void> {
+	await request({
+		url: "/outbound/receipt",
+		method: "PATCH",
+		data: parseToObject(payload)
+	});
+}
+
+export async function updateOutboundDispatch(payload: OutboundDispatchUpdatePayload): Promise<void> {
+	await request({
+		url: "/outbound/dispatch",
+		method: "PATCH",
+		data: parseToObject(payload)
+	});
 }
 
 export async function getOutboundSummary(customerID: string, startDate: number, endDate: number): Promise<OutboundMaterial[]> {

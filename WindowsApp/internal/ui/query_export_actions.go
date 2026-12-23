@@ -200,16 +200,16 @@ func (ui *mainUI) exportOutboundQuery() {
 		stage = outboundStages[index]
 	}
 	filters := api.OutboundFilters{
-		Code: state.search.Text(), Model: state.model.Text(), Status: stage.Status, IsPack: stage.IsPack, IsWeigh: stage.IsWeigh,
-		SupplierID: selectedOptionID(state.supplier, state.supplierOptions), CustomerID: selectedOptionID(state.customer, state.customerOptions),
-		StartTime: startTime, EndTime: endTime,
+		Code: state.search.Text(), Model: state.model.Text(), Status: stage.Status, PendingFinance: stage.PendingFinance,
+		CustomerID: selectedOptionID(state.customer, state.customerOptions),
+		StartTime:  startTime, EndTime: endTime,
 	}
 	if state.orderType.CurrentIndex() > 0 {
 		filters.Type = state.orderType.Text()
 	}
 	description := strings.Join([]string{
 		"单号=" + displayMaterialValue(state.search.Text()), "型号=" + displayMaterialValue(state.model.Text()), "状态=" + state.stage.Text(), "类型=" + state.orderType.Text(),
-		"供应商=" + state.supplier.Text(), "客户=" + state.customer.Text(),
+		"客户=" + state.customer.Text(),
 		"签收起始=" + displayMaterialValue(state.startDate.Text()), "签收截止=" + displayMaterialValue(state.endDate.Text()),
 	}, "；")
 	if state.exportCancel != nil {
@@ -229,13 +229,14 @@ func (ui *mainUI) exportOutboundQuery() {
 			ui.cancelOutboundExport()
 		}
 	})
+	showPrice := canViewOutboundPrice(ui.session.Perms.Buttons)
 	guardedGo(func() {
 		defer finishTask()
 		items, _, requestErr := fetchAllOutboundWithProgress(ctx, ui.session.Client, filters, func(done int, total int64) {
 			ui.reportOutboundExportProgress(state, generation, pageGeneration, done, total)
 		})
 		if requestErr == nil {
-			requestErr = writeQueryExportXLSXAtomic(ctx, target, "出库查询结果", description, "现有出库分页查询接口", outboundExportColumns(), outboundExportRows(items), time.Now())
+			requestErr = writeQueryExportXLSXAtomic(ctx, target, "出库查询结果", description, "现有出库分页查询接口", outboundExportColumns(), outboundExportRowsWithPrice(items, showPrice), time.Now())
 		}
 		if ctx.Err() != nil {
 			return

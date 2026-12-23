@@ -24,10 +24,14 @@ const (
 	RevisionDocOutbound = "outbound_order"
 	RevisionDocInbound  = "inbound_receipt"
 
-	RevisionActionCorrect = "correct"
-	RevisionActionRevise  = "revise"
-	RevisionActionLock    = "lock"
-	RevisionActionUnlock  = "unlock"
+	RevisionActionCorrect        = "correct"
+	RevisionActionRevise         = "revise"
+	RevisionActionLock           = "lock"
+	RevisionActionUnlock         = "unlock"
+	RevisionActionDispatch       = "dispatch"
+	RevisionActionReceipt        = "receipt"
+	RevisionActionFinanceApprove = "finance_approve"
+	RevisionActionFinanceReject  = "finance_reject"
 
 	// 发票对账方向
 	ReconcileSideSupplier = "supplier"

@@ -561,6 +561,10 @@ service main {
 	@doc "删除物料单价"
 	@handler remove
 	delete / (MaterialPriceRequest) returns (BaseResponse)
+
+	@doc "批量查询客户最新参考单价"
+	@handler latest
+	post /latest (MaterialLatestPricesRequest) returns (MaterialLatestPricesResponse)
 }
 
 // 物料报价管理
@@ -666,9 +670,17 @@ service main {
 	@handler materials
 	get /materials (OutboundOrderMaterialsRequest) returns (OutboundOrderMaterialsResponse)
 
-	@doc "创建出库单"
-	@handler add
-	post / (OutboundOrderAddRequest) returns (BaseResponse)
+	@doc "客户历史常购物料列表"
+	@handler customerMaterials
+	get /customer-materials (OutboundCustomerMaterialsRequest) returns (OutboundCustomerMaterialsResponse)
+
+	@doc "仓库极速开单（直达已出库）"
+	@handler dispatch
+	post /dispatch (OutboundDispatchRequest) returns (OutboundDispatchResponse)
+
+	@doc "修改未签收出库单（仅已出库）"
+	@handler updateDispatch
+	patch /dispatch (OutboundDispatchUpdateRequest) returns (BaseResponse)
 
 	@doc "删除出库单"
 	@handler remove
@@ -678,29 +690,17 @@ service main {
 	@handler removePreview
 	get /remove-preview (OutboundOrderIdRequest) returns (OutboundRemovePreviewResponse)
 
-	@doc "确认出库单"
-	@handler confirm
-	patch /confirm (OutboundOrderConfirmRequest) returns (BaseResponse)
-
-	@doc "确认拣货"
-	@handler pick
-	patch /pick (OutboundOrderPickRequest) returns (BaseResponse)
-
-	@doc "确认打包"
-	@handler pack
-	patch /pack (OutboundOrderPackRequest) returns (BaseResponse)
-
-	@doc "确认称重"
-	@handler weigh
-	patch /weigh (OutboundOrderWeighRequest) returns (BaseResponse)
-
-	@doc "出库"
-	@handler departure
-	patch /departure (OutboundOrderDepartureRequest) returns (BaseResponse)
-
-	@doc "签收"
+	@doc "签收（三端通用：已出库->已签收）"
 	@handler receipt
 	patch /receipt (OutboundOrderReceiptRequest) returns (BaseResponse)
+
+	@doc "财务核价入账"
+	@handler financeApprove
+	post /finance-approve (OutboundFinanceApproveRequest) returns (BaseResponse)
+
+	@doc "财务退回重签"
+	@handler financeReject
+	post /finance-reject (OutboundFinanceRejectRequest) returns (BaseResponse)
 
 	@doc "修改出库单物料单价"
 	@handler revise
@@ -714,7 +714,7 @@ service main {
 	@handler lock
 	patch /lock (DocumentLockRequest) returns (BaseResponse)
 
-	@doc "极速出库"
+	@doc "极速签收（过渡期补录）"
 	@handler fastDeparture
 	post /fast_departure (FastOutboundRequest) returns (BaseResponse)
 }

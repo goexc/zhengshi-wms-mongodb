@@ -1,3 +1,6 @@
+// Code scaffolded by goctl. Safe to edit.
+// goctl 1.10.2
+
 package outbound
 
 import (
@@ -12,20 +15,24 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 )
 
-func WeighHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+// 财务退回重签
+func FinanceRejectHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req types.OutboundOrderWeighRequest
+		var req types.OutboundFinanceRejectRequest
 		if err := httpx.Parse(r, &req); err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
 			return
 		}
 
-		//参数校验
+		// 参数校验
 		if err := validatorx.Validator.StructCtx(r.Context(), req); err != nil {
-			errs := err.(validator.ValidationErrors)
 			var es []string
-			for _, e := range errs {
-				es = append(es, e.Translate(validatorx.Trans))
+			if errs, ok := err.(validator.ValidationErrors); ok {
+				for _, e := range errs {
+					es = append(es, e.Translate(validatorx.Trans))
+				}
+			} else {
+				es = append(es, err.Error())
 			}
 			var resp = types.BaseResponse{
 				Code: http.StatusBadRequest,
@@ -36,8 +43,8 @@ func WeighHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		l := outbound.NewWeighLogic(r.Context(), svcCtx)
-		resp, err := l.Weigh(&req)
+		l := outbound.NewFinanceRejectLogic(r.Context(), svcCtx)
+		resp, err := l.FinanceReject(&req)
 		if err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
 		} else {

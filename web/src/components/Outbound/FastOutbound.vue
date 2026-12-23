@@ -7,7 +7,7 @@ import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import { reqFastDepartureOutboundOrder } from "@/api/outbound";
 import { FastOutboundRequest } from "@/api/outbound/types.ts";
 import { Material, MaterialPrice, MaterialsRequest } from "@/api/material/types.ts";
-import { reqMaterialPrices, reqMaterials, reqRemoveMaterialPrice } from "@/api/material";
+import { reqMaterialLatestPrices, reqMaterialPrices, reqMaterials, reqRemoveMaterialPrice } from "@/api/material";
 import { OutboundOrderMaterial } from "@/api/outbound/types.ts";
 import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
@@ -40,6 +40,8 @@ const initFastForm = (): FastOutboundRequest => {
     weighing_time: undefined,
     receipt_time: today,
     tax_mode: "tax_included",
+    annex: [],
+    remark: "",
     materials: []
   };
 };
@@ -260,6 +262,42 @@ const validateMaterials = () => {
   return true;
 };
 
+const fillLatestPrices = async () => {
+  if (!fastForm.customer_id) {
+    ElMessage.warning("请先选择客户");
+    return;
+  }
+  const ids = outboundMaterials.value.map(item => item.material_id).filter(Boolean);
+  if (ids.length === 0) {
+    ElMessage.warning("请先添加物料");
+    return;
+  }
+  const res = await reqMaterialLatestPrices({ customer_id: fastForm.customer_id, material_ids: ids });
+  if (res.code !== 200) {
+    ElMessage.error(res.msg || "查询参考价失败");
+    return;
+  }
+  const map = new Map((res.data || []).map(item => [item.material_id, item]));
+  let filled = 0;
+  outboundMaterials.value.forEach(row => {
+    const info = map.get(row.material_id);
+    if (info?.has_price && info.price > 0 && Number(row.price || 0) <= 0) {
+      row.price = info.price;
+      filled++;
+    }
+  });
+  ElMessage.success(filled > 0 ? `已自动带入 ${filled} 项客户参考单价` : "暂无可带入的参考单价");
+};
+
+const handleAnnexSelect = (url: string) => {
+  if (!fastForm.annex) fastForm.annex = [];
+  if (!fastForm.annex.includes(url)) fastForm.annex.push(url);
+};
+
+const handleAnnexRemove = (url: string) => {
+  fastForm.annex = (fastForm.annex || []).filter(item => item !== url);
+};
+
 const totalAmount = () => {
   return outboundMaterials.value.reduce((total, current) => NP.plus(total, NP.times(current.price, current.quantity)), 0);
 };
@@ -284,6 +322,8 @@ const submit = async () => {
     weighing_time: fastForm.weighing_time ? Number(fastForm.weighing_time) : undefined,
     receipt_time: fastForm.receipt_time ? Number(fastForm.receipt_time) : undefined,
     tax_mode: fastForm.tax_mode || "tax_included",
+    annex: fastForm.annex || [],
+    remark: (fastForm.remark || "").trim(),
     materials: outboundMaterials.value.map(item => ({
       material_id: item.material_id,
       price: Number(item.price || 0),
@@ -296,11 +336,11 @@ const submit = async () => {
     submitting.value = true;
     const res = await reqFastDepartureOutboundOrder(payload);
     if (res.code === 200) {
-      ElMessage.success(res.msg || "极速出库成功");
+      ElMessage.success(res.msg || "极速签收成功");
       dialogVisible.value = false;
       emit("success");
     } else {
-      ElMessage.error(res.msg || "极速出库失败");
+      ElMessage.error(res.msg || "极速签收失败");
     }
   } finally {
     submitting.value = false;
@@ -309,16 +349,23 @@ const submit = async () => {
 </script>
 
 <template>
-  <el-button icon="Promotion" size="default" type="warning" plain @click="openDialog">极速出库</el-button>
+  <el-button icon="Promotion" size="default" type="warning" plain @click="openDialog">极速签收</el-button>
 
   <el-dialog
       v-model="dialogVisible"
-      title="极速出库"
+      title="极速签收（过渡期手写纸单补录）"
       fullscreen
       draggable
       destroy-on-close
       :close-on-click-modal="false"
   >
+    <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 14px"
+        title="过渡期手写纸单补录入口：提交后一步直达【已签收】并记应收。若仓库已通过【极速开单】打印系统送货单，请直接在【待核价】队列审核，切勿在此重复补录！"
+    />
     <el-form
         ref="formRef"
         class="fast-form"
@@ -357,6 +404,24 @@ const submit = async () => {
               :model-value="fastForm.tax_mode !== 'tax_excluded'"
               @update:model-value="(val: any) => { fastForm.tax_mode = val ? 'tax_included' : 'tax_excluded'; outboundMaterials.forEach(m => { m.tax_mode = fastForm.tax_mode }) }"
             >含税价（需开票，纳入开票池）</el-checkbox>
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="备注">
+            <el-input v-model.trim="fastForm.remark" placeholder="选填" maxlength="500" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="回单照片">
+            <ImageUpload
+              scope="outbound_receipt"
+              title="上传纸质回单"
+              :multiple="true"
+              :limit="10"
+              :urls="fastForm.annex || []"
+              @select="handleAnnexSelect"
+              @remove="handleAnnexRemove"
+            />
           </el-form-item>
         </el-col>
       </el-row>
@@ -445,6 +510,16 @@ const submit = async () => {
     >
       添加物料
     </el-button>
+    <el-button
+        icon="MagicStick"
+        size="default"
+        type="success"
+        plain
+        class="add"
+        @click="fillLatestPrices"
+    >
+      一键带入客户参考价
+    </el-button>
 
     <el-table border stripe :data="outboundMaterials">
       <template #empty>
@@ -526,7 +601,7 @@ const submit = async () => {
     <el-row>
       <el-col :span="24" class="footer-actions">
         <el-button icon="RefreshLeft" plain @click="dialogVisible = false">取消</el-button>
-        <el-button icon="Select" type="primary" plain :loading="submitting" @click="submit">极速出库</el-button>
+        <el-button icon="Select" type="primary" plain :loading="submitting" @click="submit">确认极速签收</el-button>
       </el-col>
     </el-row>
 

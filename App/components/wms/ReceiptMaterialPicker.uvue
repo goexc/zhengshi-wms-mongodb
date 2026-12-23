@@ -1,0 +1,292 @@
+<template>
+	<cl-popup
+		:model-value="visible"
+		title="添加实交物料"
+		direction="bottom"
+		size="82%"
+		:swipe-close="false"
+		@close="close"
+	>
+		<view class="picker-body">
+			<view class="picker-tabs">
+				<view
+					class="picker-tab"
+					:class="{ 'picker-tab-active': tab == 'frequent' }"
+					@tap="switchTab('frequent')"
+				>
+					<text
+						class="picker-tab-text"
+						:class="{ 'picker-tab-text-active': tab == 'frequent' }"
+						>客户常购</text
+					>
+				</view>
+				<view
+					class="picker-tab"
+					:class="{ 'picker-tab-active': tab == 'all' }"
+					@tap="switchTab('all')"
+				>
+					<text
+						class="picker-tab-text"
+						:class="{ 'picker-tab-text-active': tab == 'all' }"
+						>搜索全部物料</text
+					>
+				</view>
+			</view>
+			<view class="picker-search-row">
+				<view class="picker-search-input">
+					<cl-input
+						v-model="keyword"
+						clearable
+						placeholder="输入型号或名称筛选"
+						prefix-icon="search-line"
+						confirm-type="search"
+						@confirm="loadOptions"
+						@clear="loadOptions"
+					/>
+				</view>
+				<view class="picker-search-btn">
+					<cl-button fluid @tap="loadOptions">查询</cl-button>
+				</view>
+			</view>
+			<view class="picker-results">
+				<view v-if="loading" class="picker-state">
+					<cl-loading :loading="true" />
+					<text class="wms-muted" style="margin-top: 8px">正在加载物料…</text>
+				</view>
+				<view v-else-if="error != ''" class="picker-state">
+					<text class="wms-error">{{ error }}</text>
+				</view>
+				<view v-else-if="options.length == 0" class="picker-state">
+					<text class="wms-muted">未找到匹配的物料</text>
+				</view>
+				<scroll-view v-else class="picker-scroll" direction="vertical">
+					<view
+						v-for="item in options"
+						:key="item.material_id"
+						class="picker-item"
+						hover-class="picker-item-pressed"
+						@tap="choose(item)"
+					>
+						<view class="picker-item-main">
+							<text class="picker-item-model">{{
+								item.model != "" ? item.model : "无型号"
+							}}</text>
+							<text class="picker-item-name"
+								>{{ item.name
+								}}{{
+									item.specification != "" ? " · " + item.specification : ""
+								}}</text
+							>
+						</view>
+						<view class="picker-item-right">
+							<text v-if="item.delivery_count > 0" class="picker-freq-tag"
+								>交付 {{ item.delivery_count }} 次</text
+							>
+							<text class="picker-add-link">+ 加入</text>
+						</view>
+					</view>
+				</scroll-view>
+			</view>
+		</view>
+	</cl-popup>
+</template>
+
+<script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from "vue";
+import { errorMessage } from "@/.cool";
+import { getOutboundCustomerMaterials, searchMaterialsForReceipt } from "@/services/outbound";
+import { registerPopupBack, unregisterPopupBack } from "@/utils/popup-back";
+import type { OutboundCustomerMaterial } from "@/types/outbound";
+
+defineOptions({ styleIsolation: "app" });
+
+const props = defineProps({
+	visible: { type: Boolean, default: false },
+	customerId: { type: String, default: "" },
+	pagePath: { type: String, default: "/pages/outbound/receipt" }
+});
+const emit = defineEmits(["update:visible", "select"]);
+
+const tab = ref("frequent");
+const keyword = ref("");
+const loading = ref(false);
+const error = ref("");
+const options = ref<OutboundCustomerMaterial[]>([]);
+
+let sequence = 0;
+let popupBackId = 0;
+let alive = true;
+
+function close(): void {
+	if (popupBackId > 0) {
+		unregisterPopupBack(popupBackId);
+		popupBackId = 0;
+	}
+	emit("update:visible", false);
+}
+
+function switchTab(nextTab: string): void {
+	if (tab.value == nextTab) return;
+	tab.value = nextTab;
+	loadOptions();
+}
+
+async function loadOptions(): Promise<void> {
+	const ticket = ++sequence;
+	loading.value = true;
+	error.value = "";
+	try {
+		let list: OutboundCustomerMaterial[] = [];
+		if (tab.value == "frequent" && props.customerId.trim() != "") {
+			list = await getOutboundCustomerMaterials(props.customerId, keyword.value, 50);
+		} else {
+			list = await searchMaterialsForReceipt(keyword.value);
+		}
+		if (!alive || ticket != sequence) return;
+		options.value = list;
+	} catch (cause) {
+		if (alive && ticket == sequence) {
+			error.value = errorMessage(cause, "物料加载失败，请重试");
+		}
+	} finally {
+		if (ticket == sequence) loading.value = false;
+	}
+}
+
+function choose(item: OutboundCustomerMaterial): void {
+	emit("select", item);
+	close();
+}
+
+watch(
+	computed((): boolean => props.visible),
+	(open: boolean) => {
+		if (open) {
+			if (popupBackId <= 0) {
+				popupBackId = registerPopupBack(close, props.pagePath);
+			}
+			loadOptions();
+		} else if (popupBackId > 0) {
+			unregisterPopupBack(popupBackId);
+			popupBackId = 0;
+		}
+	}
+);
+
+onUnmounted(() => {
+	alive = false;
+	sequence += 1;
+	if (popupBackId > 0) {
+		unregisterPopupBack(popupBackId);
+		popupBackId = 0;
+	}
+});
+</script>
+
+<style scoped lang="scss">
+.picker-body {
+	padding: 12px 14px 18px;
+	flex: 1;
+	min-height: 0;
+}
+.picker-tabs {
+	flex-direction: row;
+	background-color: #eef7f3;
+	border-radius: 12px;
+	padding: 4px;
+	margin-bottom: 10px;
+}
+.picker-tab {
+	flex: 1;
+	height: 34px;
+	border-radius: 9px;
+	align-items: center;
+	justify-content: center;
+}
+.picker-tab-active {
+	background-color: #ffffff;
+}
+.picker-tab-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #536c61;
+}
+.picker-tab-text-active {
+	color: #008564;
+	font-weight: 700;
+}
+.picker-search-row {
+	flex-direction: row;
+	align-items: center;
+	margin-bottom: 10px;
+}
+.picker-search-input {
+	flex: 1;
+	min-width: 0;
+}
+.picker-search-btn {
+	width: 68px;
+	margin-left: 8px;
+	flex-shrink: 0;
+}
+.picker-results {
+	flex: 1;
+	min-height: 240px;
+}
+.picker-state {
+	padding: 36px 16px;
+	align-items: center;
+	justify-content: center;
+}
+.picker-scroll {
+	height: 340px;
+}
+.picker-item {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 10px;
+	border-bottom: 1px solid #e8f3ee;
+}
+.picker-item-pressed {
+	background-color: #f3fbf7;
+}
+.picker-item-main {
+	flex: 1;
+	min-width: 0;
+	margin-right: 10px;
+}
+.picker-item-model {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #10241b;
+}
+.picker-item-name {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	margin-top: 2px;
+}
+.picker-item-right {
+	flex-direction: row;
+	align-items: center;
+	flex-shrink: 0;
+}
+.picker-freq-tag {
+	padding: 2px 7px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	font-size: 11px;
+	line-height: 15px;
+	color: #047857;
+	margin-right: 8px;
+}
+.picker-add-link {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #00a86b;
+}
+</style>

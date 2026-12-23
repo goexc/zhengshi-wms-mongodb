@@ -71,6 +71,17 @@ func TestScopePermissions(t *testing.T) {
 	if !scopeAllowed(ctx, s, "acceptance_redemption", true) {
 		t.Fatal("redeem permission rejected")
 	}
+	if scopeAllowed(ctx, s, "outbound_receipt", true) || scopeAllowed(ctx, s, "outbound_receipt", false) {
+		t.Fatal("ungranted outbound_receipt scope must be rejected")
+	}
+	_, _ = s.Enforcer.AddPolicy("user_tester", "/outbound/receipt", "PATCH")
+	if !scopeAllowed(ctx, s, "outbound_receipt", true) {
+		t.Fatal("outbound_receipt upload should be allowed for receipt actors")
+	}
+	_, _ = s.Enforcer.AddPolicy("user_tester", "/outbound/page", "GET")
+	if !scopeAllowed(ctx, s, "outbound_receipt", false) {
+		t.Fatal("outbound_receipt read should be allowed for outbound page viewers")
+	}
 }
 
 func TestInvalidUploadRejectedBeforeStorage(t *testing.T) {

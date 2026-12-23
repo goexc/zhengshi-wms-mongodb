@@ -71,7 +71,7 @@ func TestOnlineV13ReadOnlyLookupAndDocuments(t *testing.T) {
 		}
 	}
 
-	outbound, err := client.OutboundOrders(ctx, 1, 5, api.OutboundFilters{IsPack: -1, IsWeigh: -1})
+	outbound, err := client.OutboundOrders(ctx, 1, 5, api.OutboundFilters{})
 	if err != nil {
 		t.Fatal(err)
 	}

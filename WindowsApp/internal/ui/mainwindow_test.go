@@ -133,10 +133,10 @@ func TestDashboardCardsRequireExactListPermissions(t *testing.T) {
 		Buttons: []api.Button{{Perms: "inbound:receipt:list"}, {Perms: "outbound:order:list"}},
 	}
 	cards := dashboardCardSpecs(perms)
-	if len(cards) != 8 {
+	if len(cards) != 5 {
 		t.Fatalf("cards = %#v", cards)
 	}
-	if cards[0].Module != "inbound" || cards[0].Status != "待审核" || cards[7].Status != "已出库" {
+	if cards[0].Module != "inbound" || cards[0].Status != "待审核" || cards[3].Status != "已出库" || cards[4].Status != "待核价" {
 		t.Fatalf("cards = %#v", cards)
 	}
 	if got := dashboardCardSpecs(api.Perms{Menus: perms.Menus}); len(got) != 0 {

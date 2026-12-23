@@ -42,7 +42,7 @@
 				>
 
 				<view class="detail-amount-row">
-					<view class="detail-amount-main">
+					<view v-if="canViewPrice" class="detail-amount-main">
 						<text class="detail-amount-prefix">合计</text>
 						<text v-if="hasMoney(order!.total_amount)" class="detail-amount-yen"
 							>¥</text
@@ -51,8 +51,41 @@
 							formatMoney(order!.total_amount)
 						}}</text>
 					</view>
+					<view v-else class="detail-amount-main">
+						<text class="detail-noprice-hint">{{
+							order!.status == "已出库"
+								? "待客户签收（无单价视图）"
+								: "已签收（单价由财务核价维护）"
+						}}</text>
+					</view>
 					<text class="wms-tag wms-tag-primary detail-count-pill"
 						>共 {{ materials.length }} 项</text
+					>
+				</view>
+
+				<view
+					v-if="order!.status == '已出库' && order!.reject_reason != ''"
+					class="detail-reject-box"
+				>
+					<text class="detail-reject-text"
+						>财务退回原因：{{ order!.reject_reason }}</text
+					>
+				</view>
+				<view
+					v-else-if="order!.status == '已签收' && order!.finance_status == 'pending_review'"
+					class="detail-pending-box"
+				>
+					<text class="detail-pending-text">已签收，等待财务核价入账</text>
+				</view>
+				<view
+					v-if="order!.delivery_has_mark || order!.delivery_changed"
+					class="detail-flag-row"
+				>
+					<text v-if="order!.delivery_has_mark" class="detail-flag-pill detail-flag-warn"
+						>纸单有涂改 · 需财务按图核对</text
+					>
+					<text v-if="order!.delivery_changed" class="detail-flag-pill detail-flag-info"
+						>现场实交已调整</text
 					>
 				</view>
 
@@ -90,8 +123,57 @@
 							order!.carrier_name
 						}}</text>
 					</view>
+					<view v-if="order!.delivery_remark != ''" class="detail-remark-inline">
+						<text class="detail-remark-text"
+							>交付备注：{{ order!.delivery_remark }}</text
+						>
+					</view>
 					<view v-if="order!.remark != ''" class="detail-remark-inline">
 						<text class="detail-remark-text">备注：{{ order!.remark }}</text>
+					</view>
+				</view>
+
+				<view
+					v-if="order!.status == '已出库' && (canReceipt || (canEditUnsigned && !order!.inventory_deducted))"
+					class="detail-receipt-cta"
+				>
+					<view
+						v-if="canEditUnsigned && !order!.inventory_deducted"
+						class="detail-cta-half detail-cta-gap"
+					>
+						<cl-button fluid type="light" border size="large" @tap="openEdit"
+							>修改单据</cl-button
+						>
+					</view>
+					<view v-if="canReceipt" class="detail-cta-half">
+						<cl-button fluid size="large" @tap="openReceipt"
+							>去签收（核对 / 拍照）</cl-button
+						>
+					</view>
+				</view>
+			</view>
+
+			<view
+				v-if="order != null && order!.annex.length > 0 && !loading && error == ''"
+				class="wms-card detail-annex-card"
+			>
+				<view class="detail-sheet-title-wrap" style="margin-bottom: 10px">
+					<view class="detail-sheet-bar" />
+					<text class="detail-sheet-title">签收回单附件</text>
+					<text class="detail-sheet-count">{{ order!.annex.length }} 张</text>
+				</view>
+				<view class="detail-annex-grid">
+					<view
+						v-for="(refUrl, idx) in order!.annex"
+						:key="refUrl + '-' + idx"
+						class="detail-annex-tile"
+						@tap="previewAnnex(idx)"
+					>
+						<image
+							class="detail-annex-img"
+							:src="annexThumbUrl(refUrl)"
+							mode="aspectFill"
+						/>
 					</view>
 				</view>
 			</view>
@@ -121,7 +203,9 @@
 						<text class="detail-sheet-title">物料明细</text>
 						<text class="detail-sheet-count">{{ materials.length }} 项</text>
 					</view>
-					<text class="detail-sheet-legend">数量 × 单价 = 小计</text>
+					<text class="detail-sheet-legend">{{
+						canViewPrice ? "数量 × 单价 = 小计" : "实交数量"
+					}}</text>
 				</view>
 
 				<view v-if="materials.length == 0" class="detail-sheet-empty">
@@ -174,14 +258,18 @@
 								<text class="detail-calc-unit">{{ unitText(item.unit) }}</text>
 							</template>
 							<text v-else class="detail-calc-missing">数量未提供</text>
-							<text class="detail-calc-op">×</text>
-							<template v-if="hasMoney(item.price)">
-								<text class="detail-calc-yen">¥</text>
-								<text class="detail-calc-price">{{ formatMoney(item.price) }}</text>
+							<template v-if="canViewPrice">
+								<text class="detail-calc-op">×</text>
+								<template v-if="hasMoney(item.price)">
+									<text class="detail-calc-yen">¥</text>
+									<text class="detail-calc-price">{{
+										formatMoney(item.price)
+									}}</text>
+								</template>
+								<text v-else class="detail-calc-missing">—</text>
 							</template>
-							<text v-else class="detail-calc-missing">—</text>
 						</view>
-						<view class="detail-calc-rhs">
+						<view v-if="canViewPrice" class="detail-calc-rhs">
 							<text class="detail-calc-eq">=</text>
 							<template v-if="hasMoney(outboundLineAmount(item))">
 								<text class="detail-calc-sub-yen">¥</text>
@@ -190,6 +278,9 @@
 								}}</text>
 							</template>
 							<text v-else class="detail-calc-missing">—</text>
+						</view>
+						<view v-else-if="dispatchDiffText(item) != ''" class="detail-calc-rhs">
+							<text class="detail-diff-note">{{ dispatchDiffText(item) }}</text>
 						</view>
 					</view>
 				</view>
@@ -200,7 +291,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { errorMessage, router, useStore, storage } from "@/.cool";
+import { errorMessage, router, useStore, storage, parseToObject } from "@/.cool";
 import WmsPage from "@/components/wms/Page.uvue";
 import {
 	getExactOutboundOrder,
@@ -208,12 +299,17 @@ import {
 	normalizeOutboundOrder,
 	outboundLineAmount as outboundLineAmountValue
 } from "@/services/outbound";
+import { materialImageUrl } from "@/utils/material-image";
 import {
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue,
 	formatQuantity
 } from "@/utils/wms-format";
-import type { OutboundOrder, OutboundMaterial } from "@/types/outbound";
+import type {
+	OutboundOrder,
+	OutboundMaterial,
+	OutboundDispatchSnapshot
+} from "@/types/outbound";
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
@@ -248,20 +344,28 @@ function outboundLineAmount(value: OutboundMaterial): number | null {
 function orderTone(status: string | null): string {
 	const value = (status ?? "").trim();
 	if (value == "已签收") return "success";
-	if (value == "预发货") return "warn";
-	if (
-		value == "待拣货" ||
-		value == "已拣货" ||
-		value == "已打包" ||
-		value == "已称重" ||
-		value == "已出库"
-	) {
-		return "info";
-	}
+	if (value == "已出库") return "warn";
 	return "muted";
 }
 
 const { user } = useStore();
+const canViewPrice = computed(
+	(): boolean =>
+		user.hasPermission("outbound:price:view") ||
+		user.hasPermission("outbound:order:finance_approve") ||
+		user.hasPermission("outbound:order:revise") ||
+		user.hasPermission("outbound:order:fast")
+);
+const canReceipt = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:receipt") ||
+		user.hasPermission("outbound:order:dispatch")
+);
+const canEditUnsigned = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:dispatch") ||
+		user.hasPermission("outbound:order:receipt")
+);
 const code = ref(""),
 	highlightModel = ref(""),
 	error = ref(""),
@@ -271,6 +375,54 @@ const order = ref<OutboundOrder | null>(null),
 let sequence = 0,
 	alive = true,
 	loaded = false;
+
+function annexThumbUrl(refUrl: string): string {
+	return materialImageUrl(refUrl, true);
+}
+function previewAnnex(index: number): void {
+	if (order.value == null || order.value!.annex.length == 0) return;
+	const urls = order.value!.annex
+		.map((refUrl: string): string => materialImageUrl(refUrl, false))
+		.filter((u: string): boolean => u != "");
+	if (urls.length == 0) return;
+	uni.previewImage({
+		urls,
+		current: index >= 0 && index < urls.length ? index : 0
+	});
+}
+function dispatchDiffText(item: OutboundMaterial): string {
+	if (order.value == null || !order.value!.delivery_changed) return "";
+	const snap = order.value!.dispatch_materials.find(
+		(row: OutboundDispatchSnapshot): boolean => row.material_id == item.material_id
+	);
+	if (snap == null) return "现场新增";
+	if (item.quantity != null && snap.quantity != item.quantity) {
+		return "原发 " + formatQty(snap.quantity);
+	}
+	return "";
+}
+function openReceipt(): void {
+	if (order.value == null) return;
+	router.push({
+		path: "/pages/outbound/receipt",
+		query: { code: order.value!.code },
+		params: { outboundOrder: parseToObject(order.value!) }
+	});
+}
+function openEdit(): void {
+	if (order.value == null) return;
+	router.push({
+		path: "/pages/outbound/edit",
+		query: { code: order.value!.code },
+		params: { outboundOrder: parseToObject(order.value!) }
+	});
+}
+function onOutboundChanged(changedCode: any): void {
+	const target = typeof changedCode == "string" ? (changedCode as string) : "";
+	if (alive && (target == "" || target == code.value)) {
+		load();
+	}
+}
 
 function matchesMaterial(item: OutboundMaterial): boolean {
 	// 与出库单筛选一致，精确匹配开单时记录的完整编号。
@@ -354,6 +506,7 @@ function ensureLoaded(): void {
 }
 uni.$on("wms.session.changed", clearSession);
 uni.$on("wms.permissions.ready", ensureLoaded);
+uni.$on("wms.outbound.changed", onOutboundChanged);
 onLoad((query: UTSJSONObject) => {
 	const value = `${query["code"] ?? ""}`;
 	code.value = value;
@@ -373,6 +526,7 @@ onUnload(() => {
 	sequence += 1;
 	uni.$off("wms.session.changed", clearSession);
 	uni.$off("wms.permissions.ready", ensureLoaded);
+	uni.$off("wms.outbound.changed", onOutboundChanged);
 });
 </script>
 
@@ -464,6 +618,98 @@ onUnload(() => {
 	margin-right: 0;
 	margin-bottom: 2px;
 	flex-shrink: 0;
+}
+.detail-noprice-hint {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #047857;
+}
+.detail-reject-box {
+	margin-top: 8px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background-color: #fff1f2;
+	border: 1px solid #fecdd3;
+}
+.detail-reject-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #be123c;
+}
+.detail-pending-box {
+	margin-top: 8px;
+	padding: 7px 10px;
+	border-radius: 10px;
+	background-color: #fffbeb;
+	border: 1px solid #fde68a;
+}
+.detail-pending-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #b45309;
+}
+.detail-flag-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 8px;
+}
+.detail-flag-pill {
+	padding: 3px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 700;
+	margin-right: 6px;
+	margin-bottom: 4px;
+}
+.detail-flag-warn {
+	background-color: #fef3c7;
+	color: #b45309;
+}
+.detail-flag-info {
+	background-color: #dbeafe;
+	color: #1d4ed8;
+}
+.detail-receipt-cta {
+	margin-top: 12px;
+	flex-direction: row;
+	align-items: center;
+}
+.detail-cta-half {
+	flex: 1;
+	min-width: 0;
+}
+.detail-cta-gap {
+	margin-right: 10px;
+}
+.detail-annex-card {
+	padding: 12px 14px;
+}
+.detail-annex-grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+}
+.detail-annex-tile {
+	width: 78px;
+	height: 78px;
+	border-radius: 10px;
+	overflow: hidden;
+	border: 1px solid #d5eae0;
+	margin-right: 8px;
+	margin-bottom: 8px;
+}
+.detail-annex-img {
+	width: 78px;
+	height: 78px;
+}
+.detail-diff-note {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #c2410c;
 }
 .detail-meta-section {
 	margin-top: 10px;

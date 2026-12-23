@@ -50,57 +50,61 @@ const settle = async () => { await Promise.resolve(); await vue.nextTick(); };
 
 const outboundEnums = loadTypeScript('../src/enums/outbound.ts');
 
-for (const [page, apiName] of [['index.vue', 'reqOutboundOrders'], ['index2.vue', 'reqOutboundOrders2']]) {
-  test(`${page}: price_status filter resets page on search/tab change and clears on reset`, async () => {
-    const requests = [];
-    const instance = mountSfc(`../src/views/outbound/receipt/${page}`, {
-      '@/enums/outbound.ts': outboundEnums,
-      '@/utils/enum.ts': {Sizes: {}, Types: {}},
-      '@/api/outbound': {
-        [apiName]: async (params) => {
-          requests.push({...params});
-          return {code: 200, msg: '成功', data: {list: [], total: 0}};
-        },
-        reqOutboundOrderMaterials: async () => ({code: 200, msg: '成功', data: []}),
-      },
-      'element-plus': {ElMessage: {error() {}}},
-      'number-precision': {__esModule: true, default: NP},
-      '@/utils/time.ts': {DateFormat: () => ''},
-    });
-
-    try {
-      await settle();
-      assert.equal(requests.length, 1);
-      assert.equal(requests[0].price_status, '');
-      assert.equal(requests[0].page, 1);
-
-      instance.state.form.page = 3;
-      instance.state.form.price_status = 'has_unpriced';
-      await instance.state.handleSearch();
-      assert.equal(requests.at(-1).price_status, 'has_unpriced');
-      assert.equal(requests.at(-1).page, 1);
-
-      instance.state.form.page = 2;
-      await instance.state.handleOutboundList('已签收', {is_pack: -1, is_weigh: -1});
-      assert.equal(requests.at(-1).status, '已签收');
-      assert.equal(requests.at(-1).price_status, 'has_unpriced');
-      assert.equal(requests.at(-1).page, 1);
-
-      await instance.state.reset();
-      assert.equal(requests.at(-1).price_status, '');
-      assert.equal(requests.at(-1).status, '已签收');
-    } finally {
-      instance.unmount();
-    }
-  });
-}
-
-test('index2.vue: unpriced tag applies only to receivable types and revise opens on any status tab', async () => {
-  const instance = mountSfc('../src/views/outbound/receipt/index2.vue', {
+test('index.vue: tab switching, price_status filter, and reset work with 2-state workflow', async () => {
+  const requests = [];
+  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
     '@/enums/outbound.ts': outboundEnums,
     '@/utils/enum.ts': {Sizes: {}, Types: {}},
+    '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}, {perms: 'outbound:order:dispatch'}]})},
+    '@/api/outbound': {
+      reqOutboundOrders2: async (params) => {
+        requests.push({...params});
+        return {code: 200, msg: '成功', data: {list: [], total: 0}};
+      },
+      reqOutboundOrders: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
+      reqOutboundOrderMaterials: async () => ({code: 200, msg: '成功', data: []}),
+    },
+    'element-plus': {ElMessage: {error() {}}},
+    'number-precision': {__esModule: true, default: NP},
+    '@/utils/time.ts': {DateFormat: () => ''},
+  });
+
+  try {
+    await settle();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].status, '已出库');
+    assert.equal(requests[0].page, 1);
+
+    await instance.state.switchTab('pending_finance');
+    assert.equal(requests.at(-1).status, '已签收');
+    assert.equal(requests.at(-1).pending_finance, 1);
+
+    instance.state.form.page = 3;
+    instance.state.form.price_status = 'has_unpriced';
+    await instance.state.handleSearch();
+    assert.equal(requests.at(-1).price_status, 'has_unpriced');
+    assert.equal(requests.at(-1).page, 1);
+
+    await instance.state.switchTab('signed');
+    assert.equal(requests.at(-1).status, '已签收');
+    assert.equal(requests.at(-1).pending_finance, 0);
+
+    await instance.state.reset();
+    assert.equal(requests.at(-1).price_status, '');
+    assert.equal(requests.at(-1).status, '已签收');
+  } finally {
+    instance.unmount();
+  }
+});
+
+test('index.vue: unpriced tag applies only to receivable types and finance/revise dialogs open cleanly', async () => {
+  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
+    '@/enums/outbound.ts': outboundEnums,
+    '@/utils/enum.ts': {Sizes: {}, Types: {}},
+    '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}]})},
     '@/api/outbound': {
       reqOutboundOrders2: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
+      reqOutboundOrders: async () => ({code: 200, msg: '成功', data: {list: [], total: 0}}),
     },
     'element-plus': {ElMessage: {error() {}}},
     'number-precision': {__esModule: true, default: NP},
@@ -127,12 +131,15 @@ test('index2.vue: unpriced tag applies only to receivable types and revise opens
       materials: [{price: 8.5, quantity: 2}],
     }), false);
 
-    await state.handleOutboundList('已签收', {is_pack: -1, is_weigh: -1});
-    const signedOrder = {id: '1', code: 'O-20261120-001', customer_id: 'cust-1', status: '已签收', type: '销售出库', materials: []};
-    await state.handleRevise(signedOrder);
+    const signedOrder = {id: '1', code: 'D-20261223-001', customer_id: 'cust-1', status: '已签收', type: '销售出库', materials: []};
+    state.openRevise(signedOrder);
     assert.equal(state.visible, true);
     assert.equal(state.action, 'revise');
-    assert.match(state.title, /O-20261120-001/);
+    assert.match(state.title, /D-20261223-001/);
+
+    state.openFinanceApprove(signedOrder);
+    assert.equal(state.action, 'finance_approve');
+    assert.match(state.title, /D-20261223-001/);
   } finally {
     instance.unmount();
   }

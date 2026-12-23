@@ -9,7 +9,7 @@ import (
 
 func TestOperationObserverRecordsWriteWithoutRequestBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPatch || r.URL.Path != "/outbound/pick" {
+		if r.Method != http.MethodPatch || r.URL.Path != "/outbound/receipt" {
 			t.Fatalf("request = %s %s", r.Method, r.URL.Path)
 		}
 		_, _ = w.Write([]byte(`{"code":200,"msg":"success"}`))
@@ -19,7 +19,7 @@ func TestOperationObserverRecordsWriteWithoutRequestBody(t *testing.T) {
 	client := NewClient(server.URL)
 	var events []OperationEvent
 	client.SetOperationObserver(func(value OperationEvent) { events = append(events, value) })
-	if err := client.PickOutbound(context.Background(), OutboundPickRequest{Code: "OUT-100"}); err != nil {
+	if err := client.ReceiptOutbound(context.Background(), OutboundReceiptRequest{Code: "OUT-100", ReceiptTime: 1700000000}); err != nil {
 		t.Fatal(err)
 	}
 	if len(events) != 2 || events[0].Outcome != OperationPending || events[0].ID != events[1].ID {

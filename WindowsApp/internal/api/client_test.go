@@ -280,29 +280,26 @@ func TestClientUsesExistingOutboundAndInventoryContracts(t *testing.T) {
 
 	client := NewClient(server.URL)
 	_, _ = client.OutboundOrders(context.Background(), 2, 20, OutboundFilters{
-		Code: "CK-001", Status: "待打包", IsPack: 0, IsWeigh: -1,
-		Type: "销售出库", SupplierID: "supplier", CustomerID: "customer",
+		Code: "CK-001", Status: "已出库",
+		Type: "销售出库", CustomerID: "customer",
 		StartTime: 100, EndTime: 200,
 	})
 	_, _ = client.OutboundMaterials(context.Background(), "CK-001")
 	_, _ = client.InventoryHistory(context.Background(), 1, 20, InventoryFilters{MaterialName: "螺栓"})
 	_, _ = client.Carriers(context.Background())
 	_, _ = client.Customers(context.Background())
-	_ = client.ConfirmOutbound(context.Background(), OutboundConfirmRequest{
-		Code: "CK-001", ConfirmTime: 123,
-		Materials: []OutboundConfirmMaterial{{
-			MaterialID: "material", Index: 1,
-			Inventorys: []OutboundConfirmInventory{{InventoryID: "inventory", ShipmentQuantity: 2}},
-		}},
+	_ = client.ReceiptOutbound(context.Background(), OutboundReceiptRequest{
+		Code: "CK-001", ReceiptTime: 123,
+		Materials: []OutboundDispatchMaterial{{MaterialID: "material", Quantity: 2}},
 	})
 
 	want := []string{
-		"GET /outbound/page?code=CK-001&customer_id=customer&end_time=200&is_pack=0&is_weigh=-1&page=2&size=20&start_time=100&status=%E5%BE%85%E6%89%93%E5%8C%85&supplier_id=supplier&type=%E9%94%80%E5%94%AE%E5%87%BA%E5%BA%93",
+		"GET /outbound/page?code=CK-001&customer_id=customer&end_time=200&page=2&size=20&start_time=100&status=%E5%B7%B2%E5%87%BA%E5%BA%93&type=%E9%94%80%E5%94%AE%E5%87%BA%E5%BA%93",
 		"GET /outbound/materials?order_code=CK-001",
 		"GET /inventory/record?material_name=%E8%9E%BA%E6%A0%93&page=1&size=20",
 		"GET /carrier?page=1&size=100",
 		"GET /customer/list?",
-		"PATCH /outbound/confirm?",
+		"PATCH /outbound/receipt?",
 	}
 	if len(requests) != len(want) {
 		t.Fatalf("requests = %#v", requests)
@@ -316,32 +313,34 @@ func TestClientUsesExistingOutboundAndInventoryContracts(t *testing.T) {
 
 func TestClientUsesOutboundCreateAndDeleteContracts(t *testing.T) {
 	var requests []string
-	var created OutboundOrderRequest
+	var created OutboundDispatchRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		if r.Method == http.MethodPost {
 			if err := json.NewDecoder(r.Body).Decode(&created); err != nil {
 				t.Fatal(err)
 			}
+			_, _ = w.Write([]byte(`{"code":200,"msg":"成功","data":{"id":"new-id","code":"D-20261223-001"}}`))
+			return
 		}
 		_, _ = w.Write([]byte(`{"code":200,"msg":"成功"}`))
 	}))
 	defer server.Close()
 
 	client := NewClient(server.URL)
-	request := OutboundOrderRequest{
-		Code: "WIN-OUT-001", Type: "销售出库", CustomerID: "customer", TotalAmount: 25,
-		Materials: []OutboundMaterialRequest{{Index: 1, MaterialID: "material", Price: 12.5, Quantity: 2}},
-		Annex:     []string{"order.png"}, Remark: "Windows 客户端",
+	request := OutboundDispatchRequest{
+		Code: "D-20261223-001", Type: "销售出库", CustomerID: "customer",
+		Materials: []OutboundDispatchMaterial{{MaterialID: "material", Quantity: 2}},
+		Remark:    "Windows 极速开单",
 	}
-	if err := client.CreateOutbound(context.Background(), request); err != nil {
+	if _, err := client.DispatchOutbound(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
 	if err := client.DeleteOutbound(context.Background(), "order-id"); err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{"POST /outbound?", "DELETE /outbound?id=order-id"}
+	want := []string{"POST /outbound/dispatch?", "DELETE /outbound?id=order-id"}
 	if !reflect.DeepEqual(requests, want) {
 		t.Fatalf("requests = %#v, want %#v", requests, want)
 	}
@@ -385,7 +384,7 @@ func TestOperationTimeoutPolicyAndCallerDeadline(t *testing.T) {
 	if got := operationTimeout(http.MethodGet, "/material"); got != readRequestTimeout {
 		t.Fatalf("GET timeout = %s", got)
 	}
-	if got := operationTimeout(http.MethodPatch, "/outbound/pick"); got != writeRequestTimeout {
+	if got := operationTimeout(http.MethodPatch, "/outbound/receipt"); got != writeRequestTimeout {
 		t.Fatalf("write timeout = %s", got)
 	}
 	if got := operationTimeout(http.MethodPost, "/images"); got != imageUploadTimeout {

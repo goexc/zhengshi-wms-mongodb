@@ -7,102 +7,62 @@ import (
 	"zhengshi-wms-windowsapp/internal/api"
 )
 
-func TestOutboundVirtualStageMappingsMatchExistingAPI(t *testing.T) {
-	checks := map[string]outboundStage{
-		"待打包": {Label: "待打包", Status: "待打包", IsPack: 0, IsWeigh: -1},
-		"待称重": {Label: "待称重", Status: "待称重", IsPack: -1, IsWeigh: 0},
-		"待出库": {Label: "待出库", Status: "待出库", IsPack: -1, IsWeigh: -1},
+func TestOutboundStageMappingsMatchTwoStateWorkflow(t *testing.T) {
+	want := []outboundStage{
+		{Label: "待签收（已出库）", Status: "已出库", PendingFinance: 0},
+		{Label: "待核价", Status: "已签收", PendingFinance: 1},
+		{Label: "已签收", Status: "已签收", PendingFinance: 0},
+		{Label: "全部队列", Status: "", PendingFinance: 0},
 	}
-	for _, stage := range outboundStages {
-		want, ok := checks[stage.Label]
-		if !ok {
-			continue
-		}
-		if stage != want {
-			t.Fatalf("stage %q = %#v, want %#v", stage.Label, stage, want)
-		}
-		delete(checks, stage.Label)
+	if len(outboundStages) != len(want) {
+		t.Fatalf("outboundStages = %#v, want %#v", outboundStages, want)
 	}
-	if len(checks) != 0 {
-		t.Fatalf("missing stages = %#v", checks)
+	for i := range want {
+		if outboundStages[i] != want[i] {
+			t.Fatalf("stage[%d] = %#v, want %#v", i, outboundStages[i], want[i])
+		}
 	}
 }
 
-func TestOutboundActionAvailabilityUsesServerStateFields(t *testing.T) {
-	if !canConfirmOutbound(api.OutboundOrder{Status: "预发货"}) {
-		t.Fatal("预发货 should allow confirm")
-	}
-	if !canPickOutbound(api.OutboundOrder{Status: "待拣货"}) {
-		t.Fatal("待拣货 should allow pick")
-	}
-	if !canPackOutbound(api.OutboundOrder{Status: "已称重", IsPack: 0}) {
-		t.Fatal("unpacked weighed order should allow pack")
-	}
-	if canPackOutbound(api.OutboundOrder{Status: "已称重", IsPack: 1}) {
-		t.Fatal("packed weighed order should not allow pack")
-	}
-	if !canWeighOutbound(api.OutboundOrder{Status: "已打包", IsWeigh: 0}) {
-		t.Fatal("unweighed packed order should allow weigh")
-	}
-	if !canDepartOutbound(api.OutboundOrder{Status: "已拣货"}) {
-		t.Fatal("picked order should allow departure")
-	}
+func TestOutboundActionAvailabilityAndPriceVisibility(t *testing.T) {
 	if !canReceiptOutbound(api.OutboundOrder{Status: "已出库"}) {
-		t.Fatal("departed order should allow receipt")
+		t.Fatal("dispatched order should allow receipt")
 	}
-}
+	if canReceiptOutbound(api.OutboundOrder{Status: "已签收"}) {
+		t.Fatal("signed order should not allow receipt")
+	}
+	if !canFinanceApproveOutbound(api.OutboundOrder{Status: "已签收"}) {
+		t.Fatal("signed order should allow finance approval")
+	}
+	if canFinanceApproveOutbound(api.OutboundOrder{Status: "已出库"}) {
+		t.Fatal("dispatched order should not allow finance approval")
+	}
 
-func TestBuildOutboundConfirmRequestUsesExistingDTO(t *testing.T) {
-	allocations := []outboundAllocationData{{
-		Material: api.OutboundMaterial{
-			MaterialID: "material", Index: 1, Name: "螺栓", Quantity: 10, Unit: "件",
-		},
-		Inventories: []api.Inventory{
-			{ID: "inventory-a", ReceiveCode: "A", AvailableQuantity: 4},
-			{ID: "inventory-b", ReceiveCode: "B", AvailableQuantity: 8},
-		},
-	}}
-	request, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"4", "3"}})
-	if err != nil {
-		t.Fatal(err)
+	warehouseButtons := []api.Button{{Perms: "outbound:order:list"}, {Perms: "outbound:order:dispatch"}, {Perms: "outbound:order:receipt"}}
+	if canViewOutboundPrice(warehouseButtons) {
+		t.Fatal("warehouse role without price/finance button must not see outbound prices")
 	}
-	if request.Code != "CK-001" || request.ConfirmTime != 123 || len(request.Materials) != 1 {
-		t.Fatalf("request = %#v", request)
+	if !canViewOutboundPrice([]api.Button{{Perms: "outbound:price:view"}}) {
+		t.Fatal("outbound:price:view must grant price visibility")
 	}
-	inventories := request.Materials[0].Inventorys
-	if len(inventories) != 2 || inventories[0].ShipmentQuantity != 4 || inventories[1].ShipmentQuantity != 3 {
-		t.Fatalf("inventories = %#v", inventories)
+	if !canViewOutboundPrice([]api.Button{{Perms: "outbound:order:finance_approve"}}) {
+		t.Fatal("outbound:order:finance_approve must grant price visibility")
 	}
-}
+	if !canEditUnsignedOutboundButton([]api.Button{{Perms: "outbound:order:receipt"}}) {
+		t.Fatal("delivery role with outbound:order:receipt must be allowed to edit unsigned outbound orders")
+	}
+	if !canEditUnsignedOutboundButton([]api.Button{{Perms: "outbound:order:dispatch"}}) {
+		t.Fatal("warehouse role with outbound:order:dispatch must be allowed to edit unsigned outbound orders")
+	}
 
-func TestBuildOutboundConfirmRequestRejectsDisplayedAvailabilityOverflow(t *testing.T) {
-	allocations := []outboundAllocationData{{
-		Material: api.OutboundMaterial{MaterialID: "material", Index: 1, Name: "螺栓", Quantity: 10},
-		Inventories: []api.Inventory{{
-			ID: "inventory", ReceiveCode: "A", AvailableQuantity: 2,
-		}},
-	}}
-	if _, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"3"}}); err == nil {
-		t.Fatal("expected availability validation error")
+	if got := outboundProgress(api.OutboundOrder{Status: "已出库", RejectReason: "少一张附件"}); got != "待签收 / 财务退回" {
+		t.Fatalf("outboundProgress rejected = %q", got)
 	}
-}
-
-func TestBuildOutboundConfirmRequestSubtractsLockedAndFrozenQuantity(t *testing.T) {
-	allocations := []outboundAllocationData{{
-		Material: api.OutboundMaterial{MaterialID: "material", Index: 1, Name: "螺栓", Quantity: 10},
-		Inventories: []api.Inventory{{
-			ID:                "inventory",
-			ReceiveCode:       "A",
-			AvailableQuantity: 10,
-			LockedQuantity:    6,
-			FrozenQuantity:    1,
-		}},
-	}}
-	if _, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"4"}}); err == nil {
-		t.Fatal("expected overflow error when allocation exceeds available - locked - frozen")
+	if got := outboundProgress(api.OutboundOrder{Status: "已签收", FinanceStatus: "pending_review", DeliveryHasMark: true}); got != "待核价 / 纸单涂改" {
+		t.Fatalf("outboundProgress pending review = %q", got)
 	}
-	if _, _, err := buildOutboundConfirmRequest("CK-001", 123, allocations, [][]string{{"3"}}); err != nil {
-		t.Fatalf("expected allocation equal to allocatable quantity (3) to pass, got %v", err)
+	if got := outboundProgress(api.OutboundOrder{Status: "已签收", FinanceStatus: "approved", UnpricedLineCount: 2, Type: "销售出库"}); got != "待补价(2)" {
+		t.Fatalf("outboundProgress unpriced = %q", got)
 	}
 }
 

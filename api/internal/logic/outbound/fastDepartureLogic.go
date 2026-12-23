@@ -6,6 +6,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"api/model"
+	"api/pkg/attachmentx"
 	financeCode "api/pkg/code"
 	"context"
 	"fmt"
@@ -68,6 +69,8 @@ type fastDepartureInput struct {
 	WeighingTime     int64
 	DepartureTime    int64
 	ReceiptTime      int64
+	Annex            []string
+	Remark           string
 	Lines            []fastDepartureLine
 }
 
@@ -112,6 +115,14 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 		Now:          now,
 		PackingTime:  req.PackingTime,
 		WeighingTime: req.WeighingTime,
+		Remark:       strings.TrimSpace(req.Remark),
+	}
+	if len(req.Annex) > 0 {
+		validAnnex, annexErr := attachmentx.ValidateReferences(req.Annex)
+		if annexErr != nil {
+			return input, fastBadRequest(annexErr.Error())
+		}
+		input.Annex = validAnnex
 	}
 	input.OutboundTypeCode = financeCode.OutboundTypeCodeFromLabel(input.OutboundType)
 
@@ -318,9 +329,10 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 	}
 
 	// 5. 出库单（直接为已签收，未扣减库存）
+	mergedAnnex := mergeNonEmptyAnnex("", in.Annex)
 	outboundOrder := model.OutboundOrder{
 		Id:                 primitive.NewObjectID(),
-		Status:             "已签收",
+		Status:             financeCode.OutboundStatusSigned,
 		IsPack:             boolToInt(in.PackingTime > 0),
 		IsWeigh:            boolToInt(in.WeighingTime > 0),
 		Type:               in.OutboundType,
@@ -335,6 +347,11 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 		InventoryDeducted:  false,
 		PriceStatus:        financeCode.OutboundPriceStatusFullyPriced,
 		ArStatus:           financeCode.OutboundARStatusNotApplicable,
+		FinanceStatus:      financeCode.OutboundFinanceStatusApproved,
+		ApprovedAt:         now,
+		ApprovedBy:         in.Name,
+		Annex:              mergedAnnex,
+		Remark:             in.Remark,
 		CreatorId:          in.Uid,
 		CreatorName:        in.Name,
 		ConfirmTime:        in.PickingTime,
@@ -418,7 +435,8 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 			CustomerId:      customer.Id.Hex(),
 			CustomerName:    customer.Name,
 			Amount:          totalAmount.InexactFloat64(),
-			Remark:          "极速出库自动签收",
+			Annex:           mergedAnnex,
+			Remark:          "极速签收自动入账",
 			Time:            in.ReceiptTime,
 			Creator:         in.Uid,
 			CreatorName:     in.Name,
@@ -435,7 +453,7 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 		}
 	}
 
-	return &types.BaseResponse{Code: http.StatusOK, Msg: "极速出库成功"}, nil
+	return &types.BaseResponse{Code: http.StatusOK, Msg: "极速签收成功"}, nil
 }
 
 func boolToInt(v bool) int {

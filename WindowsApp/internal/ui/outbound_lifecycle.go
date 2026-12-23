@@ -11,7 +11,15 @@ import (
 )
 
 func canDeleteOutbound(order api.OutboundOrder) bool {
-	return strings.TrimSpace(order.ID) != "" && strings.TrimSpace(order.Status) == "预发货"
+	if strings.TrimSpace(order.ID) == "" {
+		return false
+	}
+	switch strings.TrimSpace(order.Status) {
+	case "已出库", "已签收":
+		return true
+	default:
+		return false
+	}
 }
 
 func (ui *mainUI) deleteSelectedOutbound() {
@@ -20,11 +28,11 @@ func (ui *mainUI) deleteSelectedOutbound() {
 		return
 	}
 	if !hasButton(ui.session.Perms.Buttons, "outbound:order:delete") || !canDeleteOutbound(order) {
-		walk.MsgBox(ui.window, "当前不可删除", "Windows 客户端只允许删除仍处于“预发货”的出库单。", walk.MsgBoxIconWarning)
+		walk.MsgBox(ui.window, "当前不可删除", "当前出库单不允许删除。", walk.MsgBoxIconWarning)
 		return
 	}
-	message := fmt.Sprintf("即将删除线上预发货单：\r\n\r\n单号：%s\r\n类型：%s\r\n金额：%.3f\r\n\r\n提交前会先拉取服务端删除预览令牌以防并发状态变化。是否继续？", order.Code, order.Type, order.TotalAmount)
-	if walk.MsgBox(ui.window, "确认删除预发货单", message, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
+	message := fmt.Sprintf("即将删除出库单：\r\n\r\n单号：%s\r\n状态：%s\r\n类型：%s\r\n\r\n提交前会先拉取服务端删除预览令牌以防并发状态变化。是否继续？", order.Code, order.Status, order.Type)
+	if walk.MsgBox(ui.window, "确认删除出库单", message, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
 		return
 	}
 	ui.setOutboundOperationBusy(true, "正在获取删除预览并校验状态……")
@@ -38,8 +46,6 @@ func (ui *mainUI) deleteSelectedOutbound() {
 					reason = "服务端当前不允许删除该出库单"
 				}
 				err = fmt.Errorf("%s", reason)
-			case strings.TrimSpace(preview.Status) != "预发货":
-				err = fmt.Errorf("出库单状态已变为“%s”，客户端已停止删除", preview.Status)
 			case strings.TrimSpace(preview.PreviewToken) == "":
 				err = fmt.Errorf("服务端未返回删除预览令牌，已停止删除")
 			}
@@ -75,7 +81,7 @@ func (ui *mainUI) deleteSelectedOutbound() {
 				walk.MsgBox(ui.window, "删除后复核失败", msg, walk.MsgBoxIconWarning)
 				return
 			}
-			ui.notifyStatusSuccess("预发货单 " + order.Code + " 已删除，并完成线上回读复核。")
+			ui.notifyStatusSuccess("出库单 " + order.Code + " 已删除，并完成线上回读复核。")
 		})
 	})
 }

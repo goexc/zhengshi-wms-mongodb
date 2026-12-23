@@ -52,11 +52,8 @@ func dashboardCardSpecs(perms api.Perms) []dashboardCardSpec {
 	}
 	if hasAnyMenuPath(perms.Menus, "/outbound/receipt", "/outbound/receipt2") && hasButton(perms.Buttons, "outbound:order:list") {
 		result = append(result,
-			dashboardCardSpec{Key: "outbound_pre", Label: "出库预发货", Module: "outbound", Status: "预发货", Hint: "等待确认", MenuPath: "/outbound/receipt"},
-			dashboardCardSpec{Key: "outbound_pick", Label: "出库待拣货", Module: "outbound", Status: "待拣货", Hint: "等待拣货", MenuPath: "/outbound/receipt"},
-			dashboardCardSpec{Key: "outbound_pack", Label: "出库待打包", Module: "outbound", Status: "待打包", Hint: "等待打包", MenuPath: "/outbound/receipt"},
-			dashboardCardSpec{Key: "outbound_weigh", Label: "出库待称重", Module: "outbound", Status: "待称重", Hint: "等待称重", MenuPath: "/outbound/receipt"},
-			dashboardCardSpec{Key: "outbound_receipt", Label: "出库待签收", Module: "outbound", Status: "已出库", Hint: "等待客户签收", MenuPath: "/outbound/receipt"},
+			dashboardCardSpec{Key: "outbound_receipt", Label: "出库待签收", Module: "outbound", Status: "已出库", Hint: "已出库，等待交付签收", MenuPath: "/outbound/receipt"},
+			dashboardCardSpec{Key: "outbound_finance", Label: "出库待核价", Module: "outbound", Status: "待核价", Hint: "已签收，等待财务核价入账", MenuPath: "/outbound/receipt"},
 		)
 	}
 	return result
@@ -191,16 +188,11 @@ func (ui *mainUI) loadDashboard() {
 					total = page.Total
 				case "outbound":
 					var page api.OutboundPage
-					isPack, isWeigh := -1, -1
-					switch spec.Status {
-					case "待打包":
-						isPack = 0
-					case "待称重":
-						isWeigh = 0
+					filters := api.OutboundFilters{Status: spec.Status}
+					if spec.Status == "待核价" {
+						filters = api.OutboundFilters{Status: "已签收", PendingFinance: 1}
 					}
-					page, err = ui.session.Client.OutboundOrders(ctx, 1, 10, api.OutboundFilters{
-						Status: spec.Status, IsPack: isPack, IsWeigh: isWeigh,
-					})
+					page, err = ui.session.Client.OutboundOrders(ctx, 1, 10, filters)
 					total = page.Total
 				default:
 					err = fmt.Errorf("未知待办模块：%s", spec.Module)
@@ -276,12 +268,11 @@ func (ui *mainUI) openDashboardCard(spec dashboardCardSpec) {
 		}
 		state.search.SetText("")
 		state.orderType.SetCurrentIndex(0)
-		state.supplier.SetCurrentIndex(0)
 		state.customer.SetCurrentIndex(0)
 		state.startDate.SetText("")
 		state.endDate.SetText("")
 		for index, stage := range outboundStages {
-			if stage.Status == spec.Status {
+			if (spec.Status == "待核价" && stage.PendingFinance == 1) || (spec.Status != "待核价" && stage.Status == spec.Status && stage.PendingFinance == 0) {
 				state.stage.SetCurrentIndex(index)
 				break
 			}

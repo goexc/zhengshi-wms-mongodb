@@ -114,14 +114,16 @@ test('order requests combine the selected model with customer and code through p
   const requests = [], navigations = [];
   const service = executable('services/outbound.ts', {});
   const run = executable('components/wms/OutboundOrderPanel.uvue', {
-    ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {}, useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+    ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {}, useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
     defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
     defineEmits: () => () => {},
+    extractScanOrderCode: value => service(`extractScanOrderCode(${JSON.stringify(value)})`),
+    getExactOutboundOrder: async () => null,
     outboundQuery: page => service(`outboundQuery(${page})`),
     getOutboundPage: async query => { requests.push(plain(query)); return { total: 40, list: [{ id: 'matching-order' }] }; },
     onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {}, setTimeout, clearTimeout,
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
-    uni: { $on: () => {}, $off: () => {} }, router: { push: options => navigations.push(plain(options)) },
+    uni: { $on: () => {}, $off: () => {}, showToast: () => {} }, router: { push: options => navigations.push(plain(options)) },
     parseToObject: plain, errorMessage: error => error.message
   });
   run("code.value = 'OUT'; customerID.value = 'customer'; materialModel.value = 'RGV-01'; searchNow()"); await tick();
@@ -131,7 +133,8 @@ test('order requests combine the selected model with customer and code through p
   assert.deepEqual(requests.map(query => query.page), [1, 2, 2]);
   for (const query of requests) {
     assert.equal(query.model, 'RGV-01'); assert.equal(query.customer_id, 'customer'); assert.equal(query.code, 'OUT');
-    assert.equal(query.status, ''); assert.equal(query.type, ''); assert.equal(query.is_pack, -1); assert.equal(query.is_weigh, -1);
+    assert.equal(query.status, ''); assert.equal(query.type, ''); assert.equal(query.pending_finance, 0);
+    assert.equal('is_pack' in query, false); assert.equal('is_weigh' in query, false);
   }
   run('reset()'); await tick();
   assert.equal(requests.at(-1).model, ''); assert.equal(requests.at(-1).customer_id, ''); assert.equal(requests.at(-1).code, '');
@@ -146,12 +149,13 @@ function detailPage(rows) {
   let mount;
   const run = executable('pages/outbound/detail.uvue', {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }),
-    useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+    useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
     getOutboundMaterials: async code => { requests.push(code); return rows; },
-    getExactOutboundOrder: async code => ({ code }), normalizeOutboundOrder: value => value,
-    router: { params: () => ({}) }, storage: { remove: () => {} },
+    getExactOutboundOrder: async code => ({ code, annex: [], dispatch_materials: [] }), normalizeOutboundOrder: value => value,
+    materialImageUrl: value => value, parseToObject: plain,
+    router: { params: () => ({}), push: () => {} }, storage: { remove: () => {} },
     onLoad: callback => { mount = callback; }, onUnload: () => {},
-    uni: { $on: () => {}, $off: () => {} }, errorMessage: error => error.message
+    uni: { $on: () => {}, $off: () => {}, previewImage: () => {} }, errorMessage: error => error.message
   });
   return { run, requests, mount: query => mount(query) };
 }
@@ -186,13 +190,14 @@ test('detail handles concurrent material/order promise rejections without rethro
     let mount;
     const run = executable('pages/outbound/detail.uvue', {
       ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }),
-      useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }),
+      useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
       getOutboundMaterials: () => materialsFail != null ? Promise.reject(materialsFail.value) : Promise.resolve(rows),
-      getExactOutboundOrder: code => orderFail != null ? Promise.reject(orderFail.value) : Promise.resolve({ code }),
+      getExactOutboundOrder: code => orderFail != null ? Promise.reject(orderFail.value) : Promise.resolve({ code, annex: [], dispatch_materials: [] }),
       normalizeOutboundOrder: value => value,
-      router: { params: () => ({}) }, storage: { remove: () => {} },
+      materialImageUrl: value => value, parseToObject: plain,
+      router: { params: () => ({}), push: () => {} }, storage: { remove: () => {} },
       onLoad: callback => { mount = callback; }, onUnload: () => {},
-      uni: { $on: () => {}, $off: () => {} },
+      uni: { $on: () => {}, $off: () => {}, previewImage: () => {} },
       errorMessage: (err, fallback) => (err && typeof err === 'object' && err.message ? err.message : (typeof err === 'string' && err ? err : fallback))
     });
     return { run, mount: query => mount(query) };

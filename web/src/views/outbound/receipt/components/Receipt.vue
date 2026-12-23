@@ -1,175 +1,415 @@
 <script setup lang="ts">
-
-import { reactive, ref} from "vue";
-import {ElMessage, FormInstance, FormRules} from "element-plus";
-import { reqReceiptOutboundOrder} from "@/api/outbound";
-import {OutboundOrderReceiptRequest} from "@/api/outbound/types.ts";
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage, FormInstance, FormRules } from "element-plus";
+import {
+  reqOutboundOrderMaterials,
+  reqReceiptOutboundOrder,
+} from "@/api/outbound";
+import type {
+  OutboundOrder,
+  OutboundOrderReceiptRequest,
+} from "@/api/outbound/types.ts";
+import { reqMaterials } from "@/api/material";
+import type { Material } from "@/api/material/types.ts";
+import { beijingStartOfDayUnix } from "@/utils/time.ts";
 import dayjs from "dayjs";
 
 defineOptions({
-  name: 'Receipt'
-})
+  name: "Receipt",
+});
 
-const props = defineProps(['code'])
-const emit = defineEmits(['success'])
+const props = defineProps<{
+  order: OutboundOrder;
+}>();
+const emit = defineEmits<{
+  success: [];
+  cancel: [];
+}>();
 
-//图片域名
-const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
+const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN);
+const loading = ref(false);
+const submitting = ref(false);
+const formRef = ref<FormInstance>();
+
+interface ActualLine {
+  material_id: string;
+  name: string;
+  model: string;
+  specification: string;
+  unit: string;
+  planned_quantity: number;
+  quantity: number;
+}
+
+const form = reactive<{
+  receipt_time: number;
+  annex: string[];
+  delivery_has_mark: boolean;
+  delivery_remark: string;
+}>({
+  receipt_time: beijingStartOfDayUnix(),
+  annex: [],
+  delivery_has_mark: false,
+  delivery_remark: "",
+});
+
+const lines = ref<ActualLine[]>([]);
+const searchLoading = ref(false);
+const searchOptions = ref<Material[]>([]);
+const addMaterialId = ref("");
+
+const hasAnyChange = computed(() => {
+  const baseline = props.order.dispatch_materials || [];
+  if (baseline.length === 0) return false;
+  if (baseline.length !== lines.value.length) return true;
+  const map = new Map(baseline.map((b) => [b.material_id, b.quantity]));
+  return lines.value.some((l) => {
+    const q = map.get(l.material_id);
+    return q === undefined || Math.abs(q - Number(l.quantity)) > 1e-6;
+  });
+});
 
 const rules = reactive<FormRules>({
-  annex: [
-    {type: 'array', min: 1, message: '请上传收据', trigger: ['blur', 'change']},
-    {type: 'array', max: 10, message: '最多上传10张收据', trigger: ['blur', 'change']},
-  ],
   receipt_time: [
-    {
-      required: true,
-      message: "必填",
-      trigger: ["blur", "change"],
-    },
-    {
-      message: '请选择签收日期',
-      type: "number",
-      min: 1,
-      trigger: ['blur', 'change']
-    },
+    { required: true, message: "请选择签收日期", trigger: ["blur", "change"] },
     {
       validator: (_rule, value, callback) => {
-        if (typeof value === 'number' && value > dayjs().unix()) {
-          callback(new Error('签收日期不能超过当前时间'))
+        if (typeof value !== "number" || value <= 0) {
+          callback(new Error("请选择签收日期"));
+        } else if (value > dayjs().unix()) {
+          callback(new Error("签收日期不能超过当前时间"));
         } else {
-          callback()
+          callback();
         }
       },
-      trigger: ['blur', 'change']
-    }
-  ]
-})
-const formRef = ref<FormInstance>()
-const form = ref<OutboundOrderReceiptRequest>({code:props.code, annex: [],receipt_time: 0})
-const submitting = ref(false)
+      trigger: ["blur", "change"],
+    },
+  ],
+});
 
-//更换物料收据
 const handleSelect = (image: string) => {
-  if(!form.value.annex.includes(image)) {
-    form.value.annex.push(image)
+  if (!form.annex.includes(image)) {
+    form.annex.push(image);
   }
-}
+};
 
 const handleRemove = (image: string) => {
-  console.log('handleRemove:', image)
-  form.value.annex = form.value.annex.filter(item => item !== image)
-}
+  form.annex = form.annex.filter((item) => item !== image);
+};
 
-//提交
-const handleSubmit = async () => {
-  if (submitting.value) return
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) {
-    return
-  }
-
-  submitting.value = true
+async function searchMaterials(query: string) {
+  searchLoading.value = true;
   try {
-    const res = await reqReceiptOutboundOrder(form.value)
+    const kw = query.trim();
+    const res = await reqMaterials({
+      page: 1,
+      size: 20,
+      name: "",
+      image: "",
+      model: kw,
+      material: "",
+      specification: "",
+      surface_treatment: "",
+      strength_grade: "",
+    });
     if (res.code === 200) {
-      emit('success')
-    } else {
-      ElMessage.error(res.msg)
+      searchOptions.value = res.data.list || [];
     }
   } finally {
-    submitting.value = false
+    searchLoading.value = false;
   }
 }
 
+function appendLine(materialId: string) {
+  const m = searchOptions.value.find((item) => item.id === materialId);
+  addMaterialId.value = "";
+  if (!m) return;
+  if (lines.value.some((l) => l.material_id === m.id)) {
+    ElMessage.warning("该物料已在实交明细中");
+    return;
+  }
+  lines.value.push({
+    material_id: m.id,
+    name: m.name,
+    model: m.model,
+    specification: m.specification,
+    unit: m.unit,
+    planned_quantity: 0,
+    quantity: 1,
+  });
+}
+
+function removeLine(index: number) {
+  lines.value.splice(index, 1);
+}
+
+const handleSubmit = async () => {
+  if (submitting.value) return;
+  const valid = await formRef.value?.validate().catch(() => false);
+  if (!valid) return;
+  if (lines.value.length === 0) {
+    ElMessage.warning("实交物料明细不能为空");
+    return;
+  }
+  for (let i = 0; i < lines.value.length; i++) {
+    if (!Number(lines.value[i].quantity) || Number(lines.value[i].quantity) <= 0) {
+      ElMessage.warning(`第 ${i + 1} 行实交数量必须大于 0`);
+      return;
+    }
+  }
+
+  submitting.value = true;
+  try {
+    const payload: OutboundOrderReceiptRequest = {
+      code: props.order.code,
+      revision_no: props.order.revision_no || 0,
+      receipt_time: Number(form.receipt_time),
+      annex: form.annex,
+      materials: lines.value.map((l) => ({
+        material_id: l.material_id,
+        quantity: Number(l.quantity),
+      })),
+      delivery_has_mark: form.delivery_has_mark,
+      delivery_remark: form.delivery_remark.trim(),
+    };
+    const res = await reqReceiptOutboundOrder(payload);
+    if (res.code === 200) {
+      ElMessage.success(res.msg || "签收成功，已流转至财务待核价");
+      emit("success");
+    } else {
+      ElMessage.error(res.msg || "签收失败");
+    }
+  } finally {
+    submitting.value = false;
+  }
+};
+
+onMounted(async () => {
+  loading.value = true;
+  try {
+    form.annex = [...(props.order.annex || [])];
+    form.delivery_has_mark = Boolean(props.order.delivery_has_mark);
+    form.delivery_remark = props.order.delivery_remark || "";
+    const plannedMap = new Map(
+      (props.order.dispatch_materials || []).map((d) => [d.material_id, d.quantity]),
+    );
+    const res = await reqOutboundOrderMaterials({ order_code: props.order.code });
+    if (res.code === 200) {
+      lines.value = (res.data || []).map((m) => ({
+        material_id: m.material_id,
+        name: m.name,
+        model: m.model,
+        specification: m.specification,
+        unit: m.unit,
+        planned_quantity: plannedMap.get(m.material_id) ?? m.quantity,
+        quantity: m.quantity,
+      }));
+    }
+  } finally {
+    loading.value = false;
+  }
+});
 </script>
 
 <template>
-  <el-form
-      ref="formRef"
-      :model="form"
-      :rules="rules"
-      label-width="80px"
-      size="default"
-  >
-    <el-form-item label="收据" prop="annex">
-      <ImageUpload
-          @select="handleSelect"
-          @remove="handleRemove"
-          :multiple="true"
-          :limit="10"
-          :urls="form.annex"
-      />
-    </el-form-item>
-    <el-form-item>
-        <div
-            v-for="($image, $index) in form.annex"
-            :key="$index"
-        >
-          <el-image
-              v-if="$image&&$image.endsWith('.svg')"
-              :key="$index"
-              :src="`${ oss_domain }${$image}`"
-              :infinite="true"
-              :preview-teleported="true"
-              :preview-src-list="[`${ oss_domain }${$image}`]"
-              style="width: 148px;height: 148px;"
-          ></el-image>
-          <el-image
-              v-if="$image&&!$image.endsWith('.svg')"
-              :key="$index"
-              :src="`${ oss_domain }${$image}_148x148`"
-              :infinite="true"
-              :preview-teleported="true"
-              :preview-src-list="[`${ oss_domain }${$image}`]"
-              style="width: 148px;height: 148px;"
-          ></el-image>
+  <div v-loading="loading">
+    <el-alert
+      v-if="order.reject_reason"
+      type="error"
+      :closable="false"
+      show-icon
+      class="mb-3"
+      :title="`财务退回重签原因：${order.reject_reason}`"
+    />
 
-          <div class="image-action space-evenly color-white">
-            <el-button
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" size="default">
+      <el-row :gutter="16">
+        <el-col :span="12">
+          <el-form-item label="送货单号">
+            <el-text tag="b">{{ order.code }}</el-text>
+            <el-tag size="small" class="ml-2">{{ order.customer_name }}</el-tag>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="签收日期" prop="receipt_time">
+            <el-date-picker
+              v-model.number="form.receipt_time"
+              type="date"
+              placeholder="请选择签收日期"
+              value-format="X"
+              style="width: 100%"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-form-item label="实交明细">
+        <div style="width: 100%">
+          <div class="table-toolbar">
+            <span class="tip-text">
+              如有现场增减或数量调整请直接修改
+              <el-tag v-if="hasAnyChange" type="warning" size="small" class="ml-2">已检测到现场数量/物料变动</el-tag>
+            </span>
+            <el-select
+              v-model="addMaterialId"
+              filterable
+              remote
+              clearable
+              size="small"
+              style="width: 240px"
+              placeholder="现场临时补加物料（按型号搜）"
+              :remote-method="searchMaterials"
+              :loading="searchLoading"
+              @change="appendLine"
+            >
+              <el-option
+                v-for="m in searchOptions"
+                :key="m.id"
+                :value="m.id"
+                :label="`${m.model || m.name} / ${m.name}`"
+              />
+            </el-select>
+          </div>
+          <el-table :data="lines" border stripe size="small" max-height="280">
+            <el-table-column type="index" label="#" width="46" align="center" />
+            <el-table-column label="型号" prop="model" min-width="130" />
+            <el-table-column label="物料名称" prop="name" min-width="130" />
+            <el-table-column label="规格" prop="specification" min-width="110" />
+            <el-table-column label="原发数量" width="95" align="center">
+              <template #default="{ row }">
+                <span v-if="row.planned_quantity > 0">{{ row.planned_quantity }} {{ row.unit }}</span>
+                <el-tag v-else size="small" type="success">现场新增</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="实交数量" width="165" align="center">
+              <template #default="{ row }">
+                <el-input-number
+                  v-model="row.quantity"
+                  :controls="false"
+                  :precision="3"
+                  :min="0.001"
+                  size="small"
+                  style="width: 105px"
+                />
+                <span class="ml-1">{{ row.unit }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="66" align="center">
+              <template #default="{ $index }">
+                <el-button type="danger" link size="small" @click="removeLine($index)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </el-form-item>
+
+      <el-form-item label="签字回单">
+        <div style="width: 100%">
+          <ImageUpload
+            scope="outbound_receipt"
+            title="上传客户签字回单照片"
+            :multiple="true"
+            :limit="10"
+            :urls="form.annex"
+            @select="handleSelect"
+            @remove="handleRemove"
+          />
+          <div v-if="form.annex.length > 0" class="thumb-grid">
+            <div v-for="(img, idx) in form.annex" :key="idx" class="thumb-card">
+              <el-image
+                :src="img.endsWith('.svg') ? `${oss_domain}${img}` : `${oss_domain}${img}_148x148`"
+                :preview-src-list="form.annex.map((u) => `${oss_domain}${u}`)"
+                :initial-index="idx"
+                preview-teleported
+                fit="cover"
+                class="thumb-img"
+              />
+              <el-button
                 type="danger"
                 icon="Delete"
                 circle
-                @click="handleRemove($image)"
                 size="small"
-            ></el-button>
+                class="thumb-del"
+                @click="handleRemove(img)"
+              />
+            </div>
           </div>
         </div>
-    </el-form-item>
-    <el-form-item label="签收时间" prop="receipt_time">
-      <el-date-picker
-          v-model.number="form.receipt_time"
-          type="date"
-          placeholder="请选择签收时间"
-          size="default"
-          value-format="X"
-      />
-    </el-form-item>
-    <el-form-item>
-      <el-button
-          plain
-          type="primary"
-          size="default"
-          icon="Stamp"
-          :loading="submitting"
-          @click="handleSubmit"
-      >签收
+      </el-form-item>
+
+      <el-form-item label="涂改提醒">
+        <el-checkbox v-model="form.delivery_has_mark">
+          纸质送货单上有现场涂改/手写批注，请财务重点对照回单照片核对
+        </el-checkbox>
+      </el-form-item>
+
+      <el-form-item label="交付备注">
+        <el-input
+          v-model.trim="form.delivery_remark"
+          placeholder="选填，例如：客户退回 2 件或更换型号说明"
+          maxlength="500"
+        />
+      </el-form-item>
+    </el-form>
+
+    <div class="footer-bar">
+      <el-button @click="emit('cancel')">取消</el-button>
+      <el-button type="primary" icon="Stamp" :loading="submitting" @click="handleSubmit">
+        确认签收并提交财务核价
       </el-button>
-    </el-form-item>
-  </el-form>
+    </div>
+  </div>
 </template>
 
 <style scoped lang="scss">
-
-.image-action {
-  //background-color: rgba(204, 204, 204, 0.5);
+.mb-3 {
+  margin-bottom: 12px;
+}
+.ml-1 {
+  margin-left: 4px;
+}
+.ml-2 {
+  margin-left: 8px;
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tip-text {
+  font-size: 12px;
+  color: #606266;
+}
+.thumb-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.thumb-card {
   position: relative;
-  bottom: 160px;
-  left: 100px;
-  font-size: 24px;
-
-  vertical-align: middle;
-  margin: 10px;
-
+  width: 110px;
+  height: 110px;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.thumb-img {
+  width: 100%;
+  height: 100%;
+}
+.thumb-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.footer-bar {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 </style>

@@ -149,6 +149,29 @@ type MaterialPriceRequest {
     Price float64 `form:"price,optional" validate:"number" comment:"单价"`
 }
 
+//批量查询客户最新参考价
+type MaterialLatestPricesRequest {
+    CustomerId string `json:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
+    MaterialIds []string `json:"material_ids,optional" validate:"required,gt=0,lte=100,dive,mongodb" comment:"物料列表"`
+}
+
+type MaterialLatestPriceItem {
+    MaterialId string `json:"material_id"`
+    Price float64 `json:"price"`
+    Since int64 `json:"since"`
+    SourceType string `json:"source_type"`
+    SourceQuoteId string `json:"source_quote_id"`
+    HasPrice bool `json:"has_price"`
+    AvgQuantity float64 `json:"avg_quantity"`
+    DeliveryCount int64 `json:"delivery_count"`
+}
+
+type MaterialLatestPricesResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data []MaterialLatestPriceItem `json:"data"`
+}
+
 type NewCustomerMaterialRequest {
     Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页码"`                         // 页码
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"每页条数"`                // 每页条数

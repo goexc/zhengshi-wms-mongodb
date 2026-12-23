@@ -1,0 +1,822 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import NP from "number-precision";
+import { CustomerOutbondReceiptTypes, ReceivableOutboundTypes } from "@/enums/outbound.ts";
+import {
+  reqFinanceApproveOutboundOrder,
+  reqFinanceRejectOutboundOrder,
+  reqOutboundOrderMaterials,
+} from "@/api/outbound";
+import type { OutboundDispatchSnapshot, OutboundOrder } from "@/api/outbound/types.ts";
+import { reqMaterialLatestPrices, reqMaterials } from "@/api/material";
+import type { Material, MaterialLatestPriceItem } from "@/api/material/types.ts";
+import { DateFormat } from "@/utils/time.ts";
+
+defineOptions({ name: "FinanceApprove" });
+
+const props = defineProps<{
+  order: OutboundOrder;
+}>();
+
+const emit = defineEmits<{
+  success: [];
+  cancel: [];
+}>();
+
+const ossDomain = import.meta.env.VITE_OSS_DOMAIN as string;
+const loading = ref(false);
+const submitting = ref(false);
+const rejecting = ref(false);
+
+interface ReviewLine {
+  material_id: string;
+  name: string;
+  model: string;
+  specification: string;
+  unit: string;
+  planned_quantity: number | null; // null = 现场新增
+  quantity: number;
+  price: number;
+  tax_mode: "tax_included" | "tax_excluded";
+  ref_price?: MaterialLatestPriceItem;
+  auto_filled?: boolean;
+}
+
+const form = reactive({
+  type: props.order.type || "销售出库",
+  tax_mode: (props.order.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as
+    | "tax_included"
+    | "tax_excluded",
+  receipt_time: props.order.receipt_time || Math.floor(Date.now() / 1000),
+  carrier_cost: Number(props.order.carrier_cost || 0),
+  other_cost: Number(props.order.other_cost || 0),
+  remark: props.order.remark || "",
+  annex: [...(props.order.annex || [])],
+});
+
+const lines = ref<ReviewLine[]>([]);
+const searchLoading = ref(false);
+const searchOptions = ref<Material[]>([]);
+const addMaterialId = ref("");
+
+// 左侧回单图片查看器状态
+const activeImgIndex = ref(0);
+const imgScale = ref(1);
+const imgRotate = ref(0);
+
+const activeImgUrl = computed(() => {
+  const key = form.annex[activeImgIndex.value];
+  if (!key) return "";
+  return /^https?:\/\//i.test(key) ? key : `${ossDomain}${key.replace(/^\/+/, "")}`;
+});
+
+// 现场被取消的原发物料（在 dispatch_materials 中存在，但在当前实交明细中不存在）
+const removedSnapshots = computed<OutboundDispatchSnapshot[]>(() => {
+  const currentIds = new Set(lines.value.map((l) => l.material_id));
+  return (props.order.dispatch_materials || []).filter((s) => !currentIds.has(s.material_id));
+});
+
+const totalMaterialAmount = computed(() =>
+  lines.value.reduce((acc, r) => NP.plus(acc, NP.times(Number(r.price || 0), Number(r.quantity || 0))), 0),
+);
+const totalOrderAmount = computed(() =>
+  NP.plus(totalMaterialAmount.value, NP.plus(Number(form.carrier_cost || 0), Number(form.other_cost || 0))),
+);
+const taxableAmount = computed(() =>
+  lines.value.reduce(
+    (acc, r) =>
+      r.tax_mode === "tax_excluded"
+        ? acc
+        : NP.plus(acc, NP.times(Number(r.price || 0), Number(r.quantity || 0))),
+    0,
+  ),
+);
+const unpricedCount = computed(() => lines.value.filter((r) => Number(r.price || 0) <= 0).length);
+const isReceivableType = computed(() => ReceivableOutboundTypes.includes(form.type));
+const canReject = computed(
+  () => props.order.finance_status === "pending_review" && props.order.ar_status !== "posted",
+);
+
+function priceDiffPercent(row: ReviewLine): number | null {
+  const refPrice = row.ref_price?.has_price ? row.ref_price.price : 0;
+  if (!refPrice || row.price <= 0) return null;
+  return Math.round(((row.price - refPrice) / refPrice) * 100);
+}
+
+function isQtyAnomaly(row: ReviewLine): boolean {
+  const avg = row.ref_price?.avg_quantity || 0;
+  return avg > 0 && row.quantity > avg * 5;
+}
+
+function sourceLabel(src?: string): string {
+  if (src === "material_quote") return "报价单";
+  if (src === "outbound") return "历史成交";
+  if (src === "manual") return "手工维护";
+  return "参考价";
+}
+
+function applyHeaderTaxMode(mode: "tax_included" | "tax_excluded") {
+  form.tax_mode = mode;
+  lines.value.forEach((l) => {
+    l.tax_mode = mode;
+  });
+}
+
+async function fetchLatestPrices(materialIds: string[], fillZeroLines: boolean) {
+  if (!props.order.customer_id || materialIds.length === 0) return;
+  const res = await reqMaterialLatestPrices({
+    customer_id: props.order.customer_id,
+    material_ids: materialIds,
+  });
+  if (res.code !== 200) return;
+  const map = new Map((res.data || []).map((item) => [item.material_id, item]));
+  lines.value.forEach((row) => {
+    const info = map.get(row.material_id);
+    if (!info) return;
+    row.ref_price = info;
+    if (fillZeroLines && Number(row.price || 0) <= 0 && info.has_price && info.price > 0) {
+      row.price = info.price;
+      row.auto_filled = true;
+    }
+  });
+}
+
+async function searchMaterials(query: string) {
+  searchLoading.value = true;
+  try {
+    const res = await reqMaterials({
+      page: 1,
+      size: 20,
+      name: "",
+      image: "",
+      model: query.trim(),
+      material: "",
+      specification: "",
+      surface_treatment: "",
+      strength_grade: "",
+    });
+    if (res.code === 200) searchOptions.value = res.data.list || [];
+  } finally {
+    searchLoading.value = false;
+  }
+}
+
+async function appendMaterial(materialId: string) {
+  const m = searchOptions.value.find((i) => i.id === materialId);
+  addMaterialId.value = "";
+  if (!m) return;
+  if (lines.value.some((l) => l.material_id === m.id)) {
+    ElMessage.warning("该物料已在明细中");
+    return;
+  }
+  lines.value.push({
+    material_id: m.id,
+    name: m.name,
+    model: m.model,
+    specification: m.specification,
+    unit: m.unit,
+    planned_quantity: null,
+    quantity: 1,
+    price: 0,
+    tax_mode: form.tax_mode,
+  });
+  await fetchLatestPrices([m.id], true);
+}
+
+function removeLine(idx: number) {
+  lines.value.splice(idx, 1);
+}
+
+function handleAnnexSelect(url: string) {
+  if (!form.annex.includes(url)) {
+    form.annex.push(url);
+    activeImgIndex.value = form.annex.length - 1;
+  }
+}
+
+function handleAnnexRemove(url: string) {
+  form.annex = form.annex.filter((u) => u !== url);
+  if (activeImgIndex.value >= form.annex.length) {
+    activeImgIndex.value = Math.max(0, form.annex.length - 1);
+  }
+}
+
+async function handleApprove() {
+  if (submitting.value) return;
+  if (lines.value.length === 0) {
+    ElMessage.warning("物料明细不能为空");
+    return;
+  }
+  for (let i = 0; i < lines.value.length; i++) {
+    const l = lines.value[i];
+    if (!Number(l.quantity) || Number(l.quantity) <= 0) {
+      ElMessage.warning(`第 ${i + 1} 行数量必须大于 0`);
+      return;
+    }
+    if (Number(l.price) < 0) {
+      ElMessage.warning(`第 ${i + 1} 行单价不能小于 0`);
+      return;
+    }
+  }
+
+  const unpricedTip =
+    isReceivableType.value && unpricedCount.value > 0
+      ? `\n注意：当前含 ${unpricedCount.value} 项 0 元未定价物料，审核通过后应收将暂挂（pending），待走完报价流程后再补价记应收。`
+      : "";
+  try {
+    await ElMessageBox.confirm(
+      `确认核价审核通过？\n单号：${props.order.code}\n客户：${props.order.customer_name}\n合计金额：¥${totalOrderAmount.value.toFixed(3)}（开票池：¥${taxableAmount.value.toFixed(3)}）${unpricedTip}`,
+      "财务核价入账确认",
+      {
+        type: unpricedCount.value > 0 && isReceivableType.value ? "warning" : "info",
+        confirmButtonText: "确认入账",
+        cancelButtonText: "取消",
+      },
+    );
+  } catch {
+    return;
+  }
+
+  submitting.value = true;
+  try {
+    const res = await reqFinanceApproveOutboundOrder({
+      code: props.order.code,
+      revision_no: props.order.revision_no || 0,
+      type: form.type,
+      tax_mode: form.tax_mode,
+      receipt_time: Number(form.receipt_time) || undefined,
+      carrier_cost: Number(form.carrier_cost || 0),
+      other_cost: Number(form.other_cost || 0),
+      annex: form.annex,
+      remark: form.remark.trim(),
+      materials: lines.value.map((l) => ({
+        material_id: l.material_id,
+        quantity: Number(l.quantity),
+        price: Number(l.price || 0),
+        tax_mode: l.tax_mode,
+      })),
+    });
+    if (res.code === 200) {
+      ElMessage.success(res.msg || "核价审核通过");
+      emit("success");
+    } else {
+      ElMessage.error(res.msg || "核价审核失败");
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function handleReject() {
+  if (rejecting.value) return;
+  let reason = "";
+  try {
+    const promptRes = await ElMessageBox.prompt("请输入退回重签原因（将展示给发货人员）：", "退回重签", {
+      confirmButtonText: "确认退回",
+      cancelButtonText: "取消",
+      inputPlaceholder: "例如：签字回单照片模糊、漏拍涂改页",
+      inputValidator: (v) => (v && v.trim().length > 0 ? true : "退回原因不能为空"),
+    });
+    reason = promptRes.value.trim();
+  } catch {
+    return;
+  }
+
+  rejecting.value = true;
+  try {
+    const res = await reqFinanceRejectOutboundOrder({
+      code: props.order.code,
+      revision_no: props.order.revision_no || 0,
+      reason,
+    });
+    if (res.code === 200) {
+      ElMessage.success(res.msg || "已退回待签收");
+      emit("success");
+    } else {
+      ElMessage.error(res.msg || "退回失败");
+    }
+  } finally {
+    rejecting.value = false;
+  }
+}
+
+onMounted(async () => {
+  loading.value = true;
+  try {
+    const plannedMap = new Map(
+      (props.order.dispatch_materials || []).map((d) => [d.material_id, d.quantity]),
+    );
+    const hasSnapshot = (props.order.dispatch_materials || []).length > 0;
+    const res = await reqOutboundOrderMaterials({ order_code: props.order.code });
+    if (res.code === 200) {
+      lines.value = (res.data || []).map((m) => ({
+        material_id: m.material_id,
+        name: m.name,
+        model: m.model,
+        specification: m.specification,
+        unit: m.unit,
+        planned_quantity: hasSnapshot ? (plannedMap.has(m.material_id) ? plannedMap.get(m.material_id)! : null) : m.quantity,
+        quantity: m.quantity,
+        price: Number(m.price || 0),
+        tax_mode: m.tax_mode === "tax_excluded" ? "tax_excluded" : form.tax_mode,
+      }));
+      await fetchLatestPrices(
+        lines.value.map((l) => l.material_id),
+        isReceivableType.value,
+      );
+    } else {
+      ElMessage.error(res.msg || "加载出库明细失败");
+    }
+  } finally {
+    loading.value = false;
+  }
+});
+</script>
+
+<template>
+  <div v-loading="loading" class="approve-layout">
+    <!-- 左栏：客户签字回单高清核对区 -->
+    <div class="left-pane">
+      <div class="pane-header">
+        <span>签字回单原图（{{ form.annex.length }} 张）</span>
+        <div class="viewer-tools">
+          <el-button size="small" @click="imgScale = Math.max(0.5, Number((imgScale - 0.25).toFixed(2)))">缩小</el-button>
+          <el-button size="small" @click="imgScale = Math.min(3, Number((imgScale + 0.25).toFixed(2)))">放大</el-button>
+          <el-button size="small" @click="imgRotate = (imgRotate + 90) % 360">旋转</el-button>
+          <el-button size="small" @click="imgScale = 1; imgRotate = 0">重置</el-button>
+        </div>
+      </div>
+
+      <div class="image-stage">
+        <template v-if="activeImgUrl">
+          <img
+            :src="activeImgUrl"
+            alt="签字回单"
+            class="stage-img"
+            :style="{ transform: `scale(${imgScale}) rotate(${imgRotate}deg)` }"
+          />
+        </template>
+        <el-empty v-else description="发货员未上传签字回单照片（财务可下方补传）" :image-size="72" />
+      </div>
+
+      <div v-if="form.annex.length > 1" class="thumb-strip">
+        <div
+          v-for="(u, i) in form.annex"
+          :key="u"
+          class="strip-item"
+          :class="{ active: i === activeImgIndex }"
+          @click="activeImgIndex = i; imgScale = 1; imgRotate = 0"
+        >
+          <img :src="`${ossDomain}${u}_148x148`" alt="缩略图" />
+        </div>
+      </div>
+
+      <div class="annex-upload-row">
+        <ImageUpload
+          scope="outbound_receipt"
+          title="财务补充回单照片"
+          :multiple="true"
+          :limit="10"
+          :urls="form.annex"
+          @select="handleAnnexSelect"
+          @remove="handleAnnexRemove"
+        />
+      </div>
+    </div>
+
+    <!-- 右栏：差异比对 + 自动带价 + 核价入账 -->
+    <div class="right-pane">
+      <div class="status-banners">
+        <el-alert
+          v-if="order.delivery_has_mark"
+          type="error"
+          show-icon
+          :closable="false"
+          title="发货员标记：纸质送货单有现场涂改，请重点对照左侧照片核对数量和物料！"
+        />
+        <el-alert
+          v-else-if="order.delivery_changed"
+          type="warning"
+          show-icon
+          :closable="false"
+          title="现场实交明细相对仓库原单有变更，差异行已在下表高亮标注。"
+        />
+        <el-alert
+          v-else
+          type="success"
+          show-icon
+          :closable="false"
+          title="实交明细与仓库原发单一致，已自动匹配该客户最新参考单价。"
+        />
+        <div v-if="order.delivery_remark" class="delivery-remark-box">
+          发货员签收备注：{{ order.delivery_remark }}
+        </div>
+      </div>
+
+      <el-form size="small" label-width="76px" class="meta-form">
+        <el-row :gutter="10">
+          <el-col :span="8">
+            <el-form-item label="送货单号">
+              <el-text tag="b">{{ order.code }}</el-text>
+            </el-form-item>
+          </el-col>
+          <el-col :span="10">
+            <el-form-item label="客户">
+              <el-text tag="b">{{ order.customer_name }}</el-text>
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="签收人">
+              <span>{{ order.delivered_by || order.creator_name || "-" }}</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="10">
+          <el-col :span="9">
+            <el-form-item label="出库类型">
+              <el-radio-group v-model="form.type" size="small">
+                <el-radio-button v-for="t in CustomerOutbondReceiptTypes" :key="t" :value="t">
+                  {{ t.replace("出库", "") }}
+                </el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="7">
+            <el-form-item label="签收日期">
+              <el-date-picker
+                v-model.number="form.receipt_time"
+                type="date"
+                value-format="X"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="计税方式">
+              <el-checkbox
+                :model-value="form.tax_mode !== 'tax_excluded'"
+                @update:model-value="(val: any) => applyHeaderTaxMode(val ? 'tax_included' : 'tax_excluded')"
+              >
+                含税需开票
+              </el-checkbox>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="10">
+          <el-col :span="7">
+            <el-form-item label="运费">
+              <el-input-number v-model="form.carrier_cost" :controls="false" :precision="2" :min="0" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="7">
+            <el-form-item label="其他费用">
+              <el-input-number v-model="form.other_cost" :controls="false" :precision="2" :min="0" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="10">
+            <el-form-item label="财务备注">
+              <el-input v-model.trim="form.remark" placeholder="选填" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+
+      <div class="line-tools">
+        <span class="tools-label">核价明细（{{ lines.length }} 行）</span>
+        <div class="tools-right">
+          <el-select
+            v-if="!order.inventory_deducted"
+            v-model="addMaterialId"
+            filterable
+            remote
+            clearable
+            size="small"
+            style="width: 230px"
+            placeholder="对照回单补加物料（按型号搜）"
+            :remote-method="searchMaterials"
+            :loading="searchLoading"
+            @change="appendMaterial"
+          >
+            <el-option
+              v-for="m in searchOptions"
+              :key="m.id"
+              :value="m.id"
+              :label="`${m.model || m.name} / ${m.name}`"
+            />
+          </el-select>
+        </div>
+      </div>
+
+      <el-table :data="lines" border stripe size="small" max-height="360">
+        <el-table-column type="index" label="#" width="42" align="center" />
+        <el-table-column label="物料 / 型号 / 规格" min-width="180">
+          <template #default="{ row }">
+            <div class="mat-title">
+              <b>{{ row.model || row.name }}</b>
+              <el-tag v-if="row.planned_quantity === null" size="small" type="success" class="ml-1">现场新增</el-tag>
+            </div>
+            <div class="mat-sub">{{ row.name }} {{ row.specification ? `· ${row.specification}` : "" }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="实交数量" width="155" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.quantity"
+              :disabled="Boolean(order.inventory_deducted)"
+              :controls="false"
+              :precision="3"
+              :min="0.001"
+              size="small"
+              style="width: 96px"
+            />
+            <span class="ml-1">{{ row.unit }}</span>
+            <div
+              v-if="row.planned_quantity !== null && Math.abs(row.planned_quantity - row.quantity) > 1e-6"
+              class="diff-pill"
+            >
+              原发 {{ row.planned_quantity }}
+            </div>
+            <div v-if="isQtyAnomaly(row)" class="warn-pill">高于历史均量5倍</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="单价 (元)" width="175" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.price"
+              :controls="false"
+              :precision="3"
+              :min="0"
+              size="small"
+              style="width: 112px"
+              :class="{ 'unpriced-input': isReceivableType && Number(row.price || 0) <= 0 }"
+              @change="row.auto_filled = false"
+            />
+            <div v-if="row.ref_price?.has_price" class="ref-hint">
+              {{ sourceLabel(row.ref_price.source_type) }} ¥{{ row.ref_price.price }}
+              ({{ DateFormat(row.ref_price.since) }})
+              <span
+                v-if="priceDiffPercent(row) !== null && Math.abs(priceDiffPercent(row)!) >= 20"
+                class="warn-pill"
+              >
+                偏离 {{ priceDiffPercent(row)! > 0 ? "+" : "" }}{{ priceDiffPercent(row) }}%
+              </span>
+            </div>
+            <div v-else-if="isReceivableType" class="new-mat-hint">
+              暂无历史价（可暂填 0 待报价）
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="含税" width="62" align="center">
+          <template #default="{ row }">
+            <el-checkbox
+              :model-value="row.tax_mode !== 'tax_excluded'"
+              @update:model-value="(val: any) => (row.tax_mode = val ? 'tax_included' : 'tax_excluded')"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="小计" width="95" align="right">
+          <template #default="{ row }">
+            ¥{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(2) }}
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!order.inventory_deducted" label="操作" width="56" align="center">
+          <template #default="{ $index }">
+            <el-button type="danger" link size="small" @click="removeLine($index)">删</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div v-if="removedSnapshots.length > 0" class="removed-box">
+        <div class="removed-title">现场取消的原发物料（已从实交中移除）：</div>
+        <div v-for="s in removedSnapshots" :key="s.material_id" class="removed-item">
+          <s>{{ s.model || s.name }} / {{ s.name }} — 原发 {{ s.quantity }} {{ s.unit }}</s>
+        </div>
+      </div>
+
+      <div class="summary-bar">
+        <div class="totals">
+          <span>合计金额：<b>¥{{ totalOrderAmount.toFixed(3) }}</b></span>
+          <span>开票池：<b>¥{{ taxableAmount.toFixed(3) }}</b></span>
+          <el-tag v-if="isReceivableType && unpricedCount > 0" type="warning" size="small">
+            含 {{ unpricedCount }} 项未定价（审核后应收暂挂 pending）
+          </el-tag>
+          <el-tag v-else-if="!isReceivableType" type="info" size="small">赠品不计应收</el-tag>
+          <el-tag v-else type="success" size="small">全部定价，审核即记应收</el-tag>
+        </div>
+        <div class="actions">
+          <el-button @click="emit('cancel')">取消</el-button>
+          <el-button v-if="canReject" type="danger" plain :loading="rejecting" @click="handleReject">
+            退回重签
+          </el-button>
+          <el-button type="primary" :loading="submitting" @click="handleApprove">
+            审核通过并入账
+          </el-button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.approve-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 580px;
+}
+
+.left-pane {
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fafafa;
+}
+
+.right-pane {
+  width: 58%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.viewer-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.image-stage {
+  flex: 1;
+  min-height: 400px;
+  max-height: 520px;
+  overflow: auto;
+  background: #1f2329;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 0.15s ease;
+}
+
+.thumb-strip {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.strip-item {
+  width: 56px;
+  height: 56px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+  &.active {
+    border-color: #409eff;
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.annex-upload-row {
+  margin-top: 8px;
+}
+
+.status-banners {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.delivery-remark-box {
+  background: #fdf6ec;
+  border: 1px solid #f3d19e;
+  color: #b88230;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.meta-form {
+  :deep(.el-form-item) {
+    margin-bottom: 8px;
+  }
+}
+
+.line-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.tools-label {
+  font-weight: 600;
+  color: #303133;
+}
+
+.mat-title {
+  color: #303133;
+}
+
+.mat-sub {
+  font-size: 12px;
+  color: #909399;
+}
+
+.diff-pill {
+  font-size: 11px;
+  color: #e6a23c;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.warn-pill {
+  display: inline-block;
+  font-size: 11px;
+  color: #f56c6c;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.ref-hint {
+  font-size: 11px;
+  color: #67c23a;
+  margin-top: 2px;
+}
+
+.new-mat-hint {
+  font-size: 11px;
+  color: #e6a23c;
+  margin-top: 2px;
+}
+
+.unpriced-input :deep(.el-input__wrapper) {
+  background-color: #fdf6ec;
+  box-shadow: 0 0 0 1px #e6a23c inset;
+}
+
+.removed-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #fef0f0;
+  border: 1px solid #fbc4c4;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #c45656;
+}
+
+.removed-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.summary-bar {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #ebeef5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.totals {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ml-1 {
+  margin-left: 4px;
+}
+</style>

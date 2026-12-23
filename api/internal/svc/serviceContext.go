@@ -163,6 +163,12 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 				SetName("idx_outbound_order_delivery_type_time").
 				SetBackground(true),
 		},
+		{
+			Keys: bson.D{{"status", 1}, {"finance_status", 1}, {"receipt_time", -1}, {"_id", -1}},
+			Options: options.Index().
+				SetName("idx_outbound_order_status_finance_time").
+				SetBackground(true),
+		},
 	}
 	largeIndexOpt := options.CreateIndexes().SetMaxTime(60 * time.Second)
 	if _, err = ctx.OutboundOrderModel.Indexes().CreateMany(context.Background(), outboundIndexes, largeIndexOpt); err != nil {

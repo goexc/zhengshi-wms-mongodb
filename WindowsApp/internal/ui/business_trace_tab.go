@@ -54,59 +54,145 @@ func (ui *mainUI) replaceBusinessTraceTab(pageDecl TabPage) {
 }
 
 func (ui *mainUI) openOutboundTraceTab(order api.OutboundOrder, materials []api.OutboundMaterial) {
+	showPrice := canViewOutboundPrice(ui.session.Perms.Buttons)
+	canEdit := order.Status == "已出库" && !order.InventoryDeducted && canEditUnsignedOutboundButton(ui.session.Perms.Buttons)
 	rows := make([]outboundDetailMaterialRow, 0, len(materials))
 	for _, material := range materials {
+		priceText := ""
+		amountText := ""
+		if showPrice {
+			priceText = fmt.Sprintf("%.3f", material.Price)
+			amountText = fmt.Sprintf("%.3f", material.Price*material.Quantity)
+		}
 		rows = append(rows, outboundDetailMaterialRow{
 			Index: fmt.Sprint(material.Index), Name: material.Name, Model: material.Model,
 			Specification: material.Specification, Quantity: fmt.Sprintf("%g %s", material.Quantity, material.Unit),
-			Price: fmt.Sprintf("%.3f", material.Price), Amount: fmt.Sprintf("%.3f", material.Price*material.Quantity),
+			Price: priceText, Amount: amountText,
 		})
 	}
 	business := strings.TrimSpace(order.CustomerName)
 	if business == "" {
 		business = strings.TrimSpace(order.SupplierName)
 	}
+	amountLine := fmt.Sprintf("客户：%s    附件：%d 张", displayMaterialValue(business), len(order.Annex))
+	if showPrice {
+		amountLine = fmt.Sprintf("客户：%s    金额：%.3f 元    附件：%d 张", displayMaterialValue(business), order.TotalAmount, len(order.Annex))
+	}
 	header := fmt.Sprintf(
-		"单号：%s    类型：%s    状态：%s\r\n客户/供应商：%s    金额：%.3f 元    附件：%d 张\r\n出库时间：%s    签收时间：%s\r\n备注：%s",
-		order.Code, order.Type, order.Status, displayMaterialValue(business), order.TotalAmount, len(order.Annex),
+		"单号：%s    类型：%s    状态：%s\r\n%s\r\n出库时间：%s    签收时间：%s\r\n备注：%s",
+		order.Code, order.Type, order.Status, amountLine,
 		formatUnixMinute(order.DepartureTime), formatUnixMinute(order.ReceiptTime), displayMaterialValue(order.Remark),
 	)
+	cols := []TableViewColumn{
+		{Title: "序号", DataMember: "Index", Width: 55}, {Title: "物料", DataMember: "Name", Width: 190},
+		{Title: "型号", DataMember: "Model", Width: 120}, {Title: "规格", DataMember: "Specification", Width: 150},
+		{Title: "数量", DataMember: "Quantity", Width: 100},
+	}
+	if showPrice {
+		cols = append(cols,
+			TableViewColumn{Title: "单价", DataMember: "Price", Width: 90},
+			TableViewColumn{Title: "小计", DataMember: "Amount", Width: 100},
+		)
+	}
+
+	var qrView *walk.ImageView
+	var qrBitmap *walk.Bitmap
+	orderCopy := order
+
+	actionButtons := []Widget{
+		Label{Text: "右侧二维码可供 App 直接扫码查询或签收。", TextColor: secondaryTextColor()},
+		HSpacer{},
+	}
+	if canEdit {
+		actionButtons = append(actionButtons, PushButton{
+			Text: "修改未签收单据", MinSize: Size{Width: 118, Height: 30},
+			OnClicked: func() {
+				ui.openDispatchEditor(&orderCopy)
+			},
+		})
+	}
+	actionButtons = append(actionButtons,
+		PushButton{
+			Text: "放大二维码", MinSize: Size{Width: 96, Height: 30},
+			OnClicked: func() {
+				ShowOrderQRCode(ui.window, orderCopy, func() {
+					ui.printDeliverySlipByOrder(orderCopy)
+				})
+			},
+		},
+		PushButton{
+			Text: "打印 A5 送货单", MinSize: Size{Width: 118, Height: 30},
+			OnClicked: func() {
+				ui.printDeliverySlipByOrder(orderCopy)
+			},
+		},
+		PushButton{
+			Text: fmt.Sprintf("查看附件 (%d)", len(order.Annex)), Enabled: len(order.Annex) > 0,
+			MinSize: Size{Width: 110, Height: 30}, OnClicked: func() {
+				ShowOrderAttachments(ui.window, ui.session.Client, config.ImageBaseURL(), "出库单 "+orderCopy.Code, orderCopy.Annex)
+			},
+		},
+		PushButton{Text: "关闭追溯标签", MinSize: Size{Width: 110, Height: 30}, OnClicked: ui.closeCurrentTab},
+	)
+
 	page := TabPage{
 		AssignTo: &ui.businessTraceTab,
-		Title:    closableTabTitle("出库追溯 · " + order.Code),
+		Title:    closableTabTitle("出库详情 · " + order.Code),
 		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 10},
 		Children: []Widget{
-			Label{Text: "出库单追溯", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
-			Label{Text: "从来源页面打开的只读追溯标签；关闭后来源筛选、分页和选中状态保持不变。", TextColor: secondaryTextColor()},
-			TextEdit{Text: header, ReadOnly: true, MinSize: Size{Height: 88}, MaxSize: Size{Height: 105}, Accessibility: Accessibility{Name: "出库单追溯基本信息"}},
+			Label{Text: "出库单详情（含单号二维码）", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
+			Composite{
+				Layout: HBox{MarginsZero: true, Spacing: 12},
+				Children: []Widget{
+					TextEdit{
+						Text: header, ReadOnly: true, StretchFactor: 1,
+						MinSize: Size{Height: 108}, MaxSize: Size{Height: 120},
+						Accessibility: Accessibility{Name: "出库单追溯基本信息"},
+					},
+					Composite{
+						Layout: VBox{MarginsZero: true, Spacing: 2},
+						Children: []Widget{
+							ImageView{
+								AssignTo:      &qrView,
+								Mode:          ImageViewModeZoom,
+								Alignment:     AlignHCenterVCenter,
+								MinSize:       Size{Width: 96, Height: 96},
+								MaxSize:       Size{Width: 96, Height: 96},
+								Accessibility: Accessibility{Name: "出库单号二维码"},
+							},
+							Label{Text: "App 扫码查单", TextColor: secondaryTextColor(), Alignment: AlignHCenterVCenter},
+						},
+					},
+				},
+			},
 			GroupBox{
 				Title: "物料明细", StretchFactor: 1,
 				Layout: VBox{Margins: Margins{Left: 10, Top: 10, Right: 10, Bottom: 10}},
 				Children: []Widget{TableView{
 					Model: rows, AlternatingRowBG: true, ColumnsOrderable: true, StretchFactor: 1,
 					Accessibility: Accessibility{Name: "出库追溯物料明细"},
-					Columns: []TableViewColumn{
-						{Title: "序号", DataMember: "Index", Width: 55}, {Title: "物料", DataMember: "Name", Width: 190},
-						{Title: "型号", DataMember: "Model", Width: 120}, {Title: "规格", DataMember: "Specification", Width: 150},
-						{Title: "数量", DataMember: "Quantity", Width: 100}, {Title: "单价", DataMember: "Price", Width: 90},
-						{Title: "小计", DataMember: "Amount", Width: 100},
-					},
+					Columns:       cols,
 				}},
 			},
-			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "数据来自现有出库分页和物料接口。", TextColor: secondaryTextColor()},
-				HSpacer{},
-				PushButton{
-					Text: fmt.Sprintf("查看附件 (%d)", len(order.Annex)), Enabled: len(order.Annex) > 0,
-					MinSize: Size{Width: 110, Height: 30}, OnClicked: func() {
-						ShowOrderAttachments(ui.window, ui.session.Client, config.ImageBaseURL(), "出库单 "+order.Code, order.Annex)
-					},
-				},
-				PushButton{Text: "关闭追溯标签", MinSize: Size{Width: 110, Height: 30}, OnClicked: ui.closeCurrentTab},
-			}},
+			Composite{Layout: HBox{Spacing: 8}, Children: actionButtons},
 		},
 	}
 	ui.replaceBusinessTraceTab(page)
+	if ui.businessTraceTab != nil && qrView != nil {
+		if bmp, err := renderQRBitmap(orderCopy.Code, ui.window.DPI()); err == nil {
+			qrBitmap = bmp
+			_ = qrView.SetImage(qrBitmap)
+			ui.businessTraceTab.Disposing().Attach(func() {
+				if qrView != nil {
+					_ = qrView.SetImage(nil)
+				}
+				if qrBitmap != nil {
+					qrBitmap.Dispose()
+					qrBitmap = nil
+				}
+			})
+		}
+	}
 }
 
 func inboundTraceRows(records []api.InboundRecord, sourceBatch string) []inboundTraceBatchRow {

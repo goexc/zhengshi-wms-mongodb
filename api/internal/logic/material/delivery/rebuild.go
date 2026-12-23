@@ -88,7 +88,7 @@ func RebuildCustomerMaterialDeliveries(ctx context.Context, svcCtx *svc.ServiceC
 func customerDeliveryOrderFilter() bson.M {
 	return bson.M{
 		"customer_id": bson.M{"$ne": ""}, "departure_time": bson.M{"$gt": int64(0)},
-		"status": bson.M{"$in": []string{"已出库", "已签收"}}, "is_deleted": bson.M{"$ne": true},
+		"status": "已签收", "is_deleted": bson.M{"$ne": true},
 		"$or": []bson.M{
 			{"type_code": bson.M{"$in": []string{quoteCode.OutboundTypeCodeSales, quoteCode.OutboundTypeCodeSample, quoteCode.OutboundTypeCodeGift}}},
 			{"type": bson.M{"$in": []string{"销售出库", "样品出库", "赠品出库"}}},

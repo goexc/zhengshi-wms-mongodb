@@ -91,7 +91,7 @@ func (l *quoteService) create(req *types.MaterialQuoteSaveRequest) (*types.Mater
 		if err := l.svcCtx.OutboundOrderModel.FindOne(dbCtx, bson.M{
 			"code": quote.SourceOrderCode, "is_deleted": bson.M{"$ne": true},
 			"customer_id": quote.CustomerId,
-			"status":      bson.M{"$in": []string{"已出库", "已签收"}},
+			"status":      "已签收",
 		}).Decode(&sourceOrder); err != nil {
 			if err == mongo.ErrNoDocuments {
 				return businessError{message: "来源出库单已删除、失效或客户不一致，不能生成报价"}

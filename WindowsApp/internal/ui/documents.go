@@ -9,6 +9,7 @@ import (
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	qrcode "github.com/skip2/go-qrcode"
 
 	"zhengshi-wms-windowsapp/internal/api"
 	"zhengshi-wms-windowsapp/internal/config"
@@ -16,6 +17,7 @@ import (
 
 const (
 	documentInboundChecklist = "inbound_checklist"
+	documentOutboundDelivery = "outbound_delivery"
 	documentOutboundList     = "outbound_list"
 	documentOutboundReceipt  = "outbound_receipt"
 	documentMaterialDrawing  = "material_drawing"
@@ -25,6 +27,7 @@ const (
 
 var documentKindLabels = []string{
 	"入库收货核对单",
+	"送货单（无价联 · A5 激光二维码）",
 	"出库物料清单",
 	"出库签收摘要",
 	"物料图纸",
@@ -34,6 +37,7 @@ var documentKindLabels = []string{
 
 var documentKindKeys = []string{
 	documentInboundChecklist,
+	documentOutboundDelivery,
 	documentOutboundList,
 	documentOutboundReceipt,
 	documentMaterialDrawing,
@@ -42,13 +46,16 @@ var documentKindKeys = []string{
 }
 
 type printDocument struct {
-	Kind      string
-	Key       string
-	Title     string
-	Lines     []string
-	ImageData []byte
-	LabelCode string
-	Material  api.Material
+	Kind              string
+	Key               string
+	Title             string
+	Lines             []string
+	ImageData         []byte
+	QRImageData       []byte
+	LabelCode         string
+	Material          api.Material
+	DeliveryOrder     *api.OutboundOrder
+	DeliveryMaterials []api.OutboundMaterial
 }
 
 type documentCenterUI struct {
@@ -57,6 +64,7 @@ type documentCenterUI struct {
 	load       *walk.PushButton
 	print      *walk.PushButton
 	image      *walk.PushButton
+	qrCode     *walk.PushButton
 	preview    *walk.TextEdit
 	info       *walk.Label
 	document   *printDocument
@@ -82,19 +90,19 @@ func availableDocumentKinds(perms api.Perms) ([]string, []string) {
 		keys = append(keys, documentInboundChecklist)
 	}
 	if hasOutbound {
-		labels = append(labels, documentKindLabels[1], documentKindLabels[2])
-		keys = append(keys, documentOutboundList, documentOutboundReceipt)
+		labels = append(labels, documentKindLabels[1], documentKindLabels[2], documentKindLabels[3])
+		keys = append(keys, documentOutboundDelivery, documentOutboundList, documentOutboundReceipt)
 	}
 	if hasMenuPath(perms.Menus, "/material/list") {
-		labels = append(labels, documentKindLabels[3])
+		labels = append(labels, documentKindLabels[4])
 		keys = append(keys, documentMaterialDrawing)
 	}
 	if hasInbound {
-		labels = append(labels, documentKindLabels[4])
+		labels = append(labels, documentKindLabels[5])
 		keys = append(keys, documentInboundLabel)
 	}
 	if hasOutbound {
-		labels = append(labels, documentKindLabels[5])
+		labels = append(labels, documentKindLabels[6])
 		keys = append(keys, documentOutboundLabel)
 	}
 	return labels, keys
@@ -131,6 +139,7 @@ func (ui *mainUI) documentCenterPageWidget() TabPage {
 			Label{AssignTo: &state.info, Text: "请选择文档类型并输入业务标识。", TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "文档生成与打印状态"}},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
 				PushButton{AssignTo: &state.image, Text: "查看图纸原图", Enabled: false, MinSize: Size{Width: 112, Height: 30}, OnClicked: ui.previewDocumentDrawing},
+				PushButton{AssignTo: &state.qrCode, Text: "查看单号二维码", Enabled: false, MinSize: Size{Width: 120, Height: 30}, OnClicked: ui.previewDocumentQRCode},
 				HSpacer{},
 				PushButton{AssignTo: &state.print, Text: "重新回读并打印", Enabled: false, MinSize: Size{Width: 132, Height: 32}, OnClicked: ui.printSelectedDocument},
 			}},
@@ -250,6 +259,23 @@ func (ui *mainUI) updateDocumentCenterActions() {
 	state.key.SetEnabled(!state.busy)
 	state.print.SetEnabled(ready)
 	state.image.SetEnabled(ready && state.document.Kind == documentMaterialDrawing && hasMaterialDrawing(state.document.Material))
+	if state.qrCode != nil {
+		state.qrCode.SetEnabled(ready && len(state.document.QRImageData) > 0)
+	}
+}
+
+func (ui *mainUI) previewDocumentQRCode() {
+	state := ui.documents
+	if state == nil || state.document == nil || len(state.document.QRImageData) == 0 {
+		return
+	}
+	customer := ""
+	status := ""
+	if state.document.DeliveryOrder != nil {
+		customer = state.document.DeliveryOrder.CustomerName
+		status = state.document.DeliveryOrder.Status
+	}
+	ShowCodeQRCode(ui.window, state.document.Title+"二维码", state.document.Key, customer, status, nil)
 }
 
 func (ui *mainUI) printSelectedDocument() {
@@ -283,7 +309,7 @@ func buildOnlineDocument(ctx context.Context, client *api.Client, imageBaseURL, 
 			return nil, err
 		}
 		return inboundChecklistDocument(receipt, records), nil
-	case documentOutboundList, documentOutboundReceipt:
+	case documentOutboundDelivery, documentOutboundList, documentOutboundReceipt:
 		order, found, err := client.FindOutbound(ctx, "", key)
 		if err != nil {
 			return nil, err
@@ -294,6 +320,9 @@ func buildOnlineDocument(ctx context.Context, client *api.Client, imageBaseURL, 
 		materials, err := client.OutboundMaterials(ctx, order.Code)
 		if err != nil {
 			return nil, err
+		}
+		if kind == documentOutboundDelivery {
+			return outboundDeliveryDocument(order, materials), nil
 		}
 		if kind == documentOutboundReceipt {
 			return outboundReceiptDocument(order, materials), nil
@@ -364,6 +393,52 @@ func inboundChecklistDocument(receipt api.InboundReceipt, records []api.InboundR
 	return &printDocument{Kind: documentInboundChecklist, Key: receipt.Code, Title: "入库收货核对单", Lines: lines}
 }
 
+func encodeOrderQRCode(code string) []byte {
+	trimmed := strings.TrimSpace(code)
+	if trimmed == "" {
+		return nil
+	}
+	data, err := qrcode.Encode(trimmed, qrcode.High, 360)
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func outboundDeliveryDocument(order api.OutboundOrder, materials []api.OutboundMaterial) *printDocument {
+	orderCopy := order
+	materialsCopy := append([]api.OutboundMaterial(nil), materials...)
+	qrBytes := encodeOrderQRCode(order.Code)
+	lines := []string{
+		"【系统已建单】App 扫码可查询本单与办理签收；财务请在【待核价】核验，切勿重复补录。",
+		fmt.Sprintf("单号：%s    类型：%s    日期：%s", order.Code, order.Type, formatDocumentDateTime(order.DepartureTime)),
+		"客户：" + displayMaterialValue(order.CustomerName),
+		"",
+		"发货物料（无单价）",
+	}
+	var totalQty float64
+	for idx, m := range materialsCopy {
+		totalQty += m.Quantity
+		lines = append(lines, fmt.Sprintf("%d. %s / %s / %s    发货 %g %s    实收(改)：______",
+			idx+1, m.Name, displayMaterialValue(m.Model), displayMaterialValue(m.Specification), m.Quantity, m.Unit))
+	}
+	lines = append(lines,
+		"",
+		fmt.Sprintf("合计：%d 项 / 总数量 %g", len(materialsCopy), totalQty),
+		"备注/现场改动说明："+displayMaterialValue(order.Remark),
+		"发货人：________   送货人：________   客户签收(盖章)：____________   日期：____年__月__日",
+	)
+	return &printDocument{
+		Kind:              documentOutboundDelivery,
+		Key:               order.Code,
+		Title:             "送 货 单（无价联 · A5 激光）",
+		Lines:             lines,
+		QRImageData:       qrBytes,
+		DeliveryOrder:     &orderCopy,
+		DeliveryMaterials: materialsCopy,
+	}
+}
+
 func outboundListDocument(order api.OutboundOrder, materials []api.OutboundMaterial) *printDocument {
 	business := order.SupplierName
 	if strings.TrimSpace(business) == "" {
@@ -380,13 +455,14 @@ func outboundListDocument(order api.OutboundOrder, materials []api.OutboundMater
 		lines = append(lines, fmt.Sprintf("%d. %s / %s / %s    %g %s    单价 %.3f    重量 %g", material.Index, material.Name, displayMaterialValue(material.Model), displayMaterialValue(material.Specification), material.Quantity, material.Unit, material.Price, material.Weight))
 	}
 	lines = append(lines, "", fmt.Sprintf("合计金额：%.2f", order.TotalAmount), "复核人：________________    日期：________________")
-	return &printDocument{Kind: documentOutboundList, Key: order.Code, Title: "出库物料清单", Lines: lines}
+	return &printDocument{Kind: documentOutboundList, Key: order.Code, Title: "出库物料清单", Lines: lines, QRImageData: encodeOrderQRCode(order.Code)}
 }
 
 func outboundReceiptDocument(order api.OutboundOrder, materials []api.OutboundMaterial) *printDocument {
 	document := outboundListDocument(order, materials)
 	document.Kind = documentOutboundReceipt
 	document.Title = "出库签收摘要"
+	document.QRImageData = encodeOrderQRCode(order.Code)
 	document.Lines = append([]string{
 		"单号：" + order.Code,
 		"当前状态：" + order.Status,
@@ -420,7 +496,8 @@ func orderLabelDocument(labelType, code, orderType, status string) *printDocumen
 	}
 	return &printDocument{
 		Kind: kind, Key: code, Title: labelType + "单号标签", LabelCode: code,
-		Lines: []string{"单据类型：" + labelType, "业务类型：" + orderType, "当前状态：" + status, "生成时间：" + time.Now().Format("2006-01-02 15:04:05")},
+		QRImageData: encodeOrderQRCode(code),
+		Lines:       []string{"单据类型：" + labelType, "业务类型：" + orderType, "当前状态：" + status, "生成时间：" + time.Now().Format("2006-01-02 15:04:05")},
 	}
 }
 
@@ -469,6 +546,9 @@ func documentPreviewText(document *printDocument) string {
 	text := document.Title + "\r\n" + strings.Repeat("=", 36) + "\r\n" + strings.Join(document.Lines, "\r\n")
 	if len(document.ImageData) > 0 {
 		text += "\r\n\r\n[图纸图片已在线加载，点击“查看图纸原图”检查细节；打印时自动适应页面。]"
+	}
+	if len(document.QRImageData) > 0 {
+		text += "\r\n\r\n[已生成单号二维码，打印时将自动印于右上角（支持 A5 激光打印与 App 扫码查单），也可点击“查看单号二维码”直接扫码。]"
 	}
 	if document.LabelCode != "" {
 		text = document.Title + "\r\n" + strings.Repeat("=", 36) + "\r\n\r\n" + document.LabelCode + "\r\n\r\n" + strings.Join(document.Lines, "\r\n")

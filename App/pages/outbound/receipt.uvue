@@ -1,0 +1,896 @@
+<template>
+	<WmsPage
+		title="出库签收"
+		:subtitle="order != null ? order!.code : code"
+		:badge="order != null && order!.type != '' ? order!.type : ''"
+		:custom-back="true"
+		@back="handleTopbarBack"
+	>
+		<view class="wms-content">
+			<view v-if="!canReceipt" class="wms-empty-card">
+				<text class="wms-title">没有出库签收权限</text>
+				<text class="wms-muted" style="margin-top: 6px">请联系管理员开通出库签收权限</text>
+			</view>
+			<view v-else-if="loading" class="wms-empty-card">
+				<cl-loading :loading="true" />
+				<text class="wms-muted" style="margin-top: 10px">正在加载出库单…</text>
+			</view>
+			<view v-else-if="error != ''" class="wms-error-card">
+				<text class="wms-error">{{ error }}</text>
+				<view style="margin-top: 12px">
+					<cl-button type="light" @tap="load">重新加载</cl-button>
+				</view>
+			</view>
+			<template v-else-if="order != null">
+				<view v-if="order!.status != '已出库'" class="wms-error-card">
+					<text class="wms-error"
+						>当前出库单状态为「{{ order!.status }}」，仅「已出库」状态可执行签收。</text
+					>
+				</view>
+
+				<view v-if="order!.reject_reason != ''" class="receipt-reject-card">
+					<text class="receipt-reject-title">财务退回重签</text>
+					<text class="receipt-reject-body">{{ order!.reject_reason }}</text>
+				</view>
+
+				<view class="wms-card receipt-head-card">
+					<view class="wms-between">
+						<text class="receipt-code">{{ order!.code }}</text>
+						<text class="wms-badge wms-badge-warn">{{ order!.status }}</text>
+					</view>
+					<text class="receipt-customer">{{
+						order!.customer_name != "" ? order!.customer_name : "未关联客户"
+					}}</text>
+					<text class="wms-muted" style="margin-top: 4px"
+						>出库时间：{{
+							order!.departure_time > 0 ? formatDate(order!.departure_time) : "未记录"
+						}}
+						· 现场签收核对</text
+					>
+					<text v-if="order!.remark != ''" class="receipt-origin-remark"
+						>开单备注：{{ order!.remark }}</text
+					>
+				</view>
+
+				<view class="wms-card">
+					<view class="receipt-section-head">
+						<view class="wms-row">
+							<view class="receipt-bar" />
+							<text class="wms-card-title">实交物料明细</text>
+							<text class="receipt-count-pill">{{ lines.length }} 项</text>
+						</view>
+						<view
+							class="receipt-add-btn"
+							hover-class="receipt-add-btn-pressed"
+							@tap="openPicker"
+						>
+							<cl-icon name="add-line" :size="16" color="#047857" />
+							<text class="receipt-add-text">添加物料</text>
+						</view>
+					</view>
+
+					<view v-if="lines.length == 0" class="receipt-empty-lines">
+						<text class="wms-muted">暂无实交物料，请点击右上角添加</text>
+					</view>
+
+					<view
+						v-for="(line, index) in lines"
+						:key="line.key"
+						class="receipt-line"
+						:class="{
+							'receipt-line-sep': index > 0,
+							'receipt-line-changed': isLineChanged(line)
+						}"
+					>
+						<view class="receipt-line-top">
+							<view class="receipt-line-title-row">
+								<text class="receipt-seq">{{ index + 1 }}</text>
+								<text class="receipt-model">{{
+									line.model != "" ? line.model : "无型号"
+								}}</text>
+								<text
+									v-if="line.original_quantity == null"
+									class="receipt-diff-badge receipt-diff-added"
+									>现场新增</text
+								>
+								<text
+									v-else-if="line.quantity != line.original_quantity"
+									class="receipt-diff-badge receipt-diff-edited"
+									>原发 {{ formatQty(line.original_quantity) }}</text
+								>
+							</view>
+							<view
+								v-if="lines.length > 1"
+								class="receipt-remove-btn"
+								@tap="removeLine(index)"
+							>
+								<text class="receipt-remove-text">删除</text>
+							</view>
+						</view>
+						<text class="receipt-name">{{
+							line.name != "" ? line.name : "未命名物料"
+						}}</text>
+						<text v-if="line.specification != ''" class="receipt-spec"
+							>规格：{{ line.specification }}</text
+						>
+
+						<view class="receipt-qty-row">
+							<text class="receipt-qty-label">实交数量</text>
+							<view class="receipt-stepper">
+								<view
+									class="receipt-step-btn"
+									hover-class="receipt-step-pressed"
+									@tap="stepQuantity(index, -1)"
+								>
+									<text class="receipt-step-text">-</text>
+								</view>
+								<view class="receipt-qty-input">
+									<cl-input
+										:model-value="line.quantity_text"
+										type="digit"
+										placeholder="数量"
+										:clearable="false"
+										:disabled="submitting"
+										@input="onQuantityInput(index, $event)"
+									/>
+								</view>
+								<view
+									class="receipt-step-btn"
+									hover-class="receipt-step-pressed"
+									@tap="stepQuantity(index, 1)"
+								>
+									<text class="receipt-step-text">+</text>
+								</view>
+								<text class="receipt-unit">{{
+									line.unit != "" ? line.unit : "件"
+								}}</text>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<view class="wms-card">
+					<view class="receipt-section-head">
+						<view class="wms-row">
+							<view class="receipt-bar" />
+							<text class="wms-card-title">现场核对与签收拍照</text>
+						</view>
+						<text class="wms-muted">{{ annex.length }} / 10 张</text>
+					</view>
+
+					<view class="receipt-switch-row">
+						<view class="receipt-switch-copy">
+							<text class="receipt-switch-title">纸质送货单有现场涂改</text>
+							<text class="wms-muted"
+								>勾选后财务核价台将高亮提醒按纸单照片重点复核</text
+							>
+						</view>
+						<cl-switch v-model="deliveryHasMark" :disabled="submitting" />
+					</view>
+
+					<view class="receipt-remark-field">
+						<text class="wms-label" style="margin-bottom: 6px">交付备注（选填）</text>
+						<cl-textarea
+							v-model="deliveryRemark"
+							placeholder="如：客户现场少收2件、换发型号等说明"
+							:maxlength="500"
+							:disabled="submitting"
+						/>
+					</view>
+
+					<text class="wms-label" style="margin-top: 12px; margin-bottom: 8px"
+						>客户签字回单照片（拍照或相册）</text
+					>
+					<view class="receipt-photo-grid">
+						<view
+							v-for="(refUrl, idx) in annex"
+							:key="refUrl + '-' + idx"
+							class="receipt-photo-tile"
+						>
+							<image
+								class="receipt-photo-img"
+								:src="annexThumbUrl(refUrl)"
+								mode="aspectFill"
+								@tap="previewAnnex(idx)"
+							/>
+							<view
+								class="receipt-photo-del"
+								@tap.stop="removeAnnex(idx)"
+							>
+								<text class="receipt-photo-del-text">×</text>
+							</view>
+						</view>
+						<view
+							v-if="annex.length < 10"
+							class="receipt-photo-add"
+							hover-class="receipt-photo-add-pressed"
+							@tap="choosePhotos"
+						>
+							<cl-loading v-if="uploading" :loading="true" />
+							<template v-else>
+								<cl-icon name="camera-line" :size="24" color="#008564" />
+								<text class="receipt-photo-add-text">拍照 / 相册</text>
+							</template>
+						</view>
+					</view>
+				</view>
+
+				<view class="receipt-submit-wrap">
+					<cl-button
+						fluid
+						size="large"
+						:loading="submitting"
+						:disabled="submitting || uploading || order!.status != '已出库'"
+						@tap="confirmAndSubmit"
+						>确认签收并流转财务核价</cl-button
+					>
+				</view>
+			</template>
+		</view>
+
+		<ReceiptMaterialPicker
+			v-model:visible="pickerVisible"
+			:customer-id="order != null ? order!.customer_id : ''"
+			page-path="/pages/outbound/receipt"
+			@select="addMaterialOption"
+		/>
+	</WmsPage>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { errorMessage, router, storage, useStore } from "@/.cool";
+import WmsPage from "@/components/wms/Page.uvue";
+import ReceiptMaterialPicker from "@/components/wms/ReceiptMaterialPicker.uvue";
+import {
+	getExactOutboundOrder,
+	getOutboundMaterials,
+	normalizeOutboundOrder,
+	submitOutboundReceipt
+} from "@/services/outbound";
+import { uploadOutboundReceiptImage } from "@/services/upload";
+import { materialImageUrl } from "@/utils/material-image";
+import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
+import { formatDate as formatDateValue, formatQuantity } from "@/utils/wms-format";
+import type {
+	OutboundCustomerMaterial,
+	OutboundDispatchSnapshot,
+	OutboundMaterial,
+	OutboundOrder,
+	OutboundReceiptMaterialItem,
+	ReceiptEditLine
+} from "@/types/outbound";
+
+const { user } = useStore();
+const canReceipt = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:receipt") ||
+		user.hasPermission("outbound:order:dispatch")
+);
+
+const code = ref("");
+const loading = ref(false);
+const error = ref("");
+const order = ref<OutboundOrder | null>(null);
+const lines = ref<ReceiptEditLine[]>([]);
+const annex = ref<string[]>([]);
+const deliveryHasMark = ref(false);
+const deliveryRemark = ref("");
+const uploading = ref(false);
+const submitting = ref(false);
+const pickerVisible = ref(false);
+
+let sequence = 0;
+let lineKeySeq = 0;
+let alive = true;
+
+function formatDate(value: number): string {
+	return formatDateValue(value);
+}
+function formatQty(value: number | null): string {
+	return value == null ? "—" : formatQuantity(value);
+}
+function annexThumbUrl(refUrl: string): string {
+	return materialImageUrl(refUrl, true);
+}
+function isLineChanged(line: ReceiptEditLine): boolean {
+	return line.original_quantity == null || line.quantity != line.original_quantity;
+}
+
+function originalQuantityOf(
+	materialId: string,
+	snapshots: OutboundDispatchSnapshot[],
+	fallback: number
+): number {
+	const found = snapshots.find(
+		(item: OutboundDispatchSnapshot): boolean => item.material_id == materialId
+	);
+	return found != null ? found.quantity : fallback;
+}
+
+function buildEditLines(current: OutboundOrder, materials: OutboundMaterial[]): ReceiptEditLine[] {
+	const snapshots = current.dispatch_materials;
+	return materials.map((item: OutboundMaterial): ReceiptEditLine => {
+		const qty = item.quantity != null && item.quantity > 0 ? item.quantity : 1;
+		const origin = originalQuantityOf(item.material_id, snapshots, qty);
+		lineKeySeq += 1;
+		return {
+			key: `line-${lineKeySeq}`,
+			material_id: item.material_id,
+			name: item.name,
+			model: item.model,
+			specification: item.specification,
+			unit: item.unit,
+			original_quantity: origin,
+			quantity: qty,
+			quantity_text: formatQuantity(qty)
+		};
+	});
+}
+
+async function load(): Promise<void> {
+	if (!alive || !user.hasCredential() || !canReceipt.value) return;
+	if (code.value == "") {
+		error.value = "缺少出库单号，请返回列表重新选择";
+		return;
+	}
+	const ticket = ++sequence;
+	loading.value = true;
+	error.value = "";
+	try {
+		let orderFailed = false;
+		let orderErr: any | null = null;
+		let matFailed = false;
+		let matErr: any | null = null;
+		const orderTask = getExactOutboundOrder(code.value).catch(
+			(err: any | null): OutboundOrder | null => {
+				orderFailed = true;
+				orderErr = err;
+				return null;
+			}
+		);
+		const matTask = getOutboundMaterials(code.value).catch(
+			(err: any | null): OutboundMaterial[] => {
+				matFailed = true;
+				matErr = err;
+				return [] as OutboundMaterial[];
+			}
+		);
+		const current = await orderTask;
+		const mats = await matTask;
+		if (!alive || ticket != sequence) return;
+		if (orderFailed) {
+			error.value = errorMessage(orderErr, "出库单加载失败");
+			return;
+		}
+		if (current == null) {
+			error.value = `未找到出库单 ${code.value}`;
+			return;
+		}
+		if (matFailed) {
+			error.value = errorMessage(matErr, "出库明细加载失败");
+			return;
+		}
+		order.value = current;
+		lines.value = buildEditLines(current, mats);
+		annex.value = current.annex.slice();
+		deliveryHasMark.value = current.delivery_has_mark;
+		deliveryRemark.value = current.delivery_remark;
+	} catch (cause) {
+		if (alive && ticket == sequence) error.value = errorMessage(cause, "出库单加载失败");
+	} finally {
+		if (ticket == sequence) loading.value = false;
+	}
+}
+
+function onQuantityInput(index: number, raw: any): void {
+	if (index < 0 || index >= lines.value.length) return;
+	const text = `${raw ?? ""}`.trim();
+	lines.value[index].quantity_text = text;
+	const parsed = parseFloat(text);
+	if (!isNaN(parsed) && isFinite(parsed) && parsed > 0) {
+		lines.value[index].quantity = parsed;
+	} else {
+		lines.value[index].quantity = 0;
+	}
+}
+
+function stepQuantity(index: number, delta: number): void {
+	if (submitting.value || index < 0 || index >= lines.value.length) return;
+	const current = lines.value[index].quantity;
+	const next = Math.round((current + delta) * 1000) / 1000;
+	if (next <= 0) return;
+	lines.value[index].quantity = next;
+	lines.value[index].quantity_text = formatQuantity(next);
+}
+
+function removeLine(index: number): void {
+	if (submitting.value || lines.value.length <= 1) return;
+	lines.value.splice(index, 1);
+}
+
+function openPicker(): void {
+	if (submitting.value) return;
+	pickerVisible.value = true;
+}
+
+function addMaterialOption(item: OutboundCustomerMaterial): void {
+	const existing = lines.value.find(
+		(row: ReceiptEditLine): boolean => row.material_id == item.material_id
+	);
+	if (existing != null) {
+		existing.quantity = Math.round((existing.quantity + 1) * 1000) / 1000;
+		existing.quantity_text = formatQuantity(existing.quantity);
+		uni.showToast({ title: `${item.name} 数量已 +1`, icon: "none" });
+		return;
+	}
+	lineKeySeq += 1;
+	lines.value.push({
+		key: `line-${lineKeySeq}`,
+		material_id: item.material_id,
+		name: item.name,
+		model: item.model,
+		specification: item.specification,
+		unit: item.unit,
+		original_quantity: null,
+		quantity: 1,
+		quantity_text: "1"
+	});
+}
+
+function previewAnnex(index: number): void {
+	const urls = annex.value
+		.map((refUrl: string): string => materialImageUrl(refUrl, false))
+		.filter((u: string): boolean => u != "");
+	if (urls.length == 0) return;
+	uni.previewImage({
+		urls,
+		current: index >= 0 && index < urls.length ? index : 0
+	});
+}
+
+function removeAnnex(index: number): void {
+	if (submitting.value || index < 0 || index >= annex.value.length) return;
+	annex.value.splice(index, 1);
+}
+
+function choosePhotos(): void {
+	if (submitting.value || uploading.value) return;
+	const remain = 10 - annex.value.length;
+	if (remain <= 0) {
+		uni.showToast({ title: "最多上传 10 张照片", icon: "none" });
+		return;
+	}
+	uni.chooseImage({
+		count: remain,
+		sizeType: ["compressed"],
+		sourceType: ["camera", "album"],
+		success: (res) => {
+			uploadSelectedFiles(res.tempFilePaths);
+		}
+	});
+}
+
+async function uploadSelectedFiles(paths: string[]): Promise<void> {
+	if (paths.length == 0) return;
+	uploading.value = true;
+	let successCount = 0;
+	let lastErr = "";
+	for (let i = 0; i < paths.length; i++) {
+		if (!alive) break;
+		try {
+			const url = await uploadOutboundReceiptImage(paths[i]);
+			if (url != "" && !annex.value.includes(url)) {
+				annex.value.push(url);
+				successCount += 1;
+			}
+		} catch (cause) {
+			lastErr = errorMessage(cause, "照片上传失败");
+		}
+	}
+	uploading.value = false;
+	if (lastErr != "") {
+		uni.showToast({
+			title: successCount > 0 ? `已传 ${successCount} 张，部分失败：${lastErr}` : lastErr,
+			icon: "none"
+		});
+	} else if (successCount > 0) {
+		uni.showToast({ title: `已上传 ${successCount} 张回单`, icon: "success" });
+	}
+}
+
+function buildMaterialItems(): OutboundReceiptMaterialItem[] | null {
+	if (lines.value.length == 0) {
+		uni.showToast({ title: "至少保留一行实交物料", icon: "none" });
+		return null;
+	}
+	const result: OutboundReceiptMaterialItem[] = [];
+	for (let i = 0; i < lines.value.length; i++) {
+		const row = lines.value[i];
+		const parsed = parseFloat(row.quantity_text.trim());
+		if (isNaN(parsed) || !isFinite(parsed) || parsed <= 0) {
+			uni.showToast({ title: `第 ${i + 1} 行数量必须大于 0`, icon: "none" });
+			return null;
+		}
+		result.push({ material_id: row.material_id, quantity: parsed });
+	}
+	return result;
+}
+
+function confirmAndSubmit(): void {
+	if (submitting.value || uploading.value || order.value == null) return;
+	if (order.value!.status != "已出库") {
+		uni.showToast({ title: "仅已出库状态可执行签收", icon: "none" });
+		return;
+	}
+	const items = buildMaterialItems();
+	if (items == null) return;
+	if (annex.value.length == 0) {
+		uni.showModal({
+			title: "确认无回单照片提交？",
+			content: "尚未拍摄或上传客户签收回单照片，财务核价时将无法对照纸单。仍要提交吗？",
+			confirmText: "仍要签收",
+			cancelText: "去拍照",
+			success: (res) => {
+				if (res.confirm) {
+					doSubmit(items);
+				}
+			}
+		});
+		return;
+	}
+	doSubmit(items);
+}
+
+async function doSubmit(items: OutboundReceiptMaterialItem[]): Promise<void> {
+	if (submitting.value || order.value == null) return;
+	submitting.value = true;
+	try {
+		await submitOutboundReceipt({
+			code: order.value!.code,
+			revision_no: order.value!.revision_no,
+			receipt_time: Math.floor(Date.now() / 1000),
+			annex: annex.value.slice(),
+			materials: items,
+			delivery_has_mark: deliveryHasMark.value,
+			delivery_remark: deliveryRemark.value.trim()
+		});
+		uni.$emit("wms.outbound.changed", order.value!.code);
+		uni.showToast({ title: "签收成功，已流转待核价", icon: "success" });
+		setTimeout(() => {
+			if (alive) router.back();
+		}, 400);
+	} catch (cause) {
+		uni.showToast({ title: errorMessage(cause, "签收提交失败，请重试"), icon: "none" });
+	} finally {
+		submitting.value = false;
+	}
+}
+
+function handleTopbarBack(): void {
+	if (dismissActivePopup("/pages/outbound/receipt")) return;
+	router.back();
+}
+
+onLoad((query: UTSJSONObject) => {
+	code.value = `${query["code"] ?? ""}`.trim();
+	const params = router.params();
+	const snapshotValue = params["outboundOrder"];
+	if (snapshotValue != null) {
+		const snapshot = normalizeOutboundOrder(snapshotValue);
+		if (snapshot.code == code.value) order.value = snapshot;
+		storage.remove("router-params");
+	}
+	load();
+});
+
+onBackPress((): boolean => {
+	return dismissActivePopup("/pages/outbound/receipt");
+});
+
+onUnload(() => {
+	alive = false;
+	sequence += 1;
+	clearPopupBackForPage("/pages/outbound/receipt");
+});
+</script>
+
+<style scoped lang="scss">
+.receipt-reject-card {
+	padding: 12px 14px;
+	margin-bottom: 12px;
+	background-color: #fff1f2;
+	border: 1px solid #fecdd3;
+	border-radius: 14px;
+}
+.receipt-reject-title {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #be123c;
+}
+.receipt-reject-body {
+	font-size: 13px;
+	line-height: 19px;
+	color: #9f1239;
+	margin-top: 3px;
+}
+.receipt-head-card {
+	background-image: linear-gradient(170deg, #ffffff, #f2fbf6);
+}
+.receipt-code {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #008564;
+}
+.receipt-customer {
+	font-size: 18px;
+	line-height: 25px;
+	font-weight: 700;
+	color: #10241b;
+	margin-top: 6px;
+}
+.receipt-origin-remark {
+	font-size: 12px;
+	line-height: 18px;
+	color: #5c4314;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+	border-radius: 8px;
+	padding: 6px 9px;
+	margin-top: 8px;
+}
+.receipt-section-head {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+.receipt-bar {
+	width: 4px;
+	height: 15px;
+	border-radius: 999px;
+	background-color: #00a86b;
+	margin-right: 7px;
+}
+.receipt-count-pill {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 600;
+	color: #047857;
+	margin-left: 7px;
+}
+.receipt-add-btn {
+	flex-direction: row;
+	align-items: center;
+	padding: 5px 10px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	border: 1px solid #b8e3d0;
+}
+.receipt-add-btn-pressed {
+	background-color: #cdeee0;
+}
+.receipt-add-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 700;
+	color: #047857;
+	margin-left: 3px;
+}
+.receipt-empty-lines {
+	padding: 20px 10px;
+	align-items: center;
+}
+.receipt-line {
+	padding: 10px 6px;
+	border-radius: 10px;
+}
+.receipt-line-sep {
+	border-top: 1px solid #e7f2ec;
+	margin-top: 6px;
+	padding-top: 12px;
+}
+.receipt-line-changed {
+	background-color: #fffaf2;
+}
+.receipt-line-top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.receipt-line-title-row {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.receipt-seq {
+	padding: 2px 6px;
+	border-radius: 6px;
+	background-color: #edf7f2;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #047857;
+	margin-right: 6px;
+}
+.receipt-model {
+	font-size: 15px;
+	line-height: 21px;
+	font-weight: 700;
+	color: #10241b;
+	margin-right: 6px;
+}
+.receipt-diff-badge {
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	line-height: 15px;
+	font-weight: 700;
+}
+.receipt-diff-added {
+	background-color: #dbeafe;
+	color: #1d4ed8;
+}
+.receipt-diff-edited {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.receipt-remove-btn {
+	padding: 4px 8px;
+	border-radius: 8px;
+	background-color: #fef2f2;
+}
+.receipt-remove-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 600;
+	color: #dc2626;
+}
+.receipt-name {
+	font-size: 14px;
+	line-height: 20px;
+	color: #374f44;
+	margin-top: 4px;
+}
+.receipt-spec {
+	font-size: 12px;
+	line-height: 18px;
+	color: #6b8578;
+	margin-top: 2px;
+}
+.receipt-qty-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 10px;
+}
+.receipt-qty-label {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #374f44;
+}
+.receipt-stepper {
+	flex-direction: row;
+	align-items: center;
+}
+.receipt-step-btn {
+	width: 34px;
+	height: 34px;
+	border-radius: 9px;
+	background-color: #edf7f2;
+	border: 1px solid #cce5d8;
+	align-items: center;
+	justify-content: center;
+}
+.receipt-step-pressed {
+	background-color: #d6efe2;
+}
+.receipt-step-text {
+	font-size: 18px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #047857;
+}
+.receipt-qty-input {
+	width: 92px;
+	margin-left: 8px;
+	margin-right: 8px;
+}
+.receipt-unit {
+	font-size: 13px;
+	line-height: 19px;
+	color: #536c61;
+	margin-left: 6px;
+	min-width: 24px;
+}
+.receipt-switch-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+}
+.receipt-switch-copy {
+	flex: 1;
+	min-width: 0;
+	margin-right: 10px;
+}
+.receipt-switch-title {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #92400e;
+}
+.receipt-remark-field {
+	margin-top: 12px;
+}
+.receipt-photo-grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+}
+.receipt-photo-tile {
+	width: 86px;
+	height: 86px;
+	border-radius: 12px;
+	overflow: hidden;
+	margin-right: 10px;
+	margin-bottom: 10px;
+	border: 1px solid #d5eae0;
+	position: relative;
+}
+.receipt-photo-img {
+	width: 86px;
+	height: 86px;
+}
+.receipt-photo-del {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background-color: rgba(16, 36, 27, 0.72);
+	align-items: center;
+	justify-content: center;
+}
+.receipt-photo-del-text {
+	font-size: 14px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.receipt-photo-add {
+	width: 86px;
+	height: 86px;
+	border-radius: 12px;
+	border: 1px dashed #7cc4a6;
+	background-color: #f3fbf7;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 10px;
+}
+.receipt-photo-add-pressed {
+	background-color: #e2f7ee;
+}
+.receipt-photo-add-text {
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	color: #008564;
+	margin-top: 4px;
+}
+.receipt-submit-wrap {
+	margin-top: 6px;
+	margin-bottom: 24px;
+}
+</style>

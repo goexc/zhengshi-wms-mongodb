@@ -186,11 +186,19 @@ func outboundExportColumns() []queryExportColumn {
 }
 
 func outboundExportRows(items []api.OutboundOrder) [][]any {
+	return outboundExportRowsWithPrice(items, true)
+}
+
+func outboundExportRowsWithPrice(items []api.OutboundOrder, showPrice bool) [][]any {
 	rows := make([][]any, 0, len(items))
 	for _, item := range items {
+		var amount any = item.TotalAmount
+		if !showPrice {
+			amount = ""
+		}
 		rows = append(rows, []any{
 			item.Code, item.Type, item.Status, outboundProgress(item), item.SupplierName, item.CustomerName, item.CarrierName,
-			item.TotalAmount, formatUnixMinute(item.DepartureTime), formatUnixMinute(item.ReceiptTime), len(item.Annex), item.Remark,
+			amount, formatUnixMinute(item.DepartureTime), formatUnixMinute(item.ReceiptTime), len(item.Annex), item.Remark,
 		})
 	}
 	return rows

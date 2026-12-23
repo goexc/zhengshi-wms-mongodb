@@ -8,23 +8,76 @@ const read = (relative) => readFileSync(new URL(`../${relative}`, import.meta.ur
 const strip = (source) => stripTypeScriptTypes(stripImports(source).replace(/^export /gm, ''), { mode: 'strip' });
 const parseToObject = (value) => JSON.parse(JSON.stringify(value ?? {}));
 function service(request = async () => null) {
-  return new Function('request', 'parseToObject', `${strip(read('services/outbound.ts'))}\nreturn { outboundQuery, getOutboundPage, getExactOutboundOrder, getOutboundMaterials, getOutboundSummary, normalizeOutboundMaterial, normalizeOutboundOrder, outboundLineAmount, summarizeOutbound, outboundDateTimestamp };`)(request, parseToObject);
+  return new Function('request', 'parseToObject', `${strip(read('services/outbound.ts'))}\nreturn { outboundQuery, extractScanOrderCode, getOutboundPage, getExactOutboundOrder, getOutboundMaterials, getOutboundCustomerMaterials, searchMaterialsForReceipt, submitOutboundReceipt, updateOutboundDispatch, getOutboundSummary, normalizeOutboundMaterial, normalizeOutboundOrder, outboundLineAmount, summarizeOutbound, outboundDateTimestamp };`)(request, parseToObject);
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 
-test('outbound page preserves unrestricted packing filters and nullable monetary data', async () => {
+test('outbound page uses two-state query contract and preserves nullable monetary data', async () => {
   let request;
-  const api = service(async (value) => { request = value; return { total: 1, list: [{ id: 'a', code: 'CK-1', total_amount: null }] }; });
+  const api = service(async (value) => { request = value; return { total: 1, list: [{ id: 'a', code: 'CK-1', status: '已出库', finance_status: 'pending_review', delivery_has_mark: true, annex: ['outbound/receipt/1.jpg'], total_amount: null }] }; });
   const query = api.outboundQuery();
-  query.customer_id = 'customer-1'; query.status = '待出库'; query.code = 'CK';
+  query.customer_id = 'customer-1'; query.status = '已出库'; query.code = 'CK';
   const result = await api.getOutboundPage(query);
   assert.equal(request.url, '/outbound/page');
-  assert.equal(request.data.is_pack, -1); assert.equal(request.data.is_weigh, -1);
-  assert.equal(request.data.status, '待出库'); assert.equal(request.data.customer_id, 'customer-1');
+  assert.equal('is_pack' in request.data, false); assert.equal('is_weigh' in request.data, false);
+  assert.equal(request.data.pending_finance, 0);
+  assert.equal(request.data.status, '已出库'); assert.equal(request.data.customer_id, 'customer-1');
   assert.equal(result.list[0].total_amount, null);
+  assert.equal(result.list[0].finance_status, 'pending_review');
+  assert.equal(result.list[0].delivery_has_mark, true);
+  assert.deepEqual(result.list[0].annex, ['outbound/receipt/1.jpg']);
   assert.equal(api.normalizeOutboundOrder({ total_amount: 0 }).total_amount, 0);
   assert.deepEqual(await service(async () => ({ total: 0, list: null })).getOutboundPage(query), { total: 0, list: [] });
   await assert.rejects(service(async () => ({ total: 1, list: {} })).getOutboundPage(query), /格式异常/);
+});
+
+test('scan code extraction, customer materials, and receipt submission match backend contract', async () => {
+  const calls = [];
+  const api = service(async (req) => {
+    calls.push(req);
+    if (req.url === '/outbound/customer-materials') {
+      return [{ material_id: 'm1', name: '螺栓', model: 'M8x30', unit: '个', delivery_count: 3 }];
+    }
+    return null;
+  });
+  assert.equal(api.extractScanOrderCode('  D-20261223-001  '), 'D-20261223-001');
+  assert.equal(api.extractScanOrderCode('https://wms.example/sign?code=D-20261223-002&foo=1'), 'D-20261223-002');
+  assert.equal(api.extractScanOrderCode('   '), '');
+
+  const frequent = await api.getOutboundCustomerMaterials('507f1f77bcf86cd799439011', 'M8', 20);
+  assert.equal(frequent.length, 1);
+  assert.equal(frequent[0].material_id, 'm1');
+  assert.equal(frequent[0].delivery_count, 3);
+  assert.equal(calls[0].url, '/outbound/customer-materials');
+  assert.deepEqual(calls[0].data, { customer_id: '507f1f77bcf86cd799439011', keyword: 'M8', limit: 20 });
+
+  await api.submitOutboundReceipt({
+    code: 'D-20261223-001',
+    revision_no: 2,
+    receipt_time: 1700000000,
+    annex: ['outbound/receipt/20261223/a.jpg'],
+    materials: [{ material_id: 'm1', quantity: 10 }],
+    delivery_has_mark: true,
+    delivery_remark: '现场少发2个'
+  });
+  assert.equal(calls[1].url, '/outbound/receipt');
+  assert.equal(calls[1].method, 'PATCH');
+  assert.equal(calls[1].data.delivery_has_mark, true);
+  assert.deepEqual(calls[1].data.materials, [{ material_id: 'm1', quantity: 10 }]);
+
+  await api.updateOutboundDispatch({
+    code: 'D-20261223-001',
+    revision_no: 2,
+    type: '销售出库',
+    customer_id: '507f1f77bcf86cd799439011',
+    departure_time: 1700000000,
+    remark: '修正发货物料数量',
+    materials: [{ material_id: 'm1', quantity: 8 }]
+  });
+  assert.equal(calls[2].url, '/outbound/dispatch');
+  assert.equal(calls[2].method, 'PATCH');
+  assert.equal(calls[2].data.remark, '修正发货物料数量');
+  assert.deepEqual(calls[2].data.materials, [{ material_id: 'm1', quantity: 8 }]);
 });
 
 test('exact order lookup rejects a partial-code match and searches remaining pages', async () => {
@@ -81,22 +134,24 @@ test('date parsing rejects rollover and supplies UTC+8 Beijing day boundary seco
   assert.equal(beijing.getUTCHours(), 0);
 });
 
-function orderPage(getOutboundPage) {
+function orderPage(getOutboundPage, permissions = ['outbound:price:view', 'outbound:order:receipt']) {
   const source = read('components/wms/OutboundOrderPanel.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
   const events = new Map();
+  const svc = service();
   const dependencies = {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {},
     defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
     defineEmits: () => () => {},
     errorMessage: (error, fallback) => error.message || fallback, router: { push: () => {}, to: () => {} },
-    useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true } }), parseToObject,
-    getOutboundPage, outboundQuery: service().outboundQuery,
+    useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: code => permissions.includes(code) } }), parseToObject,
+    extractScanOrderCode: svc.extractScanOrderCode, getExactOutboundOrder: async () => null,
+    getOutboundPage, outboundQuery: svc.outboundQuery,
     companyNameValue: value => value, formatDateValue: value => value, formatMoneyValue: value => value,
-    uni: { $on: (name, callback) => events.set(name, callback), $off: name => events.delete(name) },
+    uni: { $on: (name, callback) => events.set(name, callback), $off: name => events.delete(name), showToast: () => {} },
     onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
   };
-  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, orders, total, error, currentPage, loading, refreshing, load, searchNow, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, events: null };`);
+  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, statusFilter, canViewPrice, canReceipt, orders, total, error, currentPage, loading, refreshing, load, searchNow, selectStatus, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, events: null };`);
   return factory(dependencies);
 }
 
@@ -162,6 +217,25 @@ test('debounced typing preserves existing list without empty flash and reset sup
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(calls, callsBeforeReset + 1);
+});
+
+test('price visibility is hidden for warehouse/delivery role and receipt page contains no price labels', () => {
+  const deliveryPage = orderPage(async () => ({ total: 0, list: [] }), ['outbound:order:list', 'outbound:order:receipt']);
+  assert.equal(deliveryPage.canViewPrice.value, false);
+  assert.equal(deliveryPage.canReceipt.value, true);
+
+  const financePage = orderPage(async () => ({ total: 0, list: [] }), ['outbound:order:list', 'outbound:order:finance_approve']);
+  assert.equal(financePage.canViewPrice.value, true);
+
+  const receiptTemplate = read('pages/outbound/receipt.uvue').split('<script')[0];
+  assert.doesNotMatch(receiptTemplate, /单价|总金额|小计|¥/);
+
+  const editTemplate = read('pages/outbound/edit.uvue').split('<script')[0];
+  assert.doesNotMatch(editTemplate, /单价|总金额|小计|¥/);
+
+  const panelTemplate = read('components/wms/OutboundOrderPanel.uvue').split('<script')[0];
+  assert.match(panelTemplate, /@tap="scanOrderCode"/);
+  assert.doesNotMatch(panelTemplate, /v-if="canReceipt"[\s\S]{0,120}@tap="scanOrderCode"/);
 });
 
 test('outbound order header omits redundant label and count while date utilities parse local dates cleanly', () => {

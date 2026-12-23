@@ -110,6 +110,26 @@
       }
     },
     {
+      "path": "pages/outbound/receipt",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "出库签收"
+      },
+      "meta": {
+        "isAuth": true
+      }
+    },
+    {
+      "path": "pages/outbound/edit",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "修改未签收出库单"
+      },
+      "meta": {
+        "isAuth": true
+      }
+    },
+    {
       "path": "pages/outbound/report",
       "style": {
         "navigationStyle": "custom",

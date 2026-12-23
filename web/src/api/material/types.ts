@@ -128,6 +128,28 @@ export interface MaterialPricesResponse {
   data: MaterialPrice[];
 }
 
+export interface MaterialLatestPricesRequest {
+  customer_id: string;
+  material_ids: string[];
+}
+
+export interface MaterialLatestPriceItem {
+  material_id: string;
+  price: number;
+  since: number;
+  source_type: string;
+  source_quote_id: string;
+  has_price: boolean;
+  avg_quantity: number;
+  delivery_count: number;
+}
+
+export interface MaterialLatestPricesResponse {
+  code: number;
+  msg: string;
+  data: MaterialLatestPriceItem[];
+}
+
 export type QuoteStatus = 'unquoted' | 'quoting' | 'quoted' | 'priced';
 export type MaterialQuoteMode = 'detailed' | 'simple';
 export type MaterialQuoteStatus = 'draft' | 'submitted' | 'quoted' | 'priced' | 'void';

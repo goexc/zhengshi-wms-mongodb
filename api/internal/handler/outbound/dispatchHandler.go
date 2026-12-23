@@ -1,3 +1,6 @@
+// Code scaffolded by goctl. Safe to edit.
+// goctl 1.10.2
+
 package outbound
 
 import (
@@ -12,20 +15,24 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 )
 
-func PackHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+// 仓库极速开单（直达已出库）
+func DispatchHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req types.OutboundOrderPackRequest
+		var req types.OutboundDispatchRequest
 		if err := httpx.Parse(r, &req); err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
 			return
 		}
 
-		//参数校验
+		// 参数校验
 		if err := validatorx.Validator.StructCtx(r.Context(), req); err != nil {
-			errs := err.(validator.ValidationErrors)
 			var es []string
-			for _, e := range errs {
-				es = append(es, e.Translate(validatorx.Trans))
+			if errs, ok := err.(validator.ValidationErrors); ok {
+				for _, e := range errs {
+					es = append(es, e.Translate(validatorx.Trans))
+				}
+			} else {
+				es = append(es, err.Error())
 			}
 			var resp = types.BaseResponse{
 				Code: http.StatusBadRequest,
@@ -36,8 +43,8 @@ func PackHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		l := outbound.NewPackLogic(r.Context(), svcCtx)
-		resp, err := l.Pack(&req)
+		l := outbound.NewDispatchLogic(r.Context(), svcCtx)
+		resp, err := l.Dispatch(&req)
 		if err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
 		} else {

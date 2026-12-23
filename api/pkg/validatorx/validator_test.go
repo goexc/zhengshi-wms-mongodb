@@ -6,56 +6,54 @@ import (
 	"api/internal/types"
 )
 
-func TestOutboundOrderAddRequestReturnOutboundValidation(t *testing.T) {
+func TestOutboundDispatchAndOrdersValidation(t *testing.T) {
 	validOID := "665f1b2c3d4e5f60718293a4"
-	baseMaterial := []types.OutboundMaterial{
+	baseMaterial := []types.OutboundDispatchMaterial{
 		{
-			Index:      1,
 			MaterialId: validOID,
-			Price:      12.5,
 			Quantity:   3,
 		},
 	}
 
-	// 退货出库：必须提供合法 SupplierId，且不得携带 CustomerId
-	validReturn := types.OutboundOrderAddRequest{
-		Code:       "O-202612-001",
-		Type:       "退货出库",
-		SupplierId: validOID,
-		Materials:  baseMaterial,
-	}
-	if err := Validator.Struct(validReturn); err != nil {
-		t.Fatalf("expected valid 退货出库 request to pass, got %v", err)
-	}
-
-	missingSupplier := types.OutboundOrderAddRequest{
-		Code:      "O-202612-002",
-		Type:      "退货出库",
-		Materials: baseMaterial,
-	}
-	if err := Validator.Struct(missingSupplier); err == nil {
-		t.Fatalf("expected 退货出库 without supplier_id to fail validation")
-	}
-
-	returnWithCustomer := types.OutboundOrderAddRequest{
-		Code:       "O-202612-003",
-		Type:       "退货出库",
-		SupplierId: validOID,
-		CustomerId: validOID,
-		Materials:  baseMaterial,
-	}
-	if err := Validator.Struct(returnWithCustomer); err == nil {
-		t.Fatalf("expected 退货出库 with customer_id to fail validation")
-	}
-
-	// 销售出库：可不传 SupplierId，允许携带合法 CustomerId
-	validSales := types.OutboundOrderAddRequest{
-		Code:       "O-202612-004",
+	// 合法客户出库（单号可省略由服务端自动生成）
+	validDispatch := types.OutboundDispatchRequest{
 		Type:       "销售出库",
 		CustomerId: validOID,
 		Materials:  baseMaterial,
 	}
-	if err := Validator.Struct(validSales); err != nil {
-		t.Fatalf("expected valid 销售出库 request to pass, got %v", err)
+	if err := Validator.Struct(validDispatch); err != nil {
+		t.Fatalf("expected valid dispatch request to pass, got %v", err)
+	}
+
+	// 已废弃的非客户出库类型应被校验拒绝
+	retiredType := types.OutboundDispatchRequest{
+		Type:       "退货出库",
+		CustomerId: validOID,
+		Materials:  baseMaterial,
+	}
+	if err := Validator.Struct(retiredType); err == nil {
+		t.Fatalf("expected retired outbound type 退货出库 to fail validation")
+	}
+
+	// 已废弃的中转状态筛选应被校验拒绝
+	retiredStatus := types.OutboundOrdersRequest{
+		Page:   1,
+		Size:   20,
+		Status: "待拣货",
+	}
+	if err := Validator.Struct(retiredStatus); err == nil {
+		t.Fatalf("expected retired status 待拣货 to fail validation")
+	}
+
+	// 精简两态（已出库 / 已签收）与待核价筛选应通过校验
+	validPage := types.OutboundOrdersRequest{
+		Page:           1,
+		Size:           20,
+		Status:         "已出库",
+		PendingFinance: 1,
+		FinanceStatus:  "pending_review",
+	}
+	if err := Validator.Struct(validPage); err != nil {
+		t.Fatalf("expected valid outbound orders request to pass, got %v", err)
 	}
 }

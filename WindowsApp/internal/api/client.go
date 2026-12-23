@@ -507,44 +507,65 @@ type WarehouseBinPage struct {
 }
 
 type OutboundFilters struct {
-	Code        string
-	Status      string
-	IsPack      int
-	IsWeigh     int
-	Type        string
-	PriceStatus string
-	Model       string
-	SupplierID  string
-	CustomerID  string
-	StartTime   int64
-	EndTime     int64
+	Code           string
+	Status         string
+	Type           string
+	PriceStatus    string
+	FinanceStatus  string
+	PendingFinance int
+	Model          string
+	CustomerID     string
+	StartTime      int64
+	EndTime        int64
+}
+
+type OutboundDispatchSnapshot struct {
+	Index         int     `json:"index"`
+	MaterialID    string  `json:"material_id"`
+	Name          string  `json:"name"`
+	Model         string  `json:"model"`
+	Specification string  `json:"specification"`
+	Unit          string  `json:"unit"`
+	Quantity      float64 `json:"quantity"`
 }
 
 type OutboundOrder struct {
-	ID            string             `json:"id"`
-	Code          string             `json:"code"`
-	Status        string             `json:"status"`
-	IsPack        int                `json:"is_pack"`
-	IsWeigh       int                `json:"is_weigh"`
-	Type          string             `json:"type"`
-	SupplierID    string             `json:"supplier_id"`
-	SupplierName  string             `json:"supplier_name"`
-	CustomerID    string             `json:"customer_id"`
-	CustomerName  string             `json:"customer_name"`
-	CarrierID     string             `json:"carrier_id"`
-	CarrierName   string             `json:"carrier_name"`
-	CarrierCost   float64            `json:"carrier_cost"`
-	OtherCost     float64            `json:"other_cost"`
-	ConfirmTime   int64              `json:"confirm_time"`
-	PickingTime   int64              `json:"picking_time"`
-	PackingTime   int64              `json:"packing_time"`
-	WeighingTime  int64              `json:"weighing_time"`
-	DepartureTime int64              `json:"departure_time"`
-	ReceiptTime   int64              `json:"receipt_time"`
-	TotalAmount   float64            `json:"total_amount"`
-	Annex         []string           `json:"annex"`
-	Remark        string             `json:"remark"`
-	Materials     []OutboundMaterial `json:"materials"`
+	ID                string                     `json:"id"`
+	Code              string                     `json:"code"`
+	Status            string                     `json:"status"`
+	Type              string                     `json:"type"`
+	SupplierID        string                     `json:"supplier_id"`
+	SupplierName      string                     `json:"supplier_name"`
+	CustomerID        string                     `json:"customer_id"`
+	CustomerName      string                     `json:"customer_name"`
+	CarrierID         string                     `json:"carrier_id"`
+	CarrierName       string                     `json:"carrier_name"`
+	CarrierCost       float64                    `json:"carrier_cost"`
+	OtherCost         float64                    `json:"other_cost"`
+	DepartureTime     int64                      `json:"departure_time"`
+	ReceiptTime       int64                      `json:"receipt_time"`
+	TotalAmount       float64                    `json:"total_amount"`
+	TaxMode           string                     `json:"tax_mode"`
+	TaxableAmount     float64                    `json:"taxable_amount"`
+	UnpricedLineCount int                        `json:"unpriced_line_count"`
+	PriceStatus       string                     `json:"price_status"`
+	ArStatus          string                     `json:"ar_status"`
+	FinanceStatus     string                     `json:"finance_status"`
+	RevisionNo        int64                      `json:"revision_no"`
+	InventoryDeducted bool                       `json:"inventory_deducted"`
+	DeliveryChanged   bool                       `json:"delivery_changed"`
+	DeliveryHasMark   bool                       `json:"delivery_has_mark"`
+	DeliveryRemark    string                     `json:"delivery_remark"`
+	DeliveredBy       string                     `json:"delivered_by"`
+	ApprovedAt        int64                      `json:"approved_at"`
+	ApprovedBy        string                     `json:"approved_by"`
+	RejectReason      string                     `json:"reject_reason"`
+	CreatorName       string                     `json:"creator_name"`
+	CreatedAt         int64                      `json:"created_at"`
+	Annex             []string                   `json:"annex"`
+	Remark            string                     `json:"remark"`
+	DispatchMaterials []OutboundDispatchSnapshot `json:"dispatch_materials"`
+	Materials         []OutboundMaterial         `json:"materials"`
 }
 
 type OutboundPage struct {
@@ -553,17 +574,19 @@ type OutboundPage struct {
 }
 
 type OutboundMaterial struct {
-	ID            string  `json:"id"`
-	OrderCode     string  `json:"order_code"`
-	MaterialID    string  `json:"material_id"`
-	Index         int     `json:"index"`
-	Name          string  `json:"name"`
-	Model         string  `json:"model"`
-	Specification string  `json:"specification"`
-	Price         float64 `json:"price"`
-	Quantity      float64 `json:"quantity"`
-	Weight        float64 `json:"weight"`
-	Unit          string  `json:"unit"`
+	ID             string  `json:"id"`
+	OrderCode      string  `json:"order_code"`
+	MaterialID     string  `json:"material_id"`
+	Index          int     `json:"index"`
+	Name           string  `json:"name"`
+	Model          string  `json:"model"`
+	Specification  string  `json:"specification"`
+	Price          float64 `json:"price"`
+	TaxMode        string  `json:"tax_mode"`
+	BillableAmount float64 `json:"billable_amount"`
+	Quantity       float64 `json:"quantity"`
+	Weight         float64 `json:"weight"`
+	Unit           string  `json:"unit"`
 }
 
 type OutboundMaterialRequest struct {
@@ -573,15 +596,46 @@ type OutboundMaterialRequest struct {
 	Quantity   float64 `json:"quantity"`
 }
 
-type OutboundOrderRequest struct {
-	Code        string                    `json:"code"`
-	Type        string                    `json:"type"`
-	SupplierID  string                    `json:"supplier_id,omitempty"`
-	CustomerID  string                    `json:"customer_id,omitempty"`
-	TotalAmount float64                   `json:"total_amount"`
-	Materials   []OutboundMaterialRequest `json:"materials"`
-	Annex       []string                  `json:"annex,omitempty"`
-	Remark      string                    `json:"remark,omitempty"`
+type OutboundDispatchMaterial struct {
+	MaterialID string  `json:"material_id"`
+	Quantity   float64 `json:"quantity"`
+}
+
+type OutboundDispatchRequest struct {
+	Code          string                     `json:"code,omitempty"`
+	Type          string                     `json:"type"`
+	CustomerID    string                     `json:"customer_id"`
+	DepartureTime int64                      `json:"departure_time,omitempty"`
+	Remark        string                     `json:"remark,omitempty"`
+	Materials     []OutboundDispatchMaterial `json:"materials"`
+}
+
+type OutboundDispatchUpdateRequest struct {
+	Code          string                     `json:"code"`
+	RevisionNo    int64                      `json:"revision_no"`
+	Type          string                     `json:"type"`
+	CustomerID    string                     `json:"customer_id"`
+	DepartureTime int64                      `json:"departure_time,omitempty"`
+	Remark        string                     `json:"remark,omitempty"`
+	Materials     []OutboundDispatchMaterial `json:"materials"`
+}
+
+type OutboundDispatchData struct {
+	ID   string `json:"id"`
+	Code string `json:"code"`
+}
+
+type OutboundCustomerMaterialItem struct {
+	MaterialID       string `json:"material_id"`
+	Name             string `json:"name"`
+	Model            string `json:"model"`
+	Specification    string `json:"specification"`
+	Unit             string `json:"unit"`
+	Material         string `json:"material"`
+	SurfaceTreatment string `json:"surface_treatment"`
+	StrengthGrade    string `json:"strength_grade"`
+	LastDeliveryTime int64  `json:"last_delivery_time"`
+	DeliveryCount    int64  `json:"delivery_count"`
 }
 
 type OutboundSummaryRecord struct {
@@ -601,56 +655,56 @@ type OutboundSummaryRecord struct {
 	Unit          string  `json:"unit"`
 }
 
-type OutboundConfirmInventory struct {
-	InventoryID      string  `json:"inventory_id"`
-	ShipmentQuantity float64 `json:"shipment_quantity"`
-}
-
-type OutboundConfirmMaterial struct {
-	MaterialID string                     `json:"material_id"`
-	Index      int                        `json:"index"`
-	Inventorys []OutboundConfirmInventory `json:"inventorys"`
-}
-
-type OutboundConfirmRequest struct {
-	Code        string                    `json:"code"`
-	ConfirmTime int64                     `json:"confirm_time"`
-	Materials   []OutboundConfirmMaterial `json:"materials"`
-}
-
-type OutboundPickRequest struct {
-	Code        string `json:"code"`
-	PickingTime int64  `json:"picking_time"`
-}
-
-type OutboundPackRequest struct {
-	Code        string `json:"code"`
-	PackingTime int64  `json:"packing_time"`
-}
-
-type OutboundWeighMaterial struct {
-	MaterialID string  `json:"material_id"`
-	Weight     float64 `json:"weight"`
-}
-
-type OutboundWeighRequest struct {
-	Code         string                  `json:"code"`
-	WeighingTime int64                   `json:"weighing_time"`
-	Materials    []OutboundWeighMaterial `json:"materials"`
-}
-
-type OutboundDepartureRequest struct {
-	Code          string  `json:"code"`
-	DepartureTime int64   `json:"departure_time"`
-	CarrierID     string  `json:"carrier_id,omitempty"`
-	CarrierCost   float64 `json:"carrier_cost"`
-	OtherCost     float64 `json:"other_cost"`
-}
-
 type OutboundReceiptRequest struct {
-	Code        string   `json:"code"`
-	ReceiptTime int64    `json:"receipt_time"`
-	Annex       []string `json:"annex"`
+	Code            string                     `json:"code"`
+	RevisionNo      int64                      `json:"revision_no,omitempty"`
+	ReceiptTime     int64                      `json:"receipt_time"`
+	Annex           []string                   `json:"annex,omitempty"`
+	Materials       []OutboundDispatchMaterial `json:"materials,omitempty"`
+	DeliveryHasMark bool                       `json:"delivery_has_mark,omitempty"`
+	DeliveryRemark  string                     `json:"delivery_remark,omitempty"`
+}
+
+type OutboundCorrectMaterial struct {
+	MaterialID string  `json:"material_id"`
+	Price      float64 `json:"price"`
+	Quantity   float64 `json:"quantity"`
+	TaxMode    string  `json:"tax_mode,omitempty"`
+}
+
+type OutboundFinanceApproveRequest struct {
+	Code        string                    `json:"code"`
+	RevisionNo  int64                     `json:"revision_no"`
+	Type        string                    `json:"type,omitempty"`
+	TaxMode     string                    `json:"tax_mode,omitempty"`
+	ReceiptTime int64                     `json:"receipt_time,omitempty"`
+	CarrierCost float64                   `json:"carrier_cost,omitempty"`
+	OtherCost   float64                   `json:"other_cost,omitempty"`
+	Annex       []string                  `json:"annex,omitempty"`
+	Remark      string                    `json:"remark,omitempty"`
+	Materials   []OutboundCorrectMaterial `json:"materials"`
+}
+
+type OutboundFinanceRejectRequest struct {
+	Code       string `json:"code"`
+	RevisionNo int64  `json:"revision_no"`
+	Reason     string `json:"reason"`
+}
+
+type MaterialLatestPricesRequest struct {
+	CustomerID  string   `json:"customer_id"`
+	MaterialIDs []string `json:"material_ids"`
+}
+
+type MaterialLatestPriceItem struct {
+	MaterialID    string  `json:"material_id"`
+	Price         float64 `json:"price"`
+	Since         int64   `json:"since"`
+	SourceType    string  `json:"source_type"`
+	SourceQuoteID string  `json:"source_quote_id"`
+	HasPrice      bool    `json:"has_price"`
+	AvgQuantity   float64 `json:"avg_quantity"`
+	DeliveryCount int64   `json:"delivery_count"`
 }
 
 type MaterialPrice struct {
@@ -1047,17 +1101,18 @@ func (c *Client) ReceiveInbound(ctx context.Context, request ReceiveRequest) err
 func (c *Client) OutboundOrders(ctx context.Context, page, size int, filters OutboundFilters) (OutboundPage, error) {
 	var result OutboundPage
 	query := url.Values{
-		"page":     {fmt.Sprint(page)},
-		"size":     {fmt.Sprint(size)},
-		"is_pack":  {fmt.Sprint(filters.IsPack)},
-		"is_weigh": {fmt.Sprint(filters.IsWeigh)},
+		"page": {fmt.Sprint(page)},
+		"size": {fmt.Sprint(size)},
 	}
 	setTrimmedQuery(query, "code", filters.Code)
 	setTrimmedQuery(query, "status", filters.Status)
 	setTrimmedQuery(query, "type", filters.Type)
 	setTrimmedQuery(query, "price_status", filters.PriceStatus)
+	setTrimmedQuery(query, "finance_status", filters.FinanceStatus)
+	if filters.PendingFinance > 0 {
+		query.Set("pending_finance", fmt.Sprint(filters.PendingFinance))
+	}
 	setTrimmedQuery(query, "model", filters.Model)
-	setTrimmedQuery(query, "supplier_id", filters.SupplierID)
 	setTrimmedQuery(query, "customer_id", filters.CustomerID)
 	if filters.StartTime > 0 {
 		query.Set("start_time", fmt.Sprint(filters.StartTime))
@@ -1074,8 +1129,23 @@ func (c *Client) OutboundMaterials(ctx context.Context, orderCode string) ([]Out
 	return result, c.do(ctx, http.MethodGet, "/outbound/materials", query, nil, &result)
 }
 
-func (c *Client) CreateOutbound(ctx context.Context, request OutboundOrderRequest) error {
-	return c.do(ctx, http.MethodPost, "/outbound", nil, request, nil)
+func (c *Client) OutboundCustomerMaterials(ctx context.Context, customerID, keyword string, limit int) ([]OutboundCustomerMaterialItem, error) {
+	var result []OutboundCustomerMaterialItem
+	query := url.Values{"customer_id": {strings.TrimSpace(customerID)}}
+	setTrimmedQuery(query, "keyword", keyword)
+	if limit > 0 {
+		query.Set("limit", fmt.Sprint(limit))
+	}
+	return result, c.do(ctx, http.MethodGet, "/outbound/customer-materials", query, nil, &result)
+}
+
+func (c *Client) DispatchOutbound(ctx context.Context, request OutboundDispatchRequest) (OutboundDispatchData, error) {
+	var result OutboundDispatchData
+	return result, c.do(ctx, http.MethodPost, "/outbound/dispatch", nil, request, &result)
+}
+
+func (c *Client) UpdateDispatchOutbound(ctx context.Context, request OutboundDispatchUpdateRequest) error {
+	return c.do(ctx, http.MethodPatch, "/outbound/dispatch", nil, request, nil)
 }
 
 type OutboundRemovePreview struct {
@@ -1151,7 +1221,7 @@ func (c *Client) FindOutboundByCode(ctx context.Context, code string) (OutboundO
 func (c *Client) FindOutbound(ctx context.Context, orderID, code string) (OutboundOrder, bool, error) {
 	orderID = strings.TrimSpace(orderID)
 	code = strings.TrimSpace(code)
-	result, err := c.OutboundOrders(ctx, 1, 50, OutboundFilters{Code: code, IsPack: -1, IsWeigh: -1})
+	result, err := c.OutboundOrders(ctx, 1, 50, OutboundFilters{Code: code})
 	if err != nil {
 		return OutboundOrder{}, false, err
 	}
@@ -1165,35 +1235,33 @@ func (c *Client) FindOutbound(ctx context.Context, orderID, code string) (Outbou
 	return OutboundOrder{}, false, nil
 }
 
-func (c *Client) ConfirmOutbound(ctx context.Context, request OutboundConfirmRequest) error {
-	return c.do(ctx, http.MethodPatch, "/outbound/confirm", nil, request, nil)
-}
-
-func (c *Client) PickOutbound(ctx context.Context, request OutboundPickRequest) error {
-	return c.do(ctx, http.MethodPatch, "/outbound/pick", nil, request, nil)
-}
-
-func (c *Client) PackOutbound(ctx context.Context, request OutboundPackRequest) error {
-	return c.do(ctx, http.MethodPatch, "/outbound/pack", nil, request, nil)
-}
-
-func (c *Client) WeighOutbound(ctx context.Context, request OutboundWeighRequest) error {
-	return c.do(ctx, http.MethodPatch, "/outbound/weigh", nil, request, nil)
-}
-
-func (c *Client) DepartOutbound(ctx context.Context, request OutboundDepartureRequest) error {
-	return c.do(ctx, http.MethodPatch, "/outbound/departure", nil, request, nil)
-}
-
 func (c *Client) ReceiptOutbound(ctx context.Context, request OutboundReceiptRequest) error {
 	return c.do(ctx, http.MethodPatch, "/outbound/receipt", nil, request, nil)
+}
+
+func (c *Client) FinanceApproveOutbound(ctx context.Context, request OutboundFinanceApproveRequest) error {
+	return c.do(ctx, http.MethodPost, "/outbound/finance-approve", nil, request, nil)
+}
+
+func (c *Client) FinanceRejectOutbound(ctx context.Context, request OutboundFinanceRejectRequest) error {
+	return c.do(ctx, http.MethodPost, "/outbound/finance-reject", nil, request, nil)
 }
 
 func (c *Client) ReviseOutbound(ctx context.Context, request OutboundReviseRequest) error {
 	return c.do(ctx, http.MethodPatch, "/outbound/revise", nil, request, nil)
 }
 
+func (c *Client) LatestMaterialPrices(ctx context.Context, customerID string, materialIDs []string) ([]MaterialLatestPriceItem, error) {
+	var result []MaterialLatestPriceItem
+	req := MaterialLatestPricesRequest{CustomerID: strings.TrimSpace(customerID), MaterialIDs: materialIDs}
+	return result, c.do(ctx, http.MethodPost, "/material/price/latest", nil, req, &result)
+}
+
 func (c *Client) UploadImage(ctx context.Context, filePath string) (string, error) {
+	return c.UploadScopedImage(ctx, filePath, "")
+}
+
+func (c *Client) UploadScopedImage(ctx context.Context, filePath, scope string) (string, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return "", err
@@ -1202,6 +1270,11 @@ func (c *Client) UploadImage(ctx context.Context, filePath string) (string, erro
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
+	if strings.TrimSpace(scope) != "" {
+		if err = writer.WriteField("scope", strings.TrimSpace(scope)); err != nil {
+			return "", err
+		}
+	}
 	part, err := writer.CreateFormFile("files", filepath.Base(filePath))
 	if err != nil {
 		return "", err

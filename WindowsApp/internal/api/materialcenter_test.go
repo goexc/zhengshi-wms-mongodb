@@ -176,7 +176,7 @@ func TestOutboundOrdersIncludesExactMaterialModel(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewClient(server.URL).OutboundOrders(context.Background(), 1, 20, OutboundFilters{Model: "M8", IsPack: -1, IsWeigh: -1})
+	_, err := NewClient(server.URL).OutboundOrders(context.Background(), 1, 20, OutboundFilters{Model: "M8"})
 	if err != nil {
 		t.Fatal(err)
 	}

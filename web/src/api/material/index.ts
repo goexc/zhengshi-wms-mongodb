@@ -9,6 +9,8 @@ import {
   MaterialDeliveryRebuildTaskRequest,
   MaterialDeliveryRebuildTaskResponse,
   MaterialIdRequest,
+  MaterialLatestPricesRequest,
+  MaterialLatestPricesResponse,
   MaterialPricesResponse,
   MaterialQuoteIdRequest,
   MaterialQuotePageRequest,
@@ -96,6 +98,10 @@ export const reqMaterialPrices = (material_id:string, customer_id:string) =>
 //删除物料单价
 export const reqRemoveMaterialPrice = (id:string, customer_id:string, price:number) =>
   request.delete<any, baseResponse>(API.MATERIAL_PRICE_URL, {params: {id:id, customer_id:customer_id, price:price}})
+
+//批量查询客户最新参考单价
+export const reqMaterialLatestPrices = (data: MaterialLatestPricesRequest) =>
+  request.post<any, MaterialLatestPricesResponse>(`${API.MATERIAL_PRICE_URL}/latest`, data)
 
 //查询客户新增物料
 export const reqNewCustomerMaterials = (req: NewCustomerMaterialRequest) =>

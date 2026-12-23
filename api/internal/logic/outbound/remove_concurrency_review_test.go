@@ -263,8 +263,15 @@ func TestRemovalReviewOldIDReplayCannotDeleteReusedOrderCode(t *testing.T) {
 	postRemovalTestPayment(t, ctx, s, f.Customer, 100)
 	preview := removalPreviewForTest(t, ctx, s, f.Order.Id)
 	lifecycleResponse(t, removeForTest(t, ctx, s, f.Order.Id, preview.PreviewToken), nil, http.StatusOK)
-	response, err := NewAddLogic(ctx, s).Add(lifecycleAddRequest(f, f.Order.Code))
-	lifecycleResponse(t, response, err, http.StatusOK)
+	dispatchResp, err := NewDispatchLogic(ctx, s).Dispatch(&types.OutboundDispatchRequest{
+		Code:       f.Order.Code,
+		Type:       "销售出库",
+		CustomerId: f.Customer.Id.Hex(),
+		Materials:  []types.OutboundDispatchMaterial{{MaterialId: f.Material.MaterialId, Quantity: f.Material.Quantity}},
+	})
+	if err != nil || dispatchResp == nil || dispatchResp.Code != http.StatusOK {
+		t.Fatalf("replacement dispatch failed: resp=%+v err=%v", dispatchResp, err)
+	}
 	var replacement model.OutboundOrder
 	if err = s.OutboundOrderModel.FindOne(ctx, bson.M{"code": f.Order.Code}).Decode(&replacement); err != nil {
 		t.Fatal(err)

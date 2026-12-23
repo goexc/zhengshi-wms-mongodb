@@ -1,21 +1,19 @@
 package outbound
 
 import (
+	"api/internal/svc"
+	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
 	"context"
-
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo/options"
 	"net/http"
 	"regexp"
 	"strings"
 
-	"api/internal/svc"
-	"api/internal/types"
-
 	"github.com/zeromicro/go-zero/core/logx"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 type PageLogic struct {
@@ -32,42 +30,93 @@ func NewPageLogic(ctx context.Context, svcCtx *svc.ServiceContext) *PageLogic {
 	}
 }
 
-func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.OutboundOrdersResponse, err error) {
-	resp = new(types.OutboundOrdersResponse)
-
-	//1.筛选
-	var filter = bson.M{}
+func buildOutboundListFilterAndSort(
+	ctx context.Context,
+	svcCtx *svc.ServiceContext,
+	req *types.OutboundOrdersRequest,
+) (bson.M, bson.D, bool, error) {
+	filter := bson.M{}
 	if strings.TrimSpace(req.Code) != "" {
-		//i 表示不区分大小写
 		regex := bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(req.Code)), Options: "i"}}
 		filter["code"] = regex
 	}
 
-	if !(code.OutboundStatusRange(req.Status) == nil) {
-		filter["status"] = bson.M{"$in": code.OutboundStatusRange(req.Status)}
+	if req.PendingFinance == 1 {
+		// 待核价队列：已签收 且（尚未财务核验 或 属于应计类型且仍存在未定价行）
+		filter["status"] = code.OutboundStatusSigned
+		appendAndCondition(filter, bson.M{
+			"$or": bson.A{
+				bson.M{"finance_status": code.OutboundFinanceStatusPendingReview},
+				bson.M{
+					"$and": bson.A{
+						receivableOrderTypeFilter(),
+						bson.M{"$or": bson.A{
+							bson.M{"price_status": bson.M{"$in": []string{code.OutboundPriceStatusUnpriced, code.OutboundPriceStatusPartialPriced}}},
+							bson.M{"unpriced_line_count": bson.M{"$gt": 0}},
+						}},
+					},
+				},
+			},
+		})
+	} else if statuses := code.OutboundStatusRange(req.Status); statuses != nil {
+		filter["status"] = bson.M{"$in": statuses}
 	}
 
-	if req.IsPack != -1 {
-		filter["is_pack"] = req.IsPack
-	}
-
-	if req.IsWeigh != -1 {
-		filter["is_weigh"] = req.IsWeigh
+	switch strings.TrimSpace(req.FinanceStatus) {
+	case code.OutboundFinanceStatusPendingReview:
+		appendAndCondition(filter, bson.M{"finance_status": code.OutboundFinanceStatusPendingReview})
+	case code.OutboundFinanceStatusApproved:
+		appendAndCondition(filter, bson.M{
+			"$or": bson.A{
+				bson.M{"finance_status": code.OutboundFinanceStatusApproved},
+				bson.M{"finance_status": bson.M{"$exists": false}},
+				bson.M{"finance_status": ""},
+			},
+		})
 	}
 
 	if strings.TrimSpace(req.Type) != "" {
 		filter["type"] = strings.TrimSpace(req.Type)
 	}
 
-	if strings.TrimSpace(req.SupplierId) != "" {
-		filter["supplier_id"] = strings.TrimSpace(req.SupplierId)
-	}
-
 	if strings.TrimSpace(req.CustomerId) != "" {
 		filter["customer_id"] = strings.TrimSpace(req.CustomerId)
 	}
 
-	matched, err := applyOutboundMaterialFilter(l.ctx, l.svcCtx.OutboundMaterialModel, filter, req.Model, req.PriceStatus, req.Type)
+	matched, err := applyOutboundMaterialFilter(ctx, svcCtx.OutboundMaterialModel, filter, req.Model, req.PriceStatus, req.Type)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if !matched {
+		return nil, nil, false, nil
+	}
+
+	switch {
+	case req.StartTime > 0 && req.EndTime > 0:
+		filter["receipt_time"] = bson.M{"$gte": req.StartTime, "$lte": req.EndTime}
+	case req.StartTime == 0 && req.EndTime > 0:
+		filter["receipt_time"] = bson.M{"$lte": req.EndTime}
+	case req.StartTime > 0 && req.EndTime == 0:
+		filter["receipt_time"] = bson.M{"$gte": req.StartTime}
+	}
+
+	sortOrder := bson.D{{Key: "receipt_time", Value: -1}, {Key: "_id", Value: -1}}
+	if strings.TrimSpace(req.Status) == code.OutboundStatusDispatched {
+		sortOrder = bson.D{{Key: "departure_time", Value: -1}, {Key: "_id", Value: -1}}
+	}
+	return filter, sortOrder, true, nil
+}
+
+func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.OutboundOrdersResponse, err error) {
+	resp = new(types.OutboundOrdersResponse)
+
+	if req.StartTime > 0 && req.EndTime > 0 && req.StartTime > req.EndTime {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "签收起始时间不能晚于截止时间"
+		return resp, nil
+	}
+
+	filter, sortOrder, matched, err := buildOutboundListFilterAndSort(l.ctx, l.svcCtx, req)
 	if err != nil {
 		l.Errorf("按物料条件筛选出库单失败: %s", err.Error())
 		resp.Code = http.StatusInternalServerError
@@ -82,21 +131,11 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 		return resp, nil
 	}
 
-	switch {
-	case req.StartTime > 0 && req.EndTime > 0:
-		filter["receipt_time"] = bson.M{"$gte": req.StartTime, "$lte": req.EndTime}
-	case req.StartTime == 0 && req.EndTime > 0:
-		filter["receipt_time"] = bson.M{"$lte": req.EndTime}
-	case req.StartTime > 0 && req.EndTime == 0:
-		filter["receipt_time"] = bson.M{"$gte": req.StartTime}
-	}
-
-	var opt = options.Find().
-		SetSort(bson.D{{"receipt_time", -1}, {"_id", -1}}).
+	opt := options.Find().
+		SetSort(sortOrder).
 		SetSkip((req.Page - 1) * req.Size).
 		SetLimit(req.Size)
 
-	//2.查询出库单分页
 	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, filter, opt)
 	if err != nil {
 		l.Errorf("查询出库单分页: %v", err)
@@ -108,59 +147,21 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 
 	var receipts = make([]model.OutboundOrder, 0)
 	if err = cur.All(l.ctx, &receipts); err != nil {
-		l.Error("[Error]解析出库单分页：", err.Error())
+		l.Errorf("解析出库单分页: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil
 	}
 
-	var list = make([]types.OutboundOrderItem, 0) //出库单列表
+	list := make([]types.OutboundOrderItem, 0, len(receipts))
 	for _, one := range receipts {
-		var receipt = types.OutboundOrderItem{
-			Id:            one.Id.Hex(),
-			Code:          one.Code,
-			Status:        one.Status,
-			IsPack:        one.IsPack,
-			IsWeigh:       one.IsWeigh,
-			Type:          one.Type,
-			SupplierId:    one.SupplierId,
-			SupplierName:  one.SupplierName,
-			CustomerId:    one.CustomerId,
-			CustomerName:  one.CustomerName,
-			CarrierId:     one.CarrierId,
-			CarrierName:   one.CarrierName,
-			CarrierCost:   one.CarrierCost,
-			OtherCost:     one.OtherCost,
-			TotalAmount:       one.TotalAmount,
-			TaxMode:           code.EffectiveTaxMode(one.TaxMode),
-			TaxableAmount:     code.MinorToMoney(one.TaxableAmountMinor),
-			UnpricedLineCount: one.UnpricedLineCount,
-			RevisionNo:        one.RevisionNo,
-			InventoryDeducted: one.InventoryDeducted,
-			LockFlags:         one.LockFlags,
-			LockedAt:          one.LockedAt,
-			LockedBy:          one.LockedBy,
-			LockRemark:        one.LockRemark,
-			Annex:             splitNonEmptyAnnex(one.Annex),
-			Remark:        one.Remark,
-			ConfirmTime:   one.ConfirmTime,
-			PickingTime:   one.PickingTime,
-			PackingTime:   one.PackingTime,
-			WeighingTime:  one.WeighingTime,
-			DepartureTime: one.DepartureTime,
-			ReceiptTime:   one.ReceiptTime,
-			Materials:     make([]types.OutboundOrderMaterial, 0),
-		}
-
-		list = append(list, receipt)
+		list = append(list, toOutboundOrderItem(one))
 	}
-
 	resp.Data.List = list
 
-	//3.查询出库单数量
 	resp.Data.Total, err = l.svcCtx.OutboundOrderModel.CountDocuments(l.ctx, filter)
 	if err != nil {
-		l.Errorf("[Error]查询出库单数量:%s", err.Error())
+		l.Errorf("查询出库单数量: %v", err)
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
 		return resp, nil

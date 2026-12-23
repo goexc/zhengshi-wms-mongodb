@@ -12,11 +12,10 @@ import (
 	. "github.com/lxn/walk/declarative"
 
 	"zhengshi-wms-windowsapp/internal/api"
-	"zhengshi-wms-windowsapp/internal/config"
 )
 
 var outboundCreateTypes = []string{
-	"销售出库", "样品出库", "退货出库", "报废出库", "赠品出库", "生产用料出库", "损耗出库",
+	"销售出库", "样品出库", "赠品出库",
 }
 
 func outboundTypeRequiresCustomer(orderType string) bool {
@@ -28,10 +27,7 @@ func outboundTypeRequiresCustomer(orderType string) bool {
 	}
 }
 
-func outboundTypeRequiresSupplier(orderType string) bool {
-	return strings.TrimSpace(orderType) == "退货出库"
-}
-
+// outboundEditorMaterial 仍供「极速签收」（fast_outbound.go）复用。
 type outboundEditorMaterial struct {
 	Index         string
 	Name          string
@@ -46,190 +42,190 @@ type outboundEditorMaterial struct {
 	Request       api.OutboundMaterialRequest
 }
 
+type dispatchLineRow struct {
+	Index         string
+	Name          string
+	Model         string
+	Specification string
+	Quantity      string
+	Unit          string
+	MaterialID    string
+	QtyValue      float64
+}
+
 type outboundEditorUI struct {
 	tab              *walk.TabPage
+	titleLabel       *walk.Label
 	code             *walk.LineEdit
 	orderType        *walk.ComboBox
-	customerLabel    *walk.Label
 	customer         *walk.ComboBox
-	supplierLabel    *walk.Label
-	supplier         *walk.ComboBox
-	total            *walk.Label
+	departureDate    *walk.LineEdit
 	remark           *walk.LineEdit
-	attachment       *walk.ComboBox
-	selectAttachment *walk.PushButton
-	upload           *walk.PushButton
-	removeAttachment *walk.PushButton
-	preview          *walk.PushButton
 	materials        *walk.TableView
+	frequentMaterial *walk.PushButton
 	addMaterial      *walk.PushButton
 	editMaterial     *walk.PushButton
 	removeMaterial   *walk.PushButton
-	priceHistory     *walk.PushButton
 	info             *walk.Label
-	save             *walk.PushButton
+	saveOnly         *walk.PushButton
+	saveAndPrint     *walk.PushButton
 	cancelButton     *walk.PushButton
 
-	rows            []outboundEditorMaterial
-	annex           []string
+	editingOrder    *api.OutboundOrder
+	rows            []dispatchLineRow
 	customerOptions []selectOption
-	supplierOptions []selectOption
 	dirty           bool
 	initializing    bool
 	busy            bool
 	submitted       bool
-	priceGeneration int
 	ctx             context.Context
 	cancel          context.CancelFunc
-	uploadCancel    context.CancelFunc
 	closed          atomic.Bool
 }
 
-func newOutboundEditorUI() *outboundEditorUI {
+func newOutboundEditorUI(editing *api.OutboundOrder) *outboundEditorUI {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &outboundEditorUI{ctx: ctx, cancel: cancel, initializing: true}
+	var copyOrder *api.OutboundOrder
+	if editing != nil {
+		v := *editing
+		copyOrder = &v
+	}
+	return &outboundEditorUI{ctx: ctx, cancel: cancel, initializing: true, editingOrder: copyOrder}
 }
 
 func (state *outboundEditorUI) dispose() {
 	if state == nil || state.closed.Swap(true) {
 		return
 	}
-	state.priceGeneration++
 	state.cancel()
 }
 
 func (state *outboundEditorUI) refreshRows() {
-	for index := range state.rows {
-		state.rows[index].Request.Index = index + 1
-		state.rows[index].Index = fmt.Sprint(index + 1)
-		state.rows[index].Price = fmt.Sprintf("%.3f", state.rows[index].Request.Price)
-		state.rows[index].Quantity = fmt.Sprintf("%g %s", state.rows[index].Request.Quantity, state.rows[index].Unit)
-		state.rows[index].Amount = fmt.Sprintf("%.3f", state.rows[index].Request.Price*state.rows[index].Request.Quantity)
-		if strings.TrimSpace(state.rows[index].Reference) == "" {
-			state.rows[index].Reference = "尚未查询"
-		}
+	for i := range state.rows {
+		state.rows[i].Index = fmt.Sprint(i + 1)
+		state.rows[i].Quantity = fmt.Sprintf("%g %s", state.rows[i].QtyValue, state.rows[i].Unit)
 	}
-}
-
-func (state *outboundEditorUI) summary() (quantity, amount float64, unpriced int) {
-	for _, row := range state.rows {
-		quantity += row.Request.Quantity
-		amount += row.Request.Price * row.Request.Quantity
-		if row.Request.Price == 0 {
-			unpriced++
-		}
-	}
-	return
 }
 
 func (ui *mainUI) outboundEditorPageWidget(state *outboundEditorUI) TabPage {
+	titleText := "极速开单（无单价 · 直达待签收）"
+	tabTitle := "极速开单"
+	if state.editingOrder != nil {
+		titleText = "修改未签收送货单 - " + state.editingOrder.Code
+		tabTitle = "改单:" + state.editingOrder.Code
+	}
 	return TabPage{
 		AssignTo: &state.tab,
-		Title:    closableTabTitle("新建出库单"),
+		Title:    closableTabTitle(tabTitle),
 		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 10},
 		Children: []Widget{
-			Label{Text: "新建出库单", Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
+			Label{AssignTo: &state.titleLabel, Text: titleText, Font: Font{Family: "Microsoft YaHei UI", PointSize: 15, Bold: true}},
 			Label{
-				Text:      "仅创建预发货单；销售/样品/赠品出库需选择客户，退货出库需选择供应商。",
-				TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "出库建单范围说明"},
+				Text:      "仓库/发货专用：仅填客户、物料和发货数量（无单价、不记应收），保存后直达【待签收（已出库）】并可立即打印 A5 激光二维码送货单；未最终签收前随时可修改。",
+				TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "极速开单说明"},
 			},
 			GroupBox{
 				Title:  "基本信息",
-				Layout: Grid{Columns: 8, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
+				Layout: Grid{Columns: 6, Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
-					Label{Text: "出库单号 *"},
-					LineEdit{AssignTo: &state.code, MinSize: Size{Width: 190, Height: 28}, CueBanner: "必填且唯一", Accessibility: Accessibility{Name: "出库单号"}},
+					Label{Text: "客户 *"},
+					ComboBox{AssignTo: &state.customer, Model: []string{"正在加载客户……"}, CurrentIndex: 0, MinSize: Size{Width: 220, Height: 28}},
 					Label{Text: "出库类型 *"},
-					ComboBox{AssignTo: &state.orderType, Model: outboundCreateTypes, CurrentIndex: 0, MinSize: Size{Width: 150, Height: 28}, Accessibility: Accessibility{Name: "出库类型"}},
-					Label{AssignTo: &state.customerLabel, Text: "客户 *"},
-					ComboBox{AssignTo: &state.customer, Model: []string{"正在加载客户……"}, CurrentIndex: 0, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "出库客户"}},
-					Label{Text: "合计金额"},
-					Label{AssignTo: &state.total, Text: "0.000", Font: Font{Bold: true}, Accessibility: Accessibility{Name: "出库单合计金额"}},
-					Label{AssignTo: &state.supplierLabel, Text: "供应商（不适用）"},
-					ComboBox{AssignTo: &state.supplier, Model: []string{"正在加载供应商……"}, CurrentIndex: 0, Enabled: false, MinSize: Size{Width: 190, Height: 28}, Accessibility: Accessibility{Name: "退货供应商"}},
+					ComboBox{AssignTo: &state.orderType, Model: outboundCreateTypes, CurrentIndex: 0, MinSize: Size{Width: 140, Height: 28}},
+					Label{Text: "送货单号"},
+					LineEdit{AssignTo: &state.code, MinSize: Size{Width: 190, Height: 28}, CueBanner: "留空自动生成 D-YYYYMMDD-001", ReadOnly: state.editingOrder != nil},
+					Label{Text: "出库日期"},
+					LineEdit{AssignTo: &state.departureDate, MinSize: Size{Width: 140, Height: 28}, CueBanner: "YYYY-MM-DD（默认今天）"},
 					Label{Text: "备注"},
-					LineEdit{AssignTo: &state.remark, ColumnSpan: 5, CueBanner: "可选，填写出库说明", Accessibility: Accessibility{Name: "出库单备注"}},
+					LineEdit{AssignTo: &state.remark, ColumnSpan: 3, CueBanner: "可选，将打印在送货单底部"},
 				},
 			},
 			GroupBox{
-				Title:  "附件",
-				Layout: HBox{Margins: Margins{Left: 14, Top: 10, Right: 14, Bottom: 12}, Spacing: 8},
-				Children: []Widget{
-					ComboBox{AssignTo: &state.attachment, Model: []string{"暂无附件"}, CurrentIndex: 0, MinSize: Size{Width: 220, Height: 28}, Accessibility: Accessibility{Name: "出库单附件列表"}},
-					PushButton{AssignTo: &state.selectAttachment, Text: "选择素材", MinSize: Size{Width: 92, Height: 30}, OnClicked: ui.selectOutboundEditorAttachments},
-					PushButton{AssignTo: &state.upload, Text: "上传图片", MinSize: Size{Width: 92, Height: 30}, ToolTipText: "上传期间再次点击可取消", Accessibility: Accessibility{Name: "上传出库单图片附件"}, OnClicked: ui.uploadOutboundEditorAttachment},
-					PushButton{AssignTo: &state.preview, Text: "预览", Enabled: false, MinSize: Size{Width: 72, Height: 30}, OnClicked: ui.previewOutboundEditorAttachments},
-					PushButton{AssignTo: &state.removeAttachment, Text: "移除", Enabled: false, MinSize: Size{Width: 72, Height: 30}, OnClicked: ui.removeOutboundEditorAttachment},
-					Label{Text: "移除只影响本次提交，不删除服务器图片。", TextColor: secondaryTextColor()},
-					HSpacer{},
-				},
-			},
-			GroupBox{
-				Title:         "物料明细 *",
+				Title:         "发货物料明细 *",
 				StretchFactor: 1,
 				Layout:        VBox{Margins: Margins{Left: 12, Top: 10, Right: 12, Bottom: 12}, Spacing: 8},
 				Children: []Widget{
 					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
-						Label{Text: "单价允许为 0，但提交前会明确提示未核价行。", TextColor: secondaryTextColor()},
+						Label{Text: "建议先点「客户常购物料」快速勾选常用件，或从全库搜索添加。", TextColor: secondaryTextColor()},
 						HSpacer{},
-						PushButton{AssignTo: &state.priceHistory, Text: "历史价格", Enabled: false, MinSize: Size{Width: 92, Height: 30}, OnClicked: ui.showOutboundEditorPriceHistory},
-						PushButton{AssignTo: &state.addMaterial, Text: "添加物料", MinSize: Size{Width: 92, Height: 30}, OnClicked: ui.addOutboundEditorMaterial},
-						PushButton{AssignTo: &state.editMaterial, Text: "编辑当前行", Enabled: false, MinSize: Size{Width: 104, Height: 30}, OnClicked: ui.editOutboundEditorMaterial},
-						PushButton{AssignTo: &state.removeMaterial, Text: "移除当前行", Enabled: false, MinSize: Size{Width: 104, Height: 30}, OnClicked: ui.removeOutboundEditorMaterial},
+						PushButton{AssignTo: &state.frequentMaterial, Text: "客户常购物料", MinSize: Size{Width: 112, Height: 30}, OnClicked: ui.addFrequentDispatchMaterial},
+						PushButton{AssignTo: &state.addMaterial, Text: "全库添加物料", MinSize: Size{Width: 112, Height: 30}, OnClicked: ui.addDispatchMaterial},
+						PushButton{AssignTo: &state.editMaterial, Text: "修改数量", Enabled: false, MinSize: Size{Width: 88, Height: 30}, OnClicked: ui.editDispatchMaterial},
+						PushButton{AssignTo: &state.removeMaterial, Text: "移除行", Enabled: false, MinSize: Size{Width: 80, Height: 30}, OnClicked: ui.removeDispatchMaterial},
 					}},
 					TableView{
-						AssignTo: &state.materials, Model: state.rows, AlternatingRowBG: true, ColumnsOrderable: true, StretchFactor: 1,
-						Accessibility:         Accessibility{Name: "出库单物料明细", Description: "选择一行可编辑数量和单价，或查看历史价格"},
-						OnCurrentIndexChanged: ui.updateOutboundEditorSelection,
-						OnItemActivated:       ui.editOutboundEditorMaterial,
+						AssignTo:         &state.materials,
+						Model:            state.rows,
+						AlternatingRowBG: true,
+						StretchFactor:    1,
 						Columns: []TableViewColumn{
 							{Title: "序号", DataMember: "Index", Width: 55},
-							{Title: "物料名称", DataMember: "Name", Width: 180},
-							{Title: "型号", DataMember: "Model", Width: 120},
-							{Title: "规格", DataMember: "Specification", Width: 130},
-							{Title: "单位", DataMember: "Unit", Width: 65},
-							{Title: "单价", DataMember: "Price", Width: 90},
-							{Title: "数量", DataMember: "Quantity", Width: 100},
-							{Title: "小计", DataMember: "Amount", Width: 95},
-							{Title: "价格参考", DataMember: "Reference", Width: 150},
+							{Title: "型号", DataMember: "Model", Width: 160},
+							{Title: "物料名称", DataMember: "Name", Width: 210},
+							{Title: "规格", DataMember: "Specification", Width: 170},
+							{Title: "发货数量", DataMember: "Quantity", Width: 130},
 						},
+						OnCurrentIndexChanged: ui.updateOutboundEditorSelection,
+						OnItemActivated:       ui.editDispatchMaterial,
 					},
 				},
 			},
 			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
-				Label{AssignTo: &state.info, Text: "正在加载客户选项……", TextColor: secondaryTextColor(), Accessibility: Accessibility{Name: "出库单编辑状态"}},
+				Label{AssignTo: &state.info, Text: "请先选择客户并添加发货物料。"},
 				HSpacer{},
 				PushButton{AssignTo: &state.cancelButton, Text: "取消", MinSize: Size{Width: 80, Height: 30}, OnClicked: func() { ui.closeOutboundEditor(false) }},
-				PushButton{AssignTo: &state.save, Text: "核对并创建", MinSize: Size{Width: 110, Height: 30}, OnClicked: ui.submitOutboundEditor},
+				PushButton{AssignTo: &state.saveOnly, Text: "仅保存", MinSize: Size{Width: 92, Height: 30}, OnClicked: func() { ui.submitOutboundDispatch(false) }},
+				PushButton{AssignTo: &state.saveAndPrint, Text: "保存并打印 A5 送货单", MinSize: Size{Width: 158, Height: 30}, OnClicked: func() { ui.submitOutboundDispatch(true) }},
 			}},
 		},
 	}
 }
 
 func (ui *mainUI) newOutboundOrder() {
-	if !hasButton(ui.session.Perms.Buttons, "outbound:order:add") {
-		walk.MsgBox(ui.window, "没有权限", "当前账号没有新建出库单权限。", walk.MsgBoxIconWarning)
+	ui.openDispatchEditor(nil)
+}
+
+func (ui *mainUI) editSelectedDispatchOutbound() {
+	order, ok := ui.selectedOutbound()
+	if !ok {
+		return
+	}
+	if order.Status != "已出库" {
+		walk.MsgBox(ui.window, "无法修改", "仅待签收（已出库）状态的送货单允许修改。", walk.MsgBoxIconWarning)
+		return
+	}
+	ui.openDispatchEditor(&order)
+}
+
+func (ui *mainUI) openDispatchEditor(editing *api.OutboundOrder) {
+	if editing == nil && !canDispatchOutboundButton(ui.session.Perms.Buttons) {
+		walk.MsgBox(ui.window, "没有权限", "当前账号没有极速开单权限。", walk.MsgBoxIconWarning)
+		return
+	}
+	if editing != nil && !canEditUnsignedOutboundButton(ui.session.Perms.Buttons) {
+		walk.MsgBox(ui.window, "没有权限", "当前账号没有修改未签收出库单的权限。", walk.MsgBoxIconWarning)
 		return
 	}
 	if ui.outboundEditor != nil {
-		_ = ui.tabs.SetCurrentIndex(ui.tabs.Pages().Index(ui.outboundEditor.tab))
-		return
+		if editing == nil && ui.outboundEditor.editingOrder == nil {
+			_ = ui.tabs.SetCurrentIndex(ui.tabs.Pages().Index(ui.outboundEditor.tab))
+			return
+		}
+		ui.closeOutboundEditor(false)
+		if ui.outboundEditor != nil {
+			return
+		}
 	}
-	state := newOutboundEditorUI()
+	state := newOutboundEditorUI(editing)
 	pageDecl := ui.outboundEditorPageWidget(state)
 	if err := pageDecl.Create(NewBuilder(nil)); err != nil {
 		state.dispose()
-		walk.MsgBox(ui.window, "无法打开出库编辑页", err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(ui.window, "无法打开极速开单页", err.Error(), walk.MsgBoxIconError)
 		return
 	}
 	ui.outboundEditor = state
 	ui.outboundEditorTab = state.tab
 	insertAt := ui.tabs.Pages().Len()
-	if ui.systemTab != nil {
-		if index := ui.tabs.Pages().Index(ui.systemTab); index >= 0 {
-			insertAt = index
-		}
-	}
 	if ui.outboundTab != nil {
 		if index := ui.tabs.Pages().Index(ui.outboundTab); index >= 0 {
 			insertAt = index + 1
@@ -240,47 +236,72 @@ func (ui *mainUI) newOutboundOrder() {
 		state.dispose()
 		ui.outboundEditor = nil
 		ui.outboundEditorTab = nil
-		walk.MsgBox(ui.window, "无法打开出库编辑页", err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(ui.window, "无法打开极速开单页", err.Error(), walk.MsgBoxIconError)
 		return
 	}
 	_ = ui.tabs.SetCurrentIndex(ui.tabs.Pages().Index(state.tab))
 	ui.initializeOutboundEditor(state)
 }
 
+func (ui *mainUI) closeOutboundEditor(force bool) {
+	state := ui.outboundEditor
+	if state == nil {
+		return
+	}
+	if !force && state.busy {
+		walk.MsgBox(ui.window, "正在提交", "开单请求正在处理中，请稍候。", walk.MsgBoxIconInformation)
+		return
+	}
+	if !force && state.dirty {
+		if walk.MsgBox(ui.window, "放弃修改", "当前有尚未保存的内容，确认关闭？", walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) != walk.DlgCmdYes {
+			return
+		}
+	}
+	state.dispose()
+	tab := state.tab
+	ui.outboundEditor = nil
+	ui.outboundEditorTab = nil
+	if tab != nil {
+		if idx := ui.tabs.Pages().Index(tab); idx >= 0 {
+			_ = ui.tabs.Pages().RemoveAt(idx)
+		}
+		tab.Dispose()
+	}
+}
+
 func (ui *mainUI) initializeOutboundEditor(state *outboundEditorUI) {
-	state.code.SetText("O-WIN-" + time.Now().Format("20060102-150405-000"))
 	state.orderType.SetCurrentIndex(0)
-	ui.refreshOutboundEditorTable()
-	ui.refreshOutboundEditorAttachments()
-	ui.updateOutboundEditorPartnerControls()
+	if state.editingOrder != nil {
+		state.code.SetText(state.editingOrder.Code)
+		state.remark.SetText(state.editingOrder.Remark)
+		if state.editingOrder.DepartureTime > 0 {
+			state.departureDate.SetText(time.Unix(state.editingOrder.DepartureTime, 0).Format("2006-01-02"))
+		}
+		if idx := stringIndex(outboundCreateTypes, state.editingOrder.Type); idx >= 0 {
+			state.orderType.SetCurrentIndex(idx)
+		}
+	} else {
+		state.departureDate.SetText(time.Now().Format("2006-01-02"))
+	}
 	markDirty := func() {
 		if state.initializing || state.busy || state.submitted {
 			return
 		}
 		state.dirty = true
-		state.info.SetText("存在尚未提交的修改。")
 	}
 	state.code.TextChanged().Attach(markDirty)
+	state.departureDate.TextChanged().Attach(markDirty)
 	state.remark.TextChanged().Attach(markDirty)
-	state.orderType.CurrentIndexChanged().Attach(func() {
-		ui.updateOutboundEditorPartnerControls()
-		ui.refreshOutboundEditorPriceReferences()
-		markDirty()
-	})
-	state.customer.CurrentIndexChanged().Attach(func() {
-		ui.refreshOutboundEditorPriceReferences()
-		markDirty()
-	})
-	state.supplier.CurrentIndexChanged().Attach(markDirty)
-	state.initializing = false
-	state.dirty = false
-	ui.loadOutboundEditorCustomers(state)
-}
+	state.orderType.CurrentIndexChanged().Attach(markDirty)
+	state.customer.CurrentIndexChanged().Attach(markDirty)
 
-func (ui *mainUI) loadOutboundEditorCustomers(state *outboundEditorUI) {
 	guardedGo(func() {
 		customers, customerErr := ui.session.Client.Customers(state.ctx)
-		suppliers, supplierErr := ui.session.Client.Suppliers(state.ctx)
+		var existingMats []api.OutboundMaterial
+		var matErr error
+		if state.editingOrder != nil {
+			existingMats, matErr = ui.session.Client.OutboundMaterials(state.ctx, state.editingOrder.Code)
+		}
 		if state.ctx.Err() != nil || state.closed.Load() {
 			return
 		}
@@ -288,99 +309,45 @@ func (ui *mainUI) loadOutboundEditorCustomers(state *outboundEditorUI) {
 			if state != ui.outboundEditor || state.closed.Load() {
 				return
 			}
-			state.initializing = true
-			for _, customer := range customers {
-				state.customerOptions = append(state.customerOptions, selectOption{ID: customer.ID, Label: businessOptionLabel(customer.Name, customer.Code)})
-			}
-			for _, supplier := range suppliers {
-				state.supplierOptions = append(state.supplierOptions, selectOption{ID: supplier.ID, Label: businessOptionLabel(supplier.Name, supplier.Code)})
-			}
-			customerLabel := "请选择客户"
 			if customerErr != nil {
-				customerLabel = "客户加载失败"
-			}
-			supplierLabel := "请选择供应商"
-			if supplierErr != nil {
-				supplierLabel = "供应商加载失败"
-			}
-			_ = state.customer.SetModel(optionLabels(customerLabel, state.customerOptions))
-			state.customer.SetCurrentIndex(0)
-			_ = state.supplier.SetModel(optionLabels(supplierLabel, state.supplierOptions))
-			state.supplier.SetCurrentIndex(0)
-			state.initializing = false
-			ui.updateOutboundEditorPartnerControls()
-			if customerErr != nil || supplierErr != nil {
-				state.info.SetText("部分往来方选项加载失败，对应出库类型暂不能提交，请关闭后重试。")
+				state.info.SetText("加载客户失败：" + requestFailureText(customerErr))
 			} else {
-				state.info.SetText("客户与供应商选项已加载；请添加出库物料。")
+				options := make([]selectOption, 0, len(customers))
+				for _, c := range customers {
+					options = append(options, selectOption{ID: c.ID, Label: businessOptionLabel(c.Name, c.Code)})
+				}
+				state.customerOptions = options
+				_ = state.customer.SetModel(optionLabels("请选择客户", options))
+				if state.editingOrder != nil {
+					state.customer.SetCurrentIndex(optionIndexByID(options, state.editingOrder.CustomerID))
+				} else {
+					state.customer.SetCurrentIndex(0)
+				}
 			}
+			if matErr == nil && len(existingMats) > 0 {
+				rows := make([]dispatchLineRow, 0, len(existingMats))
+				for _, m := range existingMats {
+					rows = append(rows, dispatchLineRow{
+						MaterialID: m.MaterialID, Name: m.Name, Model: m.Model,
+						Specification: m.Specification, Unit: m.Unit, QtyValue: m.Quantity,
+					})
+				}
+				state.rows = rows
+				ui.refreshDispatchTable()
+			}
+			state.initializing = false
+			state.dirty = false
 		})
 	})
 }
 
-func (ui *mainUI) updateOutboundEditorPartnerControls() {
-	state := ui.outboundEditor
-	if state == nil || state.orderType == nil {
-		return
-	}
-	orderType := state.orderType.Text()
-	needCustomer := outboundTypeRequiresCustomer(orderType)
-	needSupplier := outboundTypeRequiresSupplier(orderType)
-	if needCustomer {
-		state.customerLabel.SetText("客户 *")
-	} else {
-		state.customerLabel.SetText("客户（不适用）")
-	}
-	if state.supplierLabel != nil {
-		if needSupplier {
-			state.supplierLabel.SetText("供应商 *")
-		} else {
-			state.supplierLabel.SetText("供应商（不适用）")
-		}
-	}
-	state.customer.SetEnabled(needCustomer && !state.busy && !state.submitted)
-	if state.supplier != nil {
-		state.supplier.SetEnabled(needSupplier && !state.busy && !state.submitted)
-	}
-}
-
-func (ui *mainUI) closeOutboundEditor(force bool) {
-	state := ui.outboundEditor
-	if state == nil || state.tab == nil || ui.tabs == nil {
-		return
-	}
-	if !force {
-		if state.busy {
-			walk.MsgBox(ui.window, "正在提交", "出库单正在提交和复核，请等待完成，避免产生未知状态。", walk.MsgBoxIconInformation)
-			return
-		}
-		if state.dirty && walk.MsgBox(ui.window, "放弃未提交修改", "当前出库单还有未提交修改，是否放弃？", walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
-			return
-		}
-	}
-	index := ui.tabs.Pages().Index(state.tab)
-	if index >= 0 {
-		if err := ui.tabs.Pages().RemoveAt(index); err != nil {
-			walk.MsgBox(ui.window, "无法关闭编辑页", err.Error(), walk.MsgBoxIconError)
-			return
-		}
-	}
-	state.dispose()
-	state.tab.Dispose()
-	ui.outboundEditor = nil
-	ui.outboundEditorTab = nil
-	ui.syncNavigationFromTab()
-}
-
-func (ui *mainUI) refreshOutboundEditorTable() {
+func (ui *mainUI) refreshDispatchTable() {
 	state := ui.outboundEditor
 	if state == nil || state.materials == nil {
 		return
 	}
 	state.refreshRows()
-	_ = state.materials.SetModel(state.rows)
-	_, amount, _ := state.summary()
-	state.total.SetText(fmt.Sprintf("%.3f", amount))
+	_ = state.materials.SetModel(append([]dispatchLineRow(nil), state.rows...))
 	ui.updateOutboundEditorSelection()
 }
 
@@ -389,161 +356,365 @@ func (ui *mainUI) updateOutboundEditorSelection() {
 	if state == nil || state.materials == nil {
 		return
 	}
-	index := state.materials.CurrentIndex()
-	enabled := index >= 0 && index < len(state.rows) && !state.busy && !state.submitted
-	state.editMaterial.SetEnabled(enabled)
-	state.removeMaterial.SetEnabled(enabled)
-	state.priceHistory.SetEnabled(enabled)
+	idx := state.materials.CurrentIndex()
+	valid := !state.busy && !state.submitted && idx >= 0 && idx < len(state.rows)
+	if state.editMaterial != nil {
+		state.editMaterial.SetEnabled(valid)
+	}
+	if state.removeMaterial != nil {
+		state.removeMaterial.SetEnabled(valid)
+	}
 }
 
-func (ui *mainUI) addOutboundEditorMaterial() {
+func (ui *mainUI) addFrequentDispatchMaterial() {
 	state := ui.outboundEditor
-	if state == nil || state.busy || state.submitted {
+	if state == nil || state.busy {
+		return
+	}
+	customerID := selectedOptionID(state.customer, state.customerOptions)
+	if customerID == "" {
+		walk.MsgBox(ui.window, "请先选择客户", "选择客户后才能加载该客户的历史常购物料。", walk.MsgBoxIconInformation)
+		return
+	}
+	item, qty, ok := selectCustomerFrequentMaterial(ui.window, ui.session.Client, customerID)
+	if !ok {
+		return
+	}
+	for i := range state.rows {
+		if state.rows[i].MaterialID == item.MaterialID {
+			state.rows[i].QtyValue = qty
+			state.dirty = true
+			ui.refreshDispatchTable()
+			return
+		}
+	}
+	state.rows = append(state.rows, dispatchLineRow{
+		MaterialID: item.MaterialID, Name: item.Name, Model: item.Model,
+		Specification: item.Specification, Unit: item.Unit, QtyValue: qty,
+	})
+	state.dirty = true
+	ui.refreshDispatchTable()
+}
+
+func (ui *mainUI) addDispatchMaterial() {
+	state := ui.outboundEditor
+	if state == nil || state.busy {
 		return
 	}
 	material, ok := selectOutboundMaterial(ui.window, ui.session.Client)
 	if !ok {
 		return
 	}
-	for _, row := range state.rows {
-		if row.Request.MaterialID == material.ID {
-			state.info.SetText("该物料已经在明细中，请直接编辑当前行。")
+	qty, ok := promptDispatchQuantity(ui.window, material.Name, material.Model, material.Unit, 1)
+	if !ok {
+		return
+	}
+	for i := range state.rows {
+		if state.rows[i].MaterialID == material.ID {
+			state.rows[i].QtyValue = qty
+			state.dirty = true
+			ui.refreshDispatchTable()
 			return
 		}
 	}
-	row := outboundEditorMaterial{
-		Name: material.Name, Model: material.Model, Specification: material.Specification, Unit: material.Unit, Material: material,
-		Request: api.OutboundMaterialRequest{MaterialID: material.ID, Quantity: 1},
-	}
-	if !editOutboundMaterialDetails(ui.window, ui.session.Client, &row) {
-		return
-	}
-	state.rows = append(state.rows, row)
+	state.rows = append(state.rows, dispatchLineRow{
+		MaterialID: material.ID, Name: material.Name, Model: material.Model,
+		Specification: material.Specification, Unit: material.Unit, QtyValue: qty,
+	})
 	state.dirty = true
-	ui.refreshOutboundEditorTable()
-	_ = state.materials.SetCurrentIndex(len(state.rows) - 1)
-	ui.refreshOutboundEditorPriceReferences()
-	state.info.SetText("已添加物料；修改尚未提交。")
+	ui.refreshDispatchTable()
 }
 
-func (ui *mainUI) editOutboundEditorMaterial() {
+func (ui *mainUI) editDispatchMaterial() {
+	state := ui.outboundEditor
+	if state == nil || state.busy || state.materials == nil {
+		return
+	}
+	idx := state.materials.CurrentIndex()
+	if idx < 0 || idx >= len(state.rows) {
+		return
+	}
+	row := &state.rows[idx]
+	qty, ok := promptDispatchQuantity(ui.window, row.Name, row.Model, row.Unit, row.QtyValue)
+	if !ok {
+		return
+	}
+	row.QtyValue = qty
+	state.dirty = true
+	ui.refreshDispatchTable()
+}
+
+func (ui *mainUI) removeDispatchMaterial() {
+	state := ui.outboundEditor
+	if state == nil || state.busy || state.materials == nil {
+		return
+	}
+	idx := state.materials.CurrentIndex()
+	if idx < 0 || idx >= len(state.rows) {
+		return
+	}
+	state.rows = append(state.rows[:idx], state.rows[idx+1:]...)
+	state.dirty = true
+	ui.refreshDispatchTable()
+}
+
+func (ui *mainUI) submitOutboundEditor() {
+	ui.submitOutboundDispatch(false)
+}
+
+func (ui *mainUI) submitOutboundDispatch(andPrint bool) {
 	state := ui.outboundEditor
 	if state == nil || state.busy || state.submitted {
 		return
 	}
-	index := state.materials.CurrentIndex()
-	if index < 0 || index >= len(state.rows) {
-		walk.MsgBox(ui.window, "请选择物料", "请先选择需要编辑的物料行。", walk.MsgBoxIconInformation)
+	customerID := selectedOptionID(state.customer, state.customerOptions)
+	if customerID == "" {
+		state.info.SetText("请先选择客户。")
 		return
 	}
-	row := state.rows[index]
-	if !editOutboundMaterialDetails(ui.window, ui.session.Client, &row) {
-		return
-	}
-	state.rows[index] = row
-	state.dirty = true
-	ui.refreshOutboundEditorTable()
-	_ = state.materials.SetCurrentIndex(index)
-	state.info.SetText("物料明细已修改；尚未提交。")
-}
-
-func (ui *mainUI) removeOutboundEditorMaterial() {
-	state := ui.outboundEditor
-	if state == nil || state.busy || state.submitted {
-		return
-	}
-	index := state.materials.CurrentIndex()
-	if index < 0 || index >= len(state.rows) {
-		return
-	}
-	if walk.MsgBox(ui.window, "移除物料", fmt.Sprintf("是否从本次出库单中移除“%s”？", state.rows[index].Name), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
-		return
-	}
-	state.rows = append(state.rows[:index], state.rows[index+1:]...)
-	state.dirty = true
-	ui.refreshOutboundEditorTable()
-	ui.refreshOutboundEditorPriceReferences()
-	state.info.SetText("物料已从当前编辑内容移除；尚未提交。")
-}
-
-func (ui *mainUI) showOutboundEditorPriceHistory() {
-	state := ui.outboundEditor
-	if state == nil || state.materials == nil {
-		return
-	}
-	index := state.materials.CurrentIndex()
-	if index >= 0 && index < len(state.rows) {
-		ShowMaterialPriceHistory(ui.window, ui.session.Client, state.rows[index].Material)
-	}
-}
-
-func latestValidMaterialPrice(prices []api.MaterialPrice) (float64, bool) {
-	var latest api.MaterialPrice
-	found := false
-	for _, price := range prices {
-		if !price.SourceValid {
-			continue
-		}
-		if !found || price.Since > latest.Since {
-			latest = price
-			found = true
-		}
-	}
-	return latest.Price, found
-}
-
-func (ui *mainUI) refreshOutboundEditorPriceReferences() {
-	state := ui.outboundEditor
-	if state == nil || state.closed.Load() {
-		return
-	}
-	state.priceGeneration++
-	generation := state.priceGeneration
+	orderType := strings.TrimSpace(state.orderType.Text())
 	if len(state.rows) == 0 {
+		state.info.SetText("请至少添加一项发货物料。")
 		return
 	}
-	customerID := ""
-	if outboundTypeRequiresCustomer(state.orderType.Text()) {
-		customerID = selectedOptionID(state.customer, state.customerOptions)
+	mats := make([]api.OutboundDispatchMaterial, 0, len(state.rows))
+	for _, r := range state.rows {
+		mats = append(mats, api.OutboundDispatchMaterial{MaterialID: r.MaterialID, Quantity: r.QtyValue})
 	}
-	for index := range state.rows {
-		state.rows[index].Reference = "正在查询……"
+	codeText := strings.TrimSpace(state.code.Text())
+	remarkText := strings.TrimSpace(state.remark.Text())
+	var depTime int64
+	if depText := strings.TrimSpace(state.departureDate.Text()); depText != "" {
+		parsed, err := parseOutboundFilterDate(depText, false)
+		if err != nil {
+			state.info.SetText("出库日期格式错误：" + err.Error())
+			return
+		}
+		depTime = parsed
 	}
-	ui.refreshOutboundEditorTable()
-	materials := make([]string, len(state.rows))
-	for index := range state.rows {
-		materials[index] = state.rows[index].Request.MaterialID
-	}
+
+	state.busy = true
+	state.saveOnly.SetEnabled(false)
+	state.saveAndPrint.SetEnabled(false)
+	state.info.SetText("正在提交到线上服务……")
+
 	guardedGo(func() {
-		references := make([]string, len(materials))
-		for index, materialID := range materials {
-			prices, err := ui.session.Client.MaterialPrices(state.ctx, materialID, customerID)
-			if state.ctx.Err() != nil || state.closed.Load() {
-				return
-			}
-			if err != nil {
-				references[index] = "查询失败"
-				continue
-			}
-			if price, ok := latestValidMaterialPrice(prices); ok {
-				references[index] = fmt.Sprintf("最近 %.3f", price)
-			} else {
-				references[index] = "暂无有效记录"
+		var resultCode string
+		var reqErr error
+		if state.editingOrder != nil {
+			resultCode = state.editingOrder.Code
+			reqErr = ui.session.Client.UpdateDispatchOutbound(state.ctx, api.OutboundDispatchUpdateRequest{
+				Code:          state.editingOrder.Code,
+				RevisionNo:    state.editingOrder.RevisionNo,
+				Type:          orderType,
+				CustomerID:    customerID,
+				DepartureTime: depTime,
+				Remark:        remarkText,
+				Materials:     mats,
+			})
+		} else {
+			res, err := ui.session.Client.DispatchOutbound(state.ctx, api.OutboundDispatchRequest{
+				Code:          codeText,
+				Type:          orderType,
+				CustomerID:    customerID,
+				DepartureTime: depTime,
+				Remark:        remarkText,
+				Materials:     mats,
+			})
+			reqErr = err
+			resultCode = res.Code
+		}
+		var printDoc *printDocument
+		if reqErr == nil && andPrint && resultCode != "" {
+			if order, found, err := ui.session.Client.FindOutbound(state.ctx, "", resultCode); err == nil && found {
+				if orderMats, mErr := ui.session.Client.OutboundMaterials(state.ctx, resultCode); mErr == nil {
+					printDoc = outboundDeliveryDocument(order, orderMats)
+				}
 			}
 		}
-		ui.window.Synchronize(func() {
-			if state != ui.outboundEditor || state.closed.Load() || generation != state.priceGeneration || len(state.rows) != len(references) {
+		if state.ctx.Err() != nil || state.closed.Load() {
+			return
+		}
+		safeSync(ui.window, func() {
+			if state != ui.outboundEditor || state.closed.Load() {
 				return
 			}
-			for index := range references {
-				if state.rows[index].Request.MaterialID != materials[index] {
-					return
-				}
-				state.rows[index].Reference = references[index]
+			state.busy = false
+			if reqErr != nil {
+				state.saveOnly.SetEnabled(true)
+				state.saveAndPrint.SetEnabled(true)
+				state.info.SetText("提交失败：" + requestFailureText(reqErr))
+				walk.MsgBox(ui.window, "提交失败", requestFailureText(reqErr), walk.MsgBoxIconError)
+				return
 			}
-			ui.refreshOutboundEditorTable()
+			state.dirty = false
+			state.submitted = true
+			ui.notifyStatusSuccess("送货单 " + resultCode + " 已保存（状态：已出库/待签收）。")
+			ui.loadOutbound()
+			ui.loadDashboard()
+			ui.closeOutboundEditor(true)
+			if andPrint && printDoc != nil {
+				if _, pErr := printNativeDocument(ui.window.Handle(), printDoc); pErr != nil {
+					walk.MsgBox(ui.window, "打印送货单失败", pErr.Error(), walk.MsgBoxIconError)
+				}
+			}
 		})
 	})
+}
+
+func promptDispatchQuantity(owner walk.Form, name, model, unit string, initial float64) (float64, bool) {
+	var dlg *walk.Dialog
+	var qtyEdit *walk.LineEdit
+	var info *walk.Label
+	var okBtn *walk.PushButton
+	var value float64
+	var accepted bool
+
+	err := Dialog{
+		AssignTo: &dlg,
+		Title:    "输入发货数量 - " + name,
+		MinSize:  Size{Width: 420, Height: 200},
+		Size:     Size{Width: 460, Height: 220},
+		Layout:   VBox{Margins: Margins{Left: 16, Top: 14, Right: 16, Bottom: 14}, Spacing: 10},
+		Children: []Widget{
+			Label{Text: fmt.Sprintf("%s（型号：%s，单位：%s）", name, displayMaterialValue(model), unit), Font: Font{Bold: true}},
+			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
+				Label{Text: "发货数量 *"},
+				LineEdit{AssignTo: &qtyEdit, Text: fmt.Sprintf("%g", initial)},
+			}},
+			Label{AssignTo: &info, Text: "输入大于 0 的数字后按回车确认。", TextColor: secondaryTextColor()},
+			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
+				HSpacer{},
+				PushButton{Text: "取消", OnClicked: func() { dlg.Cancel() }},
+				PushButton{AssignTo: &okBtn, Text: "确定"},
+			}},
+		},
+	}.Create(owner)
+	if err != nil {
+		return 0, false
+	}
+	apply := func() {
+		v, pErr := parsePositiveNumber(qtyEdit.Text(), "发货数量")
+		if pErr != nil {
+			info.SetText(pErr.Error())
+			qtyEdit.SetFocus()
+			return
+		}
+		value = v
+		accepted = true
+		dlg.Accept()
+	}
+	okBtn.Clicked().Attach(apply)
+	qtyEdit.KeyDown().Attach(func(key walk.Key) {
+		if key == walk.KeyReturn {
+			apply()
+		}
+	})
+	dlg.Run()
+	return value, accepted
+}
+
+func selectCustomerFrequentMaterial(owner walk.Form, client *api.Client, customerID string) (api.OutboundCustomerMaterialItem, float64, bool) {
+	type freqRow struct {
+		Model         string
+		Name          string
+		Specification string
+		Unit          string
+		Count         string
+	}
+	var dlg *walk.Dialog
+	var kwEdit *walk.LineEdit
+	var table *walk.TableView
+	var info *walk.Label
+	var pickBtn *walk.PushButton
+	var items []api.OutboundCustomerMaterialItem
+	var chosen api.OutboundCustomerMaterialItem
+	var chosenQty float64
+	var accepted bool
+
+	load := func(keyword string) {
+		info.SetText("正在加载客户常购物料……")
+		guardedGo(func() {
+			list, err := client.OutboundCustomerMaterials(context.Background(), customerID, keyword, 120)
+			safeSync(dlg, func() {
+				if err != nil {
+					info.SetText("加载失败：" + requestFailureText(err))
+					return
+				}
+				items = list
+				rows := make([]freqRow, 0, len(list))
+				for _, m := range list {
+					rows = append(rows, freqRow{
+						Model: m.Model, Name: m.Name, Specification: m.Specification,
+						Unit: m.Unit, Count: fmt.Sprintf("%d 次", m.DeliveryCount),
+					})
+				}
+				_ = table.SetModel(rows)
+				info.SetText(fmt.Sprintf("共 %d 项客户常购物料，双击即可填入发货数量。", len(rows)))
+			})
+		})
+	}
+
+	chooseCurrent := func() {
+		idx := table.CurrentIndex()
+		if idx < 0 || idx >= len(items) {
+			return
+		}
+		m := items[idx]
+		qty, ok := promptDispatchQuantity(dlg, m.Name, m.Model, m.Unit, 1)
+		if !ok {
+			return
+		}
+		chosen = m
+		chosenQty = qty
+		accepted = true
+		dlg.Accept()
+	}
+
+	err := Dialog{
+		AssignTo: &dlg,
+		Title:    "选择客户常购物料",
+		MinSize:  Size{Width: 680, Height: 440},
+		Size:     Size{Width: 760, Height: 500},
+		Layout:   VBox{Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 12}, Spacing: 8},
+		Children: []Widget{
+			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
+				LineEdit{AssignTo: &kwEdit, CueBanner: "输入型号/名称/规格筛选"},
+				PushButton{Text: "搜索", OnClicked: func() { load(kwEdit.Text()) }},
+			}},
+			TableView{
+				AssignTo:         &table,
+				Model:            []freqRow{},
+				AlternatingRowBG: true,
+				StretchFactor:    1,
+				Columns: []TableViewColumn{
+					{Title: "型号", DataMember: "Model", Width: 150},
+					{Title: "物料名称", DataMember: "Name", Width: 190},
+					{Title: "规格", DataMember: "Specification", Width: 150},
+					{Title: "单位", DataMember: "Unit", Width: 65},
+					{Title: "发货频次", DataMember: "Count", Width: 85},
+				},
+				OnItemActivated: chooseCurrent,
+			},
+			Composite{Layout: HBox{Spacing: 8}, Children: []Widget{
+				Label{AssignTo: &info, Text: "正在加载……"},
+				HSpacer{},
+				PushButton{Text: "取消", OnClicked: func() { dlg.Cancel() }},
+				PushButton{AssignTo: &pickBtn, Text: "选择并填数量", OnClicked: chooseCurrent},
+			}},
+		},
+	}.Create(owner)
+	if err != nil {
+		return api.OutboundCustomerMaterialItem{}, 0, false
+	}
+	kwEdit.KeyDown().Attach(func(key walk.Key) {
+		if key == walk.KeyReturn {
+			load(kwEdit.Text())
+		}
+	})
+	load("")
+	dlg.Run()
+	return chosen, chosenQty, accepted
 }
 
 func editOutboundMaterialDetails(owner walk.Form, client *api.Client, row *outboundEditorMaterial) bool {
@@ -627,258 +798,17 @@ func parsePositiveNumber(text, field string) (float64, error) {
 	return value, nil
 }
 
-func (ui *mainUI) refreshOutboundEditorAttachments() {
-	state := ui.outboundEditor
-	if state == nil || state.attachment == nil {
-		return
-	}
-	labels := []string{"暂无附件"}
-	if len(state.annex) > 0 {
-		labels = make([]string, len(state.annex))
-		for index := range state.annex {
-			labels[index] = fmt.Sprintf("附件 %d / %d", index+1, len(state.annex))
+func latestValidMaterialPrice(prices []api.MaterialPrice) (float64, bool) {
+	var latest api.MaterialPrice
+	found := false
+	for _, price := range prices {
+		if !price.SourceValid {
+			continue
+		}
+		if !found || price.Since > latest.Since {
+			latest = price
+			found = true
 		}
 	}
-	_ = state.attachment.SetModel(labels)
-	state.attachment.SetCurrentIndex(0)
-	hasAttachments := len(state.annex) > 0
-	state.preview.SetEnabled(hasAttachments && !state.busy)
-	state.removeAttachment.SetEnabled(hasAttachments && !state.busy && !state.submitted)
-}
-
-func (ui *mainUI) uploadOutboundEditorAttachment() {
-	state := ui.outboundEditor
-	if state == nil {
-		return
-	}
-	if state.uploadCancel != nil {
-		state.uploadCancel()
-		state.upload.SetText("正在取消")
-		state.upload.SetEnabled(false)
-		state.info.SetText("正在取消附件上传……")
-		return
-	}
-	if state.busy || state.submitted {
-		return
-	}
-	dialog := new(walk.FileDialog)
-	dialog.Title = "选择出库单图片附件"
-	dialog.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.gif)|*.png;*.jpg;*.jpeg;*.gif|所有文件 (*.*)|*.*"
-	if ok, err := dialog.ShowOpen(ui.window); err != nil {
-		walk.MsgBox(ui.window, "无法选择附件", err.Error(), walk.MsgBoxIconError)
-		return
-	} else if !ok {
-		return
-	}
-	state.busy = true
-	uploadCtx, uploadCancel := context.WithCancel(state.ctx)
-	state.uploadCancel = uploadCancel
-	ui.setOutboundEditorEnabled(false)
-	state.upload.SetText("取消上传")
-	state.upload.SetEnabled(true)
-	state.info.SetText("正在上传图片附件……")
-	filePath := dialog.FilePath
-	guardedGo(func() {
-		defer uploadCancel()
-		reference, err := ui.session.Client.UploadImage(uploadCtx, filePath)
-		if state.ctx.Err() != nil || state.closed.Load() {
-			return
-		}
-		canceled := uploadCtx.Err() != nil
-		ui.window.Synchronize(func() {
-			if state != ui.outboundEditor || state.closed.Load() {
-				return
-			}
-			state.uploadCancel = nil
-			state.busy = false
-			ui.setOutboundEditorEnabled(true)
-			state.upload.SetText("上传图片")
-			if canceled {
-				state.info.SetText("附件上传已取消，当前单据未加入新附件。")
-				return
-			}
-			if err != nil {
-				state.info.SetText("附件上传失败：" + requestFailureText(err))
-				return
-			}
-			state.annex = append(state.annex, reference)
-			state.dirty = true
-			ui.refreshOutboundEditorAttachments()
-			state.info.SetText("附件已上传并加入当前单据；创建前仍可移除。")
-		})
-	})
-}
-
-func (ui *mainUI) selectOutboundEditorAttachments() {
-	state := ui.outboundEditor
-	if state == nil || state.busy || state.submitted {
-		return
-	}
-	references, ok := SelectImageAssets(ui.window, ui.session.Client, config.ImageBaseURL(), 10)
-	if !ok || len(references) == 0 {
-		return
-	}
-	state.annex = appendUniqueReferences(state.annex, references, len(state.annex)+len(references))
-	state.dirty = true
-	ui.refreshOutboundEditorAttachments()
-	state.info.SetText(fmt.Sprintf("已从素材库加入 %d 张附件；创建前仍可移除。", len(references)))
-}
-
-func (ui *mainUI) previewOutboundEditorAttachments() {
-	state := ui.outboundEditor
-	if state != nil {
-		ShowOrderAttachments(ui.window, ui.session.Client, config.ImageBaseURL(), "出库单 "+state.code.Text(), state.annex)
-	}
-}
-
-func (ui *mainUI) removeOutboundEditorAttachment() {
-	state := ui.outboundEditor
-	if state == nil || len(state.annex) == 0 || state.busy || state.submitted {
-		return
-	}
-	index := state.attachment.CurrentIndex()
-	if index < 0 || index >= len(state.annex) {
-		index = 0
-	}
-	if walk.MsgBox(ui.window, "移除附件", fmt.Sprintf("是否从当前出库单中移除附件 %d？已上传图片不会从服务端图片库删除。", index+1), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
-		return
-	}
-	state.annex = append(state.annex[:index], state.annex[index+1:]...)
-	state.dirty = true
-	ui.refreshOutboundEditorAttachments()
-	state.info.SetText("附件已从当前提交内容移除。")
-}
-
-func (ui *mainUI) setOutboundEditorEnabled(enabled bool) {
-	state := ui.outboundEditor
-	if state == nil {
-		return
-	}
-	canEdit := enabled && !state.submitted
-	state.code.SetEnabled(canEdit)
-	state.orderType.SetEnabled(canEdit)
-	state.remark.SetEnabled(canEdit)
-	state.upload.SetEnabled(canEdit)
-	state.selectAttachment.SetEnabled(canEdit)
-	state.addMaterial.SetEnabled(canEdit)
-	state.save.SetEnabled(canEdit)
-	state.cancelButton.SetEnabled(enabled)
-	ui.updateOutboundEditorPartnerControls()
-	ui.updateOutboundEditorSelection()
-	ui.refreshOutboundEditorAttachments()
-}
-
-func buildOutboundOrderRequest(state *outboundEditorUI) (api.OutboundOrderRequest, int, error) {
-	code := strings.TrimSpace(state.code.Text())
-	if code == "" {
-		return api.OutboundOrderRequest{}, 0, fmt.Errorf("出库单号不能为空")
-	}
-	orderType := strings.TrimSpace(state.orderType.Text())
-	if stringIndex(outboundCreateTypes, orderType) < 0 {
-		return api.OutboundOrderRequest{}, 0, fmt.Errorf("请选择客户端支持的出库类型")
-	}
-	request := api.OutboundOrderRequest{
-		Code: code, Type: orderType, Remark: strings.TrimSpace(state.remark.Text()), Annex: append([]string(nil), state.annex...),
-	}
-	if outboundTypeRequiresCustomer(orderType) {
-		request.CustomerID = selectedOptionID(state.customer, state.customerOptions)
-		if request.CustomerID == "" {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("%s必须选择客户", orderType)
-		}
-	}
-	if outboundTypeRequiresSupplier(orderType) {
-		request.SupplierID = selectedOptionID(state.supplier, state.supplierOptions)
-		if request.SupplierID == "" {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("%s必须选择供应商", orderType)
-		}
-	}
-	if len(state.rows) == 0 {
-		return api.OutboundOrderRequest{}, 0, fmt.Errorf("至少需要添加一条物料")
-	}
-	seen := make(map[string]bool, len(state.rows))
-	unpriced := 0
-	for index, row := range state.rows {
-		material := row.Request
-		material.Index = index + 1
-		material.MaterialID = strings.TrimSpace(material.MaterialID)
-		if material.MaterialID == "" {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("第 %d 行物料编号为空", index+1)
-		}
-		if seen[material.MaterialID] {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("物料“%s”重复", row.Name)
-		}
-		seen[material.MaterialID] = true
-		if material.Price < 0 {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("物料“%s”的单价不能小于 0", row.Name)
-		}
-		if material.Quantity <= 0 {
-			return api.OutboundOrderRequest{}, 0, fmt.Errorf("物料“%s”的出库数量必须大于 0", row.Name)
-		}
-		if material.Price == 0 {
-			unpriced++
-		}
-		request.Materials = append(request.Materials, material)
-		request.TotalAmount += material.Price * material.Quantity
-	}
-	return request, unpriced, nil
-}
-
-func (ui *mainUI) submitOutboundEditor() {
-	state := ui.outboundEditor
-	if state == nil || state.busy || state.submitted {
-		return
-	}
-	request, unpriced, err := buildOutboundOrderRequest(state)
-	if err != nil {
-		state.info.SetText("无法提交：" + err.Error())
-		return
-	}
-	quantity, _, _ := state.summary()
-	message := fmt.Sprintf("操作：新建预发货单\r\n单号：%s\r\n类型：%s\r\n物料：%d 种 / 数量 %g\r\n金额：%.3f 元\r\n未核价：%d 行", request.Code, request.Type, len(request.Materials), quantity, request.TotalAmount, unpriced)
-	if unpriced > 0 {
-		message += "\r\n\r\n未核价物料将以 0 单价提交，请确认这是预期操作。"
-	}
-	message += "\r\n\r\n是否提交到线上服务？"
-	if walk.MsgBox(ui.window, "核对出库单", message, walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) != walk.DlgCmdYes {
-		return
-	}
-	state.busy = true
-	ui.setOutboundEditorEnabled(false)
-	state.info.SetText("正在创建出库单并在线复核……")
-	guardedGo(func() {
-		requestErr := ui.session.Client.CreateOutbound(state.ctx, request)
-		var verifyErr error
-		if requestErr == nil {
-			_, verifyErr = ui.session.Client.FindOutboundByCode(state.ctx, request.Code)
-		}
-		if state.ctx.Err() != nil || state.closed.Load() {
-			return
-		}
-		ui.window.Synchronize(func() {
-			if state != ui.outboundEditor || state.closed.Load() {
-				return
-			}
-			state.busy = false
-			if requestErr != nil {
-				ui.setOutboundEditorEnabled(true)
-				state.info.SetText("创建失败：" + requestFailureText(requestErr) + "。写操作不会自动重试，请核对后再决定。")
-				return
-			}
-			state.dirty = false
-			if verifyErr != nil {
-				state.submitted = true
-				ui.setOutboundEditorEnabled(false)
-				state.cancelButton.SetEnabled(true)
-				state.info.SetText("服务端已返回成功，但在线复核失败：" + verifyErr.Error() + "。请勿重复提交，关闭后刷新列表人工核对。")
-				walk.MsgBox(ui.window, "创建后复核失败", state.info.Text(), walk.MsgBoxIconWarning)
-				ui.loadOutbound()
-				ui.loadDashboard()
-				return
-			}
-			ui.notifyStatusSuccess("出库单已创建，并完成线上回读复核。")
-			ui.loadOutbound()
-			ui.loadDashboard()
-			ui.closeOutboundEditor(true)
-		})
-	})
+	return latest.Price, found
 }
