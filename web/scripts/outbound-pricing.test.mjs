@@ -50,9 +50,11 @@ const settle = async () => { await Promise.resolve(); await vue.nextTick(); };
 
 const outboundEnums = loadTypeScript('../src/enums/outbound.ts');
 
-test('index.vue: tab switching, price_status filter, and reset work with 2-state workflow', async () => {
+const rmbUtils = loadTypeScript('../src/utils/rmb.ts', {'number-precision': {__esModule: true, default: NP}});
+
+test('index2.vue: tab switching, price_status filter, and reset work with 2-state workflow', async () => {
   const requests = [];
-  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
+  const instance = mountSfc('../src/views/outbound/receipt/index2.vue', {
     '@/enums/outbound.ts': outboundEnums,
     '@/utils/enum.ts': {Sizes: {}, Types: {}},
     '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}, {perms: 'outbound:order:dispatch'}]})},
@@ -66,7 +68,8 @@ test('index.vue: tab switching, price_status filter, and reset work with 2-state
     },
     'element-plus': {ElMessage: {error() {}}},
     'number-precision': {__esModule: true, default: NP},
-    '@/utils/time.ts': {DateFormat: () => ''},
+    '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+    '@/utils/rmb.ts': rmbUtils,
   });
 
   try {
@@ -97,8 +100,8 @@ test('index.vue: tab switching, price_status filter, and reset work with 2-state
   }
 });
 
-test('index.vue: unpriced tag applies only to receivable types and finance/revise dialogs open cleanly', async () => {
-  const instance = mountSfc('../src/views/outbound/receipt/index.vue', {
+test('index2.vue: unpriced tag applies only to receivable types and finance/revise dialogs open cleanly', async () => {
+  const instance = mountSfc('../src/views/outbound/receipt/index2.vue', {
     '@/enums/outbound.ts': outboundEnums,
     '@/utils/enum.ts': {Sizes: {}, Types: {}},
     '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'outbound:price:view'}]})},
@@ -108,7 +111,8 @@ test('index.vue: unpriced tag applies only to receivable types and finance/revis
     },
     'element-plus': {ElMessage: {error() {}}},
     'number-precision': {__esModule: true, default: NP},
-    '@/utils/time.ts': {DateFormat: () => ''},
+    '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+    '@/utils/rmb.ts': rmbUtils,
   });
 
   try {

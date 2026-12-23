@@ -411,11 +411,11 @@ test('real response interceptor triggers session expiration on HTTP 200 business
   assert.equal(expired.length, 3);
 });
 
-for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
+for (const [page, apiName] of [['index2.vue', 'reqOutboundOrders2']]) {
   function mountPage(request) {
     const errors = [];
     const pageInstance = mountSfc(`../src/views/outbound/receipt/${page}`, {
-      '@/enums/outbound.ts': {OutboundOrderTypes: []},
+      '@/enums/outbound.ts': {OutboundOrderTypes: [], OutboundPriceStatusOptions: [], ReceivableOutboundTypes: []},
       '@/utils/enum.ts': {Sizes: {}, Types: {}},
       '@/api/outbound': {
         [apiName]: request,
@@ -424,7 +424,8 @@ for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
       '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: []})},
       'element-plus': {ElMessage: {error: message => errors.push(message)}},
       'number-precision': {default: {}},
-      '@/utils/time.ts': {DateFormat: () => ''},
+      '@/utils/time.ts': {DateFormat: () => '', TimeFormat: () => ''},
+      '@/utils/rmb.ts': {amountToChineseUppercase: () => ''},
     });
     return {...pageInstance, errors};
   }
@@ -446,7 +447,7 @@ for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
       const oldTask = state.getReceipts();
       state.form.code = 'changed after request';
       assert.equal(requests[1].code, '');
-      state.remove(orderA);
+      state.openRemove(orderA);
       assert.equal(state.visible, true);
       state.handleRemoveSuccess();
       assert.equal(state.visible, false);
@@ -475,7 +476,7 @@ for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
       await settle();
       const {state} = pageInstance;
       const oldTask = state.getReceipts();
-      state.remove(orderA);
+      state.openRemove(orderA);
       state.handleRemoveSuccess();
       old.reject(new Error('stale request failed'));
       await oldTask;
@@ -500,7 +501,7 @@ for (const [page, apiName] of [['index.vue', 'reqOutboundOrders2']]) {
     try {
       await settle();
       const {state} = pageInstance;
-      state.remove(orderA);
+      state.openRemove(orderA);
       state.handleRemoveSuccess();
       assert.equal(state.loading, true);
       assert.equal(state.visible, false);
