@@ -26,8 +26,25 @@ const props = defineProps<{
   order?: OutboundOrder | null;
 }>();
 
+interface DispatchOrderSnapshot {
+  id: string;
+  code: string;
+  type: string;
+  customer_id: string;
+  customer_name: string;
+  departure_time: number;
+  remark: string;
+  item_count: number;
+}
+
 const emit = defineEmits<{
-  success: [payload: { code: string; print: boolean }];
+  success: [
+    payload: {
+      code: string;
+      print: boolean;
+      order?: DispatchOrderSnapshot;
+    },
+  ];
   cancel: [];
 }>();
 
@@ -330,7 +347,20 @@ async function submit(andPrint: boolean) {
       });
       if (res.code === 200) {
         ElMessage.success(res.msg || "修改成功");
-        emit("success", { code: props.order.code, print: andPrint });
+        emit("success", {
+          code: props.order.code,
+          print: andPrint,
+          order: {
+            id: props.order.id,
+            code: props.order.code,
+            type: form.type,
+            customer_id: form.customer_id,
+            customer_name: selectedCustomerName.value || props.order.customer_name || "",
+            departure_time: Number(form.departure_time) || props.order.departure_time || 0,
+            remark: form.remark.trim(),
+            item_count: rows.value.length,
+          },
+        });
       } else {
         ElMessage.error(res.msg || "修改失败");
       }
@@ -345,7 +375,20 @@ async function submit(andPrint: boolean) {
       });
       if (res.code === 200) {
         ElMessage.success(`开单成功：${res.data.code}`);
-        emit("success", { code: res.data.code, print: andPrint });
+        emit("success", {
+          code: res.data.code,
+          print: andPrint,
+          order: {
+            id: res.data.id || "",
+            code: res.data.code,
+            type: form.type,
+            customer_id: form.customer_id,
+            customer_name: selectedCustomerName.value || "",
+            departure_time: Number(form.departure_time) || beijingStartOfDayUnix(),
+            remark: form.remark.trim(),
+            item_count: rows.value.length,
+          },
+        });
       } else {
         ElMessage.error(res.msg || "极速开单失败");
       }
