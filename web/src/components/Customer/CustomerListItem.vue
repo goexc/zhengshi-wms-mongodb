@@ -9,7 +9,10 @@ defineOptions({
   name: 'CustomerListItem'
 })
 
-defineProps(['form'])
+withDefaults(defineProps<{ form: Record<string, any>; size?: 'large' | 'default' | 'small'; placeholder?: string }>(), {
+  size: 'default',
+  placeholder: '请选择或输入客户名称搜索',
+})
 const emit = defineEmits<{ (e: 'select', customer: Customer | undefined): void }>()
 
 const customers = ref<Customer[]>([])
@@ -36,7 +39,16 @@ onMounted(()=>{
 
 <template>
   <el-form-item label="客户" prop="customer_id">
-    <el-select filterable v-model.trim="form.customer_id" autocomplete="off" clearable @change="handleChange">
+    <el-select
+      filterable
+      v-model.trim="form.customer_id"
+      :size="size"
+      :placeholder="placeholder"
+      autocomplete="off"
+      clearable
+      style="width: 100%"
+      @change="handleChange"
+    >
       <el-option v-for="(one,idx) in customers"
                  :label="`${idx+1}. ${one.name}`"
                  :value="one.id" :key="idx"/>

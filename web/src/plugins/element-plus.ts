@@ -10,6 +10,8 @@ import {
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,
+  ElCollapse,
+  ElCollapseItem,
   ElColorPicker,
   ElConfigProvider,
   ElDatePicker,
@@ -47,6 +49,8 @@ import {
   ElRow,
   ElScrollbar,
   ElSelect,
+  ElStep,
+  ElSteps,
   ElSubMenu,
   ElSwitch,
   ElTabPane,
@@ -74,6 +78,8 @@ import "element-plus/es/components/cascader/style/css";
 import "element-plus/es/components/checkbox/style/css";
 import "element-plus/es/components/checkbox-group/style/css";
 import "element-plus/es/components/col/style/css";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/color-picker/style/css";
 import "element-plus/es/components/config-provider/style/css";
 import "element-plus/es/components/date-picker/style/css";
@@ -111,6 +117,8 @@ import "element-plus/es/components/result/style/css";
 import "element-plus/es/components/row/style/css";
 import "element-plus/es/components/scrollbar/style/css";
 import "element-plus/es/components/select/style/css";
+import "element-plus/es/components/step/style/css";
+import "element-plus/es/components/steps/style/css";
 import "element-plus/es/components/sub-menu/style/css";
 import "element-plus/es/components/switch/style/css";
 import "element-plus/es/components/tab-pane/style/css";
@@ -136,6 +144,8 @@ const ELEMENT_PLUS_COMPONENTS: Array<Plugin & { name?: string }> = [
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,
+  ElCollapse,
+  ElCollapseItem,
   ElColorPicker,
   ElConfigProvider,
   ElDatePicker,
@@ -169,6 +179,8 @@ const ELEMENT_PLUS_COMPONENTS: Array<Plugin & { name?: string }> = [
   ElRow,
   ElScrollbar,
   ElSelect,
+  ElStep,
+  ElSteps,
   ElSubMenu,
   ElSwitch,
   ElTabPane,
