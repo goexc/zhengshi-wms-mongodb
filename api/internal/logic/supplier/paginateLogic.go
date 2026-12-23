@@ -2,6 +2,7 @@ package supplier
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -98,6 +99,8 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			{"remark", 1},
 			{"payable_balance", 1},
 			{"prepaid_balance", 1},
+			{"default_tax_mode", 1},
+			{"reconciled_until_date", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
 				//如果为空（即关联集合没有数据），则将 create_by 字段置为空字符串。
@@ -175,6 +178,8 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			Remark:                        supplier.Remark,
 			PayableBalance:                supplier.PayableBalance,
 			PrepaidBalance:                supplier.PrepaidBalance,
+			DefaultTaxMode:                financeCode.EffectiveTaxMode(supplier.DefaultTaxMode),
+			ReconciledUntilDate:           supplier.ReconciledUntilDate,
 			CreateBy:                      supplier.CreatorName,
 			CreatedAt:                     supplier.CreatedAt,
 			UpdatedAt:                     supplier.UpdatedAt,

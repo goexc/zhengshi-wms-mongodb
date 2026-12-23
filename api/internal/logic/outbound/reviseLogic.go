@@ -62,6 +62,25 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 		return resp, nil
 	}
 
+	bizDate := order.ReceiptTime
+	if bizDate == 0 {
+		bizDate = order.DepartureTime
+	}
+	if lockReason, lockErr := customerfinance.CheckDocumentLock(l.ctx, l.svcCtx, customerfinance.DocumentLockCheck{
+		DocType:   financeCode.RevisionDocOutbound,
+		DocCode:   order.Code,
+		PartnerId: order.CustomerId,
+		PartnerIs: "customer",
+		BizDate:   bizDate,
+		LockFlags: order.LockFlags,
+	}); lockErr != nil {
+		return nil, lockErr
+	} else if lockReason != "" {
+		resp.Code = http.StatusConflict
+		resp.Msg = lockReason
+		return resp, nil
+	}
+
 	materials, err := l.outboundMaterials(l.ctx, order.Code)
 	if err != nil {
 		l.Errorf("查询出库单[%s]物料列表: %v", order.Code, err)
@@ -96,7 +115,7 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 	}
 
 	// 价格补丁先写入，再在同一事务内重读完整物料清单，避免并发补价时用旧快照计算应收。
-	if err = l.patchMaterialPrices(l.ctx, order.Code, req.MaterialsPrice); err != nil {
+	if err = l.patchMaterialPrices(l.ctx, order.Code, materialsMap, order.TaxMode, req.MaterialsPrice); err != nil {
 		l.Errorf("批量更新出库单[%s]物料单价: %v", order.Code, err)
 		return nil, err
 	}
@@ -204,14 +223,24 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 		}
 	}
 
+	var taxableMinor int64
+	unpricedCount := 0
+	for _, m := range materials {
+		taxableMinor += financeCode.BillableLineAmountMinor(m.TaxMode, m.Quantity, m.Price)
+		if m.Price <= 0 {
+			unpricedCount++
+		}
+	}
 	update := bson.M{
 		"$set": bson.M{
-			"total_amount": amount.InexactFloat64(),
-			"type_code":    outboundTypeCode,
-			"price_status": priceStatus,
-			"ar_status":    nextARStatus,
-			"revision_no":  revisionNo,
-			"updated_at":   time.Now().Unix(),
+			"total_amount":         amount.InexactFloat64(),
+			"taxable_amount_minor": taxableMinor,
+			"unpriced_line_count":  unpricedCount,
+			"type_code":            outboundTypeCode,
+			"price_status":         priceStatus,
+			"ar_status":            nextARStatus,
+			"revision_no":          revisionNo,
+			"updated_at":           time.Now().Unix(),
 		},
 	}
 	// 同时校验 status 与 revision_no，防止核价与签收/状态变更并发交叉
@@ -225,6 +254,21 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 		resp.Msg = "出库单已被其他操作修改，请刷新后重试"
 		return resp, nil
 	}
+
+	uid, uname := ctxActor(l.ctx)
+	_ = customerfinance.WriteRevisionLog(l.ctx, l.svcCtx, model.OrderRevisionLog{
+		DocType:      financeCode.RevisionDocOutbound,
+		DocId:        order.Id.Hex(),
+		DocCode:      order.Code,
+		Action:       financeCode.RevisionActionRevise,
+		RevisionNo:   revisionNo,
+		Reason:       "核价与计税修正",
+		Before:       bson.M{"total_amount": order.TotalAmount, "taxable_amount_minor": order.TaxableAmountMinor},
+		After:        bson.M{"total_amount": amount.InexactFloat64(), "taxable_amount_minor": taxableMinor},
+		Operator:     uid,
+		OperatorName: uname,
+		CreatedAt:    time.Now().Unix(),
+	})
 
 	resp.Code = http.StatusOK
 	resp.Msg = "成功"
@@ -251,12 +295,25 @@ func (l *ReviseLogic) outboundMaterials(ctx context.Context, orderCode string) (
 	return materials, nil
 }
 
-func (l *ReviseLogic) patchMaterialPrices(ctx context.Context, orderCode string, prices []types.OutboundMaterialPrice) error {
+func (l *ReviseLogic) patchMaterialPrices(ctx context.Context, orderCode string, materialsMap map[string]model.OutboundOrderMaterial, headerTaxMode string, prices []types.OutboundMaterialPrice) error {
 	bulkWrites := make([]mongo.WriteModel, 0, len(prices))
 	for _, one := range prices {
+		orig := materialsMap[one.MaterialId]
+		lineTaxMode := financeCode.EffectiveTaxMode(orig.TaxMode)
+		if orig.TaxMode == "" {
+			lineTaxMode = financeCode.EffectiveTaxMode(headerTaxMode)
+		}
+		if strings.TrimSpace(one.TaxMode) != "" {
+			lineTaxMode = financeCode.EffectiveTaxMode(one.TaxMode)
+		}
+		billableMinor := financeCode.BillableLineAmountMinor(lineTaxMode, orig.Quantity, one.Price)
 		bulkWrite := mongo.NewUpdateOneModel()
 		bulkWrite.SetFilter(bson.D{{Key: "order_code", Value: orderCode}, {Key: "material_id", Value: one.MaterialId}})
-		bulkWrite.SetUpdate(bson.D{{Key: "$set", Value: bson.D{{Key: "price", Value: one.Price}}}})
+		bulkWrite.SetUpdate(bson.D{{Key: "$set", Value: bson.D{
+			{Key: "price", Value: one.Price},
+			{Key: "tax_mode", Value: lineTaxMode},
+			{Key: "billable_amount_minor", Value: billableMinor},
+		}}})
 		bulkWrites = append(bulkWrites, bulkWrite)
 	}
 	if len(bulkWrites) == 0 {

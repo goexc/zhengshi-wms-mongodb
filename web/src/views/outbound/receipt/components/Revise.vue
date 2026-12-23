@@ -186,6 +186,7 @@ const submit = async () => {
     materials_price: materials.value.map((item) => ({
       material_id: item.material_id,
       price: Number(item.price ?? 0),
+      tax_mode: item.tax_mode === 'tax_excluded' ? 'tax_excluded' : 'tax_included',
     })),
   }
 
@@ -297,6 +298,14 @@ onMounted(async () => {
                 effect="plain"
             >未定价</el-tag>
           </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="含税开票" width="100px" align="center">
+        <template #default="{row}">
+          <el-checkbox
+            :model-value="row.tax_mode !== 'tax_excluded'"
+            @update:model-value="(val: any) => { row.tax_mode = val ? 'tax_included' : 'tax_excluded' }"
+          >含税</el-checkbox>
         </template>
       </el-table-column>
       <el-table-column label="金额" width="140px">

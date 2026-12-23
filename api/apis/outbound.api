@@ -97,6 +97,15 @@ type OutboundOrderItem {
     DepartureTime int64 `json:"departure_time"`                       //出库时间
     ReceiptTime int64 `json:"receipt_time"`                       //签收时间
     TotalAmount float64 `json:"total_amount"`                         //总金额
+    TaxMode string `json:"tax_mode,optional"`                         //表头计税方式
+    TaxableAmount float64 `json:"taxable_amount,optional"`            //计入开票池金额
+    UnpricedLineCount int `json:"unpriced_line_count,optional"`       //未定价行数
+    RevisionNo int64 `json:"revision_no,optional"`                    //修订号
+    InventoryDeducted bool `json:"inventory_deducted,optional"`       //是否实际扣减过库存
+    LockFlags []string `json:"lock_flags,optional"`                   //锁定标记
+    LockedAt int64 `json:"locked_at,optional"`                        //锁定时间
+    LockedBy string `json:"locked_by,optional"`                       //锁定人
+    LockRemark string `json:"lock_remark,optional"`                   //锁定备注
     Annex []string `json:"annex,optional"`                            //附件
 //    Receipt []string `json:"receipt,optional"`                            //收据
     Remark string `json:"remark,optional"`
@@ -122,6 +131,8 @@ type OutboundOrderMaterial {
     Model string `json:"model"`                //型号
     Specification string `json:"specification"`                //规格
     Price float64 `json:"price"`               //物料单价
+    TaxMode string `json:"tax_mode,optional"`  //计税方式
+    BillableAmount float64 `json:"billable_amount,optional"` //计入开票池金额
     Quantity float64 `json:"quantity"`         //出库数量
     Weight float64 `json:"weight"`             //重量
     Unit string `json:"unit"`                  //计量单位
@@ -266,6 +277,26 @@ type OutboundOrderReviseRequest {
 type OutboundMaterialPrice {
     MaterialId string `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`                                             //物料id
     Price float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`                                          //单价
+    TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
+}
+
+// 出库单原单号修正（保留原单号，不碰库存）
+type OutboundOrderCorrectRequest {
+    Code string `json:"code,optional" validate:"required" comment:"出库单号"`
+    RevisionNo int64 `json:"revision_no,optional" validate:"gte=0" comment:"修订号"`
+    CustomerId string `json:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
+    Type string `json:"type,optional" validate:"omitempty,oneof=销售出库 样品出库 赠品出库" comment:"出库类型"`
+    TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+    Remark string `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+    Reason string `json:"reason,optional" validate:"required,lte=200" comment:"修正原因"`
+    Materials []OutboundCorrectMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"修正后物料明细"`
+}
+
+type OutboundCorrectMaterial {
+    MaterialId string `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`
+    Price float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`
+    Quantity float64 `json:"quantity,optional" validate:"required,number,gt=0" comment:"数量"`
+    TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
 }
 
 type OutboundOrderIdRequest {
@@ -358,6 +389,7 @@ type FastOutboundRequest {
     PackingTime int64 `json:"packing_time,optional" validate:"omitempty,gt=0"` // 打包时间
     WeighingTime int64 `json:"weighing_time,optional" validate:"omitempty,gt=0"` // 称重时间
     ReceiptTime int64 `json:"receipt_time,optional" validate:"omitempty,gt=0"` // 签收时间
+    TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded"` // 表头默认计税方式
     Materials []FastOutboundMaterial `json:"materials,optional" validate:"required,gt=0,dive"` // 物料及数量
 }
 
@@ -365,5 +397,6 @@ type FastOutboundMaterial {
     MaterialId string `json:"material_id,optional" validate:"required,mongodb"` // 物料Id
     Price float64 `json:"price,optional" validate:"number,gte=0"` // 单价
     Quantity float64 `json:"quantity,optional" validate:"required,number,gt=0"` // 出库数量
+    TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded"` // 行级计税方式
 }
 

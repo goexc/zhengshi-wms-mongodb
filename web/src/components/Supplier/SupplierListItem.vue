@@ -10,6 +10,7 @@ import {reqSupplierList} from "@/api/supplier";
 import {ElMessage} from "element-plus";
 
 defineProps(['form'])
+const emit = defineEmits<{ (e: 'select', supplier: Supplier | undefined): void }>()
 
 const initSuppliersForm = () => {
   return {
@@ -25,6 +26,10 @@ const initSuppliersForm = () => {
 }
 const suppliers = ref<Supplier[]>([])
 const suppliersForm = ref<SuppliersRequest>(initSuppliersForm())
+
+const handleChange = (id: string) => {
+  emit('select', suppliers.value.find(s => s.id === id))
+}
 
 //查询供应商列表
 const getSuppliers = async () => {
@@ -45,7 +50,7 @@ onMounted(() => {
 
 <template>
   <el-form-item label="供应商" prop="supplier_id">
-    <el-select filterable v-model.trim="form.supplier_id" autocomplete="off" clearable>
+    <el-select filterable v-model.trim="form.supplier_id" autocomplete="off" clearable @change="handleChange">
       <el-option v-for="(one,idx) in suppliers"
                  :label="`${suppliersForm.size * (suppliersForm.page-1) + idx+1}. ${one.name}`"
                  :value="one.id" :key="idx"/>

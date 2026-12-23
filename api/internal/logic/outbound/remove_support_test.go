@@ -96,13 +96,13 @@ func TestRemovalInventoryAggregatesAndRejectsMissingOrMismatchedAllocations(t *t
 		name   string
 		mutate func(*removalSnapshot)
 	}{
-		{"missing", func(s *removalSnapshot) { s.Inventories = nil }},
-		{"unit", func(s *removalSnapshot) { s.Inventories[0].Unit = "箱" }},
-		{"material", func(s *removalSnapshot) { s.Inventories[0].MaterialId = "other" }},
-		{"quantity", func(s *removalSnapshot) { s.Materials[0].Quantity = 3 }},
-		{"locked-floor", func(s *removalSnapshot) { s.Order.Status = "待拣货"; s.Inventories[0].LockedQuantity = 1 }},
-		{"empty-allocation", func(s *removalSnapshot) { s.Materials[0].Inventorys = nil }},
-		{"bad-id", func(s *removalSnapshot) { s.Materials[0].Inventorys[0].InventoryId = "bad" }},
+		{"missing", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Inventories = nil }},
+		{"unit", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Inventories[0].Unit = "箱" }},
+		{"material", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Inventories[0].MaterialId = "other" }},
+		{"quantity", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Materials[0].Quantity = 3 }},
+		{"locked-floor", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Order.Status = "待拣货"; s.Inventories[0].LockedQuantity = 1 }},
+		{"empty-allocation", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Materials[0].Inventorys = nil }},
+		{"bad-id", func(s *removalSnapshot) { s.Order.InventoryDeducted = true; s.Materials[0].Inventorys[0].InventoryId = "bad" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := removalUnitSnapshot()

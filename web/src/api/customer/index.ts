@@ -25,6 +25,7 @@ enum API {
 
   //获取客户交易流水分页、添加客户交易记录
   CUSTOMER_TRANSACTION_URL = '/customer/transaction',
+  CUSTOMER_RECONCILED_DATE_URL = '/customer/reconciled-date',
 }
 
 //获取客户列表接口
@@ -68,3 +69,6 @@ export const reqCustomerTransactions = (req:CustomerTransactionPageRequest) => {
 export const reqAddCustomerTransaction = (data: CustomerTransactionAddRequest) => {
     return request.post<any, baseResponse>(API.CUSTOMER_TRANSACTION_URL, data);
 };
+
+export const reqSetCustomerReconciledDate = (data: { id: string; reconciled_until_date: number }) =>
+  request.patch<any, baseResponse>(API.CUSTOMER_RECONCILED_DATE_URL, data);

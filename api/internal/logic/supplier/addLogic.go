@@ -2,6 +2,7 @@ package supplier
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -99,6 +100,7 @@ func (l *AddLogic) Add(req *types.SupplierRequest) (resp *types.BaseResponse, er
 		Email:                         req.Email,
 		Address:                       strings.TrimSpace(req.Address),
 		Remark:                        strings.TrimSpace(req.Remark),
+		DefaultTaxMode:                financeCode.EffectiveTaxMode(req.DefaultTaxMode),
 		Creator:                       uObjectID,
 		CreatedAt:                     time.Now().Unix(),
 		UpdatedAt:                     time.Now().Unix(),

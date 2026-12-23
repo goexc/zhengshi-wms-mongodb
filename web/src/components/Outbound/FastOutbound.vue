@@ -39,6 +39,7 @@ const initFastForm = (): FastOutboundRequest => {
     packing_time: undefined,
     weighing_time: undefined,
     receipt_time: today,
+    tax_mode: "tax_included",
     materials: []
   };
 };
@@ -152,6 +153,7 @@ const pushMaterial = (row: Material) => {
     model: row.model,
     specification: row.specification,
     price: 0,
+    tax_mode: fastForm.tax_mode || "tax_included",
     quantity: 1,
     unit: row.unit,
     weight: 0,
@@ -281,10 +283,12 @@ const submit = async () => {
     packing_time: fastForm.packing_time ? Number(fastForm.packing_time) : undefined,
     weighing_time: fastForm.weighing_time ? Number(fastForm.weighing_time) : undefined,
     receipt_time: fastForm.receipt_time ? Number(fastForm.receipt_time) : undefined,
+    tax_mode: fastForm.tax_mode || "tax_included",
     materials: outboundMaterials.value.map(item => ({
       material_id: item.material_id,
       price: Number(item.price || 0),
-      quantity: Number(item.quantity)
+      quantity: Number(item.quantity),
+      tax_mode: item.tax_mode || fastForm.tax_mode || "tax_included"
     }))
   };
 
@@ -343,7 +347,17 @@ const submit = async () => {
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <CustomerListItem :form="fastForm"/>
+          <CustomerListItem :form="fastForm" @select="(c) => { if (c) { fastForm.tax_mode = c.default_tax_mode || 'tax_included'; outboundMaterials.forEach(m => { m.tax_mode = fastForm.tax_mode }) } }"/>
+        </el-col>
+      </el-row>
+      <el-row :gutter="20">
+        <el-col :span="8">
+          <el-form-item label="计税方式">
+            <el-checkbox
+              :model-value="fastForm.tax_mode !== 'tax_excluded'"
+              @update:model-value="(val: any) => { fastForm.tax_mode = val ? 'tax_included' : 'tax_excluded'; outboundMaterials.forEach(m => { m.tax_mode = fastForm.tax_mode }) }"
+            >含税价（需开票，纳入开票池）</el-checkbox>
+          </el-form-item>
         </el-col>
       </el-row>
 
@@ -487,6 +501,14 @@ const submit = async () => {
             </template>
             <el-text v-else size="small">暂无</el-text>
           </el-popover>
+        </template>
+      </el-table-column>
+      <el-table-column label="含税开票" width="110px" align="center">
+        <template #default="{ row }">
+          <el-checkbox
+            :model-value="(row.tax_mode || fastForm.tax_mode) !== 'tax_excluded'"
+            @update:model-value="(val: any) => { row.tax_mode = val ? 'tax_included' : 'tax_excluded' }"
+          >含税</el-checkbox>
         </template>
       </el-table-column>
       <el-table-column label="金额" width="140px">

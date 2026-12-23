@@ -130,6 +130,7 @@ func (l *AddLogic) Add(req *types.CustomerRequest) (resp *types.BaseResponse, er
 			Remark:                        strings.TrimSpace(req.Remark),
 			ReceivableBalance:             0,
 			CreditBalance:                 0,
+			DefaultTaxMode:                financeCode.EffectiveTaxMode(req.DefaultTaxMode),
 			Creator:                       uObjectID,
 			CreatedAt:                     now,
 			UpdatedAt:                     now,

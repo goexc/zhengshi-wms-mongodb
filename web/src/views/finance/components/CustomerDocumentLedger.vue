@@ -122,10 +122,10 @@ async function openDetail(row: CustomerDocument) {
 interface EditorForm {
   id: string; version: number; customer_id: string; bill_number: string; amount: number;
   received_date: string; issue_date: string; due_date: string; invoice_number: string; invoice_date: string;
-  tax_rate: number; amount_excluding_tax: number; tax_amount: number; annex: string[]; remark: string;
+  tax_rate: number; amount_excluding_tax: number; tax_amount: number; annex: string[]; related_codes: string[]; remark: string;
 }
 const today = () => dateInput(Math.floor(Date.now() / 1000));
-const emptyForm = (): EditorForm => ({ id: '', version: 0, customer_id: query.value.customer_id || '', bill_number: '', amount: 0, received_date: today(), issue_date: '', due_date: '', invoice_number: '', invoice_date: today(), tax_rate: 13, amount_excluding_tax: 0, tax_amount: 0, annex: [], remark: '' });
+const emptyForm = (): EditorForm => ({ id: '', version: 0, customer_id: query.value.customer_id || '', bill_number: '', amount: 0, received_date: today(), issue_date: '', due_date: '', invoice_number: '', invoice_date: today(), tax_rate: 13, amount_excluding_tax: 0, tax_amount: 0, annex: [], related_codes: [], remark: '' });
 const form = ref<EditorForm>(emptyForm());
 const formRef = ref<FormInstance>();
 const editVisible = ref(false);
@@ -164,7 +164,7 @@ async function edit(row?: CustomerDocument) {
       if (current.status !== (isAcceptance.value ? 'pending' : 'active')) { ElMessage.warning('记录状态已变化，请刷新列表'); await load(); return; }
       customerOptions.value = [...new Map([...customerOptions.value, { id: current.customer_id, name: current.customer_name }].map(item => [item.id, item])).values()];
       editVisible.value = false;
-      form.value = { ...emptyForm(), ...current, bill_number: current.bill_number || '', amount: current.amount || 0, received_date: current.received_date ? dateInput(current.received_date) : '', issue_date: current.issue_date ? dateInput(current.issue_date) : '', due_date: current.due_date ? dateInput(current.due_date) : '', invoice_number: current.invoice_number || '', invoice_date: current.invoice_date ? dateInput(current.invoice_date) : '', tax_rate: current.tax_rate ?? 13, amount_excluding_tax: current.amount_excluding_tax || 0, tax_amount: current.tax_amount || 0, annex: [...(current.annex || [])] };
+      form.value = { ...emptyForm(), ...current, bill_number: current.bill_number || '', amount: current.amount || 0, received_date: current.received_date ? dateInput(current.received_date) : '', issue_date: current.issue_date ? dateInput(current.issue_date) : '', due_date: current.due_date ? dateInput(current.due_date) : '', invoice_number: current.invoice_number || '', invoice_date: current.invoice_date ? dateInput(current.invoice_date) : '', tax_rate: current.tax_rate ?? 13, amount_excluding_tax: current.amount_excluding_tax || 0, tax_amount: current.tax_amount || 0, annex: [...(current.annex || [])], related_codes: [...(current.related_codes || [])] };
     } catch (error) { if (generation === editorGeneration) ElMessage.error(failure(error)); return; }
   } else { editVisible.value = false; form.value = emptyForm(); }
   saveKey = operationKey(props.kind);
@@ -185,7 +185,7 @@ async function save() {
   pendingSave.value = {
     customer_id: form.value.customer_id, annex: [...form.value.annex], remark: form.value.remark.trim(),
     ...(form.value.id ? { id: form.value.id, version: form.value.version } : { idempotency_key: saveKey }),
-    ...(isAcceptance.value ? { bill_number: form.value.bill_number.trim(), amount: form.value.amount, received_date: dayStart(form.value.received_date), issue_date: dayStart(form.value.issue_date), due_date: dayStart(form.value.due_date) } : { invoice_number: form.value.invoice_number.trim(), invoice_date: dayStart(form.value.invoice_date), amount_excluding_tax: form.value.amount_excluding_tax, tax_rate: form.value.tax_rate, tax_amount: form.value.tax_amount, total_amount: totalAmount.value }),
+    ...(isAcceptance.value ? { bill_number: form.value.bill_number.trim(), amount: form.value.amount, received_date: dayStart(form.value.received_date), issue_date: dayStart(form.value.issue_date), due_date: dayStart(form.value.due_date) } : { invoice_number: form.value.invoice_number.trim(), invoice_date: dayStart(form.value.invoice_date), amount_excluding_tax: form.value.amount_excluding_tax, tax_rate: form.value.tax_rate, tax_amount: form.value.tax_amount, total_amount: totalAmount.value, related_codes: [...(form.value.related_codes || [])] }),
   };
   }
     const response = await saveDocument(props.kind, pendingSave.value);
@@ -372,6 +372,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
           <el-form-item label="税率"><el-input-number v-model="form.tax_rate" :min="0" :max="100" :precision="2" :controls="false" /><span class="ml-2">%</span></el-form-item>
           <el-form-item label="税额" required><el-input-number v-model="form.tax_amount" :min="0" :max="9999999999.99" :precision="2" :controls="false" /><el-button link type="primary" class="ml-2" @click="calculateTax">按税率试算</el-button><el-text type="info" class="ml-2">可按票面税额调整</el-text></el-form-item>
           <el-form-item label="价税合计"><el-text>¥ {{ money(totalAmount) }}</el-text></el-form-item>
+          <el-form-item label="关联出库单号"><el-select v-model="form.related_codes" multiple filterable allow-create default-first-option placeholder="可选，输入单号后回车（仅备注并自动锁定对应单据）" style="width: 100%" /></el-form-item>
         </template>
         <el-form-item label="备注"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="1000" show-word-limit /></el-form-item>
         <el-form-item label="附件"><DocumentAttachments v-model="form.annex" :scope="kind" editable :disabled="saving || !!pendingSave" @uploading="uploading = $event" /></el-form-item>
@@ -387,7 +388,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
             <el-descriptions-item label="客户">{{ detail.customer_name }}</el-descriptions-item><el-descriptions-item label="状态"><el-tag :type="statusType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></el-descriptions-item>
             <el-descriptions-item :label="isAcceptance ? '票号' : '发票号码'">{{ isAcceptance ? detail.bill_number : detail.invoice_number }}</el-descriptions-item><el-descriptions-item :label="isAcceptance ? '票面金额' : '价税合计'">¥ {{ money(isAcceptance ? detail.amount : detail.total_amount) }}</el-descriptions-item>
             <template v-if="isAcceptance"><el-descriptions-item label="收票日期">{{ dateText(detail.received_date) }}</el-descriptions-item><el-descriptions-item label="出票日期">{{ dateText(detail.issue_date) }}</el-descriptions-item><el-descriptions-item label="到期日期">{{ dateText(detail.due_date) }}</el-descriptions-item><el-descriptions-item label="到账日期">{{ dateText(detail.redemption_date) }}</el-descriptions-item><el-descriptions-item v-if="detail.transaction_id" label="关联回款" :span="2">{{ detail.transaction_id }}</el-descriptions-item></template>
-            <template v-else><el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item><el-descriptions-item label="税率">{{ detail.tax_rate }}%</el-descriptions-item><el-descriptions-item label="未税金额">¥ {{ money(detail.amount_excluding_tax) }}</el-descriptions-item><el-descriptions-item label="税额">¥ {{ money(detail.tax_amount) }}</el-descriptions-item></template>
+            <template v-else><el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item><el-descriptions-item label="税率">{{ detail.tax_rate }}%</el-descriptions-item><el-descriptions-item label="未税金额">¥ {{ money(detail.amount_excluding_tax) }}</el-descriptions-item><el-descriptions-item label="税额">¥ {{ money(detail.tax_amount) }}</el-descriptions-item><el-descriptions-item label="关联出库单号" :span="2">{{ (detail.related_codes || []).join('、') || '—' }}</el-descriptions-item></template>
             <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item><el-descriptions-item label="登记人">{{ detail.creator_name || '—' }}</el-descriptions-item><el-descriptions-item label="登记时间">{{ dateText(detail.created_at, true) }}</el-descriptions-item>
           </el-descriptions>
           <el-divider content-position="left">{{ isAcceptance ? '承兑附件' : '发票附件' }}</el-divider><DocumentAttachments :model-value="detail.annex || []" />

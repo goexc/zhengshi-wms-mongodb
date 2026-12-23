@@ -2,6 +2,7 @@ package customer
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -92,6 +93,8 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 			{"remark", 1},
 			{"receivable_balance", 1},
 			{"credit_balance", 1},
+			{"default_tax_mode", 1},
+			{"reconciled_until_date", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
 				//如果为空（即关联集合没有数据），则将 create_by 字段置为空字符串。
@@ -167,6 +170,8 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 			Remark:                        customer.Remark,
 			ReceivableBalance:             customer.ReceivableBalance,
 			CreditBalance:                 customer.CreditBalance,
+			DefaultTaxMode:                financeCode.EffectiveTaxMode(customer.DefaultTaxMode),
+			ReconciledUntilDate:           customer.ReconciledUntilDate,
 			CreateBy:                      customer.CreatorName,
 			CreatedAt:                     customer.CreatedAt,
 			UpdatedAt:                     customer.UpdatedAt,

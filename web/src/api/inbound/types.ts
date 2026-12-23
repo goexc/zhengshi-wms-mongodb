@@ -6,6 +6,7 @@ export interface InboundReceiptsRequest {
   code: string; //入库单号
   supplier_id: string; //供应商
   customer_id: string; //客户
+  include_auto_in?: boolean; //是否显示历史AUTO_IN补库单
 }
 
 export interface InboundReceiptsResponse {
@@ -38,6 +39,14 @@ export interface InboundReceipt {
   //入库完成：当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
   status: string; //入库单状态:
   total_amount: number; //总金额:
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  taxable_amount?: number;
+  unpriced_line_count?: number;
+  revision_no?: number;
+  lock_flags?: string[];
+  locked_at?: number;
+  locked_by?: string;
+  lock_remark?: string;
   supplier_id: string,//供应商：适用于采购入库、退货入库等类型
   customer_id: string,//客户：适用于退货类型
   receiving_date: number,//入库日期
@@ -54,6 +63,8 @@ export interface InboundMaterial {
   name:string;//物料名称
   model:string;//物料规格
   price: number;//单价
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  billable_amount?: number;
   unit: string;//计量单位
   estimated_quantity: number;//预计入库数量
   actual_quantity: number;//实际入库数量
@@ -85,6 +96,7 @@ export interface InboundReceiptRequest {
   //入库完成：当入库单中的所有物料都已经成功入库并完成相关操作时，状态为入库完成。
   status: string; //入库单状态:
   supplier_id: string,//供应商
+  tax_mode?: 'tax_included' | 'tax_excluded';
   receiving_date: number,//入库日期
   materials: InboundMaterial[],//物料
   annex: string[], //附件
@@ -180,4 +192,21 @@ export interface InboundReceiveMaterial {
   warehouse_zone_name: string; //库区名称
   warehouse_rack_name: string; //货架名称
   warehouse_bin_name: string; //货位名称
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  billable_amount?: number;
+}
+
+export interface InboundReceiptReviseRequest {
+  id: string;
+  revision_no?: number;
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  reason?: string;
+  materials: { index: number; id: string; price: number; tax_mode?: 'tax_included' | 'tax_excluded' }[];
+}
+
+export interface DocumentLockRequest {
+  ids: string[];
+  action: 'lock' | 'unlock';
+  flags?: ('reconciled' | 'invoiced' | 'paid')[];
+  remark?: string;
 }

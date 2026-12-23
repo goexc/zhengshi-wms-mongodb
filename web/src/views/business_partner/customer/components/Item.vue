@@ -13,6 +13,7 @@ defineOptions({
 const props = defineProps(['customer'])
 
 const form = ref<Customer>(JSON.parse(JSON.stringify(props.customer)))
+if (!form.value.default_tax_mode) form.value.default_tax_mode = 'tax_included'
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const emit = defineEmits(['success', 'cancel'])
@@ -163,6 +164,7 @@ const submit = async () => {
       email: form.value.email,
       address: form.value.address,
       remark: form.value.remark,
+      default_tax_mode: form.value.default_tax_mode || 'tax_included',
       receivable_balance: form.value.id ? 0 : form.value.receivable_balance,
     })
 
@@ -252,6 +254,12 @@ const submit = async () => {
     </el-form-item>
     <el-form-item label="地址" prop="address">
       <el-input v-model.trim="form.address" clearable/>
+    </el-form-item>
+    <el-form-item label="默认计价方式" prop="default_tax_mode">
+      <el-radio-group v-model="form.default_tax_mode">
+        <el-radio value="tax_included">主要含税计价</el-radio>
+        <el-radio value="tax_excluded">主要非税计价</el-radio>
+      </el-radio-group>
     </el-form-item>
     <el-form-item label="备注" prop="remark">
       <el-input v-model.trim="form.remark" clearable/>

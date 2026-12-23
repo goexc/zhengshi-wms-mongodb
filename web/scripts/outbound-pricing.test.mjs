@@ -237,10 +237,10 @@ test('Revise.vue: sorts latest prices first, auto-fills only unpriced lines pref
       code: 'O-20261120-009',
       customer_id: 'cust-1',
       materials_price: [
-        {material_id: 'mat-priced', price: 5},
-        {material_id: 'mat-quoted', price: 12.8},
-        {material_id: 'mat-history-only', price: 7.4},
-        {material_id: 'mat-missing', price: 20},
+        {material_id: 'mat-priced', price: 5, tax_mode: 'tax_included'},
+        {material_id: 'mat-quoted', price: 12.8, tax_mode: 'tax_included'},
+        {material_id: 'mat-history-only', price: 7.4, tax_mode: 'tax_included'},
+        {material_id: 'mat-missing', price: 20, tax_mode: 'tax_included'},
       ],
     });
   } finally {

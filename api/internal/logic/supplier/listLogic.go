@@ -4,6 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -97,6 +98,8 @@ func (l *ListLogic) List(req *types.SupplierListRequest) (resp *types.SuppliersR
 			{"remark", 1},
 			{"payable_balance", 1},
 			{"prepaid_balance", 1},
+			{"default_tax_mode", 1},
+			{"reconciled_until_date", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
 				//如果为空（即关联集合没有数据），则将 create_by 字段置为空字符串。
@@ -161,6 +164,8 @@ func (l *ListLogic) List(req *types.SupplierListRequest) (resp *types.SuppliersR
 			Remark:                        supplier.Remark,
 			PayableBalance:                supplier.PayableBalance,
 			PrepaidBalance:                supplier.PrepaidBalance,
+			DefaultTaxMode:                financeCode.EffectiveTaxMode(supplier.DefaultTaxMode),
+			ReconciledUntilDate:           supplier.ReconciledUntilDate,
 			CreateBy:                      supplier.CreatorName,
 			CreatedAt:                     supplier.CreatedAt,
 			UpdatedAt:                     supplier.UpdatedAt,

@@ -5,7 +5,8 @@ import {
   InboundReceiptCheckRequest, InboundReceiptMaterialRequest, InboundReceiptReceiveRequest,
   InboundReceiptRequest,
   InboundReceiptsRequest,
-  InboundReceiptsResponse, InboundReceivedRecordsRequest, InboundReceivedRecordsResponse
+  InboundReceiptsResponse, InboundReceivedRecordsRequest, InboundReceivedRecordsResponse,
+  InboundReceiptReviseRequest, DocumentLockRequest
 } from "@/api/inbound/types.ts";
 import {baseResponse} from "@/api/types.ts";
 
@@ -24,7 +25,8 @@ enum API {
 
   //批次入库
   INBOUND_RECEIVE_URL='/inbound/receipt/receive',
-
+  INBOUND_REVISE_URL='/inbound/receipt/revise',
+  INBOUND_LOCK_URL='/inbound/receipt/lock',
 }
 
 //获取入库单列表接口
@@ -68,3 +70,9 @@ export const reqInboundReceiptReceive = (req:InboundReceiptReceiveRequest) =>
 //批次入库记录
 export const reqInboundReceiptRecords = (req:InboundReceivedRecordsRequest) =>
   request.get<any, InboundReceivedRecordsResponse>(API.INBOUND_RECEIVE_URL, { params: req });
+
+export const reqReviseInboundReceipt = (data: InboundReceiptReviseRequest) =>
+  request.patch<any, baseResponse>(API.INBOUND_REVISE_URL, data);
+
+export const reqLockInboundReceipts = (data: DocumentLockRequest) =>
+  request.patch<any, baseResponse>(API.INBOUND_LOCK_URL, data);

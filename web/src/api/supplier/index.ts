@@ -28,6 +28,7 @@ enum API {
 
   //供应商财务流水
   SUPPLIER_TRANSACTION_URL = '/supplier/transaction',
+  SUPPLIER_RECONCILED_DATE_URL = '/supplier/reconciled-date',
 }
 
 //获取供应商列表接口
@@ -75,3 +76,6 @@ export const reqSupplierTransactions = (req: SupplierTransactionPageRequest) =>
 //供应商财务流水记账
 export const reqAddSupplierTransaction = (data: SupplierTransactionAddRequest) =>
   request.post<any, baseResponse>(API.SUPPLIER_TRANSACTION_URL, data);
+
+export const reqSetSupplierReconciledDate = (data: { id: string; reconciled_until_date: number }) =>
+  request.patch<any, baseResponse>(API.SUPPLIER_RECONCILED_DATE_URL, data);

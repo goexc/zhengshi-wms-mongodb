@@ -31,9 +31,11 @@ type Customer struct {
 	StatusCode        string             `json:"status_code" bson:"status_code"`               //状态 code，索引和业务判断使用 ASCII 值
 	IsDeleted         bool               `json:"is_deleted" bson:"is_deleted"`                 //软删除标记，避免索引依赖中文状态
 	NameFingerprint   string             `json:"name_fingerprint" bson:"name_fingerprint"`     //客户名称归一化哈希，用于唯一索引
-	ReceivableBalance float64            `json:"receivable_balance" bson:"receivable_balance"` //应收账款缓存，来源于客户流水净额的正数部分
-	CreditBalance     float64            `json:"credit_balance" bson:"credit_balance"`         //客户贷项缓存，来源于客户流水净额的负数部分
-	Creator           primitive.ObjectID `json:"creator" bson:"creator"`                       //创建人
+	ReceivableBalance   float64            `json:"receivable_balance" bson:"receivable_balance"`       //应收账款缓存，来源于客户流水净额的正数部分
+	CreditBalance       float64            `json:"credit_balance" bson:"credit_balance"`               //客户贷项缓存，来源于客户流水净额的负数部分
+	DefaultTaxMode      string             `json:"default_tax_mode" bson:"default_tax_mode,omitempty"` //默认计价方式：tax_included主要含税 / tax_excluded主要非税
+	ReconciledUntilDate int64              `json:"reconciled_until_date" bson:"reconciled_until_date,omitempty"` //已对账截至日期（Unix秒，含当日冻结）
+	Creator             primitive.ObjectID `json:"creator" bson:"creator"`                             //创建人
 	CreatorName       string             `json:"creator_name,optional" bson:"creator_name"`    //创建人
 	CreatedAt         int64              `json:"created_at,optional" bson:"created_at"`
 	UpdatedAt         int64              `json:"updated_at,optional" bson:"updated_at"`

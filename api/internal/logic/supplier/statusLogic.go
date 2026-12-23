@@ -71,6 +71,7 @@ func (l *StatusLogic) Status(req *types.SupplierStatusRequest) (resp *types.Base
 			msg    string
 		}{
 			{l.svcCtx.SupplierTransactionModel, bson.M{"partner_id": supplierIDHex}, "供应商存在往来财务流水，不能删除"},
+			{l.svcCtx.SupplierInvoiceModel, bson.M{"supplier_id": supplierIDHex}, "供应商存在进项发票记录，不能删除"},
 			{l.svcCtx.InboundReceiptModel, bson.M{"supplier_id": supplierIDHex}, "供应商存在入库单记录，不能删除"},
 			{l.svcCtx.OutboundOrderModel, bson.M{"supplier_id": supplierIDHex}, "供应商存在出库单记录，不能删除"},
 			{l.svcCtx.PlanModel, bson.M{"supplier_id": supplierIDHex}, "供应商存在计划记录，不能删除"},

@@ -306,6 +306,8 @@ type Customer struct {
 	Status                        string  `json:"status"`                           //状态
 	ReceivableBalance             float64 `json:"receivable_balance"`               //应收账款
 	CreditBalance                 float64 `json:"credit_balance"`                   //贷项余额
+	DefaultTaxMode                string  `json:"default_tax_mode,optional"`        //默认计价方式：tax_included / tax_excluded
+	ReconciledUntilDate           int64   `json:"reconciled_until_date,optional"`   //已对账截至日期
 	CreateBy                      string  `json:"create_by,optional"`               //创建人
 	CreatedAt                     int64   `json:"created_at,optional"`
 	UpdatedAt                     int64   `json:"updated_at,optional"`
@@ -458,6 +460,7 @@ type CustomerInvoice struct {
 	TaxAmount          float64                   `json:"tax_amount"`
 	TotalAmount        float64                   `json:"total_amount"`
 	Annex              []string                  `json:"annex"`
+	RelatedCodes       []string                  `json:"related_codes,optional"`
 	Remark             string                    `json:"remark"`
 	Status             string                    `json:"status"`
 	Version            int64                     `json:"version"`
@@ -497,6 +500,7 @@ type CustomerInvoiceSaveRequest struct {
 	TaxAmount          float64  `json:"tax_amount"`
 	TotalAmount        float64  `json:"total_amount"`
 	Annex              []string `json:"annex,optional"`
+	RelatedCodes       []string `json:"related_codes,optional"`
 	Remark             string   `json:"remark,optional"`
 }
 
@@ -535,6 +539,7 @@ type CustomerRequest struct {
 	Email                         string  `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Remark                        string  `json:"remark,optional" validate:"omitempty" comment:"备注"`
 	ReceivableBalance             float64 `json:"receivable_balance,optional" validate:"omitempty,gte=0" comment:"应收账款"` //应收账款
+	DefaultTaxMode                string  `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
 }
 
 type CustomerStatusRequest struct {
@@ -641,22 +646,31 @@ type DepartmentsResponse struct {
 	Data []*Department `json:"data"` //部门列表
 }
 
+type DocumentLockRequest struct {
+	Ids    []string `json:"ids,optional" validate:"required,gt=0,dive,mongodb" comment:"单据ID列表"`
+	Action string   `json:"action,optional" validate:"required,oneof=lock unlock" comment:"动作"`
+	Flags  []string `json:"flags,optional" validate:"omitempty,dive,oneof=reconciled invoiced paid" comment:"锁定标记"`
+	Remark string   `json:"remark,optional" validate:"omitempty,lte=200" comment:"备注/解锁原因"`
+}
+
 type FastOutboundMaterial struct {
-	MaterialId string  `json:"material_id,optional" validate:"required,mongodb"`  // 物料Id
-	Price      float64 `json:"price,optional" validate:"number,gte=0"`            // 单价
-	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0"` // 出库数量
+	MaterialId string  `json:"material_id,optional" validate:"required,mongodb"`                       // 物料Id
+	Price      float64 `json:"price,optional" validate:"number,gte=0"`                                 // 单价
+	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0"`                      // 出库数量
+	TaxMode    string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded"` // 行级计税方式
 }
 
 type FastOutboundRequest struct {
-	Code          string                 `json:"code,optional" validate:"required"`                      // 单号
-	Type          string                 `json:"type,optional" validate:"required,oneof=销售出库 样品出库 赠品出库"` // 出库类型
-	CustomerId    string                 `json:"customer_id,optional" validate:"required,mongodb"`       // 客户
-	DepartureTime int64                  `json:"departure_time,optional" validate:"required,gt=0"`       // 发货时间
-	PickingTime   int64                  `json:"picking_time,optional" validate:"omitempty,gt=0"`        // 拣货时间
-	PackingTime   int64                  `json:"packing_time,optional" validate:"omitempty,gt=0"`        // 打包时间
-	WeighingTime  int64                  `json:"weighing_time,optional" validate:"omitempty,gt=0"`       // 称重时间
-	ReceiptTime   int64                  `json:"receipt_time,optional" validate:"omitempty,gt=0"`        // 签收时间
-	Materials     []FastOutboundMaterial `json:"materials,optional" validate:"required,gt=0,dive"`       // 物料及数量
+	Code          string                 `json:"code,optional" validate:"required"`                                      // 单号
+	Type          string                 `json:"type,optional" validate:"required,oneof=销售出库 样品出库 赠品出库"`                 // 出库类型
+	CustomerId    string                 `json:"customer_id,optional" validate:"required,mongodb"`                       // 客户
+	DepartureTime int64                  `json:"departure_time,optional" validate:"required,gt=0"`                       // 发货时间
+	PickingTime   int64                  `json:"picking_time,optional" validate:"omitempty,gt=0"`                        // 拣货时间
+	PackingTime   int64                  `json:"packing_time,optional" validate:"omitempty,gt=0"`                        // 打包时间
+	WeighingTime  int64                  `json:"weighing_time,optional" validate:"omitempty,gt=0"`                       // 称重时间
+	ReceiptTime   int64                  `json:"receipt_time,optional" validate:"omitempty,gt=0"`                        // 签收时间
+	TaxMode       string                 `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded"` // 表头默认计税方式
+	Materials     []FastOutboundMaterial `json:"materials,optional" validate:"required,gt=0,dive"`                       // 物料及数量
 }
 
 type ImageItem struct {
@@ -697,11 +711,12 @@ type ImagesResponse struct {
 }
 
 type InboundMaterial struct {
-	Index             int      `json:"index" validate:"required,gte=0" comment:"物料顺序"`                               //物料顺序
-	Id                string   `json:"id,optional" validate:"required,mongodb" comment:"物料"`                         //物料id
-	Price             float64  `json:"price,optional" validate:"number,gte=0" comment:"单价"`                          //单价
-	EstimatedQuantity float64  `json:"estimated_quantity,optional" validate:"required,number,gt=0" comment:"预计入库数量"` //预计入库数量
-	Position          []string `json:"position,optional" validate:"omitempty,dive,mongodb" comment:"仓储位置id"`         //仓储位置id
+	Index             int      `json:"index" validate:"required,gte=0" comment:"物料顺序"`                                        //物料顺序
+	Id                string   `json:"id,optional" validate:"required,mongodb" comment:"物料"`                                  //物料id
+	Price             float64  `json:"price,optional" validate:"number,gte=0" comment:"单价"`                                   //单价
+	TaxMode           string   `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
+	EstimatedQuantity float64  `json:"estimated_quantity,optional" validate:"required,number,gt=0" comment:"预计入库数量"`          //预计入库数量
+	Position          []string `json:"position,optional" validate:"omitempty,dive,mongodb" comment:"仓储位置id"`                  //仓储位置id
 }
 
 type InboundMaterialItem struct {
@@ -711,6 +726,8 @@ type InboundMaterialItem struct {
 	Model             string  `json:"model,optional"`              //物料型号
 	Unit              string  `json:"unit,optional"`               //物料单位
 	Price             float64 `json:"price,optional"`              //单价
+	TaxMode           string  `json:"tax_mode,optional"`           //计税方式
+	BillableAmount    float64 `json:"billable_amount,optional"`    //计入开票池金额
 	EstimatedQuantity float64 `json:"estimated_quantity,optional"` //预计入库数量
 	ActualQuantity    float64 `json:"actual_quantity,optional"`    //实际入库数量
 	Status            string  `json:"status,optional"`             //入库单状态
@@ -721,19 +738,27 @@ type InboundMaterialItem struct {
 }
 
 type InboundReceipt struct {
-	Id            string                `json:"id"`
-	Code          string                `json:"code,optional"`  //入库单号
-	Status        string                `json:"status"`         //入库单状态
-	Type          string                `json:"type"`           //入库单类型
-	SupplierId    string                `json:"supplier_id"`    //供应商
-	SupplierName  string                `json:"supplier_name"`  //供应商名称
-	CustomerId    string                `json:"customer_id"`    //客户
-	CustomerName  string                `json:"customer_name"`  //客户名称
-	ReceivingDate int64                 `json:"receiving_date"` //入库日期
-	TotalAmount   float64               `json:"total_amount"`   //总金额
-	Materials     []InboundMaterialItem `json:"materials"`      //物料
-	Annex         []string              `json:"annex,optional"` //附件
-	Remark        string                `json:"remark,optional"`
+	Id                string                `json:"id"`
+	Code              string                `json:"code,optional"`                //入库单号
+	Status            string                `json:"status"`                       //入库单状态
+	Type              string                `json:"type"`                         //入库单类型
+	SupplierId        string                `json:"supplier_id"`                  //供应商
+	SupplierName      string                `json:"supplier_name"`                //供应商名称
+	CustomerId        string                `json:"customer_id"`                  //客户
+	CustomerName      string                `json:"customer_name"`                //客户名称
+	ReceivingDate     int64                 `json:"receiving_date"`               //入库日期
+	TotalAmount       float64               `json:"total_amount"`                 //总金额
+	TaxMode           string                `json:"tax_mode,optional"`            //表头默认计税方式
+	TaxableAmount     float64               `json:"taxable_amount,optional"`      //计入开票池金额
+	UnpricedLineCount int                   `json:"unpriced_line_count,optional"` //未定价行数
+	RevisionNo        int64                 `json:"revision_no,optional"`         //修订号
+	LockFlags         []string              `json:"lock_flags,optional"`          //锁定标记
+	LockedAt          int64                 `json:"locked_at,optional"`           //锁定时间
+	LockedBy          string                `json:"locked_by,optional"`           //锁定人
+	LockRemark        string                `json:"lock_remark,optional"`         //锁定备注
+	Materials         []InboundMaterialItem `json:"materials"`                    //物料
+	Annex             []string              `json:"annex,optional"`               //附件
+	Remark            string                `json:"remark,optional"`
 }
 
 type InboundReceiptAddRequest struct {
@@ -743,6 +768,7 @@ type InboundReceiptAddRequest struct {
 	SupplierId    string            `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"` //供应商
 	CustomerId    string            `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`  //供应商
 	TotalAmount   float64           `json:"total_amount,optional" validate:"omitempty,gte=0" comment:"总金额"`                        //总金额
+	TaxMode       string            `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
 	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`                     //入库日期
 	Materials     []InboundMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`                         //物料
 	Annex         []string          `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`                            //附件
@@ -774,6 +800,14 @@ type InboundReceiptReceiveRequest struct {
 	Remark        string            `json:"remark,optional" validate:"omitempty,lte=128" comment:"备注"`           //备注
 }
 
+type InboundReceiptReviseRequest struct {
+	Id         string                  `json:"id,optional" validate:"required,mongodb" comment:"入库单"`
+	RevisionNo int64                   `json:"revision_no,optional" validate:"gte=0" comment:"修订号"`
+	TaxMode    string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+	Reason     string                  `json:"reason,optional" validate:"omitempty,lte=200" comment:"修正原因"`
+	Materials  []InboundReviseMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料价格及计税"`
+}
+
 type InboundReceiptUpdateRequest struct {
 	Id            string            `json:"id,optional" validate:"omitempty,mongodb" comment:"入库单"`
 	Code          string            `json:"code,optional" validate:"required" comment:"入库单号"`                                      //入库单号
@@ -781,6 +815,7 @@ type InboundReceiptUpdateRequest struct {
 	SupplierId    string            `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"` //供应商
 	CustomerId    string            `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`  //供应商
 	TotalAmount   float64           `json:"total_amount,optional" validate:"omitempty,gte=0" comment:"总金额"`                        //总金额
+	TaxMode       string            `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"` //计税方式
 	ReceivingDate int64             `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"预计入库日期"`                   //预计入库日期
 	Materials     []InboundMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`                         //物料
 	Annex         []string          `json:"annex,optional" validate:"omitempty,dive,gt=3" comment:"附件"`                            //附件
@@ -788,13 +823,14 @@ type InboundReceiptUpdateRequest struct {
 }
 
 type InboundReceiptsRequest struct {
-	Page       int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-	Size       int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	Code       string `form:"code,optional" validate:"omitempty" comment:"入库单号"`                                             //入库单号
-	Status     string `form:"status,optional" validate:"omitempty,oneof=待审核 审核不通过 审核通过 未发货 在途 部分入库 作废 入库完成" comment:"入库单状态"` //入库单状态
-	Type       string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"`                  //入库单类型
-	SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`                               //供应商
-	CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`                                //客户
+	Page          int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size          int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	Code          string `form:"code,optional" validate:"omitempty" comment:"入库单号"`                                             //入库单号
+	Status        string `form:"status,optional" validate:"omitempty,oneof=待审核 审核不通过 审核通过 未发货 在途 部分入库 作废 入库完成" comment:"入库单状态"` //入库单状态
+	Type          string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 生产入库 退货入库" comment:"入库单类型"`                  //入库单类型
+	SupplierId    string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`                               //供应商
+	CustomerId    string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`                                //客户
+	IncludeAutoIn bool   `form:"include_auto_in,optional"`                                                                      //是否显示历史AUTO_IN自动补库单
 }
 
 type InboundReceiptsResponse struct {
@@ -804,18 +840,20 @@ type InboundReceiptsResponse struct {
 }
 
 type InboundReceiveMaterial struct {
-	Id                string  `json:"id"`                  //物料id
-	Index             int     `json:"index"`               //物料顺序
-	Price             float64 `json:"price"`               //物料单价
-	Name              string  `json:"name"`                //物料名称：包括型号、材质、规格、表面处理、强度等级等
-	Model             string  `json:"model"`               //型号：用于唯一标识和区分不同种类的钢材。
-	Unit              string  `json:"unit"`                //计量单位
-	ActualQuantity    float64 `json:"actual_quantity"`     //实际入库数量
-	Status            string  `json:"status"`              //物料状态
-	WarehouseName     string  `json:"warehouse_name"`      //仓库名称
-	WarehouseZoneName string  `json:"warehouse_zone_name"` //库区名称
-	WarehouseRackName string  `json:"warehouse_rack_name"` //货架名称
-	WarehouseBinName  string  `json:"warehouse_bin_name"`  //货位名称
+	Id                string  `json:"id"`                       //物料id
+	Index             int     `json:"index"`                    //物料顺序
+	Price             float64 `json:"price"`                    //物料单价
+	Name              string  `json:"name"`                     //物料名称：包括型号、材质、规格、表面处理、强度等级等
+	Model             string  `json:"model"`                    //型号：用于唯一标识和区分不同种类的钢材。
+	Unit              string  `json:"unit"`                     //计量单位
+	ActualQuantity    float64 `json:"actual_quantity"`          //实际入库数量
+	Status            string  `json:"status"`                   //物料状态
+	WarehouseName     string  `json:"warehouse_name"`           //仓库名称
+	WarehouseZoneName string  `json:"warehouse_zone_name"`      //库区名称
+	WarehouseRackName string  `json:"warehouse_rack_name"`      //货架名称
+	WarehouseBinName  string  `json:"warehouse_bin_name"`       //货位名称
+	TaxMode           string  `json:"tax_mode,optional"`        //计税方式
+	BillableAmount    float64 `json:"billable_amount,optional"` //计入开票池金额
 }
 
 type InboundReceived struct {
@@ -852,6 +890,13 @@ type InboundReceivedRecordsResponse struct {
 	Code int                     `json:"code"`
 	Msg  string                  `json:"msg"`
 	Data []InboundReceivedRecord `json:"data"`
+}
+
+type InboundReviseMaterial struct {
+	Index   int     `json:"index,optional" validate:"gte=0" comment:"物料序号"`
+	Id      string  `json:"id,optional" validate:"required,mongodb" comment:"物料"`
+	Price   float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`
+	TaxMode string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
 }
 
 type InventoryItem struct {
@@ -914,6 +959,99 @@ type InventorysResponse struct {
 	Code int               `json:"code"`
 	Msg  string            `json:"msg"`
 	Data InventoryPaginate `json:"data"`
+}
+
+type InvoiceOpeningItem struct {
+	Id          string  `json:"id"`
+	PartnerType string  `json:"partner_type"`
+	PartnerId   string  `json:"partner_id"`
+	PartnerName string  `json:"partner_name"`
+	AsOfDate    int64   `json:"as_of_date"`
+	Amount      float64 `json:"amount"`
+	Remark      string  `json:"remark"`
+	Version     int64   `json:"version"`
+	UpdatedAt   int64   `json:"updated_at"`
+}
+
+type InvoiceOpeningListResponse struct {
+	Code int                  `json:"code"`
+	Msg  string               `json:"msg"`
+	Data []InvoiceOpeningItem `json:"data"`
+}
+
+type InvoiceOpeningQueryRequest struct {
+	PartnerType string `form:"partner_type"`
+	PartnerId   string `form:"partner_id,optional"`
+}
+
+type InvoiceOpeningResponse struct {
+	Code int                `json:"code"`
+	Msg  string             `json:"msg"`
+	Data InvoiceOpeningItem `json:"data"`
+}
+
+type InvoiceOpeningSaveRequest struct {
+	PartnerType string  `json:"partner_type"`
+	PartnerId   string  `json:"partner_id"`
+	AsOfDate    int64   `json:"as_of_date"`
+	Amount      float64 `json:"amount"`
+	Remark      string  `json:"remark,optional"`
+	Version     int64   `json:"version,optional"`
+}
+
+type InvoiceReconciliationData struct {
+	Side    string                         `json:"side"`
+	Summary InvoiceReconciliationSummary   `json:"summary"`
+	List    []InvoiceReconciliationPartner `json:"list"`
+}
+
+type InvoiceReconciliationMonth struct {
+	Month          string  `json:"month"`
+	BusinessAmount float64 `json:"business_amount"`
+	InvoiceAmount  float64 `json:"invoice_amount"`
+	DeltaAmount    float64 `json:"delta_amount"`
+	CumulativeGap  float64 `json:"cumulative_gap"`
+	UnpricedCount  int     `json:"unpriced_count"`
+}
+
+type InvoiceReconciliationPartner struct {
+	PartnerId            string                       `json:"partner_id"`
+	PartnerName          string                       `json:"partner_name"`
+	DefaultTaxMode       string                       `json:"default_tax_mode"`
+	ReconciledUntilDate  int64                        `json:"reconciled_until_date"`
+	OpeningAsOfDate      int64                        `json:"opening_as_of_date"`
+	OpeningBalance       float64                      `json:"opening_balance"`
+	OpeningVersion       int64                        `json:"opening_version"`
+	RangeStartBalance    float64                      `json:"range_start_balance"`
+	PeriodBusinessAmount float64                      `json:"period_business_amount"`
+	PeriodInvoiceAmount  float64                      `json:"period_invoice_amount"`
+	ClosingGap           float64                      `json:"closing_gap"`
+	UnpricedCount        int                          `json:"unpriced_count"`
+	Monthly              []InvoiceReconciliationMonth `json:"monthly"`
+}
+
+type InvoiceReconciliationRequest struct {
+	Side        string `form:"side"`
+	PartnerId   string `form:"partner_id,optional"`
+	Keyword     string `form:"keyword,optional"`
+	DateStart   int64  `form:"date_start,optional"`
+	DateEnd     int64  `form:"date_end,optional"`
+	OnlyNonzero bool   `form:"only_nonzero,optional"`
+}
+
+type InvoiceReconciliationResponse struct {
+	Code int                       `json:"code"`
+	Msg  string                    `json:"msg"`
+	Data InvoiceReconciliationData `json:"data"`
+}
+
+type InvoiceReconciliationSummary struct {
+	PartnerCount        int     `json:"partner_count"`
+	TotalOpeningBalance float64 `json:"total_opening_balance"`
+	TotalBusinessAmount float64 `json:"total_business_amount"`
+	TotalInvoiceAmount  float64 `json:"total_invoice_amount"`
+	TotalClosingGap     float64 `json:"total_closing_gap"`
+	TotalUnpricedCount  int     `json:"total_unpriced_count"`
 }
 
 type LoginData struct {
@@ -1322,6 +1460,13 @@ type OutboundConfirmMaterialInventory struct {
 	ShipmentQuantity float64 `json:"shipment_quantity,optional" validate:"required,number,gt=0" comment:"出货数量"`
 }
 
+type OutboundCorrectMaterial struct {
+	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`
+	Price      float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`
+	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0" comment:"数量"`
+	TaxMode    string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
+}
+
 type OutboundMaterial struct {
 	Index      int     `json:"index" validate:"required,gte=0" comment:"物料顺序"`                   //物料顺序
 	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`    //物料id
@@ -1346,6 +1491,7 @@ type OutboundMaterialItem struct {
 type OutboundMaterialPrice struct {
 	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"` //物料id
 	Price      float64 `json:"price,optional" validate:"number,gte=0" comment:"单价"`           //单价
+	TaxMode    string  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"计税方式"`
 }
 
 type OutboundMaterialStatus struct {
@@ -1372,6 +1518,17 @@ type OutboundOrderConfirmRequest struct {
 	Materials   []OutboundConfirmMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"` //物料
 }
 
+type OutboundOrderCorrectRequest struct {
+	Code       string                    `json:"code,optional" validate:"required" comment:"出库单号"`
+	RevisionNo int64                     `json:"revision_no,optional" validate:"gte=0" comment:"修订号"`
+	CustomerId string                    `json:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
+	Type       string                    `json:"type,optional" validate:"omitempty,oneof=销售出库 样品出库 赠品出库" comment:"出库类型"`
+	TaxMode    string                    `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
+	Remark     string                    `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+	Reason     string                    `json:"reason,optional" validate:"required,lte=200" comment:"修正原因"`
+	Materials  []OutboundCorrectMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"修正后物料明细"`
+}
+
 type OutboundOrderDepartureRequest struct {
 	Code          string  `json:"code,optional" validate:"required" comment:"出库单号"`                //出库单号
 	DepartureTime int64   `json:"departure_time,optional" validate:"required,gt=0" comment:"出库时间"` //出库时间
@@ -1385,44 +1542,55 @@ type OutboundOrderIdRequest struct {
 }
 
 type OutboundOrderItem struct {
-	Id            string                  `json:"id"`
-	Code          string                  `json:"code,optional"`  //出库单号
-	Status        string                  `json:"status"`         //出库单状态
-	IsPack        int                     `json:"is_pack"`        //是否打包
-	IsWeigh       int                     `json:"is_weigh"`       //是否称重
-	Type          string                  `json:"type"`           //出库单类型
-	SupplierId    string                  `json:"supplier_id"`    //供应商
-	SupplierName  string                  `json:"supplier_name"`  //供应商名称
-	CustomerId    string                  `json:"customer_id"`    //客户
-	CustomerName  string                  `json:"customer_name"`  //客户名称
-	CarrierId     string                  `json:"carrier_id"`     //承运商
-	CarrierName   string                  `json:"carrier_name"`   //承运商名称
-	CarrierCost   float64                 `json:"carrier_cost"`   //运费
-	OtherCost     float64                 `json:"other_cost"`     //其他费用
-	ConfirmTime   int64                   `json:"confirm_time"`   //出库单确认时间
-	PickingTime   int64                   `json:"picking_time"`   //拣货时间
-	PackingTime   int64                   `json:"packing_time"`   //打包时间
-	WeighingTime  int64                   `json:"weighing_time"`  //称重时间
-	DepartureTime int64                   `json:"departure_time"` //出库时间
-	ReceiptTime   int64                   `json:"receipt_time"`   //签收时间
-	TotalAmount   float64                 `json:"total_amount"`   //总金额
-	Annex         []string                `json:"annex,optional"` //附件
-	Remark        string                  `json:"remark,optional"`
-	Materials     []OutboundOrderMaterial `json:"materials"` //出库单物料
+	Id                string                  `json:"id"`
+	Code              string                  `json:"code,optional"`                //出库单号
+	Status            string                  `json:"status"`                       //出库单状态
+	IsPack            int                     `json:"is_pack"`                      //是否打包
+	IsWeigh           int                     `json:"is_weigh"`                     //是否称重
+	Type              string                  `json:"type"`                         //出库单类型
+	SupplierId        string                  `json:"supplier_id"`                  //供应商
+	SupplierName      string                  `json:"supplier_name"`                //供应商名称
+	CustomerId        string                  `json:"customer_id"`                  //客户
+	CustomerName      string                  `json:"customer_name"`                //客户名称
+	CarrierId         string                  `json:"carrier_id"`                   //承运商
+	CarrierName       string                  `json:"carrier_name"`                 //承运商名称
+	CarrierCost       float64                 `json:"carrier_cost"`                 //运费
+	OtherCost         float64                 `json:"other_cost"`                   //其他费用
+	ConfirmTime       int64                   `json:"confirm_time"`                 //出库单确认时间
+	PickingTime       int64                   `json:"picking_time"`                 //拣货时间
+	PackingTime       int64                   `json:"packing_time"`                 //打包时间
+	WeighingTime      int64                   `json:"weighing_time"`                //称重时间
+	DepartureTime     int64                   `json:"departure_time"`               //出库时间
+	ReceiptTime       int64                   `json:"receipt_time"`                 //签收时间
+	TotalAmount       float64                 `json:"total_amount"`                 //总金额
+	TaxMode           string                  `json:"tax_mode,optional"`            //表头计税方式
+	TaxableAmount     float64                 `json:"taxable_amount,optional"`      //计入开票池金额
+	UnpricedLineCount int                     `json:"unpriced_line_count,optional"` //未定价行数
+	RevisionNo        int64                   `json:"revision_no,optional"`         //修订号
+	InventoryDeducted bool                    `json:"inventory_deducted,optional"`  //是否实际扣减过库存
+	LockFlags         []string                `json:"lock_flags,optional"`          //锁定标记
+	LockedAt          int64                   `json:"locked_at,optional"`           //锁定时间
+	LockedBy          string                  `json:"locked_by,optional"`           //锁定人
+	LockRemark        string                  `json:"lock_remark,optional"`         //锁定备注
+	Annex             []string                `json:"annex,optional"`               //附件
+	Remark            string                  `json:"remark,optional"`
+	Materials         []OutboundOrderMaterial `json:"materials"` //出库单物料
 }
 
 type OutboundOrderMaterial struct {
-	Id            string  `json:"id"`            //id
-	OrderCode     string  `json:"order_code"`    //物料编号
-	MaterialId    string  `json:"material_id"`   //物料id
-	Index         int     `json:"index"`         //物料顺序
-	Name          string  `json:"name"`          //物料名称
-	Model         string  `json:"model"`         //型号
-	Specification string  `json:"specification"` //规格
-	Price         float64 `json:"price"`         //物料单价
-	Quantity      float64 `json:"quantity"`      //出库数量
-	Weight        float64 `json:"weight"`        //重量
-	Unit          string  `json:"unit"`          //计量单位
+	Id             string  `json:"id"`                       //id
+	OrderCode      string  `json:"order_code"`               //物料编号
+	MaterialId     string  `json:"material_id"`              //物料id
+	Index          int     `json:"index"`                    //物料顺序
+	Name           string  `json:"name"`                     //物料名称
+	Model          string  `json:"model"`                    //型号
+	Specification  string  `json:"specification"`            //规格
+	Price          float64 `json:"price"`                    //物料单价
+	TaxMode        string  `json:"tax_mode,optional"`        //计税方式
+	BillableAmount float64 `json:"billable_amount,optional"` //计入开票池金额
+	Quantity       float64 `json:"quantity"`                 //出库数量
+	Weight         float64 `json:"weight"`                   //重量
+	Unit           string  `json:"unit"`                     //计量单位
 }
 
 type OutboundOrderMaterialsRequest struct {
@@ -1556,6 +1724,11 @@ type OutboundSummaryResponse struct {
 type OutboundWeighMaterial struct {
 	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"` //物料id
 	Weight     float64 `json:"weight,optional" validate:"gte=0" comment:"物料重量"`               //物料重量
+}
+
+type PartnerReconciledDateRequest struct {
+	Id                  string `json:"id,optional" validate:"required,mongodb" comment:"伙伴ID"`
+	ReconciledUntilDate int64  `json:"reconciled_until_date,optional" validate:"gte=0" comment:"已对账截至日期"`
 }
 
 type PartnerTransaction struct {
@@ -1798,9 +1971,77 @@ type Supplier struct {
 	Status                        string  `json:"status"`                           //状态：10.启用；100.删除
 	PayableBalance                float64 `json:"payable_balance"`                  //应付余额
 	PrepaidBalance                float64 `json:"prepaid_balance"`                  //预付余额
+	DefaultTaxMode                string  `json:"default_tax_mode,optional"`        //默认计价方式：tax_included / tax_excluded
+	ReconciledUntilDate           int64   `json:"reconciled_until_date,optional"`   //已对账截至日期
 	CreateBy                      string  `json:"create_by,optional"`               //创建人
 	CreatedAt                     int64   `json:"created_at,optional"`
 	UpdatedAt                     int64   `json:"updated_at,optional"`
+}
+
+type SupplierInvoice struct {
+	Id                 string                    `json:"id"`
+	SupplierId         string                    `json:"supplier_id"`
+	SupplierName       string                    `json:"supplier_name"`
+	InvoiceNumber      string                    `json:"invoice_number"`
+	InvoiceDate        int64                     `json:"invoice_date"`
+	TaxRate            float64                   `json:"tax_rate"`
+	AmountExcludingTax float64                   `json:"amount_excluding_tax"`
+	TaxAmount          float64                   `json:"tax_amount"`
+	TotalAmount        float64                   `json:"total_amount"`
+	Annex              []string                  `json:"annex"`
+	RelatedCodes       []string                  `json:"related_codes,optional"`
+	Remark             string                    `json:"remark"`
+	Status             string                    `json:"status"`
+	Version            int64                     `json:"version"`
+	CreatedAt          int64                     `json:"created_at"`
+	UpdatedAt          int64                     `json:"updated_at"`
+	CreatorName        string                    `json:"creator_name"`
+	History            []CustomerDocumentHistory `json:"history"`
+}
+
+type SupplierInvoicePage struct {
+	Total   int64                  `json:"total"`
+	List    []SupplierInvoice      `json:"list"`
+	Summary CustomerInvoiceSummary `json:"summary"`
+}
+
+type SupplierInvoicePageRequest struct {
+	Page       int64  `form:"page,default=1"`
+	Size       int64  `form:"size,default=20"`
+	SupplierId string `form:"supplier_id,optional"`
+	Keyword    string `form:"keyword,optional"`
+	Status     string `form:"status,optional"`
+	DateStart  int64  `form:"date_start,optional"`
+	DateEnd    int64  `form:"date_end,optional"`
+	TaxRate    string `form:"tax_rate,optional"`
+}
+
+type SupplierInvoicePageResponse struct {
+	Code int                 `json:"code"`
+	Msg  string              `json:"msg"`
+	Data SupplierInvoicePage `json:"data"`
+}
+
+type SupplierInvoiceResponse struct {
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Data SupplierInvoice `json:"data"`
+}
+
+type SupplierInvoiceSaveRequest struct {
+	Id                 string   `json:"id,optional"`
+	Version            int64    `json:"version,optional"`
+	IdempotencyKey     string   `json:"idempotency_key,optional"`
+	SupplierId         string   `json:"supplier_id"`
+	InvoiceNumber      string   `json:"invoice_number"`
+	InvoiceDate        int64    `json:"invoice_date"`
+	TaxRate            float64  `json:"tax_rate"`
+	AmountExcludingTax float64  `json:"amount_excluding_tax"`
+	TaxAmount          float64  `json:"tax_amount"`
+	TotalAmount        float64  `json:"total_amount"`
+	Annex              []string `json:"annex,optional"`
+	RelatedCodes       []string `json:"related_codes,optional"`
+	Remark             string   `json:"remark,optional"`
 }
 
 type SupplierListRequest struct {
@@ -1831,6 +2072,7 @@ type SupplierRequest struct {
 	Email                         string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Address                       string `json:"address,optional" validate:"omitempty" comment:"供应商地址"`                                   //供应商地址
 	Remark                        string `json:"remark,optional"`                                                                         //备注
+	DefaultTaxMode                string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
 }
 
 type SupplierStatusRequest struct {

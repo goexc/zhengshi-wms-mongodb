@@ -39,8 +39,16 @@ type OutboundOrder struct {
 	CarrierName  string  `json:"carrier_name" bson:"carrier_name,omitempty"` //承运商名称
 	CarrierCost  float64 `json:"carrier_cost" bson:"carrier_cost"`           //运费
 	OtherCost    float64 `json:"other_cost" bson:"other_cost"`               //其他费用
-	TotalAmount  float64 `json:"total_amount" bson:"total_amount"`           //物料总金额
-	PriceStatus  string  `json:"price_status" bson:"price_status"`           //定价状态 code：unpriced、partial_priced、fully_priced
+	TotalAmount        float64  `json:"total_amount" bson:"total_amount"`                         //物料总金额
+	TaxMode            string   `json:"tax_mode" bson:"tax_mode,omitempty"`                       //表头默认计税方式：tax_included / tax_excluded
+	TaxableAmountMinor int64    `json:"taxable_amount_minor" bson:"taxable_amount_minor"`         //应开票池总额（整数分，含税行合计）
+	UnpricedLineCount  int      `json:"unpriced_line_count" bson:"unpriced_line_count"`           //未定价物料行数
+	InventoryDeducted  bool     `json:"inventory_deducted" bson:"inventory_deducted"`             //是否实际扣减过库存（新单均为false）
+	LockFlags          []string `json:"lock_flags" bson:"lock_flags,omitempty"`                   //人工锁标记：reconciled/invoiced/paid
+	LockedAt           int64    `json:"locked_at" bson:"locked_at,omitempty"`                     //最近锁定时间
+	LockedBy           string   `json:"locked_by" bson:"locked_by,omitempty"`                     //最近锁定人
+	LockRemark         string   `json:"lock_remark" bson:"lock_remark,omitempty"`                 //锁定备注
+	PriceStatus        string   `json:"price_status" bson:"price_status"`                         //定价状态 code：unpriced、partial_priced、fully_priced
 	ArStatus     string  `json:"ar_status" bson:"ar_status"`                 //应收状态 code：pending、posted、adjusted、not_applicable
 	RevisionNo   int64   `json:"revision_no" bson:"revision_no"`             //核价修订次数，用于生成调价幂等键
 	Remark       string  `json:"remark" bson:"remark"`                       //备注

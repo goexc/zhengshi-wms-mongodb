@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -71,8 +72,10 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 			OrderCode:     one.OrderCode,
 			MaterialId:    one.MaterialId,
 			Index:         one.Index,
-			Price:         one.Price,
-			Name:          one.Name,
+			Price:          one.Price,
+			TaxMode:        financeCode.EffectiveTaxMode(one.TaxMode),
+			BillableAmount: financeCode.MinorToMoney(one.BillableAmountMinor),
+			Name:           one.Name,
 			Model:         one.Model,
 			Specification: one.Specification,
 			Quantity:      one.Quantity,

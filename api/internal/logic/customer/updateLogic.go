@@ -128,6 +128,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 			"manager":                          req.Manager,
 			"email":                            req.Email,
 			"remark":                           req.Remark,
+			"default_tax_mode":                 financeCode.EffectiveTaxMode(req.DefaultTaxMode),
 			"updated_at":                       time.Now().Unix(),
 		},
 	}

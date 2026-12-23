@@ -12,8 +12,10 @@ import {
   OutboundOrdersResponse, OutboundOrderSummaryRequest, OutboundOrderSummaryResponse,
   OutboundOrderWeighRequest,
   OutboundRemovePreviewResponse,
+  OutboundOrderCorrectRequest,
   FastOutboundRequest
 } from "@/api/outbound/types.ts";
+import { DocumentLockRequest } from "@/api/inbound/types.ts";
 import {baseResponse} from "@/api/types.ts";
 
 enum API {
@@ -44,6 +46,8 @@ enum API {
 
   //修改出库单物料单价
   OUTBOUND_REVISE_URL = '/outbound/revise',
+  OUTBOUND_CORRECT_URL = '/outbound/correct',
+  OUTBOUND_LOCK_URL = '/outbound/lock',
 
   //出库汇总
   OUTBOUND_SUMMARY_URL = '/outbound/summary',
@@ -123,6 +127,12 @@ export const reqCheckOutboundOrder = (data: OutboundOrderCheckRequest) =>
 //修改出库单物料单价
 export const reqReviseOutboundOrder = (data: OutboundOrderMaterialRevise) =>
     request.patch<any, baseResponse>(API.OUTBOUND_REVISE_URL, data)
+
+export const reqCorrectOutboundOrder = (data: OutboundOrderCorrectRequest) =>
+    request.patch<any, baseResponse>(API.OUTBOUND_CORRECT_URL, data)
+
+export const reqLockOutboundOrders = (data: DocumentLockRequest) =>
+    request.patch<any, baseResponse>(API.OUTBOUND_LOCK_URL, data)
 
 //出库汇总
 export const reqOutboundOrderSummary = (req: OutboundOrderSummaryRequest) => {

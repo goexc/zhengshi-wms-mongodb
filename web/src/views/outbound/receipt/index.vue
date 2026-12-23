@@ -14,6 +14,8 @@ import Order from "./components/Order.vue";
 import Weigh from "./components/Weigh.vue";
 import Receipt from "./components/Receipt.vue";
 import Remove from "./components/Remove.vue";
+import Correct from "./components/Correct.vue";
+import DocumentLockDialog from "@/components/Finance/DocumentLockDialog.vue";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import Confirm from "@/views/outbound/receipt/components/Confirm.vue";
@@ -259,6 +261,24 @@ const remove = (item: OutboundOrder) => {
   title.value = '删除出库单'
   dialogWidth.value = 'min(960px, calc(100vw - 32px))'
   removeSubmitting.value = false
+  visible.value = true
+}
+
+const lockMode = ref<'lock' | 'unlock'>('lock')
+const lockFlagLabel = (f: string) => ({ reconciled: '已对账', invoiced: '已开票', paid: '已回款' }[f] || f)
+const openCorrect = (item: OutboundOrder) => {
+  receipt.value = item
+  action.value = 'correct'
+  title.value = `原单修正：${item.code}`
+  dialogWidth.value = 'min(1080px, calc(100vw - 32px))'
+  visible.value = true
+}
+const openLock = (item: OutboundOrder, mode: 'lock' | 'unlock') => {
+  receipt.value = item
+  lockMode.value = mode
+  action.value = 'lock'
+  title.value = mode === 'lock' ? `锁定出库单：${item.code}` : `解锁出库单：${item.code}`
+  dialogWidth.value = '520px'
   visible.value = true
 }
 
@@ -510,6 +530,21 @@ const orderStatus = (status:string) => {
           </template>
         </el-table-column>
         <el-table-column prop="total_amount" label="物料总金额" width="120px"/>
+        <el-table-column label="计税" width="90px" align="center">
+          <template #default="{row}">
+            <el-tag size="small" :type="row.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
+              {{ row.tax_mode === 'tax_excluded' ? '未税' : '含税' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="锁定状态" width="150px" align="center">
+          <template #default="{row}">
+            <template v-if="row.lock_flags && row.lock_flags.length > 0">
+              <el-tag v-for="f in row.lock_flags" :key="f" type="warning" size="small" class="mr-1">{{ lockFlagLabel(f) }}</el-tag>
+            </template>
+            <el-text v-else type="info" size="small">未锁定</el-text>
+          </template>
+        </el-table-column>
         <el-table-column prop="carrier_name" label="承运商" width="120px"/>
         <el-table-column prop="carrier_cost" label="运费" width="120px"/>
         <el-table-column prop="other_cost" label="其他费用" width="120px"/>
@@ -532,6 +567,27 @@ const orderStatus = (status:string) => {
                 :plain="true"
                 @action="remove(row)"
             />
+            <el-button
+                v-if="!row.inventory_deducted"
+                type="primary"
+                size="small"
+                plain
+                @click="openCorrect(row)"
+            >修正</el-button>
+            <el-button
+                v-if="!(row.lock_flags && row.lock_flags.length > 0)"
+                type="warning"
+                size="small"
+                plain
+                @click="openLock(row, 'lock')"
+            >锁定</el-button>
+            <el-button
+                v-else
+                type="info"
+                size="small"
+                plain
+                @click="openLock(row, 'unlock')"
+            >解锁</el-button>
             <perms-button
                 v-if="globalStatus==='待拣货'"
                 perms="outbound:order:pick"
@@ -617,6 +673,21 @@ const orderStatus = (status:string) => {
           @cancel="visible = false"
           @success="handleRemoveSuccess"
           @missing="handleRemoveSuccess"
+      />
+      <Correct
+          v-if="visible && action === 'correct'"
+          :order="receipt"
+          @cancel="visible = false"
+          @success="handleSuccess"
+      />
+      <DocumentLockDialog
+          v-if="visible && action === 'lock'"
+          doc-type="outbound"
+          :ids="[receipt.id]"
+          :codes="[receipt.code]"
+          :mode="lockMode"
+          @cancel="visible = false"
+          @success="handleSuccess"
       />
       <Order
           v-if="visible&&['add'].includes(action)"

@@ -36,14 +36,22 @@ func EnsureFinanceCatalog(s *ServiceContext) error {
 	}{
 		{"acceptance", "客户承兑", "Tickets", []string{"list", "add", "edit", "redeem", "reverse", "void"}},
 		{"invoice", "销售开票记录", "Document", []string{"list", "add", "edit", "void"}},
+		{"supplier-invoice", "进项发票记录", "DocumentChecked", []string{"list", "add", "edit", "void"}},
+		{"invoice-reconciliation", "发票差额对账", "DataAnalysis", []string{"list", "opening"}},
 	} {
 		id, e := ensureFinanceMenu(ctx, s, model.Menu{Type: 1, Name: "Finance_" + module.key, Title: module.label, Path: "/finance/" + module.key, ParentId: parent, SortId: 1, Component: "/finance/" + module.key + "/index", Perms: "finance:" + module.key, Icon: module.icon})
 		if e != nil {
 			return e
 		}
-		labels := map[string]string{"list": "查看", "add": "新增", "edit": "编辑", "redeem": "确认到账", "reverse": "撤销到账", "void": "作废登记"}
+		labels := map[string]string{"list": "查看", "add": "新增", "edit": "编辑", "redeem": "确认到账", "reverse": "撤销到账", "void": "作废登记", "opening": "设置期初"}
+		permsPrefix := "finance:" + module.key
+		if module.key == "supplier-invoice" {
+			permsPrefix = "finance:supplier_invoice"
+		} else if module.key == "invoice-reconciliation" {
+			permsPrefix = "finance:reconciliation"
+		}
 		for i, action := range module.actions {
-			_, e = ensureFinanceMenu(ctx, s, model.Menu{Type: 2, Name: labels[action] + module.label, Title: labels[action] + module.label, ParentId: id, SortId: int64(i), Perms: "finance:" + module.key + ":" + action})
+			_, e = ensureFinanceMenu(ctx, s, model.Menu{Type: 2, Name: labels[action] + module.label, Title: labels[action] + module.label, ParentId: id, SortId: int64(i), Perms: permsPrefix + ":" + action})
 			if e != nil {
 				return e
 			}
@@ -116,6 +124,22 @@ func financeAPIEntries() []model.Api {
 		{Name: "销售开票新增", Uri: "/customer/invoice", Method: "POST"},
 		{Name: "销售开票修改", Uri: "/customer/invoice", Method: "PUT"},
 		{Name: "销售开票作废", Uri: "/customer/invoice/void", Method: "POST"},
+		{Name: "财务供应商选择查询", Uri: "/supplier", Method: "GET"},
+		{Name: "财务供应商列表查询", Uri: "/supplier/list", Method: "GET"},
+		{Name: "进项发票查询", Uri: "/supplier/invoice", Method: "GET"},
+		{Name: "进项发票详情", Uri: "/supplier/invoice/detail", Method: "GET"},
+		{Name: "进项发票新增", Uri: "/supplier/invoice", Method: "POST"},
+		{Name: "进项发票修改", Uri: "/supplier/invoice", Method: "PUT"},
+		{Name: "进项发票作废", Uri: "/supplier/invoice/void", Method: "POST"},
+		{Name: "发票期初差额查询", Uri: "/finance/invoice/opening", Method: "GET"},
+		{Name: "发票期初差额设置", Uri: "/finance/invoice/opening", Method: "PUT"},
+		{Name: "发票差额对账查询", Uri: "/finance/invoice/reconciliation", Method: "GET"},
+		{Name: "客户对账截至日期设置", Uri: "/customer/reconciled-date", Method: "PATCH"},
+		{Name: "供应商对账截至日期设置", Uri: "/supplier/reconciled-date", Method: "PATCH"},
+		{Name: "出库单原单修正", Uri: "/outbound/correct", Method: "PATCH"},
+		{Name: "出库单锁定/解锁", Uri: "/outbound/lock", Method: "PATCH"},
+		{Name: "入库单核价与计税修正", Uri: "/inbound/receipt/revise", Method: "PATCH"},
+		{Name: "入库单锁定/解锁", Uri: "/inbound/receipt/lock", Method: "PATCH"},
 		{Name: "附件上传", Uri: "/images", Method: "POST"},
 		{Name: "附件素材查询", Uri: "/images", Method: "GET"},
 	}

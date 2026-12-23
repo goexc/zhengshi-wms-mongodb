@@ -226,19 +226,39 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (resp *type
 	}
 
 	// 从零重新累计总金额，避免编辑时把新金额叠加在历史 TotalAmount 上
+	headerTaxMode := code.EffectiveTaxMode(req.TaxMode)
+	if strings.TrimSpace(req.TaxMode) == "" {
+		headerTaxMode = code.EffectiveTaxMode(receipt.TaxMode)
+	}
 	now := time.Now().Unix()
 	totalAmount := decimal.Zero
+	var taxableAmountMinor int64
+	unpricedCount := 0
 	materials := make([]model.InboundMaterial, 0, len(req.Materials))
 	for _, one := range req.Materials {
 		matHex := strings.TrimSpace(one.Id)
 		wh := warehousing[matHex]
 		totalAmount = totalAmount.Add(decimal.NewFromFloat(one.EstimatedQuantity).Mul(decimal.NewFromFloat(one.Price)))
+		lineTaxMode := headerTaxMode
+		if strings.TrimSpace(one.TaxMode) != "" {
+			lineTaxMode = code.EffectiveTaxMode(one.TaxMode)
+		}
+		if one.Price <= 0 {
+			unpricedCount++
+		}
+		billableMinor := code.BillableLineAmountMinor(lineTaxMode, one.EstimatedQuantity, one.Price)
+		if reqType == "退货入库" {
+			billableMinor = -billableMinor
+		}
+		taxableAmountMinor += billableMinor
 
 		im := model.InboundMaterial{
-			Id:                matHex,
-			Index:             one.Index,
-			Price:             one.Price,
-			Name:              materialsMap[matHex].Name,
+			Id:                  matHex,
+			Index:               one.Index,
+			Price:               one.Price,
+			TaxMode:             lineTaxMode,
+			BillableAmountMinor: billableMinor,
+			Name:                materialsMap[matHex].Name,
 			Model:             materialsMap[matHex].Model,
 			EstimatedQuantity: one.EstimatedQuantity,
 			ActualQuantity:    0,
@@ -300,8 +320,11 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (resp *type
 			"supplier_name":  receipt.SupplierName,
 			"customer_id":    receipt.CustomerId,
 			"customer_name":  receipt.CustomerName,
-			"total_amount":   receipt.TotalAmount,
-			"receiving_date": req.ReceivingDate,
+			"total_amount":         receipt.TotalAmount,
+			"tax_mode":             headerTaxMode,
+			"taxable_amount_minor": taxableAmountMinor,
+			"unpriced_line_count":  unpricedCount,
+			"receiving_date":       req.ReceivingDate,
 			"materials":      materials,
 			"annex":          req.Annex,
 			"remark":         strings.TrimSpace(req.Remark),

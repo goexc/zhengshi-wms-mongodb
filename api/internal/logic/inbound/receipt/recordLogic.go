@@ -2,6 +2,7 @@ package receipt
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -96,6 +97,8 @@ func (l *RecordLogic) Record(req *types.InboundReceivedRecordsRequest) (resp *ty
 				Id:                material.Id,
 				Index:             material.Index,
 				Price:             material.Price,
+				TaxMode:           financeCode.EffectiveTaxMode(material.TaxMode),
+				BillableAmount:    financeCode.MinorToMoney(material.BillableAmountMinor),
 				Name:              material.Name,
 				Model:             material.Model,
 				Unit:              material.Unit,

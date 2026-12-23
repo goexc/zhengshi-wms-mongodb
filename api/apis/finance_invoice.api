@@ -1,0 +1,163 @@
+syntax = "v1"
+
+// 进项发票（供应商维度，对称销售开票）
+type SupplierInvoice {
+    Id string `json:"id"`
+    SupplierId string `json:"supplier_id"`
+    SupplierName string `json:"supplier_name"`
+    InvoiceNumber string `json:"invoice_number"`
+    InvoiceDate int64 `json:"invoice_date"`
+    TaxRate float64 `json:"tax_rate"`
+    AmountExcludingTax float64 `json:"amount_excluding_tax"`
+    TaxAmount float64 `json:"tax_amount"`
+    TotalAmount float64 `json:"total_amount"`
+    Annex []string `json:"annex"`
+    RelatedCodes []string `json:"related_codes,optional"`
+    Remark string `json:"remark"`
+    Status string `json:"status"`
+    Version int64 `json:"version"`
+    CreatedAt int64 `json:"created_at"`
+    UpdatedAt int64 `json:"updated_at"`
+    CreatorName string `json:"creator_name"`
+    History []CustomerDocumentHistory `json:"history"`
+}
+
+type SupplierInvoicePageRequest {
+    Page int64 `form:"page,default=1"`
+    Size int64 `form:"size,default=20"`
+    SupplierId string `form:"supplier_id,optional"`
+    Keyword string `form:"keyword,optional"`
+    Status string `form:"status,optional"`
+    DateStart int64 `form:"date_start,optional"`
+    DateEnd int64 `form:"date_end,optional"`
+    TaxRate string `form:"tax_rate,optional"`
+}
+
+type SupplierInvoiceSaveRequest {
+    Id string `json:"id,optional"`
+    Version int64 `json:"version,optional"`
+    IdempotencyKey string `json:"idempotency_key,optional"`
+    SupplierId string `json:"supplier_id"`
+    InvoiceNumber string `json:"invoice_number"`
+    InvoiceDate int64 `json:"invoice_date"`
+    TaxRate float64 `json:"tax_rate"`
+    AmountExcludingTax float64 `json:"amount_excluding_tax"`
+    TaxAmount float64 `json:"tax_amount"`
+    TotalAmount float64 `json:"total_amount"`
+    Annex []string `json:"annex,optional"`
+    RelatedCodes []string `json:"related_codes,optional"`
+    Remark string `json:"remark,optional"`
+}
+
+type SupplierInvoiceResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data SupplierInvoice `json:"data"`
+}
+
+type SupplierInvoicePage {
+    Total int64 `json:"total"`
+    List []SupplierInvoice `json:"list"`
+    Summary CustomerInvoiceSummary `json:"summary"`
+}
+
+type SupplierInvoicePageResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data SupplierInvoicePage `json:"data"`
+}
+
+// 发票期初差额
+type InvoiceOpeningQueryRequest {
+    PartnerType string `form:"partner_type"`
+    PartnerId string `form:"partner_id,optional"`
+}
+
+type InvoiceOpeningSaveRequest {
+    PartnerType string `json:"partner_type"`
+    PartnerId string `json:"partner_id"`
+    AsOfDate int64 `json:"as_of_date"`
+    Amount float64 `json:"amount"`
+    Remark string `json:"remark,optional"`
+    Version int64 `json:"version,optional"`
+}
+
+type InvoiceOpeningItem {
+    Id string `json:"id"`
+    PartnerType string `json:"partner_type"`
+    PartnerId string `json:"partner_id"`
+    PartnerName string `json:"partner_name"`
+    AsOfDate int64 `json:"as_of_date"`
+    Amount float64 `json:"amount"`
+    Remark string `json:"remark"`
+    Version int64 `json:"version"`
+    UpdatedAt int64 `json:"updated_at"`
+}
+
+type InvoiceOpeningListResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data []InvoiceOpeningItem `json:"data"`
+}
+
+type InvoiceOpeningResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data InvoiceOpeningItem `json:"data"`
+}
+
+// 发票差额对账
+type InvoiceReconciliationRequest {
+    Side string `form:"side"`
+    PartnerId string `form:"partner_id,optional"`
+    Keyword string `form:"keyword,optional"`
+    DateStart int64 `form:"date_start,optional"`
+    DateEnd int64 `form:"date_end,optional"`
+    OnlyNonzero bool `form:"only_nonzero,optional"`
+}
+
+type InvoiceReconciliationMonth {
+    Month string `json:"month"`
+    BusinessAmount float64 `json:"business_amount"`
+    InvoiceAmount float64 `json:"invoice_amount"`
+    DeltaAmount float64 `json:"delta_amount"`
+    CumulativeGap float64 `json:"cumulative_gap"`
+    UnpricedCount int `json:"unpriced_count"`
+}
+
+type InvoiceReconciliationPartner {
+    PartnerId string `json:"partner_id"`
+    PartnerName string `json:"partner_name"`
+    DefaultTaxMode string `json:"default_tax_mode"`
+    ReconciledUntilDate int64 `json:"reconciled_until_date"`
+    OpeningAsOfDate int64 `json:"opening_as_of_date"`
+    OpeningBalance float64 `json:"opening_balance"`
+    OpeningVersion int64 `json:"opening_version"`
+    RangeStartBalance float64 `json:"range_start_balance"`
+    PeriodBusinessAmount float64 `json:"period_business_amount"`
+    PeriodInvoiceAmount float64 `json:"period_invoice_amount"`
+    ClosingGap float64 `json:"closing_gap"`
+    UnpricedCount int `json:"unpriced_count"`
+    Monthly []InvoiceReconciliationMonth `json:"monthly"`
+}
+
+type InvoiceReconciliationSummary {
+    PartnerCount int `json:"partner_count"`
+    TotalOpeningBalance float64 `json:"total_opening_balance"`
+    TotalBusinessAmount float64 `json:"total_business_amount"`
+    TotalInvoiceAmount float64 `json:"total_invoice_amount"`
+    TotalClosingGap float64 `json:"total_closing_gap"`
+    TotalUnpricedCount int `json:"total_unpriced_count"`
+}
+
+type InvoiceReconciliationData {
+    Side string `json:"side"`
+    Summary InvoiceReconciliationSummary `json:"summary"`
+    List []InvoiceReconciliationPartner `json:"list"`
+}
+
+type InvoiceReconciliationResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data InvoiceReconciliationData `json:"data"`
+}

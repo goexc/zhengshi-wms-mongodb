@@ -13,6 +13,8 @@ import {Sizes, Types} from "@/utils/enum.ts";
 import Order from "@/views/inbound/receipt/components/Order.vue";
 import Status from "./components/Status.vue";
 import Inbound from "./components/Inbound.vue";
+import Revise from "./components/Revise.vue";
+import DocumentLockDialog from "@/components/Finance/DocumentLockDialog.vue";
 import NP from "number-precision";
 import Record from "@/views/inbound/receipt/components/Record.vue";
 
@@ -25,6 +27,7 @@ const initInboundReceiptsRequest = () => {
     code: '',
     supplier_id: '',
     customer_id: '',
+    include_auto_in: false,
   }
 }
 
@@ -60,6 +63,22 @@ const getReceipts = async () => {
     total.value = 0
     ElMessage.error(res.msg)
   }
+}
+
+const lockMode = ref<'lock' | 'unlock'>('lock')
+const lockFlagLabel = (f: string) => ({ reconciled: '已对账', invoiced: '已开票', paid: '已回款' }[f] || f)
+const openRevise = (row: InboundReceipt) => {
+  receipt.value = row
+  action.value = 'revise'
+  title.value = `入库核价：${row.code}`
+  visible.value = true
+}
+const openLock = (row: InboundReceipt, mode: 'lock' | 'unlock') => {
+  receipt.value = row
+  lockMode.value = mode
+  action.value = 'lock'
+  title.value = mode === 'lock' ? `锁定入库单：${row.code}` : `解锁入库单：${row.code}`
+  visible.value = true
 }
 
 const reset = async () => {
@@ -205,6 +224,9 @@ onMounted(async () => {
         <SupplierPageItem
             :form="form"
         />
+        <el-form-item label="">
+          <el-checkbox v-model="form.include_auto_in" @change="() => { form.page = 1; getReceipts() }">显示历史自动补库(AUTO_IN)</el-checkbox>
+        </el-form-item>
         <el-form-item label=" ">
           <perms-button
               perms="inbound:receipt:list"
@@ -303,6 +325,21 @@ onMounted(async () => {
         <el-text v-else type="danger" size="small">￥{{row.total_amount}}</el-text>
         </template>
       </el-table-column>
+      <el-table-column label="计税" width="80px" align="center">
+        <template #default="{row}">
+          <el-tag size="small" :type="row.tax_mode === 'tax_excluded' ? 'info' : 'primary'">
+            {{ row.tax_mode === 'tax_excluded' ? '未税' : '含税' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="锁定状态" width="150px" align="center">
+        <template #default="{row}">
+          <template v-if="row.lock_flags && row.lock_flags.length > 0">
+            <el-tag v-for="f in row.lock_flags" :key="f" type="warning" size="small" class="mr-1">{{ lockFlagLabel(f) }}</el-tag>
+          </template>
+          <el-text v-else type="info" size="small">未锁定</el-text>
+        </template>
+      </el-table-column>
       <el-table-column prop="remark" label="备注"/>
       <el-table-column label="操作" width="360px">
         <template #default="{row}">
@@ -358,6 +395,27 @@ onMounted(async () => {
               :plain="true"
               @click="record(row)"
           />
+          <el-button
+              v-if="['部分入库', '入库完成'].includes(row.status)"
+              type="warning"
+              size="small"
+              plain
+              @click="openRevise(row)"
+          >核价</el-button>
+          <el-button
+              v-if="!(row.lock_flags && row.lock_flags.length > 0)"
+              type="info"
+              size="small"
+              plain
+              @click="openLock(row, 'lock')"
+          >锁定</el-button>
+          <el-button
+              v-else
+              type="danger"
+              size="small"
+              plain
+              @click="openLock(row, 'unlock')"
+          >解锁</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -407,6 +465,21 @@ onMounted(async () => {
           v-if="visible&&action === 'record'"
           :form="receipt"
         />
+      <Revise
+          v-if="visible && action === 'revise' && receipt"
+          :receipt="receipt"
+          @cancel="visible = false"
+          @success="handleSuccess"
+      />
+      <DocumentLockDialog
+          v-if="visible && action === 'lock' && receipt"
+          doc-type="inbound"
+          :ids="[receipt.id]"
+          :codes="[receipt.code]"
+          :mode="lockMode"
+          @cancel="visible = false"
+          @success="handleSuccess"
+      />
     </el-dialog>
   </div>
 </template>

@@ -56,6 +56,9 @@ type ServiceContext struct {
 	CustomerTransactionModel         *mongo.Collection //客户流水
 	CustomerAcceptanceModel          *mongo.Collection //客户承兑
 	CustomerInvoiceModel             *mongo.Collection //销售开票
+	SupplierInvoiceModel             *mongo.Collection //进项发票
+	InvoiceOpeningBalanceModel       *mongo.Collection //发票期初差额
+	OrderRevisionLogModel            *mongo.Collection //单据修正与锁定审计日志
 	SupplierTransactionModel         *mongo.Collection //供应商流水
 	CarrierTransactionModel          *mongo.Collection //承运商流水
 	InventoryModel                   *mongo.Collection //库存
@@ -107,6 +110,9 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 		CustomerTransactionModel:         db.Collection("customer_transaction"),           //客户流水
 		CustomerAcceptanceModel:          db.Collection("customer_acceptance"),
 		CustomerInvoiceModel:             db.Collection("customer_invoice"),
+		SupplierInvoiceModel:             db.Collection("supplier_invoice"),
+		InvoiceOpeningBalanceModel:       db.Collection("invoice_opening_balance"),
+		OrderRevisionLogModel:            db.Collection("order_revision_log"),
 		SupplierTransactionModel:         db.Collection("supplier_transaction"), //供应商流水
 		CarrierTransactionModel:          db.Collection("carrier_transaction"),  //承运商流水
 		InventoryModel:                   db.Collection("inventory"),            //库存

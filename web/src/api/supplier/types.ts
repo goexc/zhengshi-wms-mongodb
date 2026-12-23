@@ -37,6 +37,8 @@ export interface Supplier {
   remark: string; //备注
   payable_balance?: number; //应付余额
   prepaid_balance?: number; //预付/抵扣余额
+  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  reconciled_until_date?: number; //已对账截至日期
   create_by?: string; //新增供应商没有create_by，创建人
   created_at?: number; //
   updated_at?: number; //
@@ -55,6 +57,7 @@ export interface SupplierRequest {
   manager: string; //负责人
   contact: string; //联系方式
   remark: string; //备注
+  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
 }
 
 //修改供应商状态[包括删除]

@@ -37,6 +37,8 @@ export interface Customer {
   remark: string; //备注
   receivable_balance: number; //应收账款余额
   credit_balance: number; //贷项余额
+  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  reconciled_until_date?: number; //已对账截至日期
   create_by?: string; //新增客户没有create_by，创建人
   created_at?: number; //
   updated_at?: number; //
@@ -56,6 +58,7 @@ export interface CustomerRequest {
   contact: string; //联系方式
   remark: string; //备注
   receivable_balance: number; //应收账款余额
+  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
 }
 
 //修改客户状态[包括删除]

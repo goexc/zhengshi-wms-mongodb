@@ -170,6 +170,17 @@ func removalInventoryChanges(order model.OutboundOrder, materials []model.Outbou
 	if mode != "none" && len(materials) == 0 {
 		return nil, removalError("出库单缺少物料明细，无法核对库存恢复数量")
 	}
+	// 无库存模式创建的新单（inventory_deducted=false 且所有明细均无 inventorys）：彻底跳过库存检查与恢复
+	hasAnyInventory := order.InventoryDeducted
+	for _, material := range materials {
+		if len(material.Inventorys) > 0 {
+			hasAnyInventory = true
+			break
+		}
+	}
+	if !hasAnyInventory {
+		return []removalInventoryChange{}, nil
+	}
 	byID := make(map[primitive.ObjectID]model.Inventory, len(inventories))
 	for _, inventory := range inventories {
 		byID[inventory.Id] = inventory
@@ -332,6 +343,23 @@ func readRemovalPlan(ctx context.Context, svcCtx *svc.ServiceContext, id primiti
 		return nil, err
 	}
 	plan := baseRemovalPlan(snapshot)
+	// 三道轻锁校验（已人工锁定 / 已被发票或回款引用 / 早于期初或已对账截至日期）
+	bizDate := snapshot.Order.ReceiptTime
+	if bizDate == 0 {
+		bizDate = snapshot.Order.DepartureTime
+	}
+	if reason, lockErr := customerfinance.CheckDocumentLock(ctx, svcCtx, customerfinance.DocumentLockCheck{
+		DocType:   financeCode.RevisionDocOutbound,
+		DocCode:   snapshot.Order.Code,
+		PartnerId: snapshot.Order.CustomerId,
+		PartnerIs: "customer",
+		BizDate:   bizDate,
+		LockFlags: snapshot.Order.LockFlags,
+	}); lockErr != nil {
+		return plan, lockErr
+	} else if reason != "" {
+		return plan, removalError(reason)
+	}
 	orderCount, err := svcCtx.OutboundOrderModel.CountDocuments(ctx, bson.M{"code": snapshot.Order.Code})
 	if err != nil {
 		return plan, err

@@ -14,6 +14,7 @@ export interface CustomerDocument {
   customer_name: string;
   status: string;
   annex: string[];
+  related_codes?: string[];
   remark: string;
   version: number;
   created_at: number;
@@ -76,6 +77,7 @@ export interface DocumentSaveRequest {
   idempotency_key?: string;
   customer_id: string;
   annex: string[];
+  related_codes?: string[];
   remark: string;
   bill_number?: string;
   amount?: number;

@@ -147,6 +147,7 @@ type CustomerInvoice {
     TaxAmount float64 `json:"tax_amount"`
     TotalAmount float64 `json:"total_amount"`
     Annex []string `json:"annex"`
+    RelatedCodes []string `json:"related_codes,optional"`
     Remark string `json:"remark"`
     Status string `json:"status"`
     Version int64 `json:"version"`
@@ -168,6 +169,7 @@ type CustomerInvoiceSaveRequest {
     TaxAmount float64 `json:"tax_amount"`
     TotalAmount float64 `json:"total_amount"`
     Annex []string `json:"annex,optional"`
+    RelatedCodes []string `json:"related_codes,optional"`
     Remark string `json:"remark,optional"`
 }
 

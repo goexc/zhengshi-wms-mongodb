@@ -18,8 +18,11 @@ func scopeAllowed(ctx context.Context, s *svc.ServiceContext, scope string, writ
 		return false
 	}
 	path := "/customer/acceptance"
-	if scope == "invoice" {
+	switch scope {
+	case "invoice":
 		path = "/customer/invoice"
+	case "supplier_invoice":
+		path = "/supplier/invoice"
 	}
 	methods := []string{http.MethodGet}
 	if write {

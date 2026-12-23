@@ -14,8 +14,10 @@ type InboundReceive struct {
 	CarrierName      string                   `json:"carrier_name" bson:"carrier_name"`             //承运商名称
 	CarrierCost      float64                  `json:"carrier_cost" bson:"carrier_cost"`             //运费
 	OtherCost        float64                  `json:"other_cost" bson:"other_cost"`                 //其他费用
-	TotalAmount      float64                  `json:"total_amount" bson:"total_amount"`             //批次入库物料总金额
-	ReceivingDate    int64                    `json:"receiving_date" bson:"receiving_date"`         //入库日期
+	TotalAmount        float64                  `json:"total_amount" bson:"total_amount"`                 //批次入库物料总金额
+	TaxableAmountMinor int64                    `json:"taxable_amount_minor" bson:"taxable_amount_minor"` //批次应进项票池总额（整数分）
+	UnpricedLineCount  int                      `json:"unpriced_line_count" bson:"unpriced_line_count"`   //未定价物料行数
+	ReceivingDate      int64                    `json:"receiving_date" bson:"receiving_date"`             //入库日期
 	Materials        []InboundReceiveMaterial `json:"materials" bson:"materials,omitempty"`         //批次入库物料清单
 	Annex            []string                 `json:"annex" bson:"annex"`                           //附件
 	Remark           string                   `json:"remark" bson:"remark"`                         //备注
@@ -27,8 +29,10 @@ type InboundReceive struct {
 type InboundReceiveMaterial struct {
 	Id             string  `json:"id" bson:"id"`                           //物料id
 	Index          int     `json:"index" bson:"index"`                     //物料顺序
-	Price          float64 `json:"price" bson:"price"`                     //物料单价
-	Name           string  `json:"name" bson:"name"`                       //物料名称：包括型号、材质、规格、表面处理、强度等级等
+	Price               float64 `json:"price" bson:"price"`                               //物料单价
+	TaxMode             string  `json:"tax_mode" bson:"tax_mode,omitempty"`               //计税方式：tax_included / tax_excluded
+	BillableAmountMinor int64   `json:"billable_amount_minor" bson:"billable_amount_minor"` //计入发票池金额（整数分）
+	Name                string  `json:"name" bson:"name"`                                 //物料名称：包括型号、材质、规格、表面处理、强度等级等
 	Model          string  `json:"model" bson:"model"`                     //型号：用于唯一标识和区分不同种类的钢材。
 	Unit           string  `json:"unit" bson:"unit"`                       //计量单位
 	ActualQuantity float64 `json:"actual_quantity" bson:"actual_quantity"` //实际入库数量

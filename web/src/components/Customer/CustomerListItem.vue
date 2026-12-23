@@ -10,8 +10,13 @@ defineOptions({
 })
 
 defineProps(['form'])
+const emit = defineEmits<{ (e: 'select', customer: Customer | undefined): void }>()
 
 const customers = ref<Customer[]>([])
+
+const handleChange = (id: string) => {
+  emit('select', customers.value.find(c => c.id === id))
+}
 
 //查询客户列表
 const getCustomers = async () => {
@@ -31,7 +36,7 @@ onMounted(()=>{
 
 <template>
   <el-form-item label="客户" prop="customer_id">
-    <el-select filterable v-model.trim="form.customer_id" autocomplete="off" clearable>
+    <el-select filterable v-model.trim="form.customer_id" autocomplete="off" clearable @change="handleChange">
       <el-option v-for="(one,idx) in customers"
                  :label="`${idx+1}. ${one.name}`"
                  :value="one.id" :key="idx"/>

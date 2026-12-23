@@ -19,6 +19,7 @@ import (
 	customerinvoice "api/internal/handler/customer/invoice"
 	customertransaction "api/internal/handler/customer/transaction"
 	department "api/internal/handler/department"
+	financeinvoice "api/internal/handler/finance/invoice"
 	images "api/internal/handler/images"
 	inboundreceipt "api/internal/handler/inbound/receipt"
 	inventory "api/internal/handler/inventory"
@@ -30,6 +31,7 @@ import (
 	plan "api/internal/handler/plan"
 	role "api/internal/handler/role"
 	supplier "api/internal/handler/supplier"
+	supplierinvoice "api/internal/handler/supplier/invoice"
 	suppliertransaction "api/internal/handler/supplier/transaction"
 	user "api/internal/handler/user"
 	warehouse "api/internal/handler/warehouse"
@@ -292,6 +294,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: customer.ListHandler(serverCtx),
 			},
 			{
+				// 设置客户已对账截至日期
+				Method:  http.MethodPatch,
+				Path:    "/reconciled-date",
+				Handler: customer.ReconciledDateHandler(serverCtx),
+			},
+			{
 				// 修改客户状态/删除客户
 				Method:  http.MethodPatch,
 				Path:    "/status",
@@ -461,6 +469,31 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
 		[]rest.Route{
 			{
+				// 发票期初差额查询
+				Method:  http.MethodGet,
+				Path:    "/opening",
+				Handler: financeinvoice.OpeningHandler(serverCtx),
+			},
+			{
+				// 发票期初差额设置
+				Method:  http.MethodPut,
+				Path:    "/opening",
+				Handler: financeinvoice.SaveOpeningHandler(serverCtx),
+			},
+			{
+				// 发票差额对账汇总
+				Method:  http.MethodGet,
+				Path:    "/reconciliation",
+				Handler: financeinvoice.ReconciliationHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/finance/invoice"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
 				// 上传图片
 				Method:  http.MethodPost,
 				Path:    "/",
@@ -518,6 +551,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: inboundreceipt.CheckHandler(serverCtx),
 			},
 			{
+				// 入库单锁定/解锁
+				Method:  http.MethodPatch,
+				Path:    "/lock",
+				Handler: inboundreceipt.LockHandler(serverCtx),
+			},
+			{
 				// 批次入库
 				Method:  http.MethodPost,
 				Path:    "/receive",
@@ -528,6 +567,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodGet,
 				Path:    "/receive",
 				Handler: inboundreceipt.RecordHandler(serverCtx),
+			},
+			{
+				// 入库单核价与计税修正
+				Method:  http.MethodPatch,
+				Path:    "/revise",
+				Handler: inboundreceipt.ReviseHandler(serverCtx),
 			},
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
@@ -784,6 +829,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.ConfirmHandler(serverCtx),
 			},
 			{
+				// 出库单原单号修正
+				Method:  http.MethodPatch,
+				Path:    "/correct",
+				Handler: outbound.CorrectHandler(serverCtx),
+			},
+			{
 				// 出库
 				Method:  http.MethodPatch,
 				Path:    "/departure",
@@ -794,6 +845,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodPost,
 				Path:    "/fast_departure",
 				Handler: outbound.FastDepartureHandler(serverCtx),
+			},
+			{
+				// 出库单锁定/解锁
+				Method:  http.MethodPatch,
+				Path:    "/lock",
+				Handler: outbound.LockHandler(serverCtx),
 			},
 			{
 				// 出库单物料列表
@@ -999,6 +1056,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: supplier.ListHandler(serverCtx),
 			},
 			{
+				// 设置供应商已对账截至日期
+				Method:  http.MethodPatch,
+				Path:    "/reconciled-date",
+				Handler: supplier.ReconciledDateHandler(serverCtx),
+			},
+			{
 				// 修改供应商状态/删除供应商
 				Method:  http.MethodPatch,
 				Path:    "/status",
@@ -1007,6 +1070,43 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/supplier"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 进项发票分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: supplierinvoice.PageHandler(serverCtx),
+			},
+			{
+				// 登记进项发票
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: supplierinvoice.AddHandler(serverCtx),
+			},
+			{
+				// 修改进项发票
+				Method:  http.MethodPut,
+				Path:    "/",
+				Handler: supplierinvoice.UpdateHandler(serverCtx),
+			},
+			{
+				// 进项发票详情
+				Method:  http.MethodGet,
+				Path:    "/detail",
+				Handler: supplierinvoice.DetailHandler(serverCtx),
+			},
+			{
+				// 作废进项发票
+				Method:  http.MethodPost,
+				Path:    "/void",
+				Handler: supplierinvoice.VoidHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/supplier/invoice"),
 	)
 
 	server.AddRoutes(

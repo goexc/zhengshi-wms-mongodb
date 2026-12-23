@@ -29,8 +29,15 @@ type InboundReceipt struct {
 	SupplierName  string            `json:"supplier_name" bson:"supplier_name"`   //供应商名称
 	CustomerId    string            `json:"customer_id" bson:"customer_id"`       //客户id
 	CustomerName  string            `json:"customer_name" bson:"customer_name"`   //客户名称
-	TotalAmount   float64           `json:"total_amount" bson:"total_amount"`     //总金额
-	ReceivingDate int64             `json:"receiving_date" bson:"receiving_date"` //入库日期
+	TotalAmount        float64           `json:"total_amount" bson:"total_amount"`                 //总金额
+	TaxMode            string            `json:"tax_mode" bson:"tax_mode,omitempty"`               //表头默认计税方式：tax_included / tax_excluded
+	TaxableAmountMinor int64             `json:"taxable_amount_minor" bson:"taxable_amount_minor"` //应进项票池总额（整数分）
+	UnpricedLineCount  int               `json:"unpriced_line_count" bson:"unpriced_line_count"`   //未定价物料行数
+	LockFlags          []string          `json:"lock_flags" bson:"lock_flags,omitempty"`           //人工锁标记：reconciled/invoiced/paid
+	LockedAt           int64             `json:"locked_at" bson:"locked_at,omitempty"`             //最近锁定时间
+	LockedBy           string            `json:"locked_by" bson:"locked_by,omitempty"`             //最近锁定人
+	LockRemark         string            `json:"lock_remark" bson:"lock_remark,omitempty"`         //锁定备注
+	ReceivingDate      int64             `json:"receiving_date" bson:"receiving_date"`             //入库日期
 	Materials     []InboundMaterial `json:"materials" bson:"materials,omitempty"` //物料清单
 	Remark        string            `json:"remark" bson:"remark"`                 //备注
 	Annex         []string          `json:"annex" bson:"annex"`                   //附件
@@ -45,8 +52,10 @@ type InboundReceipt struct {
 type InboundMaterial struct {
 	Id                string  `json:"id" bson:"id"`                                 //物料id
 	Index             int     `json:"index" bson:"index"`                           //物料顺序
-	Price             float64 `json:"price" bson:"price"`                           //物料单价
-	Name              string  `json:"name" bson:"name"`                             //物料名称：包括型号、材质、规格、表面处理、强度等级等
+	Price               float64 `json:"price" bson:"price"`                               //物料单价
+	TaxMode             string  `json:"tax_mode" bson:"tax_mode,omitempty"`               //计税方式：tax_included / tax_excluded
+	BillableAmountMinor int64   `json:"billable_amount_minor" bson:"billable_amount_minor"` //计入发票池金额（整数分）
+	Name                string  `json:"name" bson:"name"`                                 //物料名称：包括型号、材质、规格、表面处理、强度等级等
 	Model             string  `json:"model" bson:"model"`                           //型号：用于唯一标识和区分不同种类的钢材。
 	EstimatedQuantity float64 `json:"estimated_quantity" bson:"estimated_quantity"` //预计入库数量
 	ActualQuantity    float64 `json:"actual_quantity" bson:"actual_quantity"`       //实际入库数量

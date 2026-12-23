@@ -25,6 +25,7 @@ const receipt = ref<InboundReceipt>({
   type: '',
   status: '',
   total_amount: 0,
+  tax_mode: 'tax_included',
   supplier_id: '',
   customer_id: '',
   receiving_date: 0,
@@ -131,6 +132,7 @@ const pushMaterial = async (row: InboundMaterial) => {
     name: row.name,
     model: row.model,
     price: 0,
+    tax_mode: receipt.value.tax_mode || 'tax_included',
     estimated_quantity: 0,
     actual_quantity: 0,
     unit: row.unit,
@@ -306,11 +308,19 @@ onMounted(async () => {
     <SupplierListItem
         v-if="['采购入库','外协入库'].includes(receipt.type)"
         :form="receipt"
+        @select="(s) => { if (s) { receipt.tax_mode = s.default_tax_mode || 'tax_included'; inboundMaterials.forEach(m => { m.tax_mode = receipt.tax_mode }) } }"
     />
     <CustomerListItem
         v-if="receipt.type ==='退货入库'"
         :form="receipt"
+        @select="(c) => { if (c) { receipt.tax_mode = c.default_tax_mode || 'tax_included'; inboundMaterials.forEach(m => { m.tax_mode = receipt.tax_mode }) } }"
     />
+    <el-form-item label="计税方式">
+      <el-checkbox
+        :model-value="receipt.tax_mode !== 'tax_excluded'"
+        @update:model-value="(val: any) => { receipt.tax_mode = val ? 'tax_included' : 'tax_excluded'; inboundMaterials.forEach(m => { m.tax_mode = receipt.tax_mode }) }"
+      >含税价（需收/开票，纳入开票池）</el-checkbox>
+    </el-form-item>
     <el-form-item
         label="总金额"
         prop="total_amount"
@@ -408,6 +418,14 @@ onMounted(async () => {
           >暂无
           </el-text>
         </el-popover>
+      </template>
+    </el-table-column>
+    <el-table-column label="含税开票" width="100px" align="center">
+      <template #default="{row}">
+        <el-checkbox
+          :model-value="(row.tax_mode || receipt.tax_mode) !== 'tax_excluded'"
+          @update:model-value="(val: any) => { row.tax_mode = val ? 'tax_included' : 'tax_excluded' }"
+        >含税</el-checkbox>
       </template>
     </el-table-column>
     <el-table-column label="金额">

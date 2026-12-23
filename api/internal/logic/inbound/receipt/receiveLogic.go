@@ -293,39 +293,73 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 		return resp, nil
 	}
 
-	// 根据累计实收数量重新核算整张入库单的实际总金额（不依赖旧状态清零逻辑，彻底消除多批次清零漏洞）
+	// 根据累计实收数量重新核算整张入库单的实际总金额与计税开票池（不依赖旧状态清零逻辑，彻底消除多批次清零漏洞）
 	receiptTotalDec := decimal.Zero
-	for _, m := range receipt.Materials {
+	var receiptTaxableMinor int64
+	receiptUnpricedCount := 0
+	for i := range receipt.Materials {
+		m := &receipt.Materials[i]
+		mTaxMode := code.EffectiveTaxMode(m.TaxMode)
+		if m.TaxMode == "" {
+			mTaxMode = code.EffectiveTaxMode(receipt.TaxMode)
+			m.TaxMode = mTaxMode
+		}
 		if m.ActualQuantity > 0 {
 			line := decimal.NewFromFloat(m.ActualQuantity).Mul(decimal.NewFromFloat(m.Price))
+			billable := code.BillableLineAmountMinor(mTaxMode, m.ActualQuantity, m.Price)
+			if m.Price <= 0 {
+				receiptUnpricedCount++
+			}
 			if receipt.Type == "退货入库" {
 				receiptTotalDec = receiptTotalDec.Sub(line)
+				billable = -billable
 			} else {
 				receiptTotalDec = receiptTotalDec.Add(line)
 			}
+			m.BillableAmountMinor = billable
+			receiptTaxableMinor += billable
+		} else {
+			m.BillableAmountMinor = 0
 		}
 	}
 	receipt.TotalAmount = receiptTotalDec.InexactFloat64()
+	receipt.TaxableAmountMinor = receiptTaxableMinor
+	receipt.UnpricedLineCount = receiptUnpricedCount
 
 	nowTime := time.Now()
 	now := nowTime.Unix()
 	uid, _ := l.ctx.Value("uid").(string)
 	uname, _ := l.ctx.Value("name").(string)
 
-	// 7. 组装批次入库明细与库存记录（同一来源、同一单价、同一数量）
+	// 7. 组装批次入库明细（不再写入 inventory 库存表）
 	receiveMaterials := make([]model.InboundReceiveMaterial, 0, len(pendingItems))
-	inventorys := make([]interface{}, 0, len(pendingItems))
+	var batchTaxableMinor int64
+	batchUnpricedCount := 0
 	for _, p := range pendingItems {
 		mat := receipt.Materials[p.materialIndex]
+		mTaxMode := code.EffectiveTaxMode(mat.TaxMode)
+		if mat.TaxMode == "" {
+			mTaxMode = code.EffectiveTaxMode(receipt.TaxMode)
+		}
+		billableMinor := code.BillableLineAmountMinor(mTaxMode, p.reqItem.ActualQuantity, p.lockedPrice)
+		if receipt.Type == "退货入库" {
+			billableMinor = -billableMinor
+		}
+		if p.lockedPrice <= 0 {
+			batchUnpricedCount++
+		}
+		batchTaxableMinor += billableMinor
 		im := model.InboundReceiveMaterial{
-			Id:             mat.Id,
-			Index:          p.reqItem.Index,
-			Price:          p.lockedPrice,
-			Name:           mat.Name,
-			Model:          mat.Model,
-			Unit:           mat.Unit,
-			ActualQuantity: p.reqItem.ActualQuantity,
-			Status:         strings.TrimSpace(p.reqItem.Status),
+			Id:                  mat.Id,
+			Index:               p.reqItem.Index,
+			Price:               p.lockedPrice,
+			TaxMode:             mTaxMode,
+			BillableAmountMinor: billableMinor,
+			Name:                mat.Name,
+			Model:               mat.Model,
+			Unit:                mat.Unit,
+			ActualQuantity:      p.reqItem.ActualQuantity,
+			Status:              strings.TrimSpace(p.reqItem.Status),
 		}
 		if len(p.reqItem.Position) >= 1 && strings.TrimSpace(p.reqItem.Position[0]) != "" {
 			w := warehouses[strings.TrimSpace(p.reqItem.Position[0])]
@@ -348,31 +382,6 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 			im.WarehouseBinName = b.Name
 		}
 		receiveMaterials = append(receiveMaterials, im)
-
-		inventorys = append(inventorys, model.Inventory{
-			Type:              receipt.Type,
-			WarehouseId:       im.WarehouseId,
-			WarehouseName:     im.WarehouseName,
-			WarehouseZoneId:   im.WarehouseZoneId,
-			WarehouseZoneName: im.WarehouseZoneName,
-			WarehouseRackId:   im.WarehouseRackId,
-			WarehouseRackName: im.WarehouseRackName,
-			WarehouseBinId:    im.WarehouseBinId,
-			WarehouseBinName:  im.WarehouseBinName,
-			ReceiptCode:       receipt.Code,
-			ReceiveCode:       receiveCode,
-			EntryTime:         now,
-			MaterialId:        im.Id,
-			Name:              im.Name,
-			Model:             im.Model,
-			Price:             im.Price,
-			Unit:              im.Unit,
-			Quantity:          im.ActualQuantity,
-			AvailableQuantity: im.ActualQuantity,
-			CreatorId:         uid,
-			CreatorName:       uname,
-			CreatedAt:         now,
-		})
 	}
 
 	nextStatus := code.Material2InboundReceiptStatus(statuses)
@@ -386,10 +395,12 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 	updateFilter := inboundStateFilter(receipt.Id, receipt.Status, receipt.RevisionNo)
 	update := bson.M{
 		"$set": bson.M{
-			"status":       nextStatus,
-			"total_amount": receipt.TotalAmount,
-			"materials":    receipt.Materials,
-			"updated_at":   now,
+			"status":               nextStatus,
+			"total_amount":         receipt.TotalAmount,
+			"taxable_amount_minor": receipt.TaxableAmountMinor,
+			"unpriced_line_count":  receipt.UnpricedLineCount,
+			"materials":            receipt.Materials,
+			"updated_at":           now,
 		},
 		"$inc": bson.M{
 			"revision_no": 1,
@@ -415,8 +426,10 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 		CarrierName:      carrier.Name,
 		CarrierCost:      req.CarrierCost,
 		OtherCost:        req.OtherCost,
-		TotalAmount:      batchAmount.InexactFloat64(),
-		ReceivingDate:    req.ReceivingDate,
+		TotalAmount:        batchAmount.InexactFloat64(),
+		TaxableAmountMinor: batchTaxableMinor,
+		UnpricedLineCount:  batchUnpricedCount,
+		ReceivingDate:      req.ReceivingDate,
 		Materials:        receiveMaterials,
 		Annex:            nil,
 		Remark:           req.Remark,
@@ -439,7 +452,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 	case "采购入库", "外协入库", "生产入库":
 	case "退货入库":
 		returnAmount := batchAmount.Abs()
-		if returnAmount.GreaterThan(decimal.Zero) && len(inventorys) > 0 {
+		if returnAmount.GreaterThan(decimal.Zero) && len(receiveMaterials) > 0 {
 			transactionTime := req.ReceivingDate
 			if transactionTime == 0 {
 				transactionTime = now
@@ -477,11 +490,7 @@ func (l *ReceiveLogic) receive(req *types.InboundReceiptReceiveRequest) (resp *t
 		return resp, nil
 	}
 
-	// 11. 写入库存批次
-	if _, err = l.svcCtx.InventoryModel.InsertMany(l.ctx, inventorys); err != nil {
-		l.Errorf("批次入库写入库存失败: %v", err)
-		return nil, err
-	}
+	// 已决定入库实收不再写入 inventory 库存表，避免无库存管理期产生脏数据。
 
 	resp.Code = http.StatusOK
 	resp.Msg = "成功"

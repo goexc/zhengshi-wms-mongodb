@@ -91,6 +91,9 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 
 		receipt.SupplierId = supplier.Id.Hex()
 		receipt.SupplierName = supplier.Name
+		if strings.TrimSpace(req.TaxMode) == "" {
+			receipt.TaxMode = code.EffectiveTaxMode(supplier.DefaultTaxMode)
+		}
 	}
 
 	//3.客户是否存在
@@ -122,6 +125,9 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 
 		receipt.CustomerId = customer.Id.Hex()
 		receipt.CustomerName = customer.Name
+		if strings.TrimSpace(req.TaxMode) == "" {
+			receipt.TaxMode = code.EffectiveTaxMode(customer.DefaultTaxMode)
+		}
 	}
 
 	//4.收集并去重物料 ID 与仓储位置
@@ -197,19 +203,42 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 	}
 
 	//6.组装明细与总额（使用 decimal 计算）
+	headerTaxMode := receipt.TaxMode
+	if strings.TrimSpace(req.TaxMode) != "" {
+		headerTaxMode = code.EffectiveTaxMode(req.TaxMode)
+	} else if headerTaxMode == "" {
+		headerTaxMode = code.TaxModeIncluded
+	}
+	receipt.TaxMode = headerTaxMode
 	now := time.Now().Unix()
 	totalAmount := decimal.Zero
+	var taxableAmountMinor int64
+	unpricedCount := 0
 	materials := make([]model.InboundMaterial, 0, len(req.Materials))
 	for _, one := range req.Materials {
 		matHex := strings.TrimSpace(one.Id)
 		wh := warehousing[matHex]
 		totalAmount = totalAmount.Add(decimal.NewFromFloat(one.EstimatedQuantity).Mul(decimal.NewFromFloat(one.Price)))
+		lineTaxMode := headerTaxMode
+		if strings.TrimSpace(one.TaxMode) != "" {
+			lineTaxMode = code.EffectiveTaxMode(one.TaxMode)
+		}
+		if one.Price <= 0 {
+			unpricedCount++
+		}
+		billableMinor := code.BillableLineAmountMinor(lineTaxMode, one.EstimatedQuantity, one.Price)
+		if receipt.Type == "退货入库" {
+			billableMinor = -billableMinor
+		}
+		taxableAmountMinor += billableMinor
 
 		im := model.InboundMaterial{
-			Id:                matHex,
-			Index:             one.Index,
-			Price:             one.Price,
-			Name:              materialsMap[matHex].Name,
+			Id:                  matHex,
+			Index:               one.Index,
+			Price:               one.Price,
+			TaxMode:             lineTaxMode,
+			BillableAmountMinor: billableMinor,
+			Name:                materialsMap[matHex].Name,
 			Model:             materialsMap[matHex].Model,
 			EstimatedQuantity: one.EstimatedQuantity,
 			ActualQuantity:    0,
@@ -259,6 +288,8 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (resp *types.BaseRes
 	uid, _ := l.ctx.Value("uid").(string)
 	uname, _ := l.ctx.Value("name").(string)
 	receipt.Materials = materials
+	receipt.TaxableAmountMinor = taxableAmountMinor
+	receipt.UnpricedLineCount = unpricedCount
 	receipt.CreatorId = uid
 	receipt.CreatorName = uname
 	receipt.CreatedAt = now

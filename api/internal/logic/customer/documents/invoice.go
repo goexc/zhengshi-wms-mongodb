@@ -4,6 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"api/model"
+	"api/pkg/code"
 	"context"
 	"errors"
 	"math"
@@ -14,7 +15,11 @@ import (
 )
 
 func invoiceView(row model.CustomerInvoice) types.CustomerInvoice {
-	return types.CustomerInvoice{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, InvoiceNumber: row.InvoiceNumber, InvoiceDate: row.InvoiceDate, TaxRate: row.TaxRate, AmountExcludingTax: row.AmountExcludingTax, TaxAmount: row.TaxAmount, TotalAmount: row.TotalAmount, Annex: annexList(row.Annex), Remark: row.Remark, Status: row.Status, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
+	codes := row.RelatedCodes
+	if codes == nil {
+		codes = []string{}
+	}
+	return types.CustomerInvoice{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, InvoiceNumber: row.InvoiceNumber, InvoiceDate: row.InvoiceDate, TaxRate: row.TaxRate, AmountExcludingTax: row.AmountExcludingTax, TaxAmount: row.TaxAmount, TotalAmount: row.TotalAmount, Annex: annexList(row.Annex), RelatedCodes: codes, Remark: row.Remark, Status: row.Status, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
 }
 func invoiceResponse(ctx context.Context, row model.CustomerInvoice, err error) *types.CustomerInvoiceResponse {
 	status, message := responseStatus(ctx, err)
@@ -66,6 +71,7 @@ func prepareInvoice(req *types.CustomerInvoiceSaveRequest) (model.CustomerInvoic
 	if err != nil {
 		return row, err
 	}
+	row.RelatedCodes = code.NormalizeRelatedCodes(req.RelatedCodes)
 	return row, nil
 }
 
@@ -158,7 +164,7 @@ func SaveInvoice(ctx context.Context, s *svc.ServiceContext, req *types.Customer
 			}
 			event := history(ctx, "update", "修改开票登记信息", requestKey, requestHash)
 			event.Before = beforeSnapshot(current)
-			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "number_key": prepared.NumberKey, "invoice_number": prepared.InvoiceNumber, "invoice_date": prepared.InvoiceDate, "tax_rate": prepared.TaxRate, "amount_excluding_tax": prepared.AmountExcludingTax, "tax_amount": prepared.TaxAmount, "total_amount": prepared.TotalAmount, "amount_excluding_tax_minor": prepared.AmountExcludingTaxMinor, "tax_amount_minor": prepared.TaxAmountMinor, "total_amount_minor": prepared.TotalAmountMinor, "annex": prepared.Annex, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
+			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "number_key": prepared.NumberKey, "invoice_number": prepared.InvoiceNumber, "invoice_date": prepared.InvoiceDate, "tax_rate": prepared.TaxRate, "amount_excluding_tax": prepared.AmountExcludingTax, "tax_amount": prepared.TaxAmount, "total_amount": prepared.TotalAmount, "amount_excluding_tax_minor": prepared.AmountExcludingTaxMinor, "tax_amount_minor": prepared.TaxAmountMinor, "total_amount_minor": prepared.TotalAmountMinor, "annex": prepared.Annex, "related_codes": prepared.RelatedCodes, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
 			if e = modified(s.CustomerInvoiceModel.UpdateOne(dbCtx, stateFilter(id, req.Version, "active"), update)); e != nil {
 				return e
 			}

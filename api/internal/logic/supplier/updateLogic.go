@@ -2,6 +2,7 @@ package supplier
 
 import (
 	"api/model"
+	financeCode "api/pkg/code"
 	"context"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -125,6 +126,7 @@ func (l *UpdateLogic) Update(req *types.SupplierRequest) (resp *types.BaseRespon
 			"email":                            req.Email,
 			"address":                          req.Address,
 			"remark":                           req.Remark,
+			"default_tax_mode":                 financeCode.EffectiveTaxMode(req.DefaultTaxMode),
 			"updated_at":                       time.Now().Unix(),
 		},
 	}

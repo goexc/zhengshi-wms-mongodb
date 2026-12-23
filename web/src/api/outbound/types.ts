@@ -80,6 +80,15 @@ export interface OutboundOrder {
   is_weigh:number; //是否称重
   is_pack:number; //是否打包
   total_amount: number; //总金额:
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  taxable_amount?: number;
+  unpriced_line_count?: number;
+  revision_no?: number;
+  inventory_deducted?: boolean;
+  lock_flags?: string[];
+  locked_at?: number;
+  locked_by?: string;
+  lock_remark?: string;
   supplier_id: string,//供应商：适用于采购出库、退货出库等类型
   customer_id: string,//客户：适用于退货类型
   customer_name: string,//客户名称
@@ -165,6 +174,8 @@ export interface OutboundOrderMaterial {
   model: string;//物料型号
   specification: string;//物料规格
   price: number;//单价
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  billable_amount?: number;
   quantity: number;//出库数量
   unit: string;//计量单位
   weight: number; //重量（kg）
@@ -287,7 +298,19 @@ export interface OutboundOrderMaterialRevise {
 
 export interface OutboundMaterialPrice {
   material_id: string; //物料id
-  price: number; //重量
+  price: number; //单价
+  tax_mode?: 'tax_included' | 'tax_excluded';
+}
+
+export interface OutboundOrderCorrectRequest {
+  code: string;
+  revision_no?: number;
+  customer_id: string;
+  type?: string;
+  tax_mode?: 'tax_included' | 'tax_excluded';
+  remark?: string;
+  reason: string;
+  materials: { material_id: string; price: number; quantity: number; tax_mode?: 'tax_included' | 'tax_excluded' }[];
 }
 
 export interface FastOutboundRequest {
@@ -299,6 +322,7 @@ export interface FastOutboundRequest {
   packing_time?: number;
   weighing_time?: number;
   receipt_time?: number;
+  tax_mode?: 'tax_included' | 'tax_excluded';
   materials: FastOutboundMaterial[];
 }
 
@@ -306,4 +330,5 @@ export interface FastOutboundMaterial {
   material_id: string;
   price: number;
   quantity: number;
+  tax_mode?: 'tax_included' | 'tax_excluded';
 }

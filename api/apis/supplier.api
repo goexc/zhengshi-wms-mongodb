@@ -61,6 +61,8 @@ type Supplier {
     Status string `json:"status"`                                                     //状态：10.启用；100.删除
     PayableBalance float64 `json:"payable_balance"`                                   //应付余额
     PrepaidBalance float64 `json:"prepaid_balance"`                                   //预付余额
+    DefaultTaxMode string `json:"default_tax_mode,optional"`                          //默认计价方式：tax_included / tax_excluded
+    ReconciledUntilDate int64 `json:"reconciled_until_date,optional"`                 //已对账截至日期
     CreateBy string `json:"create_by,optional"`                                       //创建人
     CreatedAt int64 `json:"created_at,optional"`
     UpdatedAt int64 `json:"updated_at,optional"`
@@ -93,6 +95,7 @@ type SupplierRequest {
     Email string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                                                                            //Email
     Address string `json:"address,optional" validate:"omitempty" comment:"供应商地址"`                                                                         //供应商地址
     Remark string `json:"remark,optional"`                                                                                                                     //备注
+    DefaultTaxMode string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
 }
 
 
