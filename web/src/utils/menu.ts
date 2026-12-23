@@ -21,6 +21,8 @@ const pageTitles: Record<string, string> = {
   "/finance": "客户财务",
   "/finance/acceptance": "客户承兑",
   "/finance/invoice": "销售开票记录",
+  "/finance/supplier-invoice": "进项发票记录",
+  "/finance/invoice-reconciliation": "发票差额对账",
   "/material": "物料管理",
   "/material/category": "物料分类",
   "/material/list": "物料管理",
