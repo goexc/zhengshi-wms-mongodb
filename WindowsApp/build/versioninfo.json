@@ -2,13 +2,13 @@
   "FixedFileInfo": {
     "FileVersion": {
       "Major": 2,
-      "Minor": 0,
+      "Minor": 1,
       "Patch": 0,
       "Build": 0
     },
     "ProductVersion": {
       "Major": 2,
-      "Minor": 0,
+      "Minor": 1,
       "Patch": 0,
       "Build": 0
     },
@@ -22,14 +22,14 @@
     "Comments": "Native Windows client for the existing Zhengshi WMS API",
     "CompanyName": "Zhengshi",
     "FileDescription": "Zhengshi WMS Windows Client",
-    "FileVersion": "2.0.0",
+    "FileVersion": "2.1.0",
     "InternalName": "ZhengshiWMS",
     "LegalCopyright": "Zhengshi",
     "LegalTrademarks": "",
     "OriginalFilename": "ZhengshiWMS.exe",
     "PrivateBuild": "",
     "ProductName": "Zhengshi WMS",
-    "ProductVersion": "2.0.0",
+    "ProductVersion": "2.1.0",
     "SpecialBuild": ""
   },
   "VarFileInfo": {

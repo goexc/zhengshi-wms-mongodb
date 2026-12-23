@@ -72,7 +72,7 @@ var pageSizes = []int{10, 20, 50, 100}
 
 var pageSizeLabels = []string{"10 条/页", "20 条/页", "50 条/页", "100 条/页"}
 
-var clientVersion = "2.0.0"
+var clientVersion = "2.1.0"
 var buildTime = "development"
 var gitCommit = "unknown"
 
