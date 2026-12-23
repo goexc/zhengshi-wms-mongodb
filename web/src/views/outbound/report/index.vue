@@ -1498,6 +1498,29 @@ const handleSearch = async () => {
   width: 100%;
   max-height: 68vh;
   overflow: auto;
+
+  /* 全局样式定义了 10px 透明滚动条，隐藏纵向滚动条占位避免最右列与外框脱节，保留窄屏横向滚动条 */
+  &::-webkit-scrollbar {
+    width: 0;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: var(--voucher-paper);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgb(27 86 168 / 32%);
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(27 86 168 / 55%);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: none;
+  }
 }
 
 .report-ledger {
@@ -1505,30 +1528,30 @@ const handleSearch = async () => {
   font-size: 14px;
   color: var(--voucher-ink);
   table-layout: auto;
-  border-collapse: collapse;
+  border-spacing: 0;
+  border-collapse: separate;
 
   th,
   td {
     padding: 7px 8px;
     line-height: 1.4;
     vertical-align: middle;
-    border: 1px solid var(--voucher-blue-line);
+    border-right: 1px solid var(--voucher-blue-line);
+    border-bottom: 1px solid var(--voucher-blue-line);
   }
 
-  th:first-child,
-  td:first-child {
-    border-left: none;
-  }
-
-  th:last-child,
-  td:last-child {
+  /* 仅去掉视觉最右列（第 12 列）右边框，由外层 .voucher-frame 封口；
+     多行合并分组的后续行 DOM :last-child 为第 11 列（金额），需保留其右边框 */
+  thead tr th:last-child,
+  tbody td.cell-subtotal-amount,
+  tfoot tr.summary-row td:last-child {
     border-right: none;
   }
 
   thead tr th {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: 3;
     font-size: 13px;
     font-weight: 700;
     color: var(--voucher-blue-deep);
@@ -1537,7 +1560,8 @@ const handleSearch = async () => {
     white-space: nowrap;
     background-color: var(--voucher-paper-head);
     border-top: none;
-    box-shadow: inset 0 -1.5px 0 var(--voucher-blue);
+    border-bottom: 1.5px solid var(--voucher-blue);
+    box-shadow: 0 -2px 0 var(--voucher-paper-head);
   }
 
   tbody.group-main tr {
@@ -1555,6 +1579,11 @@ const handleSearch = async () => {
   tbody tr.group-last-row td,
   tbody td.cell-group-anchor {
     border-bottom: 1.5px solid var(--voucher-blue);
+  }
+
+  tbody:last-of-type tr.group-last-row td,
+  tbody:last-of-type td.cell-group-anchor {
+    border-bottom: none;
   }
 
   .col-seq {
@@ -1679,12 +1708,14 @@ const handleSearch = async () => {
   tfoot tr.summary-row td {
     position: sticky;
     bottom: 0;
-    z-index: 2;
+    z-index: 3;
     padding: 9px 10px;
     background-color: var(--voucher-paper-head);
     border-top: 2px solid var(--voucher-blue);
-    border-bottom: 1px solid var(--voucher-blue-line);
-    box-shadow: inset 0 1.5px 0 var(--voucher-blue);
+    border-bottom: none;
+
+    /* 向下延展 2px 同色阴影封堵高分屏/小数 vh 高度下 sticky 底部的亚像素漏缝，由 .voucher-table-wrap 裁剪 */
+    box-shadow: 0 2px 0 var(--voucher-paper-head);
   }
 
   .summary-label {
@@ -1740,11 +1771,14 @@ const handleSearch = async () => {
 }
 
 .voucher-sign-strip {
+  position: relative;
+  z-index: 4;
   display: grid;
   grid-template-columns: repeat(3, minmax(160px, 1fr));
   padding: 8px 11px;
   font-size: 13px;
   background-color: rgb(246 232 166 / 38%);
+  border-top: 1.5px solid var(--voucher-blue);
 }
 
 .sign-item {

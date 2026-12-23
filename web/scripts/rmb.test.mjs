@@ -67,4 +67,8 @@ test("outbound report preserves yellow-paper blue-grid black-ink statement layou
   assert.match(source, /exportByOrder/, "should preserve order Excel export");
   assert.match(source, /exportByMaterial/, "should preserve material Excel export");
   assert.match(source, /printReport/, "should support A4 landscape statement printing");
+  assert.match(source, /border-collapse:\s*separate/, "sticky ledger table must use separate borders to avoid footer bleed-through");
+  assert.match(source, /border-spacing:\s*0/, "separate border ledger table must have zero border spacing");
+  assert.match(source, /&::-webkit-scrollbar\s*\{[\s\S]*?width:\s*0;/, "table wrapper must remove invisible vertical scrollbar gutter so rightmost column aligns with frame");
+  assert.match(source, /\.voucher-sign-strip\s*\{[\s\S]*?border-top:/, "sign strip must own the crisp bottom border beneath sticky summary row");
 });
