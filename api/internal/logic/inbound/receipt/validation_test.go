@@ -6,6 +6,7 @@ import (
 	"api/pkg/attachmentx"
 	"api/pkg/code"
 	"testing"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"go.mongodb.org/mongo-driver/bson"
@@ -102,5 +103,45 @@ func TestBuildPricedInboundMaterialsTaxAndSign(t *testing.T) {
 	}
 	if got := attachmentx.Scope("inbound/receipt/2026/12/slip.jpg"); got != "inbound_receipt" {
 		t.Fatalf("unexpected scope detection: %q", got)
+	}
+}
+
+func TestInboundReceiptCodeShortMonthlyRule(t *testing.T) {
+	dec25 := time.Date(2026, 12, 25, 0, 0, 0, 0, inboundBeijingZone).Unix()
+	if got := inboundReceiptCodePrefixAt(dec25, 0); got != "I-2612-" {
+		t.Fatalf("expected prefix I-2612-, got %q", got)
+	}
+
+	// receivingDate 为 0 时回退当前时间，且严格按北京时间自然月计算（UTC 2026-12-31 16:00 = CST 2027-01-01 00:00）
+	utcCrossYear := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC).Unix()
+	if got := inboundReceiptCodePrefixAt(0, utcCrossYear); got != "I-2701-" {
+		t.Fatalf("expected CST cross-year prefix I-2701-, got %q", got)
+	}
+
+	// 同月从 001 起步
+	if got := nextInboundReceiptCodeFromExisting("I-2612-", nil); got != "I-2612-001" {
+		t.Fatalf("expected I-2612-001 for empty month, got %q", got)
+	}
+
+	// 同月顺排递增，忽略历史 I-YYYYMMDD / 时间戳 / 自动补入库 / 他月 / 非纯数字后缀
+	existing := []string{
+		"I-2612-001",
+		"I-2612-009",
+		"I-2612-010",
+		"I-20261225-099",
+		"I-2026-12-25-10-20-30-123",
+		"AUTO_IN_O-202612-001",
+		"I-2611-888",
+		"I-2612-A99",
+		"I-2612-+50",
+		"I-2612-000",
+	}
+	if got := nextInboundReceiptCodeFromExisting("I-2612-", existing); got != "I-2612-011" {
+		t.Fatalf("expected I-2612-011, got %q", got)
+	}
+
+	// 超过 999 自动进 4 位
+	if got := nextInboundReceiptCodeFromExisting("I-2612-", []string{"I-2612-999"}); got != "I-2612-1000" {
+		t.Fatalf("expected I-2612-1000, got %q", got)
 	}
 }

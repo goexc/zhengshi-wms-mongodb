@@ -123,13 +123,53 @@ func inboundStateFilter(id primitive.ObjectID, status string, revisionNo int64) 
 	return filter
 }
 
-func nextInboundReceiptCode(ctx context.Context, svcCtx *svc.ServiceContext, receivingDate int64) (string, error) {
+func inboundReceiptCodePrefixAt(receivingDate, fallbackNow int64) string {
 	ts := receivingDate
 	if ts <= 0 {
-		ts = time.Now().Unix()
+		ts = fallbackNow
 	}
-	dayPrefix := "I-" + time.Unix(ts, 0).In(inboundBeijingZone).Format("20060102") + "-"
-	pattern := "^" + regexp.QuoteMeta(dayPrefix) + "[0-9]+$"
+	return "I-" + time.Unix(ts, 0).In(inboundBeijingZone).Format("0601") + "-"
+}
+
+func parseInboundReceiptSeq(prefix, receiptCode string) (int, bool) {
+	if !strings.HasPrefix(receiptCode, prefix) {
+		return 0, false
+	}
+	suffix := strings.TrimPrefix(receiptCode, prefix)
+	if suffix == "" {
+		return 0, false
+	}
+	for i := 0; i < len(suffix); i++ {
+		if suffix[i] < '0' || suffix[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(suffix)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func formatInboundReceiptCode(prefix string, seq int) string {
+	return fmt.Sprintf("%s%03d", prefix, seq)
+}
+
+func nextInboundReceiptCodeFromExisting(prefix string, existingCodes []string) string {
+	maxSeq := 0
+	for _, receiptCode := range existingCodes {
+		if n, ok := parseInboundReceiptSeq(prefix, receiptCode); ok && n > maxSeq {
+			maxSeq = n
+		}
+	}
+	return formatInboundReceiptCode(prefix, maxSeq+1)
+}
+
+// nextInboundReceiptCode 生成按月递增的入库单号（I-YYMM-001，如 I-2612-001），
+// 按入库日期所在北京时间自然月顺排，天然与历史 I-YYYYMMDD-001 / 时间戳单号隔离。
+func nextInboundReceiptCode(ctx context.Context, svcCtx *svc.ServiceContext, receivingDate int64) (string, error) {
+	monthPrefix := inboundReceiptCodePrefixAt(receivingDate, time.Now().Unix())
+	pattern := "^" + regexp.QuoteMeta(monthPrefix) + "[0-9]+$"
 	cur, err := svcCtx.InboundReceiptModel.Find(
 		ctx,
 		bson.M{"code": bson.M{"$regex": primitive.Regex{Pattern: pattern}}},
@@ -148,15 +188,14 @@ func nextInboundReceiptCode(ctx context.Context, svcCtx *svc.ServiceContext, rec
 		if err = cur.Decode(&row); err != nil {
 			return "", err
 		}
-		suffix := strings.TrimPrefix(row.Code, dayPrefix)
-		if n, convErr := strconv.Atoi(suffix); convErr == nil && n > maxSeq {
+		if n, ok := parseInboundReceiptSeq(monthPrefix, row.Code); ok && n > maxSeq {
 			maxSeq = n
 		}
 	}
 	if err = cur.Err(); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s%03d", dayPrefix, maxSeq+1), nil
+	return formatInboundReceiptCode(monthPrefix, maxSeq+1), nil
 }
 
 func mergeAnnexSlice(existing, incoming []string) []string {
