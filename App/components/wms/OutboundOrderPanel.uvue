@@ -30,7 +30,8 @@
 					</view>
 					<view
 						class="order-scan-btn"
-						hover-class="order-scan-pressed"
+						:class="{ 'order-scan-disabled': scanning }"
+						:hover-class="scanning ? '' : 'order-scan-pressed'"
 						@tap="scanOrderCode"
 					>
 						<cl-icon name="qr-scan-2-line" :size="18" color="#ffffff" />
@@ -320,11 +321,15 @@ const code = ref(""),
 const materialPickerKey = ref(0);
 const loading = ref(false),
 	refreshing = ref(false),
+	scanning = ref(false),
 	error = ref(""),
 	total = ref(0),
 	currentPage = ref(1);
 const orders = ref<OutboundOrder[]>([]);
 let sequence = 0,
+	scanSequence = 0,
+	lastScanTapAt = 0,
+	scanLoadingVisible = false,
 	timer = 0,
 	initialized = false,
 	alive = true;
@@ -443,9 +448,9 @@ function reset(): void {
 	emit("filters-reset");
 	searchNow();
 }
-function openOrder(order: OutboundOrder): void {
+function openOrder(order: OutboundOrder, includeModelFilter: boolean = true): void {
 	const query = { code: order.code } as UTSJSONObject;
-	if (materialModel.value != "") query["model"] = materialModel.value;
+	if (includeModelFilter && materialModel.value != "") query["model"] = materialModel.value;
 	router.push({
 		path: "/pages/outbound/detail",
 		query,
@@ -466,26 +471,110 @@ function openEdit(order: OutboundOrder): void {
 		params: { outboundOrder: parseToObject(order) }
 	});
 }
+function showScanLoading(): void {
+	if (scanLoadingVisible) return;
+	scanLoadingVisible = true;
+	uni.showLoading({ title: "正在查询单据…", mask: true });
+}
+function hideScanLoading(): void {
+	if (!scanLoadingVisible) return;
+	scanLoadingVisible = false;
+	uni.hideLoading();
+}
+function scanPreviewText(scanned: string): string {
+	return scanned.length > 24 ? scanned.slice(0, 24) + "…" : scanned;
+}
+function applyScannedCodeToSearch(scanned: string): void {
+	const hadExtraFilters =
+		statusFilter.value != "" ||
+		customerID.value != "" ||
+		customerName.value != "" ||
+		materialModel.value != "";
+	if (code.value != scanned) {
+		ignoredWatchCode = scanned;
+		code.value = scanned;
+	}
+	if (hadExtraFilters) {
+		statusFilter.value = "";
+		customerID.value = "";
+		customerName.value = "";
+		materialModel.value = "";
+		materialPickerKey.value += 1;
+		emit("filters-reset");
+	}
+	searchNow();
+}
 async function handleScannedCode(raw: string): Promise<void> {
+	if (!alive || scanning.value) return;
 	const scanned = extractScanOrderCode(raw);
 	if (scanned == "") {
-		uni.showToast({ title: "未识别到有效单号", icon: "none" });
+		uni.showToast({ title: "未识别到有效出库单号", icon: "none" });
 		return;
 	}
+	const ticket = ++scanSequence;
+	scanning.value = true;
+	showScanLoading();
 	try {
 		const found = await getExactOutboundOrder(scanned);
-		if (!alive) return;
+		if (ticket == scanSequence) {
+			hideScanLoading();
+		}
+		if (!alive || ticket != scanSequence) return;
 		if (found == null) {
-			uni.showToast({ title: `未找到出库单 ${scanned}`, icon: "none" });
+			applyScannedCodeToSearch(scanned);
+			uni.showToast({
+				title: `未精确匹配 ${scanPreviewText(scanned)}，已填入搜索框`,
+				icon: "none"
+			});
 			return;
 		}
-		// 扫码查单统一进入详情页，未签收单据在详情页可直接修改或办理签收
-		openOrder(found);
+		// 扫码查单统一进入详情页（不继承列表物料筛选），未签收单据在详情页可直接修改或办理签收
+		openOrder(found, false);
 	} catch (cause) {
-		uni.showToast({ title: errorMessage(cause, "扫码查询失败，请重试"), icon: "none" });
+		if (ticket == scanSequence) {
+			hideScanLoading();
+		}
+		if (alive && ticket == scanSequence) {
+			uni.showToast({ title: errorMessage(cause, "扫码查询失败，请重试"), icon: "none" });
+		}
+	} finally {
+		if (ticket == scanSequence) {
+			hideScanLoading();
+			scanning.value = false;
+		}
 	}
 }
+function handleScanFailed(): void {
+	if (!alive) return;
+	// #ifndef H5
+	let cameraAuthorized = "";
+	try {
+		const setting = uni.getAppAuthorizeSetting();
+		cameraAuthorized = setting.cameraAuthorized;
+	} catch (_) {
+		cameraAuthorized = "";
+	}
+	if (cameraAuthorized == "denied" || cameraAuthorized == "config error") {
+		uni.showModal({
+			title: "需要相机权限",
+			content:
+				"未获得相机权限，无法扫码查单。请前往系统设置开启相机权限，或直接在搜索框输入单号查询。",
+			confirmText: "去设置",
+			cancelText: "取消",
+			success: (modalRes) => {
+				if (modalRes.confirm) {
+					uni.openAppAuthorizeSetting({});
+				}
+			}
+		});
+	}
+	// #endif
+}
 function scanOrderCode(): void {
+	if (!alive || scanning.value || !user.hasCredential() || !user.canAccess("outbound")) return;
+	const now = Date.now();
+	if (now - lastScanTapAt < 600) return;
+	lastScanTapAt = now;
 	// #ifdef H5
 	uni.showToast({ title: "请在安卓 App 端使用扫码查单，或直接输入单号搜索", icon: "none" });
 	// #endif
@@ -495,6 +584,9 @@ function scanOrderCode(): void {
 		scanType: ["qrCode", "barCode"],
 		success: (res) => {
 			handleScannedCode(res.result);
+		},
+		fail: () => {
+			handleScanFailed();
 		}
 	});
 	// #endif
@@ -506,6 +598,9 @@ function onOutboundChanged(): void {
 }
 function clearSession(): void {
 	stopTimer();
+	scanSequence += 1;
+	scanning.value = false;
+	hideScanLoading();
 	invalidate();
 	initialized = false;
 	if (code.value != "") ignoredWatchCode = "";
@@ -565,6 +660,9 @@ onMounted(() => {
 onUnmounted(() => {
 	alive = false;
 	sequence += 1;
+	scanSequence += 1;
+	scanning.value = false;
+	hideScanLoading();
 	stopTimer();
 	uni.$off("wms.session.changed", clearSession);
 	uni.$off("wms.permissions.ready", ensureLoaded);
@@ -602,6 +700,9 @@ onUnmounted(() => {
 }
 .order-scan-pressed {
 	background-color: #008564;
+}
+.order-scan-disabled {
+	opacity: 0.65;
 }
 .order-scan-text {
 	font-size: 13px;

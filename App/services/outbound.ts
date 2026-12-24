@@ -132,20 +132,89 @@ export function outboundQuery(page: number = 1): OutboundQuery {
 	return { page, size: 20, code: "", customer_id: "", model: "", status: "", type: "", pending_finance: 0 };
 }
 
-export function extractScanOrderCode(raw: string): string {
-	const text = raw.trim();
-	if (text == "") return "";
-	const match = text.match(/(?:^|[?&])code=([^&\s]+)/i);
-	if (match != null && match.length > 1) {
-		const rawCode = (match[1] ?? "").trim();
-		try {
-			const decoded = decodeURIComponent(rawCode);
-			return (decoded ?? rawCode).trim();
-		} catch (_) {
-			return rawCode;
-		}
+function cleanScannedText(raw: string): string {
+	return raw
+		.replace(/[\uFEFF\u200B-\u200D\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+		.trim();
+}
+
+function decodeUriPart(raw: string): string {
+	const value = raw.trim();
+	if (value == "") return "";
+	try {
+		const decoded = decodeURIComponent(value);
+		return (decoded ?? value).trim();
+	} catch (_) {
+		return value;
 	}
-	return text;
+}
+
+function isUnsupportedScanScheme(text: string): boolean {
+	const lower = text.toLowerCase();
+	return (
+		lower.startsWith("http://") ||
+		lower.startsWith("https://") ||
+		lower.startsWith("weixin://") ||
+		lower.startsWith("wxp://") ||
+		lower.startsWith("alipays://") ||
+		lower.startsWith("wifi:") ||
+		lower.startsWith("mailto:") ||
+		lower.startsWith("tel:")
+	);
+}
+
+export function extractScanOrderCode(raw: string): string {
+	const text = cleanScannedText(raw);
+	if (text == "") return "";
+
+	// 1. JSON 负载：{"code":"D-20261223-001"} / {"order_code":"..."} / {"orderCode":"..."}
+	if (text.startsWith("{") && text.endsWith("}")) {
+		let parsedJsonObject = false;
+		try {
+			const parsed = JSON.parse(text);
+			if (parsed != null && typeof parsed == "object" && !Array.isArray(parsed)) {
+				parsedJsonObject = true;
+				const obj = parsed as UTSJSONObject;
+				const keys: string[] = ["code", "order_code", "orderCode"];
+				for (let i = 0; i < keys.length; i++) {
+					const value = stringField(obj, keys[i]).trim();
+					if (value != "") return value;
+				}
+			}
+		} catch (_) {
+			// 非合法 JSON，继续走后续规则解析
+		}
+		if (parsedJsonObject) return "";
+	}
+
+	// 2. URL 或查询参数：?code=... / &order_code=... / #code=...
+	const queryMatch = text.match(/(?:^|[?&#])(?:order_?code|code)=([^&#\s]+)/i);
+	if (queryMatch != null && queryMatch.length > 1) {
+		const decoded = decodeUriPart(queryMatch[1] ?? "");
+		if (decoded != "") return decoded;
+	}
+
+	// 3. 过滤不含单号参数的普通链接或支付/Wi-Fi 等无关码，避免误查后端
+	if (isUnsupportedScanScheme(text)) {
+		return "";
+	}
+
+	// 4. 带中文/英文标签的单行或多行文本（如 "出库单号：D-20261223-001\n客户：XX"）
+	const labelMatch = text.match(
+		/(?:出库单号|送货单号|单据编号|单据号|单号|order_?code|code)\s*[:：=]\s*([^\s,，;；"'`<>]+)/i
+	);
+	if (labelMatch != null && labelMatch.length > 1) {
+		const labeled = (labelMatch[1] ?? "").trim();
+		if (labeled != "") return labeled;
+	}
+
+	// 5. 多行纯文本取首个非空行；单行纯单号直接返回
+	const lines = text.split(/\r?\n/);
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i].trim();
+		if (line != "") return line;
+	}
+	return "";
 }
 
 export async function getOutboundPage(query: OutboundQuery): Promise<OutboundPage> {
@@ -161,18 +230,30 @@ export async function getOutboundPage(query: OutboundQuery): Promise<OutboundPag
 }
 
 export async function getExactOutboundOrder(code: string): Promise<OutboundOrder | null> {
+	const target = code.trim();
+	if (target == "") return null;
+	const targetUpper = target.toUpperCase();
 	const MAX_LOOKUP_PAGES = 20;
 	const query = outboundQuery();
-	query.code = code; query.size = 50;
+	query.code = target; query.size = 50;
 	// The endpoint searches partial codes. Never use its first item as the selected order.
+	let caseInsensitiveMatch: OutboundOrder | null = null;
 	while (query.page <= MAX_LOOKUP_PAGES) {
 		const result = await getOutboundPage(query);
-		const found = result.list.find((row: OutboundOrder): boolean => row.code == code);
+		const found = result.list.find((row: OutboundOrder): boolean => row.code == target);
 		if (found != null) return found;
-		if (result.list.length == 0 || query.page * query.size >= result.total) return null;
+		if (caseInsensitiveMatch == null) {
+			const fallback = result.list.find(
+				(row: OutboundOrder): boolean => row.code.toUpperCase() == targetUpper
+			);
+			if (fallback != null) caseInsensitiveMatch = fallback;
+		}
+		if (result.list.length == 0 || query.page * query.size >= result.total) {
+			return caseInsensitiveMatch;
+		}
 		query.page += 1;
 	}
-	return null;
+	return caseInsensitiveMatch;
 }
 
 function materialRows(data: any | null): OutboundMaterial[] {

@@ -45,7 +45,19 @@ test('scan code extraction, customer materials, and receipt submission match bac
     return null;
   });
   assert.equal(api.extractScanOrderCode('  D-20261223-001  '), 'D-20261223-001');
+  assert.equal(api.extractScanOrderCode('\uFEFF D-20261223-001 \r\n'), 'D-20261223-001');
   assert.equal(api.extractScanOrderCode('https://wms.example/sign?code=D-20261223-002&foo=1'), 'D-20261223-002');
+  assert.equal(api.extractScanOrderCode('https://wms.example/sign?order_code=D-20261223-003#top'), 'D-20261223-003');
+  assert.equal(api.extractScanOrderCode('https://wms.example/sign?code=CK%202026-01'), 'CK 2026-01');
+  assert.equal(api.extractScanOrderCode('{"code":"D-20261223-004"}'), 'D-20261223-004');
+  assert.equal(api.extractScanOrderCode('{"order_code":"CK-20261223-005"}'), 'CK-20261223-005');
+  assert.equal(api.extractScanOrderCode('{"foo":"bar"}'), '');
+  assert.equal(api.extractScanOrderCode('出库单号：D-20261223-006\n客户：正时机械'), 'D-20261223-006');
+  assert.equal(api.extractScanOrderCode('送货单号: CK-2026-007'), 'CK-2026-007');
+  assert.equal(api.extractScanOrderCode('D-20261223-008\n随货同行联'), 'D-20261223-008');
+  assert.equal(api.extractScanOrderCode('https://www.baidu.com/'), '');
+  assert.equal(api.extractScanOrderCode('wxp://f2f0abc123'), '');
+  assert.equal(api.extractScanOrderCode('WIFI:S:office;T:WPA;P:123;;'), '');
   assert.equal(api.extractScanOrderCode('   '), '');
 
   const frequent = await api.getOutboundCustomerMaterials('507f1f77bcf86cd799439011', 'M8', 20);
@@ -86,7 +98,7 @@ test('scan code extraction, customer materials, and receipt submission match bac
   assert.deepEqual(calls[2].data.materials, [{ material_id: 'm1', quantity: 8 }]);
 });
 
-test('exact order lookup rejects a partial-code match and searches remaining pages', async () => {
+test('exact order lookup rejects a partial-code match, searches remaining pages, and falls back to case-insensitive match', async () => {
   const pages = [];
   const api = service(async ({ data }) => {
     pages.push(data.page);
@@ -95,6 +107,13 @@ test('exact order lookup rejects a partial-code match and searches remaining pag
   assert.equal((await api.getExactOutboundOrder('CK-1')).id, 'wanted');
   assert.deepEqual(pages, [1, 2]);
   assert.equal(await service(async () => ({ total: 1, list: [{ code: 'CK-10' }] })).getExactOutboundOrder('CK-1'), null);
+
+  let calledForBlank = false;
+  assert.equal(await service(async () => { calledForBlank = true; return { total: 1, list: [] }; }).getExactOutboundOrder('   '), null);
+  assert.equal(calledForBlank, false);
+
+  const ciApi = service(async () => ({ total: 2, list: [{ id: 'partial', code: 'D-20261223-0010' }, { id: 'matched', code: 'D-20261223-001' }] }));
+  assert.equal((await ciApi.getExactOutboundOrder('d-20261223-001')).id, 'matched');
 });
 
 test('material arrays keep historical rows, material IDs and business ordering', async () => {
@@ -140,24 +159,41 @@ test('date parsing rejects rollover and supplies UTC+8 Beijing day boundary seco
   assert.equal(beijing.getUTCHours(), 0);
 });
 
-function orderPage(getOutboundPage, permissions = ['outbound:price:view', 'outbound:order:receipt']) {
-  const source = read('components/wms/OutboundOrderPanel.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
+function orderPage(getOutboundPage, permissions = ['outbound:price:view', 'outbound:order:receipt'], extra = {}) {
+  const rawScript = read('components/wms/OutboundOrderPanel.uvue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
+  const source = rawScript
+    .replace(/\/\/ #ifdef H5[\s\S]*?\/\/ #endif/g, '')
+    .replace(/\/\/ #(?:ifndef|endif).*/g, '');
   const events = new Map();
   const svc = service();
+  const uniMock = {
+    $on: (name, callback) => events.set(name, callback),
+    $off: name => events.delete(name),
+    showToast: () => {},
+    showLoading: () => {},
+    hideLoading: () => {},
+    showModal: () => {},
+    scanCode: () => {},
+    getAppAuthorizeSetting: () => ({ cameraAuthorized: 'authorized' }),
+    openAppAuthorizeSetting: () => {},
+    ...(extra.uni || {})
+  };
   const dependencies = {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {},
     defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
-    defineEmits: () => () => {},
-    errorMessage: (error, fallback) => error.message || fallback, router: { push: () => {}, to: () => {} },
+    defineEmits: () => extra.emit || (() => {}),
+    errorMessage: (error, fallback) => error.message || fallback,
+    router: extra.router || { push: () => {}, to: () => {} },
     useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: code => permissions.includes(code) } }), parseToObject,
-    extractScanOrderCode: svc.extractScanOrderCode, getExactOutboundOrder: async () => null,
+    extractScanOrderCode: svc.extractScanOrderCode,
+    getExactOutboundOrder: extra.getExactOutboundOrder || (async () => null),
     getOutboundPage, outboundQuery: svc.outboundQuery,
     companyNameValue: value => value, formatDateValue: value => value, formatMoneyValue: value => value,
-    uni: { $on: (name, callback) => events.set(name, callback), $off: name => events.delete(name), showToast: () => {} },
+    uni: uniMock,
     onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
   };
-  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, statusFilter, canViewPrice, canReceipt, orders, total, error, currentPage, loading, refreshing, load, searchNow, selectStatus, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, events: null };`);
+  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, statusFilter, customerID, customerName, materialModel, materialPickerKey, canViewPrice, canReceipt, orders, total, error, currentPage, loading, refreshing, scanning, load, searchNow, selectStatus, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, scanOrderCode, handleScannedCode, handleScanFailed, events: null };`);
   return factory(dependencies);
 }
 
@@ -249,6 +285,111 @@ test('price visibility is hidden for warehouse/delivery role and receipt page co
   const panelTemplate = read('components/wms/OutboundOrderPanel.uvue').split('<script')[0];
   assert.match(panelTemplate, /@tap="scanOrderCode"/);
   assert.doesNotMatch(panelTemplate, /v-if="canReceipt"[\s\S]{0,120}@tap="scanOrderCode"/);
+});
+
+test('scan lookup shows loading, opens detail without list model filter, backfills on miss, and handles permission denial', async () => {
+  const trace = [];
+  const pushed = [];
+  const emitted = [];
+  const queries = [];
+  const pendingExact = deferred();
+  let nextExact = null;
+  let cameraAuthorized = 'authorized';
+  let settingsOpened = 0;
+
+  const page = orderPage(
+    async query => {
+      queries.push(query);
+      return { total: 0, list: [] };
+    },
+    ['outbound:order:list'],
+    {
+      emit: name => emitted.push(name),
+      router: { push: opts => { trace.push('push'); pushed.push(opts); } },
+      getExactOutboundOrder: code => {
+        trace.push(`lookup:${code}`);
+        if (nextExact === 'DEFER') return pendingExact.promise;
+        return typeof nextExact === 'function' ? nextExact(code) : Promise.resolve(nextExact);
+      },
+      uni: {
+        showLoading: () => trace.push('showLoading'),
+        hideLoading: () => trace.push('hideLoading'),
+        showToast: opts => trace.push(`toast:${opts.title}`),
+        getAppAuthorizeSetting: () => ({ cameraAuthorized }),
+        openAppAuthorizeSetting: () => { settingsOpened += 1; },
+        showModal: opts => {
+          trace.push(`modal:${opts.title}`);
+          opts.success?.({ confirm: true });
+        },
+        scanCode: opts => {
+          trace.push('scanCode');
+          opts.fail?.({});
+        }
+      }
+    }
+  );
+
+  // 1. Unrelated URL is rejected locally without hitting API or loading
+  await page.handleScannedCode('https://www.baidu.com/');
+  assert.deepEqual(trace, ['toast:未识别到有效出库单号']);
+  trace.length = 0;
+
+  // 2. Exact match hides loading before navigating and omits unrelated list material filter
+  page.materialModel.value = 'RGV-01';
+  nextExact = { id: 'o1', code: 'D-20261223-001', status: '已出库' };
+  await page.handleScannedCode('出库单号：D-20261223-001');
+  assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-001', 'hideLoading', 'push']);
+  assert.deepEqual(pushed[0].query, { code: 'D-20261223-001' });
+  assert.equal(page.scanning.value, false);
+  trace.length = 0;
+
+  // 3. Miss backfills scanned code into search, resets extra filters, and hides loading before toast
+  page.statusFilter.value = '已出库';
+  page.customerID.value = 'c1';
+  page.customerName.value = '客户A';
+  page.materialModel.value = 'RGV-01';
+  nextExact = null;
+  await page.handleScannedCode('D-20261223-999');
+  assert.equal(page.code.value, 'D-20261223-999');
+  assert.equal(page.statusFilter.value, '');
+  assert.equal(page.customerID.value, '');
+  assert.equal(page.materialModel.value, '');
+  assert.deepEqual(emitted, ['filters-reset']);
+  assert.equal(queries.at(-1).code, 'D-20261223-999');
+  assert.deepEqual(trace, [
+    'showLoading',
+    'lookup:D-20261223-999',
+    'hideLoading',
+    'toast:未精确匹配 D-20261223-999，已填入搜索框'
+  ]);
+  // Suppressed watch callback does not trigger a duplicate debounced search
+  page.onCodeChange('D-20261223-999');
+  page.stopTimer();
+  trace.length = 0;
+
+  // 4. In-flight guard ignores duplicate scan and logout cancels stale lookup cleanly
+  nextExact = 'DEFER';
+  const inflight = page.handleScannedCode('D-20261223-002');
+  assert.equal(page.scanning.value, true);
+  await page.handleScannedCode('D-20261223-003'); // ignored while scanning
+  assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-002']);
+  page.clearSession();
+  assert.equal(page.scanning.value, false);
+  pendingExact.resolve({ id: 'late', code: 'D-20261223-002' });
+  await inflight;
+  assert.equal(pushed.length, 1, 'stale scan after logout must not navigate');
+  assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-002', 'hideLoading']);
+  trace.length = 0;
+
+  // 5. Camera cancel (authorized) is silent; permission denied guides user to system settings
+  cameraAuthorized = 'authorized';
+  page.handleScanFailed();
+  assert.deepEqual(trace, []);
+  cameraAuthorized = 'denied';
+  page.scanOrderCode();
+  page.scanOrderCode(); // immediate double-tap debounced
+  assert.deepEqual(trace, ['scanCode', 'modal:需要相机权限']);
+  assert.equal(settingsOpened, 1);
 });
 
 test('outbound order header omits redundant label and count while date utilities parse local dates cleanly', () => {
