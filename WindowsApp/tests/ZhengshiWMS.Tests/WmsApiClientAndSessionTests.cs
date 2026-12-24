@@ -264,6 +264,55 @@ public sealed class WmsApiClientAndSessionTests
         Assert.Null(OutboundWorkflowService.ValidateFastDepartureRequest(valid, now));
     }
 
+    [Fact]
+    public async Task GetRecentCustomersSendsExpectedQueryAndDeserializesItems()
+    {
+        Uri? seenUri = null;
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            seenUri = req.RequestUri;
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+            {
+                code = 200,
+                msg = "成功",
+                data = new[]
+                {
+                    new
+                    {
+                        customer_id = "65f000000000000000000001",
+                        customer_name = "高频客户A",
+                        customer_code = "C00001",
+                        default_tax_mode = "tax_included",
+                        operating_entity_id = "65f000000000000000000099",
+                        operating_entity_name = "正时主公司",
+                        operating_entity_short_name = "正时主",
+                        order_count = 12,
+                        last_created_at = 1766563200
+                    }
+                }
+            }));
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new WmsApiClient(http);
+        client.ConfigureBaseUrl("https://wmsx.example.test");
+        client.SetToken("token-abc");
+
+        var list = await client.GetRecentCustomersAsync(days: 5, limit: 5);
+
+        Assert.NotNull(seenUri);
+        Assert.Equal(ApiRoutes.OutboundRecentCustomers, seenUri!.AbsolutePath);
+        Assert.Contains("days=5", seenUri.Query);
+        Assert.Contains("limit=5", seenUri.Query);
+        Assert.Single(list);
+        Assert.Equal("65f000000000000000000001", list[0].CustomerId);
+        Assert.Equal("高频客户A", list[0].CustomerName);
+        Assert.Equal("tax_included", list[0].DefaultTaxMode);
+        Assert.Equal("正时主", list[0].OperatingEntityShortName);
+        Assert.Equal(12, list[0].OrderCount);
+        Assert.Equal(1766563200, list[0].LastCreatedAt);
+    }
+
     private static FastOutboundRequest CreateValidFastRequest(string code)
     {
         var today = BeijingTime.StartOfDayUnix(BeijingTime.Today);

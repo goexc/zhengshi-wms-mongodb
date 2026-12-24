@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,6 +15,8 @@ public sealed record LocalAttachmentItem(string FullPath, string FileName);
 
 public sealed partial class FastReceiptLineItem : ObservableObject
 {
+    private bool _syncingQuantity;
+
     public string MaterialId { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Model { get; init; } = string.Empty;
@@ -22,7 +25,8 @@ public sealed partial class FastReceiptLineItem : ObservableObject
     public MaterialItem MaterialSnapshot { get; init; } = new();
 
     [ObservableProperty] private int _index;
-    [ObservableProperty] private decimal _quantity = 1m;
+    [ObservableProperty] private decimal? _quantity;
+    [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
     [ObservableProperty] private bool _isTaxIncluded = true;
     [ObservableProperty] private string _referenceHint = "暂无参考价";
@@ -32,10 +36,54 @@ public sealed partial class FastReceiptLineItem : ObservableObject
     public string SecondaryDisplay => string.IsNullOrWhiteSpace(Specification)
         ? Name
         : $"{Name} · {Specification}";
-    public decimal Subtotal => Math.Round(Quantity * Price, 3, MidpointRounding.AwayFromZero);
+    public decimal Subtotal => Math.Round((Quantity ?? 0m) * Price, 3, MidpointRounding.AwayFromZero);
     public string TaxMode => IsTaxIncluded ? TaxModes.Included : TaxModes.Excluded;
 
-    partial void OnQuantityChanged(decimal value) => OnPropertyChanged(nameof(Subtotal));
+    partial void OnQuantityChanged(decimal? value)
+    {
+        if (!_syncingQuantity)
+        {
+            _syncingQuantity = true;
+            try
+            {
+                QuantityText = value.HasValue
+                    ? value.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                    : string.Empty;
+            }
+            finally
+            {
+                _syncingQuantity = false;
+            }
+        }
+        OnPropertyChanged(nameof(Subtotal));
+    }
+
+    partial void OnQuantityTextChanged(string value)
+    {
+        if (_syncingQuantity) return;
+        _syncingQuantity = true;
+        try
+        {
+            var trimmed = value?.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                Quantity = null;
+            }
+            else if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m)
+            {
+                Quantity = Math.Round(parsed, 3, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                Quantity = null;
+            }
+        }
+        finally
+        {
+            _syncingQuantity = false;
+        }
+    }
+
     partial void OnPriceChanged(decimal value) => OnPropertyChanged(nameof(Subtotal));
 }
 
@@ -52,12 +100,14 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     private List<OutboundCustomerMaterialItem> _allFrequent = [];
     private CancellationTokenSource? _frequentCts;
     private CancellationTokenSource? _priceCts;
+    private CancellationTokenSource? _recentCustomersCts;
     private bool _customersLoaded;
     private bool _entitiesLoaded;
     private bool _suppressDirty;
     private bool _syncingDates;
 
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
+    public ObservableCollection<RecentCustomerOptionVm> RecentCustomers { get; } = [];
     public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
     public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
     public ObservableCollection<FastReceiptLineItem> Lines { get; } = [];
@@ -87,6 +137,8 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isLocked;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private bool _isLoadingFrequent;
+    [ObservableProperty] private bool _isLoadingRecentCustomers;
+    [ObservableProperty] private bool _recentCustomersLoadFailed;
     [ObservableProperty] private string _statusMessage = "第一步：先选客户并核对纸单单号与日期。";
     [ObservableProperty] private bool _hasError;
 
@@ -104,7 +156,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     public bool IsGiftType => OrderType == OutboundTypes.Gift;
 
     public int LinesCount => Lines.Count;
-    public decimal TotalQuantity => Lines.Sum(x => x.Quantity);
+    public decimal TotalQuantity => Lines.Sum(x => x.Quantity ?? 0m);
     public decimal TotalAmount => Lines.Sum(x => x.Subtotal);
     public decimal TaxableAmount => Lines.Where(x => x.IsTaxIncluded).Sum(x => x.Subtotal);
     public int UnpricedCount => Lines.Count(x => x.Price <= 0);
@@ -148,6 +200,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     public async Task EnsureCustomersLoadedAsync()
     {
         if (!_entitiesLoaded) _ = ReloadOperatingEntitiesAsync();
+        _ = LoadRecentCustomersAsync();
         if (_customersLoaded) return;
         await ReloadCustomersAsync();
     }
@@ -213,6 +266,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     public async Task ReloadCustomersAsync()
     {
+        _ = LoadRecentCustomersAsync();
         try
         {
             var prevId = SelectedCustomer?.Id;
@@ -247,10 +301,102 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         }
         OnPropertyChanged(nameof(HasSelectedCustomer));
         OnPropertyChanged(nameof(SelectedCustomerName));
+        SyncRecentCustomerSelection();
         if (HasSelectedCustomer) HasError = false;
         MarkDirty();
         _ = LoadCustomerFrequentAsync(value?.Id);
         _ = RefreshBatchReferencePricesAsync();
+    }
+
+    [RelayCommand]
+    private Task RefreshRecentCustomersAsync() => LoadRecentCustomersAsync();
+
+    public async Task LoadRecentCustomersAsync()
+    {
+        _recentCustomersCts?.Cancel();
+        _recentCustomersCts?.Dispose();
+        _recentCustomersCts = new CancellationTokenSource();
+        var ct = _recentCustomersCts.Token;
+
+        IsLoadingRecentCustomers = true;
+        RecentCustomersLoadFailed = false;
+        try
+        {
+            var items = await _apiClient.GetRecentCustomersAsync(days: 5, limit: 5, ct);
+            if (ct.IsCancellationRequested) return;
+            var selectedId = SelectedCustomer?.Id;
+            RecentCustomers.Clear();
+            for (var i = 0; i < items.Count && i < 5; i++)
+            {
+                var item = items[i];
+                var isSelected = !string.IsNullOrWhiteSpace(selectedId)
+                    && string.Equals(item.CustomerId, selectedId, StringComparison.Ordinal);
+                RecentCustomers.Add(new RecentCustomerOptionVm(item, i + 1, isSelected));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                RecentCustomers.Clear();
+                RecentCustomersLoadFailed = true;
+            }
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) IsLoadingRecentCustomers = false;
+        }
+    }
+
+    private void SyncRecentCustomerSelection()
+    {
+        var selectedId = SelectedCustomer?.Id;
+        foreach (var item in RecentCustomers)
+        {
+            item.IsSelected = !string.IsNullOrWhiteSpace(selectedId)
+                && string.Equals(item.CustomerId, selectedId, StringComparison.Ordinal);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectRecentCustomer(RecentCustomerOptionVm? option)
+    {
+        if (option is null || !CanEditForm) return;
+        var targetId = option.CustomerId;
+        if (string.IsNullOrWhiteSpace(targetId)) return;
+
+        var match = _allCustomers.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            match = new CustomerItem
+            {
+                Id = option.Item.CustomerId,
+                Name = option.Item.CustomerName,
+                Code = option.Item.CustomerCode,
+                DefaultTaxMode = option.Item.DefaultTaxMode,
+                OperatingEntityId = option.Item.OperatingEntityId,
+                OperatingEntityName = option.Item.OperatingEntityName,
+                OperatingEntityShortName = option.Item.OperatingEntityShortName,
+            };
+            _allCustomers.Insert(0, match);
+        }
+
+        if (!FilteredCustomers.Any(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)))
+        {
+            if (!string.IsNullOrEmpty(CustomerSearchText))
+            {
+                CustomerSearchText = string.Empty;
+            }
+            if (!FilteredCustomers.Any(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)))
+            {
+                FilteredCustomers.Insert(0, match);
+            }
+        }
+
+        SelectedCustomer = FilteredCustomers.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)) ?? match;
     }
 
     partial void OnHeaderTaxIncludedChanged(bool value)
@@ -507,14 +653,14 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     private void IncrementQuantity(FastReceiptLineItem? line)
     {
         if (line is null || !CanEditForm) return;
-        line.Quantity = Math.Round(line.Quantity + 1m, 3);
+        line.Quantity = line.Quantity is > 0m ? Math.Round(line.Quantity.Value + 1m, 3) : 1m;
     }
 
     [RelayCommand]
     private void DecrementQuantity(FastReceiptLineItem? line)
     {
         if (line is null || !CanEditForm) return;
-        if (line.Quantity > 1m) line.Quantity = Math.Round(line.Quantity - 1m, 3);
+        if (line.Quantity is > 1m) line.Quantity = Math.Round(line.Quantity.Value - 1m, 3);
     }
 
     [RelayCommand]
@@ -678,6 +824,19 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     {
         if (!CanEditForm) return;
 
+        for (var i = 0; i < Lines.Count; i++)
+        {
+            if (Lines[i].Quantity is not > 0m)
+            {
+                CurrentStep = 2;
+                var msg = string.IsNullOrWhiteSpace(Lines[i].QuantityText)
+                    ? $"请填写第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的数量。"
+                    : $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的数量必须大于 0。";
+                ShowValidationAlert("请检查签收单信息", msg);
+                return;
+            }
+        }
+
         var request = BuildRequest(annexUrls: null);
         var issue = OutboundWorkflowService.ValidateFastDepartureRequest(request);
         if (issue is not null)
@@ -737,6 +896,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
                     _dialogs.ShowInfo("极速签收成功", result.Message);
                     var completedCode = request.Code;
                     ResetFormCore();
+                    _ = LoadRecentCustomersAsync();
                     _onSubmitted(completedCode);
                     break;
 
@@ -793,7 +953,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
             {
                 MaterialId = l.MaterialId,
                 Price = l.Price,
-                Quantity = l.Quantity,
+                Quantity = l.Quantity ?? 0m,
                 TaxMode = l.TaxMode
             }).ToList()
         };
@@ -814,7 +974,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
             Specification = material.Specification,
             Unit = material.Unit,
             MaterialSnapshot = material,
-            Quantity = 1m,
+            Quantity = null,
             Price = 0m,
             IsTaxIncluded = HeaderTaxIncluded
         };
@@ -863,5 +1023,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         _frequentCts?.Dispose();
         _priceCts?.Cancel();
         _priceCts?.Dispose();
+        _recentCustomersCts?.Cancel();
+        _recentCustomersCts?.Dispose();
     }
 }

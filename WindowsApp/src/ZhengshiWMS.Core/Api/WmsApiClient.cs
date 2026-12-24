@@ -233,6 +233,17 @@ public sealed class WmsApiClient : IWmsApiClient
                ?? [];
     }
 
+    public async Task<IReadOnlyList<OutboundRecentCustomerItem>> GetRecentCustomersAsync(int days = 5, int limit = 5, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["days"] = Math.Clamp(days, 1, 90).ToString(),
+            ["limit"] = Math.Clamp(limit, 1, 20).ToString()
+        };
+        return await SendJsonAsync<List<OutboundRecentCustomerItem>>(HttpMethod.Get, ApiRoutes.OutboundRecentCustomers, query, null, ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
     public async Task<OutboundDispatchData> DispatchOutboundAsync(OutboundDispatchRequest request, CancellationToken ct = default)
     {
         return await SendJsonAsync<OutboundDispatchData>(HttpMethod.Post, ApiRoutes.OutboundDispatch, null, request, WriteTimeout, ct).ConfigureAwait(false)

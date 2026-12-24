@@ -21,6 +21,7 @@ public static class ApiRoutes
     public const string OutboundPage = "/outbound/page";
     public const string OutboundMaterials = "/outbound/materials";
     public const string OutboundCustomerMaterials = "/outbound/customer-materials";
+    public const string OutboundRecentCustomers = "/outbound/recent-customers";
     public const string OutboundDispatch = "/outbound/dispatch";
     public const string OutboundReceipt = "/outbound/receipt";
     public const string OutboundFastDeparture = "/outbound/fast_departure";
@@ -41,6 +42,7 @@ public static class ApiRoutes
         new("GET", OutboundPage),
         new("GET", OutboundMaterials),
         new("GET", OutboundCustomerMaterials),
+        new("GET", OutboundRecentCustomers),
         new("POST", OutboundDispatch),
         new("PATCH", OutboundDispatch),
         new("PATCH", OutboundReceipt),

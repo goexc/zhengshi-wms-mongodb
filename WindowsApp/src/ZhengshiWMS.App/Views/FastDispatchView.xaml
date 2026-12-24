@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+             xmlns:views="clr-namespace:ZhengshiWMS.App.Views"
              FontFamily="{StaticResource AppFontFamily}">
 
     <Grid Margin="24,18,24,16">
@@ -78,7 +79,14 @@
         <ScrollViewer Grid.Row="3"
                       Visibility="{Binding CurrentStep, Converter={StaticResource StepVis}, ConverterParameter=0}"
                       VerticalScrollBarVisibility="Auto">
-            <Border Style="{StaticResource CardBorderStyle}" MaxWidth="820" HorizontalAlignment="Center" Width="780" Padding="32,26" VerticalAlignment="Top">
+            <Grid MaxWidth="1140" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="460" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="320" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="28,24" VerticalAlignment="Top">
                 <StackPanel>
                     <TextBlock Text="这单货发给哪个客户？" Style="{StaticResource StepHeadingStyle}" />
                     <TextBlock Text="只需选好客户，其余设置保持默认即可。" Style="{StaticResource HintTextStyle}" Margin="0,6,0,22" />
@@ -87,7 +95,7 @@
                     <TextBlock Text="搜索并选择客户 *" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="190" />
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -163,7 +171,17 @@
                         </StackPanel>
                     </Expander>
                 </StackPanel>
-            </Border>
+                </Border>
+
+                <views:RecentCustomersCard Grid.Column="2"
+                                           VerticalAlignment="Top"
+                                           ItemsSource="{Binding RecentCustomers}"
+                                           IsLoading="{Binding IsLoadingRecentCustomers}"
+                                           LoadFailed="{Binding RecentCustomersLoadFailed}"
+                                           CanSelect="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                           SelectCommand="{Binding SelectRecentCustomerCommand}"
+                                           RefreshCommand="{Binding RefreshRecentCustomersCommand}" />
+            </Grid>
         </ScrollViewer>
 
         <!-- ==================== 第二步：选货物 ==================== -->
@@ -396,7 +414,8 @@
                                             Command="{Binding DataContext.DecrementQuantityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" />
                                     <TextBox Style="{StaticResource ElderTextBoxStyle}"
-                                             Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat=0.###}"
+                                             conv:InputHint.Placeholder="请输入"
+                                             Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
                                              Width="104" Height="38" Margin="8,0"
                                              FontSize="17" FontWeight="Bold" HorizontalContentAlignment="Center" />
                                     <Button Style="{StaticResource StepperButtonStyle}" Content="+"

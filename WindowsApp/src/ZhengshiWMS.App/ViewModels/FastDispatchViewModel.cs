@@ -39,6 +39,8 @@ public sealed partial class FrequentMaterialOptionVm : ObservableObject
 
 public sealed partial class DispatchLineItem : ObservableObject
 {
+    private bool _syncingQuantity;
+
     public string MaterialId { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Model { get; init; } = string.Empty;
@@ -46,12 +48,55 @@ public sealed partial class DispatchLineItem : ObservableObject
     public string Unit { get; init; } = string.Empty;
 
     [ObservableProperty] private int _index;
-    [ObservableProperty] private decimal _quantity = 1m;
+    [ObservableProperty] private decimal? _quantity;
+    [ObservableProperty] private string _quantityText = string.Empty;
 
     public string PrimaryDisplay => string.IsNullOrWhiteSpace(Model) ? Name : Model;
     public string SecondaryDisplay => string.IsNullOrWhiteSpace(Specification)
         ? Name
         : $"{Name} · {Specification}";
+
+    partial void OnQuantityChanged(decimal? value)
+    {
+        if (_syncingQuantity) return;
+        _syncingQuantity = true;
+        try
+        {
+            QuantityText = value.HasValue
+                ? value.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                : string.Empty;
+        }
+        finally
+        {
+            _syncingQuantity = false;
+        }
+    }
+
+    partial void OnQuantityTextChanged(string value)
+    {
+        if (_syncingQuantity) return;
+        _syncingQuantity = true;
+        try
+        {
+            var trimmed = value?.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                Quantity = null;
+            }
+            else if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m)
+            {
+                Quantity = Math.Round(parsed, 3, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                Quantity = null;
+            }
+        }
+        finally
+        {
+            _syncingQuantity = false;
+        }
+    }
 }
 
 public sealed partial class FastDispatchViewModel : ObservableObject, IDisposable
@@ -67,12 +112,14 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     private List<OperatingEntityOption> _allOperatingEntities = [];
     private List<OutboundCustomerMaterialItem> _allFrequentMaterials = [];
     private CancellationTokenSource? _frequentCts;
+    private CancellationTokenSource? _recentCustomersCts;
     private OutboundOrderItem? _editingOrder;
     private bool _customersLoaded;
     private bool _entitiesLoaded;
     private bool _suppressDirty;
 
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
+    public ObservableCollection<RecentCustomerOptionVm> RecentCustomers { get; } = [];
     public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
     public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
     public ObservableCollection<OutboundOrderItem> HistoryOrders { get; } = [];
@@ -94,6 +141,8 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private bool _isEditMode;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isLoadingFrequent;
+    [ObservableProperty] private bool _isLoadingRecentCustomers;
+    [ObservableProperty] private bool _recentCustomersLoadFailed;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private string _statusMessage = "请先选好客户，按步骤轻松完成开单。";
     [ObservableProperty] private bool _hasError;
@@ -123,7 +172,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     {
         get
         {
-            var totalQty = Lines.Sum(x => x.Quantity);
+            var totalQty = Lines.Sum(x => x.Quantity ?? 0m);
             var units = Lines.Select(x => x.Unit).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
             var qtyLabel = units.Count == 1
                 ? $"{totalQty.ToString("0.###", CultureInfo.InvariantCulture)} {units[0]}"
@@ -174,12 +223,14 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
     public async Task EnsureCustomersLoadedAsync()
     {
+        _ = LoadRecentCustomersAsync();
         if (_customersLoaded) return;
         await ReloadCustomersAsync();
     }
 
     public async Task ReloadCustomersAsync()
     {
+        _ = LoadRecentCustomersAsync();
         try
         {
             var prevId = SelectedCustomer?.Id;
@@ -311,7 +362,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
             var mats = await _apiClient.GetOutboundMaterialsAsync(order.Code);
             foreach (var m in mats)
             {
-                AddOrUpdateLine(m.MaterialId, m.Name, m.Model, m.Specification, m.Unit, m.Quantity, incrementIfExists: false);
+                AddOrUpdateLine(m.MaterialId, m.Name, m.Model, m.Specification, m.Unit, m.Quantity > 0m ? m.Quantity : null, incrementIfExists: false);
             }
             // 修改单据时直接进入第 3 步“核对数量”，少点两次
             CurrentStep = Lines.Count > 0 ? 2 : 1;
@@ -343,9 +394,101 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
         OnPropertyChanged(nameof(HasSelectedCustomer));
         OnPropertyChanged(nameof(SelectedCustomerName));
+        SyncRecentCustomerSelection();
         if (HasSelectedCustomer) HasError = false;
         MarkDirty();
         _ = LoadCustomerContextAsync(value?.Id);
+    }
+
+    [RelayCommand]
+    private Task RefreshRecentCustomersAsync() => LoadRecentCustomersAsync();
+
+    public async Task LoadRecentCustomersAsync()
+    {
+        _recentCustomersCts?.Cancel();
+        _recentCustomersCts?.Dispose();
+        _recentCustomersCts = new CancellationTokenSource();
+        var ct = _recentCustomersCts.Token;
+
+        IsLoadingRecentCustomers = true;
+        RecentCustomersLoadFailed = false;
+        try
+        {
+            var items = await _apiClient.GetRecentCustomersAsync(days: 5, limit: 5, ct);
+            if (ct.IsCancellationRequested) return;
+            var selectedId = SelectedCustomer?.Id;
+            RecentCustomers.Clear();
+            for (var i = 0; i < items.Count && i < 5; i++)
+            {
+                var item = items[i];
+                var isSelected = !string.IsNullOrWhiteSpace(selectedId)
+                    && string.Equals(item.CustomerId, selectedId, StringComparison.Ordinal);
+                RecentCustomers.Add(new RecentCustomerOptionVm(item, i + 1, isSelected));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                RecentCustomers.Clear();
+                RecentCustomersLoadFailed = true;
+            }
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) IsLoadingRecentCustomers = false;
+        }
+    }
+
+    private void SyncRecentCustomerSelection()
+    {
+        var selectedId = SelectedCustomer?.Id;
+        foreach (var item in RecentCustomers)
+        {
+            item.IsSelected = !string.IsNullOrWhiteSpace(selectedId)
+                && string.Equals(item.CustomerId, selectedId, StringComparison.Ordinal);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectRecentCustomer(RecentCustomerOptionVm? option)
+    {
+        if (option is null || IsBusy) return;
+        var targetId = option.CustomerId;
+        if (string.IsNullOrWhiteSpace(targetId)) return;
+
+        var match = _allCustomers.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            match = new CustomerItem
+            {
+                Id = option.Item.CustomerId,
+                Name = option.Item.CustomerName,
+                Code = option.Item.CustomerCode,
+                DefaultTaxMode = option.Item.DefaultTaxMode,
+                OperatingEntityId = option.Item.OperatingEntityId,
+                OperatingEntityName = option.Item.OperatingEntityName,
+                OperatingEntityShortName = option.Item.OperatingEntityShortName,
+            };
+            _allCustomers.Insert(0, match);
+        }
+
+        if (!FilteredCustomers.Any(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)))
+        {
+            if (!string.IsNullOrEmpty(CustomerSearchText))
+            {
+                CustomerSearchText = string.Empty;
+            }
+            if (!FilteredCustomers.Any(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)))
+            {
+                FilteredCustomers.Insert(0, match);
+            }
+        }
+
+        SelectedCustomer = FilteredCustomers.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal)) ?? match;
     }
 
     partial void OnSelectedOperatingEntityChanged(OperatingEntityOption? value) => MarkDirty();
@@ -534,7 +677,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
         else
         {
-            AddOrUpdateLine(option.MaterialId, option.Name, option.Model, option.Specification, option.Unit, 1m, incrementIfExists: false);
+            AddOrUpdateLine(option.MaterialId, option.Name, option.Model, option.Specification, option.Unit, null, incrementIfExists: false);
             HasError = false;
             StatusMessage = $"已选上「{option.Name}（{option.Model}）」。";
         }
@@ -544,7 +687,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     private void AddFrequentMaterial(OutboundCustomerMaterialItem? item)
     {
         if (item is null || IsBusy) return;
-        AddOrUpdateLine(item.MaterialId, item.Name, item.Model, item.Specification, item.Unit, 1m, incrementIfExists: true);
+        AddOrUpdateLine(item.MaterialId, item.Name, item.Model, item.Specification, item.Unit, null, incrementIfExists: true);
     }
 
     [RelayCommand]
@@ -557,7 +700,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
         foreach (var m in picked)
         {
-            AddOrUpdateLine(m.Id, m.Name, m.Model, m.Specification, m.Unit, 1m, incrementIfExists: false);
+            AddOrUpdateLine(m.Id, m.Name, m.Model, m.Specification, m.Unit, null, incrementIfExists: false);
         }
         HasError = false;
         StatusMessage = $"已新选 {picked.Count} 种货物。";
@@ -576,7 +719,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
             foreach (var m in mats)
             {
                 if (Lines.Any(x => x.MaterialId == m.MaterialId)) continue;
-                AddOrUpdateLine(m.MaterialId, m.Name, m.Model, m.Specification, m.Unit, m.Quantity > 0 ? m.Quantity : 1m, incrementIfExists: false);
+                AddOrUpdateLine(m.MaterialId, m.Name, m.Model, m.Specification, m.Unit, m.Quantity > 0m ? m.Quantity : null, incrementIfExists: false);
                 added++;
             }
             HasError = false;
@@ -600,16 +743,16 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     private void IncrementQuantity(DispatchLineItem? line)
     {
         if (line is null || IsBusy) return;
-        line.Quantity = Math.Round(line.Quantity + 1m, 3);
+        line.Quantity = line.Quantity is > 0m ? Math.Round(line.Quantity.Value + 1m, 3) : 1m;
     }
 
     [RelayCommand]
     private void DecrementQuantity(DispatchLineItem? line)
     {
         if (line is null || IsBusy) return;
-        if (line.Quantity > 1m)
+        if (line.Quantity is > 1m)
         {
-            line.Quantity = Math.Round(line.Quantity - 1m, 3);
+            line.Quantity = Math.Round(line.Quantity.Value - 1m, 3);
         }
     }
 
@@ -678,10 +821,13 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
         for (var i = 0; i < Lines.Count; i++)
         {
-            if (Lines[i].Quantity <= 0)
+            if (Lines[i].Quantity is not > 0m)
             {
                 CurrentStep = 2;
-                ShowValidationAlert("发货数量不正确", $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的发货数量必须大于 0，请核对后重新填写。");
+                var msg = string.IsNullOrWhiteSpace(Lines[i].QuantityText)
+                    ? $"请填写第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的发货数量。"
+                    : $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的发货数量必须大于 0，请核对后重新填写。";
+                ShowValidationAlert("发货数量不正确", msg);
                 return;
             }
         }
@@ -689,7 +835,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         var matsPayload = Lines.Select(l => new OutboundDispatchMaterial
         {
             MaterialId = l.MaterialId,
-            Quantity = l.Quantity
+            Quantity = l.Quantity!.Value
         }).ToList();
 
         IsBusy = true;
@@ -776,12 +922,14 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private void AddOrUpdateLine(string materialId, string name, string model, string spec, string unit, decimal qty, bool incrementIfExists)
+    private void AddOrUpdateLine(string materialId, string name, string model, string spec, string unit, decimal? qty, bool incrementIfExists)
     {
         var existing = Lines.FirstOrDefault(x => x.MaterialId == materialId);
         if (existing is not null)
         {
-            existing.Quantity = incrementIfExists ? existing.Quantity + qty : qty;
+            existing.Quantity = incrementIfExists
+                ? Math.Round((existing.Quantity ?? 0m) + (qty is > 0m ? qty.Value : 1m), 3)
+                : (qty is > 0m ? qty : null);
             OnPropertyChanged(nameof(SummaryText));
             MarkDirty();
             return;
@@ -794,7 +942,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
             Model = model,
             Specification = spec,
             Unit = unit,
-            Quantity = qty > 0 ? qty : 1m
+            Quantity = qty is > 0m ? qty : null
         };
         line.PropertyChanged += (_, args) =>
         {
@@ -822,5 +970,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     {
         _frequentCts?.Cancel();
         _frequentCts?.Dispose();
+        _recentCustomersCts?.Cancel();
+        _recentCustomersCts?.Dispose();
     }
 }

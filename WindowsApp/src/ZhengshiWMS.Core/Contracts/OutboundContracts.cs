@@ -332,6 +332,36 @@ public sealed class OutboundCustomerMaterialItem
     public long DeliveryCount { get; set; }
 }
 
+public sealed class OutboundRecentCustomerItem
+{
+    [JsonPropertyName("customer_id")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("customer_name")]
+    public string CustomerName { get; set; } = string.Empty;
+
+    [JsonPropertyName("customer_code")]
+    public string CustomerCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("default_tax_mode")]
+    public string DefaultTaxMode { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
+    [JsonPropertyName("order_count")]
+    public long OrderCount { get; set; }
+
+    [JsonPropertyName("last_created_at")]
+    public long LastCreatedAt { get; set; }
+}
+
 public sealed class OutboundOrderReceiptRequest
 {
     [JsonPropertyName("code")]

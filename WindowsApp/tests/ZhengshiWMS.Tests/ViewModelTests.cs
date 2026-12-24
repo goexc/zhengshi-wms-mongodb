@@ -13,6 +13,7 @@ namespace ZhengshiWMS.Tests;
 internal sealed class FakeDialogService : IDialogService
 {
     public bool ConfirmResult { get; set; } = true;
+    public IReadOnlyList<MaterialItem>? PickedMaterials { get; set; }
     public List<string> ShownInfos { get; } = [];
     public List<string> ShownWarnings { get; } = [];
     public List<string> ShownErrors { get; } = [];
@@ -22,7 +23,7 @@ internal sealed class FakeDialogService : IDialogService
     public void ShowError(string title, string message) => ShownErrors.Add($"{title}:{message}");
     public bool Confirm(string title, string message, bool warning = false) => ConfirmResult;
     public IReadOnlyList<string>? PickImageFiles(string title = "") => null;
-    public IReadOnlyList<MaterialItem>? PickMaterials(IReadOnlySet<string>? existingMaterialIds = null) => null;
+    public IReadOnlyList<MaterialItem>? PickMaterials(IReadOnlySet<string>? existingMaterialIds = null) => PickedMaterials;
     public bool ShowConfirmReceiptDialog(OutboundOrderItem order) => false;
     public void ShowDeliveryPrintPreview(DeliveryPrintDocument document) { }
     public void ShowOrderQrCode(OutboundOrderItem order, Action? onPrintRequested = null) { }
@@ -104,8 +105,18 @@ public sealed class ViewModelTests
         await vm.RefreshBatchReferencePricesCommand.ExecuteAsync(null);
 
         Assert.Single(vm.Lines);
+        Assert.Null(vm.Lines[0].Quantity);
+        Assert.Equal(string.Empty, vm.Lines[0].QuantityText);
         Assert.Equal(0.35m, vm.Lines[0].Price);
+        Assert.Equal(0m, vm.TotalAmount);
+
+        // 数量为空时不能提交，必须拦截并提醒
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.Single(dialogs.ShownWarnings);
+        Assert.False(vm.IsLocked);
+
         vm.Lines[0].Quantity = 100m;
+        Assert.Equal("100", vm.Lines[0].QuantityText);
         Assert.Equal(35.00m, vm.TotalAmount);
         Assert.Equal(0m, vm.TaxableAmount); // 未税不计入开票池
 
@@ -177,21 +188,86 @@ public sealed class ViewModelTests
         Assert.Equal(1, vm.CurrentStep);
         Assert.Equal(2, dialogs.ShownWarnings.Count);
 
-        // 点选常购物料进入第 3 步并测试步进器
+        // 点选常购物料进入第 3 步：新行数量默认为空，直接输入与步进器均正常工作
         var opt = new FrequentMaterialOptionVm(
             new OutboundCustomerMaterialItem { MaterialId = "65f100000000000000000001", Name = "六角螺栓", Model = "M12×40", Unit = "个" },
             false);
         vm.ToggleFrequentMaterialCommand.Execute(opt);
         Assert.Single(vm.Lines);
+        Assert.Null(vm.Lines[0].Quantity);
+        Assert.Equal(string.Empty, vm.Lines[0].QuantityText);
 
         vm.NextFromStep1Command.Execute(null);
         Assert.Equal(2, vm.CurrentStep);
 
+        // 空值状态下点击减号保持为空，点击保存会被校验拦下
+        vm.DecrementQuantityCommand.Execute(vm.Lines[0]);
+        Assert.Null(vm.Lines[0].Quantity);
+        Assert.Equal(string.Empty, vm.Lines[0].QuantityText);
+
+        await vm.SaveOnlyCommand.ExecuteAsync(null);
+        Assert.Equal(3, dialogs.ShownWarnings.Count);
+
+        // 空值状态下点击加号从 1 起步，继续加减正常运行
+        vm.IncrementQuantityCommand.Execute(vm.Lines[0]);
+        Assert.Equal(1m, vm.Lines[0].Quantity);
+        Assert.Equal("1", vm.Lines[0].QuantityText);
         vm.IncrementQuantityCommand.Execute(vm.Lines[0]);
         Assert.Equal(2m, vm.Lines[0].Quantity);
         vm.DecrementQuantityCommand.Execute(vm.Lines[0]);
         Assert.Equal(1m, vm.Lines[0].Quantity);
         vm.DecrementQuantityCommand.Execute(vm.Lines[0]); // 不低于 1
         Assert.Equal(1m, vm.Lines[0].Quantity);
+
+        // 支持直接输入小数并清空恢复空态
+        vm.Lines[0].QuantityText = "12.5";
+        Assert.Equal(12.5m, vm.Lines[0].Quantity);
+        vm.Lines[0].QuantityText = string.Empty;
+        Assert.Null(vm.Lines[0].Quantity);
+    }
+
+    [Fact]
+    public async Task ConfirmReceiptOnSiteMaterialStartsEmptyAndValidatesBeforeSubmit()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.OutboundMaterials)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        new { material_id = "m-1", name = "螺栓", model = "M8", specification = "", unit = "个", quantity = 10m }
+                    }
+                }));
+            }
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok" }));
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var dialogs = new FakeDialogService
+        {
+            PickedMaterials =
+            [
+                new MaterialItem { Id = "m-2", Name = "垫片", Model = "D8", Unit = "个" }
+            ]
+        };
+        var vm = new ConfirmReceiptViewModel(apiClient, dialogs, new OutboundOrderItem { Code = "O-1", CustomerName = "测试客户" });
+
+        await vm.InitializeAsync();
+        Assert.Single(vm.Lines);
+        Assert.Equal(10m, vm.Lines[0].ActualQuantity);
+        Assert.Equal("10", vm.Lines[0].ActualQuantityText);
+
+        vm.AddMaterialOnSiteCommand.Execute(null);
+        Assert.Equal(2, vm.Lines.Count);
+        Assert.Null(vm.Lines[1].ActualQuantity);
+        Assert.Equal(string.Empty, vm.Lines[1].ActualQuantityText);
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.Single(dialogs.ShownWarnings);
     }
 }

@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+             xmlns:views="clr-namespace:ZhengshiWMS.App.Views"
              AllowDrop="True"
              Drop="OnAttachmentsDrop"
              FontFamily="{StaticResource AppFontFamily}">
@@ -83,7 +84,14 @@
         <ScrollViewer Grid.Row="3"
                       Visibility="{Binding CurrentStep, Converter={StaticResource StepVis}, ConverterParameter=0}"
                       VerticalScrollBarVisibility="Auto">
-            <Border Style="{StaticResource CardBorderStyle}" MaxWidth="860" HorizontalAlignment="Center" Width="820" Padding="32,24" VerticalAlignment="Top">
+            <Grid MaxWidth="1160" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="460" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="320" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="28,22" VerticalAlignment="Top">
                 <StackPanel>
                     <TextBlock Text="请填写纸质送货单抬头" Style="{StaticResource StepHeadingStyle}" />
                     <TextBlock Text="选好客户、核对单号和日期即可，其余低频项已折叠在下方。" Style="{StaticResource HintTextStyle}" Margin="0,6,0,20" />
@@ -92,7 +100,7 @@
                     <TextBlock Text="搜索并选择客户 *" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="190" />
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -233,7 +241,17 @@
                         </StackPanel>
                     </Expander>
                 </StackPanel>
-            </Border>
+                </Border>
+
+                <views:RecentCustomersCard Grid.Column="2"
+                                           VerticalAlignment="Top"
+                                           ItemsSource="{Binding RecentCustomers}"
+                                           IsLoading="{Binding IsLoadingRecentCustomers}"
+                                           LoadFailed="{Binding RecentCustomersLoadFailed}"
+                                           CanSelect="{Binding CanEditForm}"
+                                           SelectCommand="{Binding SelectRecentCustomerCommand}"
+                                           RefreshCommand="{Binding RefreshRecentCustomersCommand}" />
+            </Grid>
         </ScrollViewer>
 
         <!-- ==================== 第二步：选货物 ==================== -->
@@ -452,7 +470,8 @@
                                             Command="{Binding DataContext.DecrementQuantityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" />
                                     <TextBox Style="{StaticResource ElderTextBoxStyle}"
-                                             Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat=0.###}"
+                                             conv:InputHint.Placeholder="请输入"
+                                             Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
                                              Width="86" Height="36" Margin="6,0" FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Center" />
                                     <Button Style="{StaticResource StepperButtonStyle}" Content="+" Width="34" Height="36"
                                             Command="{Binding DataContext.IncrementQuantityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

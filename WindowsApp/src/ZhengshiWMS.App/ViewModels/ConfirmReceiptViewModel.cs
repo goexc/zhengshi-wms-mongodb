@@ -13,6 +13,8 @@ namespace ZhengshiWMS.App.ViewModels;
 
 public sealed partial class ConfirmReceiptLineItem : ObservableObject
 {
+    private bool _syncingQuantity;
+
     public string MaterialId { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Model { get; init; } = string.Empty;
@@ -22,16 +24,60 @@ public sealed partial class ConfirmReceiptLineItem : ObservableObject
     public bool IsAddedOnSite => PlannedQuantity <= 0;
 
     [ObservableProperty] private int _index;
-    [ObservableProperty] private decimal _actualQuantity;
+    [ObservableProperty] private decimal? _actualQuantity;
+    [ObservableProperty] private string _actualQuantityText = string.Empty;
 
     public string PrimaryDisplay => string.IsNullOrWhiteSpace(Model) ? Name : Model;
     public string SecondaryDisplay => string.IsNullOrWhiteSpace(Specification) ? Name : $"{Name} · {Specification}";
     public string PlannedDisplay => IsAddedOnSite ? "现场新增" : $"{PlannedQuantity:0.###} {Unit}";
     public string DiffBadge => IsAddedOnSite
         ? "现场新增"
-        : (Math.Abs(PlannedQuantity - ActualQuantity) > 0.0001m ? "实交改量" : "一致");
+        : (!ActualQuantity.HasValue || Math.Abs(PlannedQuantity - ActualQuantity.Value) > 0.0001m ? "实交改量" : "一致");
 
-    partial void OnActualQuantityChanged(decimal value) => OnPropertyChanged(nameof(DiffBadge));
+    partial void OnActualQuantityChanged(decimal? value)
+    {
+        if (!_syncingQuantity)
+        {
+            _syncingQuantity = true;
+            try
+            {
+                ActualQuantityText = value.HasValue
+                    ? value.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                    : string.Empty;
+            }
+            finally
+            {
+                _syncingQuantity = false;
+            }
+        }
+        OnPropertyChanged(nameof(DiffBadge));
+    }
+
+    partial void OnActualQuantityTextChanged(string value)
+    {
+        if (_syncingQuantity) return;
+        _syncingQuantity = true;
+        try
+        {
+            var trimmed = value?.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                ActualQuantity = null;
+            }
+            else if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m)
+            {
+                ActualQuantity = Math.Round(parsed, 3, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                ActualQuantity = null;
+            }
+        }
+        finally
+        {
+            _syncingQuantity = false;
+        }
+    }
 }
 
 public sealed partial class ConfirmReceiptViewModel : ObservableObject
@@ -90,7 +136,7 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
                     Specification = m.Specification,
                     Unit = m.Unit,
                     PlannedQuantity = planned,
-                    ActualQuantity = m.Quantity
+                    ActualQuantity = m.Quantity > 0m ? m.Quantity : null
                 });
             }
             StatusMessage = $"已加载 {Lines.Count} 项物料，可直接修改实交数量或拖拽/添加回单照片。";
@@ -163,7 +209,7 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
                 Specification = m.Specification,
                 Unit = m.Unit,
                 PlannedQuantity = 0,
-                ActualQuantity = 1m
+                ActualQuantity = null
             });
         }
     }
@@ -172,14 +218,14 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
     private void IncrementQuantity(ConfirmReceiptLineItem? line)
     {
         if (line is null || IsBusy) return;
-        line.ActualQuantity = Math.Round(line.ActualQuantity + 1m, 3);
+        line.ActualQuantity = line.ActualQuantity is > 0m ? Math.Round(line.ActualQuantity.Value + 1m, 3) : 1m;
     }
 
     [RelayCommand]
     private void DecrementQuantity(ConfirmReceiptLineItem? line)
     {
         if (line is null || IsBusy) return;
-        if (line.ActualQuantity > 1m) line.ActualQuantity = Math.Round(line.ActualQuantity - 1m, 3);
+        if (line.ActualQuantity is > 1m) line.ActualQuantity = Math.Round(line.ActualQuantity.Value - 1m, 3);
     }
 
     [RelayCommand]
@@ -224,9 +270,12 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
         }
         for (var i = 0; i < Lines.Count; i++)
         {
-            if (Lines[i].ActualQuantity <= 0)
+            if (Lines[i].ActualQuantity is not > 0m)
             {
-                ShowValidationAlert("实交数量不正确", $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的实交数量必须大于 0。");
+                var msg = string.IsNullOrWhiteSpace(Lines[i].ActualQuantityText)
+                    ? $"请填写第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的实交数量。"
+                    : $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的实交数量必须大于 0。";
+                ShowValidationAlert("实交数量不正确", msg);
                 return;
             }
         }
@@ -257,7 +306,7 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
                 Materials = Lines.Select(l => new OutboundDispatchMaterial
                 {
                     MaterialId = l.MaterialId,
-                    Quantity = l.ActualQuantity
+                    Quantity = l.ActualQuantity!.Value
                 }).ToList(),
                 DeliveryHasMark = DeliveryHasMark,
                 DeliveryRemark = string.IsNullOrWhiteSpace(DeliveryRemark) ? null : DeliveryRemark.Trim()

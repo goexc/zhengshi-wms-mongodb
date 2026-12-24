@@ -155,6 +155,7 @@
                                        Text="{Binding Path=(conv:InputHint.Placeholder), RelativeSource={RelativeSource TemplatedParent}}"
                                        Foreground="#94A3B8"
                                        FontSize="{TemplateBinding FontSize}"
+                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                        VerticalAlignment="Center"
                                        Margin="13,0"
                                        IsHitTestVisible="False"
