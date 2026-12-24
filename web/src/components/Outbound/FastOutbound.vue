@@ -5,16 +5,18 @@ import NP from "number-precision";
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import { reqFastDepartureOutboundOrder } from "@/api/outbound";
-import { FastOutboundRequest, OutboundOrderMaterial } from "@/api/outbound/types.ts";
+import { FastOutboundRequest, OutboundOrderMaterial, OutboundRecentCustomerItem } from "@/api/outbound/types.ts";
 import { Material, MaterialPrice } from "@/api/material/types.ts";
 import { reqMaterialLatestPrices, reqMaterialPrices, reqRemoveMaterialPrice } from "@/api/material";
 import type { Customer } from "@/api/customer/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
+import RecentFrequentCustomersCard from "@/components/Customer/RecentFrequentCustomersCard.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
 import {
   DateFormat,
   beijingMonthCode,
   beijingStartOfDayUnix,
+  parseBeijingDateStartUnix,
 } from "@/utils/time.ts";
 import { nameEncrypt } from "@/utils/name_encrypt.ts";
 
@@ -53,8 +55,58 @@ const submitting = ref(false);
 const formRef = ref<FormInstance>();
 const materialStepRef = ref<InstanceType<typeof MaterialSelectStep>>();
 const fastForm = reactive<FastOutboundRequest>(initFastForm());
+
+const createBeijingDateModel = (
+  getter: () => number | undefined,
+  setter: (val: number | undefined) => void,
+) =>
+  computed<string>({
+    get: () => {
+      const ts = Number(getter() || 0);
+      return ts > 0 ? DateFormat(ts) : "";
+    },
+    set: (ymd: string) => {
+      const parsed = ymd ? parseBeijingDateStartUnix(ymd) : 0;
+      setter(parsed > 0 ? parsed : undefined);
+    },
+  });
+
+const departureDateYmd = createBeijingDateModel(
+  () => fastForm.departure_time,
+  (val) => {
+    fastForm.departure_time = val ?? 0;
+  },
+);
+const pickingDateYmd = createBeijingDateModel(
+  () => fastForm.picking_time,
+  (val) => {
+    fastForm.picking_time = val ?? 0;
+  },
+);
+const receiptDateYmd = createBeijingDateModel(
+  () => fastForm.receipt_time,
+  (val) => {
+    fastForm.receipt_time = val;
+  },
+);
+const packingDateYmd = createBeijingDateModel(
+  () => fastForm.packing_time,
+  (val) => {
+    fastForm.packing_time = val;
+  },
+);
+const weighingDateYmd = createBeijingDateModel(
+  () => fastForm.weighing_time,
+  (val) => {
+    fastForm.weighing_time = val;
+  },
+);
+type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity"> & {
+  quantity?: number;
+};
+
 const selectedCustomerName = ref("");
-const outboundMaterials = ref<OutboundOrderMaterial[]>([]);
+const outboundMaterials = ref<FastOutboundRow[]>([]);
 let priceRequestSeq = 0;
 const prices = ref<MaterialPrice[]>([]);
 
@@ -110,6 +162,19 @@ const handleCustomerSelect = (c: Customer | undefined) => {
   }
 };
 
+const handleRecentCustomerSelect = (item: OutboundRecentCustomerItem) => {
+  fastForm.customer_id = item.customer_id;
+  selectedCustomerName.value = item.customer_name || "";
+  fastForm.tax_mode = item.default_tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included";
+  if (item.operating_entity_id) {
+    fastForm.operating_entity_id = item.operating_entity_id;
+  }
+  outboundMaterials.value.forEach(m => {
+    m.tax_mode = fastForm.tax_mode;
+  });
+  formRef.value?.clearValidate("customer_id");
+};
+
 // 默认用一个简洁的“出库/签收日期”联动拣货、出库、签收三个时间，减少老人重复选择
 const handleSimpleDateChange = () => {
   if (!fastForm.departure_time) return;
@@ -151,7 +216,7 @@ const pushMaterial = (row: Material) => {
     specification: row.specification,
     price: 0,
     tax_mode: fastForm.tax_mode || "tax_included",
-    quantity: 1,
+    quantity: undefined,
     unit: row.unit,
     weight: 0,
     returned_quantity: 0
@@ -216,8 +281,12 @@ const removeMaterialPrice = async (id: string, customerId: string, price: number
 const validateTimeChain = () => {
   const now = nowSeconds();
   const departureTime = Number(fastForm.departure_time);
+  if (!departureTime || departureTime <= 0) {
+    ElMessage.warning("请选择出库日期");
+    return false;
+  }
   const pickingTime = Number(fastForm.picking_time || departureTime);
-  const receiptTime = Number(fastForm.receipt_time || now);
+  const receiptTime = Number(fastForm.receipt_time || todayStartSeconds());
   const chain = [
     { label: "拣货时间", value: pickingTime },
     ...(fastForm.packing_time ? [{ label: "打包时间", value: Number(fastForm.packing_time) }] : []),
@@ -254,8 +323,13 @@ const validateMaterials = () => {
       ElMessage.warning(`第 ${i + 1} 行货物为空`);
       return false;
     }
-    if (Number(item.quantity) <= 0) {
-      ElMessage.warning(`第 ${i + 1} 行数量必须大于0`);
+    const qty = Number(item.quantity);
+    if (item.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        item.quantity == null
+          ? `请填写第 ${i + 1} 行「${item.name}」的数量`
+          : `第 ${i + 1} 行「${item.name}」数量必须大于 0`,
+      );
       return false;
     }
     if (Number(item.price) < 0) {
@@ -423,10 +497,12 @@ const submit = async () => {
 
       <!-- ============ 第一步：客户和单号 ============ -->
       <div v-show="activeStep === 0" class="step-panel step-basic">
-        <div class="step-heading">请填写纸质送货单抬头</div>
-        <div class="step-subheading">只需选客户、核对单号和日期，其他选项一般不用改</div>
+        <div class="step-basic-layout">
+          <div class="step-basic-main">
+            <div class="step-heading">请填写纸质送货单抬头</div>
+            <div class="step-subheading">只需选客户、核对单号和日期，其他选项一般不用改</div>
 
-        <el-form
+            <el-form
             ref="formRef"
             :model="fastForm"
             :rules="rules"
@@ -458,9 +534,9 @@ const submit = async () => {
             <el-col :span="12">
               <el-form-item label="出库 / 签收日期" prop="departure_time">
                 <el-date-picker
-                    v-model.number="fastForm.departure_time"
+                    v-model="departureDateYmd"
                     type="date"
-                    value-format="X"
+                    value-format="YYYY-MM-DD"
                     placeholder="默认今天"
                     size="large"
                     style="width: 100%"
@@ -506,9 +582,9 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="拣货时间" prop="picking_time">
                     <el-date-picker
-                        v-model.number="fastForm.picking_time"
+                        v-model="pickingDateYmd"
                         type="date"
-                        value-format="X"
+                        value-format="YYYY-MM-DD"
                         placeholder="请选择拣货日期"
                         size="large"
                         style="width: 100%"
@@ -519,9 +595,9 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="签收时间" prop="receipt_time">
                     <el-date-picker
-                        v-model.number="fastForm.receipt_time"
+                        v-model="receiptDateYmd"
                         type="date"
-                        value-format="X"
+                        value-format="YYYY-MM-DD"
                         placeholder="默认与出库日期相同"
                         size="large"
                         style="width: 100%"
@@ -531,9 +607,9 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="打包时间（可选）" prop="packing_time">
                     <el-date-picker
-                        v-model.number="fastForm.packing_time"
+                        v-model="packingDateYmd"
                         type="date"
-                        value-format="X"
+                        value-format="YYYY-MM-DD"
                         placeholder="可选"
                         size="large"
                         style="width: 100%"
@@ -543,9 +619,9 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="称重时间（可选）" prop="weighing_time">
                     <el-date-picker
-                        v-model.number="fastForm.weighing_time"
+                        v-model="weighingDateYmd"
                         type="date"
-                        value-format="X"
+                        value-format="YYYY-MM-DD"
                         placeholder="可选"
                         size="large"
                         style="width: 100%"
@@ -572,6 +648,16 @@ const submit = async () => {
             </el-collapse-item>
           </el-collapse>
         </el-form>
+          </div>
+
+          <aside class="step-basic-aside">
+            <RecentFrequentCustomersCard
+                :selected-customer-id="fastForm.customer_id"
+                :disabled="submitting"
+                @select="handleRecentCustomerSelect"
+            />
+          </aside>
+        </div>
 
         <div class="elder-footer">
           <el-button size="large" class="elder-btn" @click="dialogVisible = false">取消</el-button>
@@ -814,12 +900,30 @@ const submit = async () => {
   min-height: 440px;
 }
 
-/* 第一步 */
+/* 第一步：主表单 + 右侧高频客户双栏 */
 .step-basic {
   width: 100%;
-  max-width: 780px;
+  max-width: 1160px;
   padding-top: 6px;
   margin: 0 auto;
+}
+
+.step-basic-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.step-basic-main,
+.step-basic-aside {
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .step-basic-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .step-heading {
@@ -827,14 +931,12 @@ const submit = async () => {
   font-size: 24px;
   font-weight: 700;
   color: var(--zs-ink);
-  text-align: center;
 }
 
 .step-subheading {
   margin-bottom: 20px;
   font-size: 15px;
   color: var(--zs-ink-muted);
-  text-align: center;
 }
 
 .basic-form {

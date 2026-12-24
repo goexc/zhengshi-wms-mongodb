@@ -103,6 +103,34 @@ test("QuantityInput omits fixed precision and all receipt/plan quantity inputs u
       `${rel} should use QuantityInput for quantity fields`,
     );
   }
+
+  assert.match(
+    quantityInputSrc,
+    /placeholder:\s*"请输入"/,
+    "QuantityInput should provide a default placeholder when empty",
+  );
+  assert.match(
+    quantityInputSrc,
+    /valueOnClear:\s*null/,
+    "QuantityInput should keep cleared inputs empty",
+  );
+
+  const receiptFormFiles = quantityFormFiles.filter(
+    (rel) => !rel.startsWith("src/views/plan/"),
+  );
+  for (const rel of receiptFormFiles) {
+    const src = fs.readFileSync(path.join(webRoot, rel), "utf8");
+    assert.doesNotMatch(
+      src,
+      /\bquantity:\s*1\b/,
+      `${rel} must not prefill new inbound/outbound line quantities with 1`,
+    );
+    assert.match(
+      src,
+      /\bquantity:\s*undefined\b/,
+      `${rel} should initialize new inbound/outbound line quantities as empty (undefined)`,
+    );
+  }
 });
 
 test("outbound and inbound yellow vouchers and reports format unit price and money with 3 decimal places", () => {
@@ -123,5 +151,17 @@ test("outbound and inbound yellow vouchers and reports format unit price and mon
     const src = fs.readFileSync(path.join(webRoot, rel), "utf8");
     assert.match(src, /minimumFractionDigits:\s*3/, `${rel} report money should use 3 decimals`);
     assert.doesNotMatch(src, /numFmt\s*=\s*"#,##0\.00"/, `${rel} Excel export should not truncate totals to 2 decimals`);
+  }
+});
+
+test("Dispatch and FastOutbound convert date pickers via YYYY-MM-DD + parseBeijingDateStartUnix (no local-TZ value-format=X)", () => {
+  for (const rel of [
+    "src/views/outbound/receipt/components/Dispatch.vue",
+    "src/components/Outbound/FastOutbound.vue",
+  ]) {
+    const src = fs.readFileSync(path.join(webRoot, rel), "utf8");
+    assert.doesNotMatch(src, /value-format="X"/, `${rel} must not emit browser-local Unix seconds via value-format="X"`);
+    assert.match(src, /value-format="YYYY-MM-DD"/, `${rel} should bind date pickers as YYYY-MM-DD`);
+    assert.match(src, /parseBeijingDateStartUnix/, `${rel} should convert selected date to Beijing midnight Unix seconds`);
   }
 });

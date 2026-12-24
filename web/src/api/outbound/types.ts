@@ -204,6 +204,29 @@ export interface OutboundCustomerMaterialsResponse {
   data: OutboundCustomerMaterialItem[];
 }
 
+export interface OutboundRecentCustomersRequest {
+  days?: number;
+  limit?: number;
+}
+
+export interface OutboundRecentCustomerItem {
+  customer_id: string;
+  customer_name: string;
+  customer_code?: string;
+  default_tax_mode?: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
+  order_count: number;
+  last_created_at: number;
+}
+
+export interface OutboundRecentCustomersResponse {
+  code: number;
+  msg: string;
+  data: OutboundRecentCustomerItem[];
+}
+
 // 签收（Web / WindowsApp / App 三端通用）
 export interface OutboundOrderReceiptRequest {
   code: string;

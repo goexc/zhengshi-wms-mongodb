@@ -30,7 +30,7 @@ interface LineRow {
   name: string;
   model: string;
   unit: string;
-  quantity: number;
+  quantity?: number;
   price: number;
   tax_mode: 'tax_included' | 'tax_excluded';
 }
@@ -74,7 +74,7 @@ function appendMaterial() {
     name: m.name,
     model: m.model,
     unit: m.unit,
-    quantity: 1,
+    quantity: undefined,
     price: 0,
     tax_mode: taxMode.value,
   });
@@ -91,8 +91,13 @@ async function submit() {
     return;
   }
   for (const l of lines.value) {
-    if (Number(l.quantity) <= 0) {
-      ElMessage.warning(`物料 [${l.name}] 数量必须大于 0`);
+    const qty = Number(l.quantity);
+    if (l.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        l.quantity == null
+          ? `请填写物料 [${l.name}] 的数量`
+          : `物料 [${l.name}] 数量必须大于 0`,
+      );
       return;
     }
   }

@@ -19,6 +19,8 @@ import {
   OutboundOrdersResponse,
   OutboundOrderSummaryRequest,
   OutboundOrderSummaryResponse,
+  OutboundRecentCustomersRequest,
+  OutboundRecentCustomersResponse,
   OutboundRemovePreviewResponse,
 } from "@/api/outbound/types.ts";
 import { DocumentLockRequest } from "@/api/inbound/types.ts";
@@ -31,6 +33,7 @@ enum API {
   OUTBOUND_REMOVE_PREVIEW_URL = '/outbound/remove-preview',
   OUTBOUND_MATERIALS_URL = '/outbound/materials',
   OUTBOUND_CUSTOMER_MATERIALS_URL = '/outbound/customer-materials',
+  OUTBOUND_RECENT_CUSTOMERS_URL = '/outbound/recent-customers',
   OUTBOUND_DISPATCH_URL = '/outbound/dispatch',
   OUTBOUND_RECEIPT_URL = '/outbound/receipt',
   OUTBOUND_FINANCE_APPROVE_URL = '/outbound/finance-approve',
@@ -53,6 +56,9 @@ export const reqOutboundOrderMaterials = (req: OutboundOrderMaterialsRequest) =>
 
 export const reqOutboundCustomerMaterials = (req: OutboundCustomerMaterialsRequest) =>
   request.get<any, OutboundCustomerMaterialsResponse>(API.OUTBOUND_CUSTOMER_MATERIALS_URL, { params: req });
+
+export const reqOutboundRecentCustomers = (req?: OutboundRecentCustomersRequest) =>
+  request.get<any, OutboundRecentCustomersResponse>(API.OUTBOUND_RECENT_CUSTOMERS_URL, { params: req });
 
 export const reqDispatchOutboundOrder = (data: OutboundDispatchRequest) =>
   request.post<any, OutboundDispatchResponse>(API.OUTBOUND_DISPATCH_URL, data);

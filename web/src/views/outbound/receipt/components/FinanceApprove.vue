@@ -36,7 +36,7 @@ interface ReviewLine {
   specification: string;
   unit: string;
   planned_quantity: number | null; // null = 现场新增
-  quantity: number;
+  quantity?: number;
   price: number;
   tax_mode: "tax_included" | "tax_excluded";
   ref_price?: MaterialLatestPriceItem;
@@ -107,7 +107,7 @@ function priceDiffPercent(row: ReviewLine): number | null {
 
 function isQtyAnomaly(row: ReviewLine): boolean {
   const avg = row.ref_price?.avg_quantity || 0;
-  return avg > 0 && row.quantity > avg * 5;
+  return avg > 0 && Number(row.quantity || 0) > avg * 5;
 }
 
 function sourceLabel(src?: string): string {
@@ -178,7 +178,7 @@ async function appendMaterial(materialId: string) {
     specification: m.specification,
     unit: m.unit,
     planned_quantity: null,
-    quantity: 1,
+    quantity: undefined,
     price: 0,
     tax_mode: form.tax_mode,
   });
@@ -211,8 +211,13 @@ async function handleApprove() {
   }
   for (let i = 0; i < lines.value.length; i++) {
     const l = lines.value[i];
-    if (!Number(l.quantity) || Number(l.quantity) <= 0) {
-      ElMessage.warning(`第 ${i + 1} 行数量必须大于 0`);
+    const qty = Number(l.quantity);
+    if (l.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        l.quantity == null
+          ? `请填写第 ${i + 1} 行「${l.name}」的实交数量`
+          : `第 ${i + 1} 行「${l.name}」数量必须大于 0`,
+      );
       return;
     }
     if (Number(l.price) < 0) {
@@ -545,7 +550,7 @@ onMounted(async () => {
             />
             <span class="ml-1">{{ row.unit }}</span>
             <div
-              v-if="row.planned_quantity !== null && Math.abs(row.planned_quantity - row.quantity) > 1e-6"
+              v-if="row.planned_quantity !== null && (row.quantity == null || Math.abs(row.planned_quantity - row.quantity) > 1e-6)"
               class="diff-pill"
             >
               原发 {{ row.planned_quantity }}

@@ -38,7 +38,7 @@ interface ActualLine {
   specification: string;
   unit: string;
   planned_quantity: number;
-  quantity: number;
+  quantity?: number;
 }
 
 const form = reactive<{
@@ -65,7 +65,7 @@ const hasAnyChange = computed(() => {
   const map = new Map(baseline.map((b) => [b.material_id, b.quantity]));
   return lines.value.some((l) => {
     const q = map.get(l.material_id);
-    return q === undefined || Math.abs(q - Number(l.quantity)) > 1e-6;
+    return q === undefined || l.quantity == null || Math.abs(q - Number(l.quantity)) > 1e-6;
   });
 });
 
@@ -135,7 +135,7 @@ function appendLine(materialId: string) {
     specification: m.specification,
     unit: m.unit,
     planned_quantity: 0,
-    quantity: 1,
+    quantity: undefined,
   });
 }
 
@@ -152,8 +152,14 @@ const handleSubmit = async () => {
     return;
   }
   for (let i = 0; i < lines.value.length; i++) {
-    if (!Number(lines.value[i].quantity) || Number(lines.value[i].quantity) <= 0) {
-      ElMessage.warning(`第 ${i + 1} 行实交数量必须大于 0`);
+    const line = lines.value[i];
+    const qty = Number(line.quantity);
+    if (line.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        line.quantity == null
+          ? `请填写第 ${i + 1} 行「${line.name}」的实交数量`
+          : `第 ${i + 1} 行「${line.name}」实交数量必须大于 0`,
+      );
       return;
     }
   }

@@ -29,7 +29,7 @@ const props = withDefaults(
     controlsPosition: "",
     size: undefined,
     disabled: false,
-    placeholder: "",
+    placeholder: "请输入",
     valueOnClear: null,
   },
 );
@@ -40,16 +40,19 @@ const emit = defineEmits<{
   blur: [event: FocusEvent];
 }>();
 
-const handleUpdate = (val: number | undefined) => {
-  emit("update:modelValue", val);
+const handleUpdate = (val: number | null | undefined) => {
+  emit("update:modelValue", val ?? undefined);
 };
 
-const handleChange = (cur: number | undefined, prev: number | undefined) => {
+const handleChange = (
+  cur: number | null | undefined,
+  prev: number | null | undefined,
+) => {
   const normalized = normalizeQuantity(cur, props.maxDecimals);
-  if (normalized !== cur) {
+  if (normalized !== (cur ?? undefined)) {
     emit("update:modelValue", normalized);
   }
-  emit("change", normalized, prev);
+  emit("change", normalized, prev ?? undefined);
 };
 
 const handleBlur = (event: FocusEvent) => {

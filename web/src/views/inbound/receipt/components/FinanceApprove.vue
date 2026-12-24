@@ -40,7 +40,7 @@ interface ReviewLine {
   model: string;
   specification: string;
   unit: string;
-  quantity: number;
+  quantity?: number;
   price: number;
   tax_mode: TaxMode;
   ref_price?: InboundLatestPriceItem;
@@ -163,7 +163,7 @@ const appendMaterial = async (materialId: string) => {
     model: target.model,
     specification: target.specification || "",
     unit: target.unit,
-    quantity: 1,
+    quantity: undefined,
     price: 0,
     tax_mode: form.tax_mode,
   });
@@ -183,9 +183,15 @@ const handleApprove = async () => {
     ElMessage.error("物料明细不能为空");
     return;
   }
-  const invalidQty = lines.value.find((l) => !Number.isFinite(Number(l.quantity)) || Number(l.quantity) <= 0);
+  const invalidQty = lines.value.find(
+    (l) => l.quantity == null || !Number.isFinite(Number(l.quantity)) || Number(l.quantity) <= 0,
+  );
   if (invalidQty) {
-    ElMessage.error(`物料「${invalidQty.name}」数量必须大于 0`);
+    ElMessage.error(
+      invalidQty.quantity == null
+        ? `请填写物料「${invalidQty.name}」的实收数量`
+        : `物料「${invalidQty.name}」数量必须大于 0`,
+    );
     return;
   }
   if (unpricedCount.value > 0) {
@@ -263,16 +269,19 @@ const handleReject = async () => {
 };
 
 onMounted(async () => {
-  lines.value = (props.receipt.materials || []).map((m) => ({
-    material_id: m.id,
-    name: m.name,
-    model: m.model,
-    specification: m.specification || "",
-    unit: m.unit,
-    quantity: Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0),
-    price: Number(m.price || 0),
-    tax_mode: (m.tax_mode === "tax_excluded" ? "tax_excluded" : form.tax_mode) as TaxMode,
-  }));
+  lines.value = (props.receipt.materials || []).map((m) => {
+    const qty = Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0);
+    return {
+      material_id: m.id,
+      name: m.name,
+      model: m.model,
+      specification: m.specification || "",
+      unit: m.unit,
+      quantity: qty > 0 ? qty : undefined,
+      price: Number(m.price || 0),
+      tax_mode: (m.tax_mode === "tax_excluded" ? "tax_excluded" : form.tax_mode) as TaxMode,
+    };
+  });
   await fetchReferencePrices(lines.value.map((l) => l.material_id));
 });
 </script>

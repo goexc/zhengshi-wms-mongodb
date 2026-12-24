@@ -11,14 +11,20 @@ import {
 import type {
   OutboundOrder,
   OutboundOrderMaterial,
+  OutboundRecentCustomerItem,
 } from "@/api/outbound/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
 import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
+import RecentFrequentCustomersCard from "@/components/Customer/RecentFrequentCustomersCard.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
 import OrderQrCode from "./OrderQrCode.vue";
-import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
+import {
+  beijingStartOfDayUnix,
+  DateFormat,
+  parseBeijingDateStartUnix,
+} from "@/utils/time.ts";
 
 defineOptions({ name: "OutboundDispatch" });
 
@@ -69,7 +75,7 @@ interface DispatchRow {
   model: string;
   specification: string;
   unit: string;
-  quantity: number;
+  quantity?: number;
 }
 
 const form = reactive({
@@ -79,6 +85,12 @@ const form = reactive({
   operating_entity_id: "",
   departure_time: beijingStartOfDayUnix(),
   remark: "",
+});
+const departureDateYmd = computed<string>({
+  get: () => (form.departure_time > 0 ? DateFormat(form.departure_time) : ""),
+  set: (ymd: string) => {
+    form.departure_time = ymd ? parseBeijingDateStartUnix(ymd) : 0;
+  },
 });
 const rows = ref<DispatchRow[]>([]);
 
@@ -125,24 +137,49 @@ function handleEntityChange(opt: OperatingEntityOption | undefined) {
   selectedEntityShortName.value = opt?.short_name || opt?.name || "";
 }
 
+function applyCustomerEntitySelection(
+  operatingEntityId?: string,
+  operatingEntityName?: string,
+  operatingEntityShortName?: string,
+) {
+  if (operatingEntityId) {
+    form.operating_entity_id = operatingEntityId;
+    syncEntityMeta(
+      operatingEntityId,
+      operatingEntityName || "",
+      operatingEntityShortName || "",
+    );
+  } else if (!form.operating_entity_id && entityOptions.value.length > 0) {
+    const def =
+      entityOptions.value.find((item) => item.is_default && item.status === "active") ||
+      entityOptions.value[0];
+    if (def) {
+      form.operating_entity_id = def.id;
+      syncEntityMeta(def.id, def.name, def.short_name);
+    }
+  }
+}
+
 function handleCustomerSelect(customer: Customer | undefined) {
   selectedCustomerName.value = customer?.name || "";
   if (customer) {
-    if (customer.operating_entity_id) {
-      form.operating_entity_id = customer.operating_entity_id;
-      syncEntityMeta(
-        customer.operating_entity_id,
-        customer.operating_entity_name || "",
-        customer.operating_entity_short_name || "",
-      );
-    } else if (!form.operating_entity_id && entityOptions.value.length > 0) {
-      const def = entityOptions.value.find((item) => item.is_default && item.status === "active") || entityOptions.value[0];
-      if (def) {
-        form.operating_entity_id = def.id;
-        syncEntityMeta(def.id, def.name, def.short_name);
-      }
-    }
+    applyCustomerEntitySelection(
+      customer.operating_entity_id,
+      customer.operating_entity_name,
+      customer.operating_entity_short_name,
+    );
   }
+}
+
+function handleRecentCustomerSelect(item: OutboundRecentCustomerItem) {
+  form.customer_id = item.customer_id;
+  selectedCustomerName.value = item.customer_name || "";
+  applyCustomerEntitySelection(
+    item.operating_entity_id,
+    item.operating_entity_name,
+    item.operating_entity_short_name,
+  );
+  formRef.value?.clearValidate("customer_id");
 }
 
 async function loadHistoryOrders(customerId: string) {
@@ -184,7 +221,7 @@ function toggleMaterial(m: Material) {
     model: m.model,
     specification: m.specification,
     unit: m.unit,
-    quantity: 1,
+    quantity: undefined,
   });
 }
 
@@ -210,7 +247,7 @@ async function copyHistoryOrder(orderCode: string) {
       model: m.model,
       specification: m.specification,
       unit: m.unit,
-      quantity: m.quantity > 0 ? m.quantity : 1,
+      quantity: m.quantity > 0 ? m.quantity : undefined,
     });
     added++;
   }
@@ -279,8 +316,14 @@ async function submit(andPrint: boolean) {
     return;
   }
   for (let i = 0; i < rows.value.length; i++) {
-    if (!Number(rows.value[i].quantity) || Number(rows.value[i].quantity) <= 0) {
-      ElMessage.warning(`第 ${i + 1} 行发货数量必须大于 0`);
+    const row = rows.value[i];
+    const qty = Number(row.quantity);
+    if (row.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        row.quantity == null
+          ? `请填写第 ${i + 1} 行「${row.name}」的发货数量`
+          : `第 ${i + 1} 行「${row.name}」发货数量必须大于 0`,
+      );
       return;
     }
   }
@@ -399,7 +442,7 @@ onMounted(async () => {
           model: m.model,
           specification: m.specification,
           unit: m.unit,
-          quantity: m.quantity,
+          quantity: m.quantity > 0 ? m.quantity : undefined,
         }));
         // 修改未签收单据时直接进入第 3 步“核对数量”，改完就能保存，减少多余点击
         if (rows.value.length > 0) {
@@ -426,10 +469,12 @@ onMounted(async () => {
 
     <!-- ============ 第一步：选客户 ============ -->
     <div v-show="activeStep === 0" class="step-panel step-customer">
-      <div class="step-heading">这单货发给哪个客户？</div>
-      <div class="step-subheading">只需选择客户，其余选项一般保持默认即可</div>
+      <div class="step-customer-layout">
+        <div class="step-customer-main">
+          <div class="step-heading">这单货发给哪个客户？</div>
+          <div class="step-subheading">只需选择客户，其余选项一般保持默认即可</div>
 
-      <el-form
+          <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -479,9 +524,9 @@ onMounted(async () => {
               <el-col :span="12">
                 <el-form-item label="出库日期">
                   <el-date-picker
-                    v-model.number="form.departure_time"
+                    v-model="departureDateYmd"
                     type="date"
-                    value-format="X"
+                    value-format="YYYY-MM-DD"
                     placeholder="默认今天"
                     size="large"
                     style="width: 100%"
@@ -511,6 +556,16 @@ onMounted(async () => {
           </el-collapse-item>
         </el-collapse>
       </el-form>
+        </div>
+
+        <aside class="step-customer-aside">
+          <RecentFrequentCustomersCard
+            :selected-customer-id="form.customer_id"
+            :disabled="submitting"
+            @select="handleRecentCustomerSelect"
+          />
+        </aside>
+      </div>
 
       <div class="elder-footer">
         <el-button size="large" class="elder-btn" @click="emit('cancel')">取消</el-button>
@@ -694,12 +749,30 @@ onMounted(async () => {
   min-height: 400px;
 }
 
-/* 第一步：大居中卡片 */
+/* 第一步：主表单 + 右侧高频客户双栏 */
 .step-customer {
   width: 100%;
-  max-width: 720px;
+  max-width: 1120px;
   padding-top: 8px;
   margin: 0 auto;
+}
+
+.step-customer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.step-customer-main,
+.step-customer-aside {
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .step-customer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .step-heading {
@@ -707,14 +780,12 @@ onMounted(async () => {
   font-size: 24px;
   font-weight: 700;
   color: var(--zs-ink);
-  text-align: center;
 }
 
 .step-subheading {
   margin-bottom: 22px;
   font-size: 15px;
   color: var(--zs-ink-muted);
-  text-align: center;
 }
 
 .customer-form {

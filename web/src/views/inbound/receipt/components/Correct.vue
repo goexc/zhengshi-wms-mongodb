@@ -27,7 +27,7 @@ interface CorrectLine {
   name: string;
   model: string;
   unit: string;
-  quantity: number;
+  quantity?: number;
   price: number;
   tax_mode: TaxMode;
 }
@@ -123,7 +123,7 @@ const appendMaterial = (materialId: string) => {
     name: target.name,
     model: target.model,
     unit: target.unit,
-    quantity: 1,
+    quantity: undefined,
     price: 0,
     tax_mode: form.tax_mode,
   });
@@ -136,6 +136,18 @@ const submit = async () => {
   if (lines.value.length === 0) {
     ElMessage.error("物料明细不能为空");
     return;
+  }
+  for (let i = 0; i < lines.value.length; i++) {
+    const line = lines.value[i];
+    const qty = Number(line.quantity);
+    if (line.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        line.quantity == null
+          ? `请填写第 ${i + 1} 行「${line.name}」的数量`
+          : `第 ${i + 1} 行「${line.name}」数量必须大于 0`,
+      );
+      return;
+    }
   }
   saving.value = true;
   try {
@@ -172,15 +184,18 @@ const submit = async () => {
 };
 
 onMounted(() => {
-  lines.value = (props.receipt.materials || []).map((m) => ({
-    material_id: m.id,
-    name: m.name,
-    model: m.model,
-    unit: m.unit,
-    quantity: Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0),
-    price: Number(m.price || 0),
-    tax_mode: (m.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
-  }));
+  lines.value = (props.receipt.materials || []).map((m) => {
+    const qty = Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0);
+    return {
+      material_id: m.id,
+      name: m.name,
+      model: m.model,
+      unit: m.unit,
+      quantity: qty > 0 ? qty : undefined,
+      price: Number(m.price || 0),
+      tax_mode: (m.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
+    };
+  });
 });
 </script>
 
