@@ -166,27 +166,29 @@ const formatQty = (value: number | undefined): string => {
 
 const formatPrecisionMoney = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
+  if (!Number.isFinite(num)) return "0.000";
   const rounded4 = NP.round(num, 4);
-  const rounded2 = NP.round(num, 2);
-  if (Math.abs(rounded4 - rounded2) > 1e-9) {
+  const rounded3 = NP.round(num, 3);
+  if (Math.abs(rounded4 - rounded3) > 1e-9) {
     const str = String(NP.strip(rounded4));
     const [intPart, decPart = ""] = str.split(".");
     const intFormatted = Number(intPart).toLocaleString("zh-CN");
-    return `${intFormatted}.${decPart.padEnd(2, "0")}`;
+    return `${intFormatted}.${decPart.padEnd(3, "0")}`;
   }
-  return rounded2.toLocaleString("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const safe = Object.is(rounded3, -0) ? 0 : rounded3;
+  return safe.toLocaleString("zh-CN", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   });
 };
 
 const formatSummaryMoney = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
-  return NP.round(num, 2).toLocaleString("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  if (!Number.isFinite(num)) return "0.000";
+  const rounded = NP.round(num, 3);
+  return (Object.is(rounded, -0) ? 0 : rounded).toLocaleString("zh-CN", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   });
 };
 
@@ -364,7 +366,7 @@ const appendExcelGrandTotal = (worksheet: Worksheet) => {
   });
   row.getCell(2).alignment = { horizontal: "left", vertical: "middle" };
   row.getCell(9).numFmt = "#,##0.###";
-  row.getCell(11).numFmt = "#,##0.00";
+  row.getCell(11).numFmt = "#,##0.000";
 };
 
 const styleDataRows = (worksheet: Worksheet, lastDataRow: number) => {

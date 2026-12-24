@@ -647,8 +647,8 @@ const submit = async () => {
           </div>
           <div class="summary-amount-box">
             <div class="amount-label">总金额</div>
-            <div class="amount-value">¥ {{ totalAmount().toFixed(2) }}</div>
-            <div class="amount-sub">入开票池：¥ {{ taxableAmount.toFixed(2) }}</div>
+            <div class="amount-value">¥ {{ totalAmount().toFixed(3) }}</div>
+            <div class="amount-sub">入开票池：¥ {{ taxableAmount.toFixed(3) }}</div>
           </div>
         </div>
 
@@ -682,9 +682,8 @@ const submit = async () => {
           <el-table-column label="数量" width="250" align="center">
             <template #default="{ row }">
               <div class="qty-cell">
-                <el-input-number
-                    v-model.trim="row.quantity"
-                    :precision="3"
+                <QuantityInput
+                    v-model="row.quantity"
                     :min="0.001"
                     :step="1"
                     size="large"
@@ -724,7 +723,7 @@ const submit = async () => {
                       @click="row.price = one.price"
                       @close="removeMaterialPrice(row.material_id, fastForm.customer_id, one.price)"
                   >
-                    {{ one.price }} ({{ nameEncrypt(one.customer_name) }}) [{{ DateFormat(one.since) }}]
+                    {{ Number(one.price || 0).toFixed(3) }} ({{ nameEncrypt(one.customer_name) }}) [{{ DateFormat(one.since) }}]
                   </el-tag>
                 </template>
                 <el-text v-else size="small">暂无历史价格</el-text>
@@ -742,7 +741,7 @@ const submit = async () => {
           </el-table-column>
           <el-table-column label="金额" width="140" align="right">
             <template #default="{ row }">
-              <span class="row-amount">¥ {{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(2) }}</span>
+              <span class="row-amount">¥ {{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(3) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="96" align="center">

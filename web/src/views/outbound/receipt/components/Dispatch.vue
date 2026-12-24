@@ -622,9 +622,8 @@ onMounted(async () => {
         <el-table-column label="发货数量" width="300" align="center">
           <template #default="{ row }">
             <div class="qty-cell">
-              <el-input-number
+              <QuantityInput
                 v-model="row.quantity"
-                :precision="3"
                 :min="0.001"
                 :step="1"
                 size="large"

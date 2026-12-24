@@ -27,12 +27,8 @@ const goHome = () => {
     :title="setting.title"
     @click="goHome"
   >
-    <span class="brand-seal" aria-hidden="true">
-      <svg viewBox="0 0 36 36" fill="none" class="seal-svg">
-        <rect x="1.5" y="1.5" width="33" height="33" rx="7" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" />
-        <rect x="4.5" y="4.5" width="27" height="27" rx="4.5" stroke="currentColor" stroke-opacity="0.4" stroke-width="0.9" stroke-dasharray="2.5 2" />
-        <path d="M10.5 11.5H25.5M18 11.5V25.5M18 18.2H24.2M12.3 16.5V25.5M9.5 25.5H26.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
+    <span class="brand-badge">
+      <img :src="setting.logo" :alt="setting.title" class="brand-logo-img" />
     </span>
     <span v-if="!collapsed" class="brand-copy">
       <span class="brand-title">{{ setting.title }}</span>
@@ -66,19 +62,24 @@ const goHome = () => {
   }
 }
 
-.brand-seal {
+.brand-badge {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  color: var(--zs-rail-accent);
+  width: 36px;
+  height: 36px;
+  background-color: rgb(255 255 255 / 92%);
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 9px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
 }
 
-.seal-svg {
-  width: 34px;
-  height: 34px;
+.brand-logo-img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 
 .brand-copy {

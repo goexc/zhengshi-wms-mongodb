@@ -394,12 +394,12 @@ onMounted(async () => {
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="运费(独立)">
-              <el-input-number v-model="form.carrier_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
+              <el-input-number v-model="form.carrier_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="其他费用">
-              <el-input-number v-model="form.other_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
+              <el-input-number v-model="form.other_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -421,8 +421,8 @@ onMounted(async () => {
           <el-option v-for="m in searchOptions" :key="m.id" :value="m.id" :label="`${m.model || '-'} / ${m.name}`" />
         </el-select>
         <div class="totals">
-          <span>{{ isReturn ? "退货冲减总额" : "采购应付总额" }}：<b class="money-main">￥{{ totalMaterialAmount.toFixed(2) }}</b></span>
-          <span class="ml-3">入开票池：<b class="money-tax">￥{{ totalTaxableAmount.toFixed(2) }}</b></span>
+          <span>{{ isReturn ? "退货冲减总额" : "采购应付总额" }}：<b class="money-main">￥{{ totalMaterialAmount.toFixed(3) }}</b></span>
+          <span class="ml-3">入开票池：<b class="money-tax">￥{{ totalTaxableAmount.toFixed(3) }}</b></span>
           <el-tag v-if="unpricedCount > 0" type="warning" size="small" class="ml-2">{{ unpricedCount }} 项未定价</el-tag>
         </div>
       </div>
@@ -437,7 +437,7 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="实收数量" width="135" align="center">
           <template #default="{ row }">
-            <el-input-number v-model="row.quantity" :controls="false" :precision="3" :min="0.001" size="small" style="width: 82px" />
+            <QuantityInput v-model="row.quantity" :controls="false" :min="0.001" size="small" style="width: 82px" />
             <span class="ml-1">{{ row.unit }}</span>
             <div v-if="row.ref_price?.avg_quantity" class="ref-hint">
               均量 {{ row.ref_price.avg_quantity }}
@@ -456,7 +456,7 @@ onMounted(async () => {
               @change="row.auto_filled = false"
             />
             <div v-if="row.ref_price?.price" class="ref-hint">
-              历史参考 ￥{{ row.ref_price.price }} ({{ DateFormat(row.ref_price.last_date) }})
+              历史参考 ￥{{ Number(row.ref_price.price || 0).toFixed(3) }} ({{ DateFormat(row.ref_price.last_date) }})
             </div>
           </template>
         </el-table-column>
@@ -468,9 +468,9 @@ onMounted(async () => {
             />
           </template>
         </el-table-column>
-        <el-table-column label="小计" width="100" align="right">
+        <el-table-column label="小计" width="110" align="right">
           <template #default="{ row }">
-            <b>￥{{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(2) }}</b>
+            <b>￥{{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(3) }}</b>
           </template>
         </el-table-column>
         <el-table-column label="删" width="46" align="center">

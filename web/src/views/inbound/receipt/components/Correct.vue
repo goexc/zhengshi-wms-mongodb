@@ -252,12 +252,12 @@ onMounted(() => {
         </el-col>
         <el-col :span="7">
           <el-form-item label="运费">
-            <el-input-number v-model="form.carrier_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
+            <el-input-number v-model="form.carrier_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="7">
           <el-form-item label="其他费用">
-            <el-input-number v-model="form.other_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
+            <el-input-number v-model="form.other_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>
@@ -278,8 +278,8 @@ onMounted(() => {
           <el-option v-for="m in searchOptions" :key="m.id" :value="m.id" :label="`${m.model || '-'} / ${m.name}`" />
         </el-select>
         <span class="text-sm">
-          修正后总金额：<b>￥{{ totalAmount.toFixed(2) }}</b>
-          <span class="ml-3">入票池：<b class="text-blue-600">￥{{ taxableAmount.toFixed(2) }}</b></span>
+          修正后总金额：<b>￥{{ totalAmount.toFixed(3) }}</b>
+          <span class="ml-3">入票池：<b class="text-blue-600">￥{{ taxableAmount.toFixed(3) }}</b></span>
         </span>
       </div>
 
@@ -289,7 +289,7 @@ onMounted(() => {
         <el-table-column label="型号" prop="model" min-width="110" />
         <el-table-column label="数量" width="140" align="center">
           <template #default="{ row }">
-            <el-input-number v-model="row.quantity" :controls="false" :precision="3" :min="0.001" size="small" style="width: 85px" />
+            <QuantityInput v-model="row.quantity" :controls="false" :min="0.001" size="small" style="width: 85px" />
             <span class="ml-1">{{ row.unit }}</span>
           </template>
         </el-table-column>
@@ -306,8 +306,8 @@ onMounted(() => {
             />
           </template>
         </el-table-column>
-        <el-table-column label="小计" width="100" align="right">
-          <template #default="{ row }">￥{{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(2) }}</template>
+        <el-table-column label="小计" width="110" align="right">
+          <template #default="{ row }">￥{{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(3) }}</template>
         </el-table-column>
         <el-table-column label="删" width="46" align="center">
           <template #default="{ $index }">

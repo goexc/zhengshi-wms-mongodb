@@ -468,12 +468,12 @@ onMounted(async () => {
         <el-row :gutter="10">
           <el-col :span="7">
             <el-form-item label="运费">
-              <el-input-number v-model="form.carrier_cost" :controls="false" :precision="2" :min="0" style="width: 100%" />
+              <el-input-number v-model="form.carrier_cost" :controls="false" :precision="3" :min="0" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="7">
             <el-form-item label="其他费用">
-              <el-input-number v-model="form.other_cost" :controls="false" :precision="2" :min="0" style="width: 100%" />
+              <el-input-number v-model="form.other_cost" :controls="false" :precision="3" :min="0" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="10">
@@ -535,11 +535,10 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="实交数量" width="155" align="center">
           <template #default="{ row }">
-            <el-input-number
+            <QuantityInput
               v-model="row.quantity"
               :disabled="Boolean(order.inventory_deducted)"
               :controls="false"
-              :precision="3"
               :min="0.001"
               size="small"
               style="width: 96px"
@@ -567,7 +566,7 @@ onMounted(async () => {
               @change="row.auto_filled = false"
             />
             <div v-if="row.ref_price?.has_price" class="ref-hint">
-              {{ sourceLabel(row.ref_price.source_type) }} ¥{{ row.ref_price.price }}
+              {{ sourceLabel(row.ref_price.source_type) }} ¥{{ Number(row.ref_price.price || 0).toFixed(3) }}
               ({{ DateFormat(row.ref_price.since) }})
               <span
                 v-if="priceDiffPercent(row) !== null && Math.abs(priceDiffPercent(row)!) >= 20"
@@ -589,9 +588,9 @@ onMounted(async () => {
             />
           </template>
         </el-table-column>
-        <el-table-column label="小计" width="95" align="right">
+        <el-table-column label="小计" width="105" align="right">
           <template #default="{ row }">
-            ¥{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(2) }}
+            ¥{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(3) }}
           </template>
         </el-table-column>
         <el-table-column v-if="!order.inventory_deducted" label="操作" width="56" align="center">

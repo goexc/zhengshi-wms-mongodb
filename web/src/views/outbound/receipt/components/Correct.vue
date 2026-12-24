@@ -199,8 +199,8 @@ onMounted(async () => {
       </el-select>
       <el-button type="primary" plain @click="appendMaterial">追加物料</el-button>
       <span class="ml-auto text-sm">
-        总金额：<b>¥ {{ totalAmount.toFixed(2) }}</b>
-        <span class="ml-3">入开票池：<b class="text-blue-600">¥ {{ taxableAmount.toFixed(2) }}</b></span>
+        总金额：<b>¥ {{ totalAmount.toFixed(3) }}</b>
+        <span class="ml-3">入开票池：<b class="text-blue-600">¥ {{ taxableAmount.toFixed(3) }}</b></span>
       </span>
     </div>
 
@@ -209,7 +209,7 @@ onMounted(async () => {
       <el-table-column prop="model" label="型号" min-width="120" />
       <el-table-column label="数量" width="160">
         <template #default="{ row }">
-          <el-input-number v-model="row.quantity" :min="0.001" :precision="3" :controls="false" style="width: 100px" />
+          <QuantityInput v-model="row.quantity" :min="0.001" :controls="false" style="width: 100px" />
           <span class="ml-1">{{ row.unit }}</span>
         </template>
       </el-table-column>
@@ -226,8 +226,8 @@ onMounted(async () => {
           >含税</el-checkbox>
         </template>
       </el-table-column>
-      <el-table-column label="小计" width="110" align="right">
-        <template #default="{ row }">{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(2) }}</template>
+      <el-table-column label="小计" width="120" align="right">
+        <template #default="{ row }">¥ {{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(3) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="75" align="center">
         <template #default="{ $index }">

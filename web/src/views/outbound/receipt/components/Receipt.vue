@@ -283,10 +283,9 @@ onMounted(async () => {
             </el-table-column>
             <el-table-column label="实交数量" width="165" align="center">
               <template #default="{ row }">
-                <el-input-number
+                <QuantityInput
                   v-model="row.quantity"
                   :controls="false"
-                  :precision="3"
                   :min="0.001"
                   size="small"
                   style="width: 105px"
@@ -365,51 +364,60 @@ onMounted(async () => {
 .mb-3 {
   margin-bottom: 12px;
 }
+
 .ml-1 {
   margin-left: 4px;
 }
+
 .ml-2 {
   margin-left: 8px;
 }
+
 .table-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
 }
+
 .tip-text {
   font-size: 12px;
   color: #606266;
 }
+
 .thumb-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 10px;
 }
+
 .thumb-card {
   position: relative;
   width: 110px;
   height: 110px;
+  overflow: hidden;
   border: 1px solid #dcdfe6;
   border-radius: 6px;
-  overflow: hidden;
 }
+
 .thumb-img {
   width: 100%;
   height: 100%;
 }
+
 .thumb-del {
   position: absolute;
   top: 4px;
   right: 4px;
 }
+
 .footer-bar {
-  margin-top: 14px;
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 </style>

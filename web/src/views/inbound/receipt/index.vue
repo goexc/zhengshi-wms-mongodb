@@ -346,23 +346,25 @@ const formatQty = (value: number | undefined): string => {
 
 const formatMoney = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
-  return num.toLocaleString("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  if (!Number.isFinite(num)) return "0.000";
+  const rounded = NP.round(num, 3);
+  return (Object.is(rounded, -0) ? 0 : rounded).toLocaleString("zh-CN", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   });
 };
 
 const formatUnitPrice = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
+  if (!Number.isFinite(num)) return "0.000";
   const stripped = NP.strip(num);
-  const str = String(stripped);
+  const safe = Object.is(stripped, -0) ? 0 : stripped;
+  const str = String(safe);
   const dot = str.indexOf(".");
-  if (dot >= 0 && str.length - dot - 1 > 2) {
+  if (dot >= 0 && str.length - dot - 1 > 3) {
     return str;
   }
-  return stripped.toFixed(2);
+  return safe.toFixed(3);
 };
 
 const lineAmount = (row: InboundMaterialItem): number =>
@@ -427,62 +429,58 @@ onMounted(async () => {
 
 <template>
   <div class="inbound-voucher-page">
-    <!-- 工作队列 Tabs（对齐出库纸单视图） -->
-    <el-tabs
-      v-model="activeTab"
-      type="card"
-      class="status-tabs"
-      @tab-change="(val: any) => switchTab(val)"
-    >
-      <el-tab-pane name="pending_finance">
-        <template #label>
-          <span class="tab-label">
-            待财务核价
-            <el-tag
-              v-if="pendingFinanceCount > 0"
-              size="small"
-              type="danger"
-              effect="dark"
-              round
-            >
-              {{ pendingFinanceCount }}
-            </el-tag>
-          </span>
-        </template>
-      </el-tab-pane>
-      <el-tab-pane name="approved" label="已核验入账" />
-      <el-tab-pane name="all" label="全部单据" />
-    </el-tabs>
+    <!-- 工作队列 Tabs + 右侧主操作按钮（对齐出库纸单视图） -->
+    <div class="status-tabs-bar">
+      <el-tabs
+        v-model="activeTab"
+        type="card"
+        class="status-tabs"
+        @tab-change="(val: any) => switchTab(val)"
+      >
+        <el-tab-pane name="pending_finance">
+          <template #label>
+            <span class="tab-label">
+              待财务核价
+              <el-tag
+                v-if="pendingFinanceCount > 0"
+                size="small"
+                type="danger"
+                effect="dark"
+                round
+              >
+                {{ pendingFinanceCount }}
+              </el-tag>
+            </span>
+          </template>
+        </el-tab-pane>
+        <el-tab-pane name="approved" label="已核验入账" />
+        <el-tab-pane name="all" label="全部单据" />
+      </el-tabs>
+
+      <div v-if="canAdd || canFastAdd" class="status-tabs-actions">
+        <el-button
+          v-if="canAdd"
+          type="primary"
+          icon="DocumentAdd"
+          size="default"
+          @click="openAdd"
+        >
+          仓库一步入库
+        </el-button>
+        <el-button
+          v-if="canFastAdd"
+          type="success"
+          plain
+          icon="Promotion"
+          size="default"
+          @click="openFast"
+        >
+          财务一步录单
+        </el-button>
+      </div>
+    </div>
 
     <el-card shadow="never">
-      <!-- 顶部主操作栏 -->
-      <div class="action-bar">
-        <div class="action-left">
-          <el-button
-            v-if="canAdd"
-            type="primary"
-            icon="DocumentAdd"
-            size="default"
-            @click="openAdd"
-          >
-            仓库一步入库
-          </el-button>
-          <el-button
-            v-if="canFastAdd"
-            type="success"
-            plain
-            icon="Promotion"
-            size="default"
-            @click="openFast"
-          >
-            财务一步录单
-          </el-button>
-        </div>
-        <div class="action-hint">
-          黄联纸单凭证视图：完整展开入库单明细、大写金额与核验印章，支持改单、核价入账、调价与原单修正
-        </div>
-      </div>
-
       <!-- 查询筛选栏 -->
       <el-form
         v-auth="'inbound:receipt:list'"
@@ -1211,12 +1209,6 @@ onMounted(async () => {
 
 <style scoped lang="scss">
 // 黄联纸单公共样式由全局 src/styles/voucher.scss 提供，此处仅保留入库单专属样式
-.inbound-voucher-page {
-  .status-tabs {
-    margin-bottom: 10px;
-  }
-}
-
 .search-form {
   display: flex;
   flex-wrap: wrap;

@@ -10,6 +10,7 @@ import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
 import OperatingEntitySelect from "@/components/OperatingEntity/OperatingEntitySelect.vue";
 import MoneyText from "@/components/Common/MoneyText.vue";
+import QuantityInput from "@/components/Common/QuantityInput.vue";
 import VoucherStamp from "@/components/Common/VoucherStamp.vue";
 import ListPage from "@/components/PageShell/ListPage.vue";
 
@@ -25,6 +26,7 @@ const allGlobalComponent: Record<string, Component> = {
   CarrierPageItem,
   OperatingEntitySelect,
   MoneyText,
+  QuantityInput,
   VoucherStamp,
   ListPage,
 };

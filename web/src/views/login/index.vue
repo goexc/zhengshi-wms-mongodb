@@ -7,6 +7,7 @@ import useSettingStore from "@/store/modules/setting.ts";
 import { reqAccountInfo, reqLogin } from "@/api/user";
 import { initDynamicRouter } from "@/router/modules/dynamicRouter.ts";
 import { HOME_URL, LOGIN_URL } from "@/config";
+import setting from "@/setting";
 import { clearLocalSession } from "@/utils/authSession.ts";
 
 const loading = ref<boolean>(false);
@@ -110,12 +111,8 @@ const login = async () => {
       <div class="brand-grid-overlay"></div>
       <div class="brand-content">
         <div class="brand-header">
-          <div class="brand-seal">
-            <svg viewBox="0 0 40 40" fill="none">
-              <rect x="2" y="2" width="36" height="36" rx="8" fill="#E9C46A" fill-opacity="0.16" stroke="#E9C46A" stroke-width="1.8" />
-              <rect x="5.5" y="5.5" width="29" height="29" rx="5" stroke="#E9C46A" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 2" />
-              <path d="M12 13H28M20 13V28M20 20.3H26.6M13.8 18.4V28M10.8 28H29.2" stroke="#FDF6D3" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+          <div class="brand-logo-badge">
+            <img :src="setting.logo" :alt="setting.title" class="brand-logo-img" />
           </div>
           <div>
             <div class="brand-name">正时 WMS</div>
@@ -193,7 +190,9 @@ const login = async () => {
 
       <div class="login-card-wrap">
         <div class="mobile-brand">
-          <div class="mobile-seal" aria-hidden="true">正</div>
+          <div class="mobile-logo-badge">
+            <img :src="setting.logo" :alt="setting.title" class="mobile-logo-img" />
+          </div>
           <div>
             <div class="mobile-title">正时 WMS</div>
             <div class="mobile-sub">工业仓储 · 凭证账簿工作台</div>
@@ -306,15 +305,24 @@ const login = async () => {
   align-items: center;
 }
 
-.brand-seal {
+.brand-logo-badge {
+  display: inline-flex;
   flex-shrink: 0;
-  width: 46px;
-  height: 46px;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background-color: rgb(255 255 255 / 94%);
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgb(6 18 14 / 28%);
+}
 
-  svg {
-    width: 100%;
-    height: 100%;
-  }
+.brand-logo-img {
+  display: block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
 }
 
 .brand-name {
@@ -529,19 +537,24 @@ const login = async () => {
   margin-bottom: 22px;
 }
 
-.mobile-seal {
+.mobile-logo-badge {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  font-family: var(--zs-font-serif);
-  font-size: 20px;
-  font-weight: 700;
-  color: #e9c46a;
-  background-color: #18342b;
-  border: 1.5px solid #e9c46a;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-border);
+  border-radius: 11px;
+  box-shadow: var(--zs-shadow-card);
+}
+
+.mobile-logo-img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
 }
 
 .mobile-title {

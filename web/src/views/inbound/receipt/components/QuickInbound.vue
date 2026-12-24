@@ -375,10 +375,9 @@ onMounted(() => {
             <el-table-column label="规格" prop="specification" min-width="110" />
             <el-table-column label="实收数量" width="180" align="center">
               <template #default="{ row }">
-                <el-input-number
+                <QuantityInput
                   v-model="row.quantity"
                   :controls="false"
-                  :precision="3"
                   :min="0.001"
                   size="small"
                   style="width: 115px"

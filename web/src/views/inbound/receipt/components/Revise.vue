@@ -81,8 +81,8 @@ async function submit() {
         @update:model-value="(v: any) => { taxMode = v ? 'tax_included' : 'tax_excluded'; rows.forEach(r => { r.tax_mode = taxMode }) }"
       >表头默认含税（需收/开票）</el-checkbox>
       <span class="ml-auto text-sm">
-        总金额：<b>￥{{ totalAmount.toFixed(2) }}</b>
-        <span class="ml-3">入开票池：<b class="text-blue-600">￥{{ taxableAmount.toFixed(2) }}</b></span>
+        总金额：<b>￥{{ totalAmount.toFixed(3) }}</b>
+        <span class="ml-3">入开票池：<b class="text-blue-600">￥{{ taxableAmount.toFixed(3) }}</b></span>
       </span>
     </div>
     <el-table :data="rows" border stripe class="mb-3">
@@ -105,8 +105,8 @@ async function submit() {
           >含税</el-checkbox>
         </template>
       </el-table-column>
-      <el-table-column label="小计" width="110" align="right">
-        <template #default="{ row }">￥{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(2) }}</template>
+      <el-table-column label="小计" width="120" align="right">
+        <template #default="{ row }">￥{{ NP.times(Number(row.price || 0), Number(row.quantity || 0)).toFixed(3) }}</template>
       </el-table-column>
     </el-table>
     <el-form label-width="84px">

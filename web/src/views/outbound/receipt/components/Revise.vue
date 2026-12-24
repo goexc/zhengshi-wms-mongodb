@@ -11,6 +11,13 @@ import NP from "number-precision";
 import {DateFormat} from "@/utils/time.ts";
 import {nameEncrypt} from "@/utils/name_encrypt.ts";
 
+const formatDecimal3 = (value: number | undefined): string => {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return "0.000";
+  const rounded = NP.round(num, 3);
+  return (Object.is(rounded, -0) ? 0 : rounded).toFixed(3);
+};
+
 defineOptions({
   name: 'Revise'
 })
@@ -215,8 +222,8 @@ onMounted(async () => {
       <div class="revise-summary">
         <el-tag v-if="unpricedCount > 0" type="danger">待补价物料：{{ unpricedCount }} 项</el-tag>
         <el-tag v-else type="success">全部物料已定价</el-tag>
-        <span class="summary-text">原物料金额：<b>{{ initialTotalAmount }}</b></span>
-        <span class="summary-text">修改后物料金额：<b class="amount-highlight">{{ total_amount }}</b></span>
+        <span class="summary-text">原物料金额：<b>¥{{ formatDecimal3(initialTotalAmount) }}</b></span>
+        <span class="summary-text">修改后物料金额：<b class="amount-highlight">¥{{ formatDecimal3(total_amount) }}</b></span>
       </div>
       <el-button
           type="primary"
@@ -282,7 +289,7 @@ onMounted(async () => {
                     @click="() => { row.price = one.price; computeTotalAmount() }"
                     @close="removeMaterialPrice(row.material_id, props.customer_id, one.price)"
                 >
-                  {{ one.source_type === 'material_quote' ? '[报价定价] ' : '' }}{{ one.price }}({{ nameEncrypt(one.customer_name) }})[{{ DateFormat(one.since) }}]
+                  {{ one.source_type === 'material_quote' ? '[报价定价] ' : '' }}{{ formatDecimal3(one.price) }}({{ nameEncrypt(one.customer_name) }})[{{ DateFormat(one.since) }}]
                 </el-tag>
               </div>
               <el-text
@@ -308,9 +315,9 @@ onMounted(async () => {
           >含税</el-checkbox>
         </template>
       </el-table-column>
-      <el-table-column label="金额" width="140px">
+      <el-table-column label="金额" width="140px" align="right">
         <template #default="{row}">
-          {{ NP.times(Number(row.price ?? 0), row.quantity) }}
+          ¥{{ formatDecimal3(NP.times(Number(row.price ?? 0), row.quantity)) }}
         </template>
       </el-table-column>
     </el-table>

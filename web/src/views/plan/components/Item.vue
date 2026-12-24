@@ -122,10 +122,9 @@ const submit = async () => {
     </template>
 
     <el-form-item label="计划数量" prop="material_quantity">
-      <el-input-number
+      <QuantityInput
         v-model="form.material_quantity"
         :min="0.001"
-        :precision="3"
         :step="1"
         controls-position="right"
         style="width: 220px"
@@ -152,8 +151,8 @@ const submit = async () => {
 <style scoped lang="scss">
 .dialog-footer {
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
+  justify-content: flex-end;
   margin-top: 16px;
 }
 </style>

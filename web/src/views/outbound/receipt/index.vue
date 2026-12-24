@@ -403,23 +403,25 @@ const formatQty = (value: number | undefined): string => {
 
 const formatMoney = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
-  return num.toLocaleString("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  if (!Number.isFinite(num)) return "0.000";
+  const rounded = NP.round(num, 3);
+  return (Object.is(rounded, -0) ? 0 : rounded).toLocaleString("zh-CN", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   });
 };
 
 const formatUnitPrice = (value: number | undefined): string => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return "0.00";
+  if (!Number.isFinite(num)) return "0.000";
   const stripped = NP.strip(num);
-  const str = String(stripped);
+  const safe = Object.is(stripped, -0) ? 0 : stripped;
+  const str = String(safe);
   const dot = str.indexOf(".");
-  if (dot >= 0 && str.length - dot - 1 > 2) {
+  if (dot >= 0 && str.length - dot - 1 > 3) {
     return str;
   }
-  return stripped.toFixed(2);
+  return safe.toFixed(3);
 };
 
 const lineAmount = (row: OutboundOrderMaterial): number =>
@@ -485,69 +487,65 @@ onMounted(async () => {
 
 <template>
   <div class="outbound-voucher-page">
-    <!-- 4 个核心工作队列 -->
-    <el-tabs
-      v-model="activeTab"
-      type="card"
-      class="status-tabs"
-      @tab-change="(val: any) => switchTab(val)"
-    >
-      <el-tab-pane name="dispatched">
-        <template #label>
-          <span class="tab-label">
-            待签收（已出库）
-            <el-tag
-              v-if="pendingReceiptCount > 0"
-              size="small"
-              type="warning"
-              effect="dark"
-              round
-            >
-              {{ pendingReceiptCount }}
-            </el-tag>
-          </span>
-        </template>
-      </el-tab-pane>
-      <el-tab-pane v-if="canFinanceApprove" name="pending_finance">
-        <template #label>
-          <span class="tab-label">
-            待核价
-            <el-tag
-              v-if="pendingFinanceCount > 0"
-              size="small"
-              type="danger"
-              effect="dark"
-              round
-            >
-              {{ pendingFinanceCount }}
-            </el-tag>
-          </span>
-        </template>
-      </el-tab-pane>
-      <el-tab-pane name="signed" label="已签收" />
-      <el-tab-pane name="all" label="全部单据" />
-    </el-tabs>
+    <!-- 4 个核心工作队列 + 右侧主操作按钮 -->
+    <div class="status-tabs-bar">
+      <el-tabs
+        v-model="activeTab"
+        type="card"
+        class="status-tabs"
+        @tab-change="(val: any) => switchTab(val)"
+      >
+        <el-tab-pane name="dispatched">
+          <template #label>
+            <span class="tab-label">
+              待签收（已出库）
+              <el-tag
+                v-if="pendingReceiptCount > 0"
+                size="small"
+                type="warning"
+                effect="dark"
+                round
+              >
+                {{ pendingReceiptCount }}
+              </el-tag>
+            </span>
+          </template>
+        </el-tab-pane>
+        <el-tab-pane v-if="canFinanceApprove" name="pending_finance">
+          <template #label>
+            <span class="tab-label">
+              待核价
+              <el-tag
+                v-if="pendingFinanceCount > 0"
+                size="small"
+                type="danger"
+                effect="dark"
+                round
+              >
+                {{ pendingFinanceCount }}
+              </el-tag>
+            </span>
+          </template>
+        </el-tab-pane>
+        <el-tab-pane name="signed" label="已签收" />
+        <el-tab-pane name="all" label="全部单据" />
+      </el-tabs>
+
+      <div v-if="canDispatch || canFastOutbound" class="status-tabs-actions">
+        <el-button
+          v-if="canDispatch"
+          type="success"
+          icon="DocumentAdd"
+          size="default"
+          @click="openDispatchCreate"
+        >
+          极速开单
+        </el-button>
+        <FastOutbound v-if="canFastOutbound" @success="getReceipts" />
+      </div>
+    </div>
 
     <el-card shadow="never">
-      <!-- 顶部主操作栏 -->
-      <div class="action-bar">
-        <div class="action-left">
-          <el-button
-            v-if="canDispatch"
-            type="success"
-            icon="DocumentAdd"
-            size="default"
-            @click="openDispatchCreate"
-          >
-            极速开单
-          </el-button>
-          <FastOutbound v-if="canFastOutbound" @success="getReceipts" />
-        </div>
-        <div class="action-hint">
-          黄联纸单凭证视图：完整展开出库单明细、大写金额与单号二维码，支持扫码查单、改单、签收与核价入账
-        </div>
-      </div>
-
       <!-- 查询筛选栏 -->
       <el-form
         v-auth="'outbound:order:list'"
@@ -1267,10 +1265,6 @@ onMounted(async () => {
   --voucher-ink: #111827;
 
   white-space: normal;
-
-  .status-tabs {
-    margin-bottom: 10px;
-  }
 }
 
 .search-form {
