@@ -154,7 +154,7 @@ test("outbound and inbound yellow vouchers and reports format unit price and mon
   }
 });
 
-test("Dispatch and FastOutbound convert date pickers via YYYY-MM-DD + parseBeijingDateStartUnix (no local-TZ value-format=X)", () => {
+test("Dispatch and FastOutbound submit YYYY-MM-DD date pickers directly (no local-TZ value-format=X)", () => {
   for (const rel of [
     "src/views/outbound/receipt/components/Dispatch.vue",
     "src/components/Outbound/FastOutbound.vue",
@@ -162,6 +162,5 @@ test("Dispatch and FastOutbound convert date pickers via YYYY-MM-DD + parseBeiji
     const src = fs.readFileSync(path.join(webRoot, rel), "utf8");
     assert.doesNotMatch(src, /value-format="X"/, `${rel} must not emit browser-local Unix seconds via value-format="X"`);
     assert.match(src, /value-format="YYYY-MM-DD"/, `${rel} should bind date pickers as YYYY-MM-DD`);
-    assert.match(src, /parseBeijingDateStartUnix/, `${rel} should convert selected date to Beijing midnight Unix seconds`);
   }
 });

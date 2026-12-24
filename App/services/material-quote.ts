@@ -286,7 +286,11 @@ export async function fetchNewCustomerMaterials(
 	const customerId = query.customer_id.trim();
 	if (customerId == "") throw new Error("请先选择客户");
 	if (!isValidObjectId(customerId)) throw new Error("客户标识无效，请重新选择");
-	if (query.start_time <= 0 || query.end_time <= 0 || query.end_time < query.start_time) {
+	const startTime = query.start_time.trim();
+	const endTime = query.end_time.trim();
+	const startTs = beijingDateStartTimestamp(startTime);
+	const endTs = beijingDateEndTimestamp(endTime);
+	if (startTs <= 0 || endTs <= 0 || endTs < startTs) {
 		throw new Error("请选择有效的首次交付日期范围，截止日期不能早于起始日期");
 	}
 	const page = query.page >= 1 ? Math.floor(query.page) : 1;
@@ -295,8 +299,8 @@ export async function fetchNewCustomerMaterials(
 		page,
 		size,
 		customer_id: customerId,
-		start_time: Math.floor(query.start_time),
-		end_time: Math.floor(query.end_time),
+		start_time: startTime,
+		end_time: endTime,
 		quote_status: query.quote_status.trim(),
 		material_name: query.material_name.trim(),
 		material_model: query.material_model.trim()

@@ -6,6 +6,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/attachmentx"
+	"api/pkg/timex"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -107,14 +108,18 @@ func remark(value string) (string, error) {
 	}
 	return value, nil
 }
-func validDate(value int64, optional bool) bool {
-	return (optional && value == 0) || (value > 0 && value <= 4102444799)
+func parseRequiredDate(raw, msg string) (int64, error) {
+	ts, err := timex.ParseDateStart(raw)
+	if err != nil {
+		return 0, invalid(msg)
+	}
+	return ts, nil
 }
 
 // Business dates compare by the Beijing calendar day. Keep their original
 // seconds in storage and request fingerprints so existing receipts still replay.
 func beforeShanghaiDate(left, right int64) bool {
-	return shanghaiToday(time.Unix(left, 0)) < shanghaiToday(time.Unix(right, 0))
+	return timex.DayKey(left) < timex.DayKey(right)
 }
 func hash(value any) string {
 	bytes, _ := json.Marshal(value)

@@ -7,6 +7,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"net/url"
@@ -115,9 +116,10 @@ func TestSupplierInboundLifecycleAndPayableLedger(t *testing.T) {
 	}
 
 	// 1. 仓管无价一步入库（拒绝生产入库）
+	todayStr := timex.FormatDate(now)
 	badResp, _ := NewAddLogic(ctx, s).Add(&types.InboundReceiptAddRequest{
 		Type:          "生产入库",
-		ReceivingDate: now,
+		ReceivingDate: todayStr,
 		Materials:     []types.InboundSimpleMaterial{{MaterialId: mat1.Id.Hex(), Quantity: 2}},
 	})
 	if badResp.Code != http.StatusBadRequest {
@@ -127,13 +129,17 @@ func TestSupplierInboundLifecycleAndPayableLedger(t *testing.T) {
 	addResp, err := NewAddLogic(ctx, s).Add(&types.InboundReceiptAddRequest{
 		Type:          "采购入库",
 		SupplierId:    sup1.Id.Hex(),
-		ReceivingDate: now - 3600,
+		ReceivingDate: todayStr,
 		Materials:     []types.InboundSimpleMaterial{{MaterialId: mat1.Id.Hex(), Quantity: 2}},
 		Annex:         []string{"inbound/receipt/2026/12/slip1.jpg"},
 		Remark:        "首车到货",
 	})
 	if err != nil || addResp.Code != http.StatusOK || addResp.Data.Id == "" {
 		t.Fatalf("add failed: %+v %v", addResp, err)
+	}
+	wantAddCode := "I-" + time.Unix(now, 0).In(inboundBeijingZone).Format("0601") + "-001"
+	if addResp.Data.Code != wantAddCode {
+		t.Fatalf("expected generated inbound code %q, got %q", wantAddCode, addResp.Data.Code)
 	}
 	receiptID := addResp.Data.Id
 
@@ -163,7 +169,7 @@ func TestSupplierInboundLifecycleAndPayableLedger(t *testing.T) {
 		RevisionNo:    2,
 		Type:          "采购入库",
 		SupplierId:    sup1.Id.Hex(),
-		ReceivingDate: now - 3600,
+		ReceivingDate: todayStr,
 		Materials:     []types.InboundSimpleMaterial{{MaterialId: mat1.Id.Hex(), Quantity: 3}},
 		Annex:         []string{"inbound/receipt/2026/12/slip1.jpg"},
 	})
@@ -297,12 +303,16 @@ func TestReturnInboundAndLegacyReviseGuard(t *testing.T) {
 	fastResp, err := NewFastAddLogic(ctx, s).FastAdd(&types.InboundFastRequest{
 		Type:          "退货入库",
 		CustomerId:    cust.Id.Hex(),
-		ReceivingDate: now - 100,
+		ReceivingDate: timex.FormatDate(now),
 		TaxMode:       code.TaxModeIncluded,
 		Materials:     []types.InboundPricedMaterial{{MaterialId: mat.Id.Hex(), Quantity: 4, Price: 200, TaxMode: code.TaxModeIncluded}},
 	})
 	if err != nil || fastResp.Code != http.StatusOK {
 		t.Fatalf("fast return add failed: %+v %v", fastResp, err)
+	}
+	wantFastCode := "I-" + time.Unix(now, 0).In(inboundBeijingZone).Format("0601") + "-001"
+	if fastResp.Data.Code != wantFastCode {
+		t.Fatalf("expected generated fast inbound code %q, got %q", wantFastCode, fastResp.Data.Code)
 	}
 	var custAfter model.Customer
 	_ = s.CustomerModel.FindOne(ctx, bson.M{"_id": cust.Id}).Decode(&custAfter)

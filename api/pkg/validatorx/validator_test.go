@@ -57,3 +57,21 @@ func TestOutboundDispatchAndOrdersValidation(t *testing.T) {
 		t.Fatalf("expected valid outbound orders request to pass, got %v", err)
 	}
 }
+
+func TestDateYMDValidation(t *testing.T) {
+	type sample struct {
+		Required string `validate:"required,date_ymd" comment:"起始日期"`
+		Optional string `validate:"omitempty,date_ymd" comment:"截止日期"`
+	}
+	if err := Validator.Struct(sample{Required: "2026-11-30"}); err != nil {
+		t.Fatalf("expected valid date_ymd to pass, got %v", err)
+	}
+	if err := Validator.Struct(sample{Required: "2026-11-01", Optional: "2026-11-30"}); err != nil {
+		t.Fatalf("expected valid pair to pass, got %v", err)
+	}
+	for _, bad := range []string{"2026-02-30", "2026/11/30", "1795968000", "2026-11-30 00:00:00"} {
+		if err := Validator.Struct(sample{Required: bad}); err == nil {
+			t.Fatalf("expected invalid date %q to fail date_ymd validation", bad)
+		}
+	}
+}

@@ -69,8 +69,30 @@ test("material quote page splits first delivery filter into two date pickers (no
   assert.equal((source.match(/<el-date-picker[\s\S]*?type="date"/g) || []).length, 2, "material quote search form should have two date pickers");
   assert.match(source, /label="首次交付开始"/, "should render start date form item");
   assert.match(source, /label="首次交付结束"/, "should render end date form item");
-  assert.match(source, /parseBeijingDateStartUnix/, "start date should map to Beijing start of day");
-  assert.match(source, /parseBeijingDateEndUnix/, "end date should map to Beijing end of day");
+  assert.equal((source.match(/value-format="YYYY-MM-DD"/g) || []).length, 2, "date pickers should submit YYYY-MM-DD directly");
+});
+
+test("no type=date el-date-picker across web/src uses value-format=X", () => {
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (entry.name.endsWith(".vue")) out.push(full);
+    }
+    return out;
+  };
+  const violations = [];
+  for (const file of walk(path.join(webRoot, "src"))) {
+    const text = fs.readFileSync(file, "utf8");
+    const tags = text.match(/<el-date-picker\b[^>]*>/g) || [];
+    for (const tag of tags) {
+      if (/\btype="date(?:range)?"/.test(tag) && /\bvalue-format="X"/.test(tag)) {
+        violations.push(`${path.relative(webRoot, file)}: ${tag.replace(/\s+/g, " ")}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `Found date pickers still using value-format="X":\n${violations.join("\n")}`);
 });
 
 test("outbound report preserves yellow-paper blue-grid black-ink statement layout with dual grouping and print", () => {

@@ -88,12 +88,12 @@ async function load() {
   try {
     const response = await getDocuments(props.kind, {
       ...query.value,
-      date_start: dates.value?.length === 2 ? dayStart(dates.value[0]) : undefined,
-      date_end: dates.value?.length === 2 ? dayEnd(dates.value[1]) : undefined,
-      due_start: isAcceptance.value && dueDates.value?.length === 2 ? dayStart(dueDates.value[0]) : undefined,
-      due_end: isAcceptance.value && dueDates.value?.length === 2 ? dayEnd(dueDates.value[1]) : undefined,
-      redemption_start: isAcceptance.value && redemptionDates.value?.length === 2 ? dayStart(redemptionDates.value[0]) : undefined,
-      redemption_end: isAcceptance.value && redemptionDates.value?.length === 2 ? dayEnd(redemptionDates.value[1]) : undefined,
+      date_start: dates.value?.length === 2 ? dates.value[0] : undefined,
+      date_end: dates.value?.length === 2 ? dates.value[1] : undefined,
+      due_start: isAcceptance.value && dueDates.value?.length === 2 ? dueDates.value[0] : undefined,
+      due_end: isAcceptance.value && dueDates.value?.length === 2 ? dueDates.value[1] : undefined,
+      redemption_start: isAcceptance.value && redemptionDates.value?.length === 2 ? redemptionDates.value[0] : undefined,
+      redemption_end: isAcceptance.value && redemptionDates.value?.length === 2 ? redemptionDates.value[1] : undefined,
     });
     if (generation !== loadGeneration) return;
     if (response.code !== 200) throw new Error(response.msg);
@@ -207,7 +207,7 @@ async function save() {
     customer_id: form.value.customer_id, annex: [...form.value.annex], remark: form.value.remark.trim(),
     ...(form.value.operating_entity_id ? { operating_entity_id: form.value.operating_entity_id } : {}),
     ...(form.value.id ? { id: form.value.id, version: form.value.version } : { idempotency_key: saveKey }),
-    ...(isAcceptance.value ? { bill_number: form.value.bill_number.trim(), amount: form.value.amount, received_date: dayStart(form.value.received_date), issue_date: dayStart(form.value.issue_date), due_date: dayStart(form.value.due_date) } : { invoice_number: form.value.invoice_number.trim(), invoice_date: dayStart(form.value.invoice_date), amount_excluding_tax: form.value.amount_excluding_tax, tax_rate: form.value.tax_rate, tax_amount: form.value.tax_amount, total_amount: totalAmount.value, related_codes: [...(form.value.related_codes || [])] }),
+    ...(isAcceptance.value ? { bill_number: form.value.bill_number.trim(), amount: form.value.amount, received_date: form.value.received_date, issue_date: form.value.issue_date, due_date: form.value.due_date } : { invoice_number: form.value.invoice_number.trim(), invoice_date: form.value.invoice_date, amount_excluding_tax: form.value.amount_excluding_tax, tax_rate: form.value.tax_rate, tax_amount: form.value.tax_amount, total_amount: totalAmount.value, related_codes: [...(form.value.related_codes || [])] }),
   };
   }
     const response = await saveDocument(props.kind, pendingSave.value);
@@ -273,7 +273,7 @@ async function redeem() {
   if (!redemptionDate.value) { actionError.value = '请选择到账日期'; return; }
   if (dayStart(redemptionDate.value) < dayStart(actionRecord.value.received_date || 0)) { actionError.value = '到账日期不能早于收票日期'; return; }
   if (redeemMode.value === 'link' && !paymentID.value) { actionError.value = '请选择要关联的已有回款'; return; }
-  pendingRedemption.value = { id: actionRecord.value.id, version: actionRecord.value.version, redemption_date: dayStart(redemptionDate.value), redemption_annex: [...redemptionAnnex.value], remark: redemptionRemark.value.trim(), idempotency_key: redeemKey, ...(redeemMode.value === 'link' ? { transaction_id: paymentID.value } : {}) };
+  pendingRedemption.value = { id: actionRecord.value.id, version: actionRecord.value.version, redemption_date: redemptionDate.value, redemption_annex: [...redemptionAnnex.value], remark: redemptionRemark.value.trim(), idempotency_key: redeemKey, ...(redeemMode.value === 'link' ? { transaction_id: paymentID.value } : {}) };
   }
   acting.value = true; actionError.value = '';
   try {

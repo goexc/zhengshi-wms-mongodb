@@ -806,13 +806,13 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
             ShowValidationAlert("请选择出库类型", "请在第一步选择销售出库、样品出库或赠品出库。");
             return;
         }
-        var depUnix = BeijingTime.StartOfDayUnix(DepartureDate);
-        if (depUnix > BeijingTime.Now.ToUnixTimeSeconds())
+        if (DepartureDate.Date > BeijingTime.Today)
         {
             CurrentStep = 0;
             ShowValidationAlert("出库日期不正确", "出库日期不能晚于今天，请在「更多设置」里改成今天或之前的日期。");
             return;
         }
+        var depDateText = BeijingTime.FormatDate(DepartureDate);
         if (Lines.Count == 0)
         {
             CurrentStep = 1;
@@ -855,7 +855,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                     Type = OrderType,
                     CustomerId = SelectedCustomer!.Id,
                     OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
-                    DepartureTime = depUnix,
+                    DepartureTime = depDateText,
                     Remark = string.IsNullOrWhiteSpace(Remark) ? null : Remark.Trim(),
                     Materials = matsPayload
                 });
@@ -868,7 +868,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                     Type = OrderType,
                     CustomerId = SelectedCustomer!.Id,
                     OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
-                    DepartureTime = depUnix,
+                    DepartureTime = depDateText,
                     Remark = string.IsNullOrWhiteSpace(Remark) ? null : Remark.Trim(),
                     Materials = matsPayload
                 });

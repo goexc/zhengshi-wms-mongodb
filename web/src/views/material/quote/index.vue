@@ -18,11 +18,8 @@ import {
 } from "@/api/material";
 import {
   DateFormat,
-  beijingDateCode,
   beijingStartOfDayUnix,
   beijingStartOfMonthUnix,
-  parseBeijingDateEndUnix,
-  parseBeijingDateStartUnix,
 } from "@/utils/time.ts";
 import MaterialQuoteDialog from "./components/MaterialQuoteDialog.vue";
 import RebuildTaskDialog from "./components/RebuildTaskDialog.vue";
@@ -76,8 +73,8 @@ const initSearchForm = (): NewCustomerMaterialRequest => ({
   page: 1,
   size: 10,
   customer_id: "",
-  start_time: parseBeijingDateStartUnix(startDate.value),
-  end_time: parseBeijingDateEndUnix(endDate.value),
+  start_time: startDate.value,
+  end_time: endDate.value,
   quote_status: "",
   material_name: "",
   material_model: "",
@@ -123,8 +120,8 @@ const loadCustomers = async () => {
 };
 
 const syncSearchTime = () => {
-  searchForm.value.start_time = parseBeijingDateStartUnix(startDate.value);
-  searchForm.value.end_time = parseBeijingDateEndUnix(endDate.value);
+  searchForm.value.start_time = (startDate.value || "").trim();
+  searchForm.value.end_time = (endDate.value || "").trim();
 };
 
 const validateSearchParams = (): boolean => {
@@ -196,8 +193,8 @@ const buildExportFileName = (payload: NewCustomerMaterialExportRequest) => {
   const customerName =
     customers.value.find((customer) => customer.id === payload.customer_id)
       ?.name || "客户";
-  const start = beijingDateCode(payload.start_time);
-  const end = beijingDateCode(payload.end_time);
+  const start = (payload.start_time || "").replace(/-/g, "");
+  const end = (payload.end_time || "").replace(/-/g, "");
   return `${sanitizeExportFileName(
     customerName,
   )}-新增物料报价-${start}至${end}.csv`;

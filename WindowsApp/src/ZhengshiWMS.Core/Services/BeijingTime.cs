@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ZhengshiWMS.Core.Services;
 
 public static class BeijingTime
@@ -50,7 +52,25 @@ public static class BeijingTime
     }
 
     public static string FormatDate(long unixSeconds)
-        => unixSeconds <= 0 ? "-" : FromUnix(unixSeconds).ToString("yyyy-MM-dd");
+        => unixSeconds <= 0 ? "-" : FromUnix(unixSeconds).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static string FormatDate(DateTime date)
+        => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static bool TryParseDate(string? value, out DateOnly date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+        return DateOnly.TryParseExact(
+            value.Trim(),
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out date);
+    }
 
     public static string FormatDateTime(long unixSeconds)
         => unixSeconds <= 0 ? "-" : FromUnix(unixSeconds).ToString("yyyy-MM-dd HH:mm");

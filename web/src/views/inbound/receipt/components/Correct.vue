@@ -10,6 +10,7 @@ import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
+import { DateFormat, beijingStartOfDayUnix } from "@/utils/time.ts";
 
 defineOptions({ name: "InboundCorrect" });
 
@@ -37,7 +38,9 @@ const form = reactive({
   supplier_id: props.receipt.supplier_id || "",
   customer_id: props.receipt.customer_id || "",
   operating_entity_id: props.receipt.operating_entity_id || "",
-  receiving_date: props.receipt.receiving_date || Math.floor(Date.now() / 1000),
+  receiving_date: props.receipt.receiving_date
+    ? DateFormat(props.receipt.receiving_date)
+    : DateFormat(beijingStartOfDayUnix()),
   tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
   carrier_id: props.receipt.carrier_id || "",
   carrier_cost: Number(props.receipt.carrier_cost || 0),
@@ -158,7 +161,7 @@ const submit = async () => {
       supplier_id: isReturn.value ? undefined : form.supplier_id,
       customer_id: isReturn.value ? form.customer_id : undefined,
       operating_entity_id: form.operating_entity_id || undefined,
-      receiving_date: Number(form.receiving_date),
+      receiving_date: (form.receiving_date || "").trim() || undefined,
       tax_mode: form.tax_mode,
       carrier_id: form.carrier_id || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
@@ -220,7 +223,7 @@ onMounted(() => {
         </el-col>
         <el-col :span="12">
           <el-form-item label="入库日期">
-            <el-date-picker v-model.number="form.receiving_date" type="date" value-format="X" style="width: 100%" />
+            <el-date-picker v-model="form.receiving_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>

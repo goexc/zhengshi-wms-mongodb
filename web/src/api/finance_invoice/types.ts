@@ -31,8 +31,8 @@ export interface SupplierInvoiceQuery {
   operating_entity_id?: string;
   keyword?: string;
   status?: string;
-  date_start?: number;
-  date_end?: number;
+  date_start?: string;
+  date_end?: string;
   tax_rate?: string;
 }
 
@@ -43,7 +43,7 @@ export interface SupplierInvoiceSaveRequest {
   supplier_id: string;
   operating_entity_id?: string;
   invoice_number: string;
-  invoice_date: number;
+  invoice_date: string;
   tax_rate: number;
   amount_excluding_tax: number;
   tax_amount: number;
@@ -74,7 +74,7 @@ export interface InvoiceOpeningItem {
 export interface InvoiceOpeningSaveRequest {
   partner_type: 'supplier' | 'customer';
   partner_id: string;
-  as_of_date: number;
+  as_of_date: string;
   amount: number;
   remark?: string;
   version?: number;
@@ -85,8 +85,8 @@ export interface InvoiceReconciliationQuery {
   partner_id?: string;
   operating_entity_id?: string;
   keyword?: string;
-  date_start?: number;
-  date_end?: number;
+  date_start?: string;
+  date_end?: string;
   only_nonzero?: boolean;
 }
 

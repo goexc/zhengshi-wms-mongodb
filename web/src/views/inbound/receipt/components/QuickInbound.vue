@@ -3,7 +3,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import NP from "number-precision";
-import dayjs from "dayjs";
 import { InboundReceiptTypes } from "@/enums/inbound.ts";
 import {
   reqAddInboundReceipt,
@@ -60,7 +59,7 @@ const form = reactive({
   supplier_id: "",
   customer_id: "",
   operating_entity_id: "",
-  receiving_date: beijingStartOfDayUnix(),
+  receiving_date: DateFormat(beijingStartOfDayUnix()),
   annex: [] as string[],
   remark: "",
 });
@@ -123,10 +122,11 @@ const rules = reactive<FormRules>({
   receiving_date: [
     {
       validator: (_rule, value, callback) => {
-        if (!value || Number(value) <= 0) {
+        const dateStr = String(value || "").trim();
+        if (!dateStr) {
           callback(new Error("请选择入库日期"));
-        } else if (Number(value) > dayjs().unix() + 60) {
-          callback(new Error("入库日期不能超过当前时间"));
+        } else if (dateStr > DateFormat(beijingStartOfDayUnix())) {
+          callback(new Error("入库日期不能超过今天"));
         } else {
           callback();
         }
@@ -381,7 +381,7 @@ const submit = async () => {
         supplier_id: isReturn.value ? undefined : form.supplier_id,
         customer_id: isReturn.value ? form.customer_id : undefined,
         operating_entity_id: form.operating_entity_id || undefined,
-        receiving_date: Number(form.receiving_date),
+        receiving_date: (form.receiving_date || "").trim(),
         materials: materialsPayload,
         annex: form.annex,
         remark: form.remark.trim(),
@@ -399,7 +399,7 @@ const submit = async () => {
         supplier_id: isReturn.value ? undefined : form.supplier_id,
         customer_id: isReturn.value ? form.customer_id : undefined,
         operating_entity_id: form.operating_entity_id || undefined,
-        receiving_date: Number(form.receiving_date),
+        receiving_date: (form.receiving_date || "").trim(),
         materials: materialsPayload,
         annex: form.annex,
         remark: form.remark.trim(),
@@ -429,7 +429,9 @@ onMounted(() => {
         ? props.receipt.customer_name || ""
         : props.receipt.supplier_name || "";
     form.operating_entity_id = props.receipt.operating_entity_id || "";
-    form.receiving_date = props.receipt.receiving_date || beijingStartOfDayUnix();
+    form.receiving_date = props.receipt.receiving_date
+      ? DateFormat(props.receipt.receiving_date)
+      : DateFormat(beijingStartOfDayUnix());
     form.annex = [...(props.receipt.annex || [])];
     form.remark = props.receipt.remark || "";
     lines.value = (props.receipt.materials || []).map((m) => {
@@ -535,9 +537,9 @@ onMounted(() => {
           <el-col :span="12">
             <el-form-item label="入库日期（默认今天）" prop="receiving_date">
               <el-date-picker
-                v-model.number="form.receiving_date"
+                v-model="form.receiving_date"
                 type="date"
-                value-format="X"
+                value-format="YYYY-MM-DD"
                 placeholder="默认今天"
                 size="large"
                 style="width: 100%"
@@ -671,7 +673,7 @@ onMounted(() => {
             <span class="summary-partner">{{ selectedPartnerName || `已选${partnerRoleLabel}` }}</span>
             <el-tag size="large" type="primary">{{ form.type }}</el-tag>
             <el-tag v-if="form.code.trim()" size="large" type="info">{{ form.code.trim() }}</el-tag>
-            <el-tag size="large" type="info">{{ DateFormat(form.receiving_date) }}</el-tag>
+            <el-tag size="large" type="info">{{ form.receiving_date || "-" }}</el-tag>
             <el-tag size="large" type="success">{{ totalQuantityText }}</el-tag>
             <el-tag size="large" :type="form.annex.length > 0 ? 'success' : 'warning'">
               {{ form.annex.length > 0 ? `已传 ${form.annex.length} 张单据照片` : "暂未传单据照片" }}

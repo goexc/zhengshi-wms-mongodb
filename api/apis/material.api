@@ -176,8 +176,8 @@ type NewCustomerMaterialRequest {
     Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页码"`                         // 页码
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"每页条数"`                // 每页条数
     CustomerId string `form:"customer_id,optional" validate:"required,mongodb" comment:"客户id"`         // 客户id
-    StartTime int64 `form:"start_time,optional" validate:"required,gt=0" comment:"首次交付开始时间"`          // 首次交付开始时间
-    EndTime int64 `form:"end_time,optional" validate:"required,gt=0" comment:"首次交付结束时间"`              // 首次交付结束时间
+    StartTime string `form:"start_time,optional" validate:"required,date_ymd" comment:"首次交付开始日期"`          // 首次交付开始日期
+    EndTime string `form:"end_time,optional" validate:"required,date_ymd" comment:"首次交付结束日期"`              // 首次交付结束日期
     QuoteStatus string `form:"quote_status,optional" validate:"omitempty,oneof=unquoted quoting quoted priced" comment:"报价状态"` // 报价状态：unquoted、quoting、quoted、priced
     MaterialName string `form:"material_name,optional" validate:"omitempty" comment:"物料名称"`           // 物料名称
     MaterialModel string `form:"material_model,optional" validate:"omitempty" comment:"物料型号"`          // 物料型号
@@ -185,8 +185,8 @@ type NewCustomerMaterialRequest {
 
 type NewCustomerMaterialExportRequest {
     CustomerId string `json:"customer_id" validate:"required,mongodb" comment:"customer id"`                  // customer id
-    StartTime int64 `json:"start_time" validate:"required,gt=0" comment:"first delivery start time"`          // first delivery start time
-    EndTime int64 `json:"end_time" validate:"required,gt=0" comment:"first delivery end time"`                // first delivery end time
+    StartTime string `json:"start_time,optional" validate:"required,date_ymd" comment:"首次交付开始日期"`          // first delivery start date
+    EndTime string `json:"end_time,optional" validate:"required,date_ymd" comment:"首次交付结束日期"`                // first delivery end date
     QuoteStatus string `json:"quote_status,optional" validate:"omitempty,oneof=unquoted quoting quoted priced" comment:"quote status"` // quote status
     MaterialName string `json:"material_name,optional" validate:"omitempty" comment:"material name"`           // material name
     MaterialModel string `json:"material_model,optional" validate:"omitempty" comment:"material model"`        // material model

@@ -310,8 +310,8 @@ export async function updateOutboundDispatch(payload: OutboundDispatchUpdatePayl
 	});
 }
 
-export async function getOutboundSummary(customerID: string, startDate: number, endDate: number): Promise<OutboundMaterial[]> {
-	const data = await request({ url: "/outbound/summary", method: "GET", data: { customer_id: customerID, start_date: startDate, end_date: endDate } });
+export async function getOutboundSummary(customerID: string, startDate: string, endDate: string): Promise<OutboundMaterial[]> {
+	const data = await request({ url: "/outbound/summary", method: "GET", data: { customer_id: customerID, start_date: startDate.trim(), end_date: endDate.trim() } });
 	return materialRows(data).sort((a: OutboundMaterial, b: OutboundMaterial): number => {
 		if (a.receipt_date != b.receipt_date) return b.receipt_date - a.receipt_date;
 		if (a.order_code != b.order_code) return a.order_code > b.order_code ? 1 : -1;

@@ -55,17 +55,18 @@ test('invoice trial tax rounds half-up in cents and totals avoid binary floating
   assert.deepEqual(utils.invoiceTotals(9.99, 0), { tax_amount: 0, total_amount: 9.99 });
 });
 
-test('query dates include the full selected final day, and old responses cannot replace current results', async () => {
+test('query dates send YYYY-MM-DD directly, and old responses cannot replace current results', async () => {
   const calls = [];
   const slow = deferred();
   const view = ledger('acceptance', { getDocuments: async (_kind, query) => { calls.push(query); return query.keyword === 'old' ? slow.promise : ok({ total: 1, list: [{ ...acceptance, bill_number: query.keyword || 'initial' }], summary: { count: 1 } }); } });
   await settle();
-  view.state.dates = ['1792200000', '1792286400'];
+  view.state.dates = ['2026-10-17', '2026-10-18'];
   view.state.query.keyword = 'old'; const older = view.state.load();
   view.state.query.keyword = 'new'; await view.state.load();
   slow.resolve(ok({ total: 1, list: [{ ...acceptance, bill_number: 'old' }], summary: { count: 1 } })); await older;
   assert.equal(view.state.rows[0].bill_number, 'new');
-  assert.equal(calls.at(-1).date_end, utils.dayStart('1792286400') + 86399);
+  assert.equal(calls.at(-1).date_start, '2026-10-17');
+  assert.equal(calls.at(-1).date_end, '2026-10-18');
   view.unmount();
 });
 
@@ -102,7 +103,7 @@ test('failed creation retains form and idempotency key across retry', async () =
   const sent = [];
   const view = ledger('acceptance', { saveDocument: async (_kind, payload) => { sent.push(payload); if (sent.length === 1) throw new Error('网络超时'); return ok(acceptance); } });
   await settle(); await view.state.edit();
-  Object.assign(view.state.form, { customer_id: 'customer-a', bill_number: 'BILL-1', amount: 123, received_date: '1792200000', issue_date: '1792100000', due_date: '1800000000', annex: ['acceptance/proof.pdf'] });
+  Object.assign(view.state.form, { customer_id: 'customer-a', bill_number: 'BILL-1', amount: 123, received_date: '2026-10-17', issue_date: '2026-10-16', due_date: '2026-11-01', annex: ['acceptance/proof.pdf'] });
   view.state.formRef = { validate: async () => true, clearValidate() {} };
   await view.state.save();
   assert.equal(view.state.editVisible, true); assert.equal(view.state.form.annex[0], 'acceptance/proof.pdf');
@@ -119,9 +120,9 @@ test('acceptance dates reject impossible order but allow recording an overdue bi
   const view = ledger('acceptance', { saveDocument: async (_kind, payload) => { sent.push(payload); return ok(acceptance); } });
   await settle(); await view.state.edit();
   view.state.formRef = { validate: async () => true, clearValidate() {} };
-  Object.assign(view.state.form, { customer_id: 'customer-a', bill_number: 'OVERDUE-1', amount: 123, issue_date: '1792200000', received_date: '1792100000', due_date: '1792300000' });
+  Object.assign(view.state.form, { customer_id: 'customer-a', bill_number: 'OVERDUE-1', amount: 123, issue_date: '2026-10-17', received_date: '2026-10-16', due_date: '2026-10-18' });
   await view.state.save(); assert.equal(sent.length, 0); assert.match(view.state.formError, /收票日期不能早于出票日期/);
-  view.state.form.received_date = '1792400000';
+  view.state.form.received_date = '2026-10-19';
   await view.state.save(); assert.equal(sent.length, 1, 'receipt after maturity is a valid historical registration');
   view.unmount();
 });
@@ -254,7 +255,7 @@ test('financial date inputs, payloads, display and day boundaries agree in diffe
       assert.equal(utils.dateInput(start), '2026-10-18', zone);
       let sent; const view = ledger('acceptance', { saveDocument: async (_kind, payload) => { sent = payload; return ok(acceptance); } });
       await settle(); await view.state.edit(); fillAcceptance(view.state); view.state.form.received_date = '2026-10-18';
-      await view.state.save(); assert.equal(sent.received_date, start, zone); assert.match(view.state.dateText(start), /2026\/10\/18/, zone); view.unmount();
+      await view.state.save(); assert.equal(sent.received_date, '2026-10-18', zone); assert.match(view.state.dateText(start), /2026\/10\/18/, zone); view.unmount();
     }
   } finally { if (originalTZ === undefined) delete process.env.TZ; else process.env.TZ = originalTZ; }
   assert.doesNotMatch(source('../src/views/finance/components/CustomerDocumentLedger.vue'), /value-format="X"/);
@@ -323,7 +324,7 @@ function transaction(overrides = {}) {
   return mount('../src/views/business_partner/customer/components/Transaction.vue', {
     '@/api/customer': { reqCustomerTransactions: async () => ok({ total: 0, list: [] }), reqAddCustomerTransaction: async () => ok({}), ...overrides },
     'element-plus': { ElMessage: { error() {}, success() {} } },
-    '@/utils/time.ts': { DateFormat: value => `${value}` },
+    '@/utils/time.ts': { DateFormat: value => `${value}`, parseBeijingDateStartUnix: value => (value ? utils.dayStart(value) : 0) },
     '@/enums/customer.ts': { CustomerTransactionTypes: [{ value: 'payment', direction: 'receivable_decrease' }], CustomerTransactionTypeLabels: {}, CustomerTransactionSourceLabels: {}, CustomerTransactionStatusLabels: {} },
     dayjs: () => ({ unix: () => Math.floor(Date.now() / 1000) }),
   }, { customer: { id: 'customer-a', name: '客户甲' } });

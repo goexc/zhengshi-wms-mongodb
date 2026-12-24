@@ -5,6 +5,7 @@ import (
 	"api/pkg/attachmentx"
 	financeCode "api/pkg/code"
 	"api/pkg/permissionx"
+	"api/pkg/timex"
 	"net/http"
 	"testing"
 	"time"
@@ -79,48 +80,50 @@ func TestOutboundReceiptAttachmentScopeAndPermissionTargets(t *testing.T) {
 }
 
 func TestBeijingStartOfDayAndDispatchDepartureValidation(t *testing.T) {
-	bjMidnight := time.Date(2026, 12, 24, 0, 0, 0, 0, outboundBeijingZone).Unix()
-	bjNoon := time.Date(2026, 12, 24, 12, 30, 45, 0, outboundBeijingZone).Unix()
-	utcMidnight := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC).Unix() // 北京时间 08:00:00
-
-	if !isBeijingStartOfDay(bjMidnight) {
-		t.Fatalf("expected Beijing 00:00:00 (%d) to pass", bjMidnight)
-	}
-	for _, invalid := range []int64{0, -86400, bjMidnight + 1, bjNoon, utcMidnight} {
-		if isBeijingStartOfDay(invalid) {
-			t.Fatalf("expected timestamp %d to fail Beijing midnight check", invalid)
-		}
-	}
+	bjMidnight := time.Date(2026, 12, 24, 0, 0, 0, 0, timex.BeijingZone).Unix()
+	bjNoon := time.Date(2026, 12, 24, 12, 30, 45, 0, timex.BeijingZone).Unix()
 
 	// 极速开单：留空默认北京时间当日零时
-	if got, msg := resolveDispatchDepartureTime(0, bjNoon); msg != "" || got != bjMidnight {
+	if got, msg := resolveDispatchDepartureTime("", bjNoon); msg != "" || got != bjMidnight {
 		t.Fatalf("empty dispatch departure_time: got=(%d, %q), want=(%d, \"\")", got, msg, bjMidnight)
 	}
-	// 极速开单：合法北京时间零时放行
-	if got, msg := resolveDispatchDepartureTime(bjMidnight-86400, bjNoon); msg != "" || got != bjMidnight-86400 {
-		t.Fatalf("valid yesterday midnight: got=(%d, %q)", got, msg)
+	// 极速开单：合法 YYYY-MM-DD 转为北京时间当日零时
+	if got, msg := resolveDispatchDepartureTime("2026-12-23", bjNoon); msg != "" || got != bjMidnight-86400 {
+		t.Fatalf("valid yesterday date: got=(%d, %q)", got, msg)
 	}
-	// 极速开单：非零时时间戳拒绝
-	if _, msg := resolveDispatchDepartureTime(bjNoon, bjNoon+10); msg == "" {
-		t.Fatal("expected non-midnight dispatch departure_time to be rejected")
+	// 极速开单：带时分秒/非法日历/时间戳字符串一律拒绝
+	for _, invalid := range []string{"2026-12-24 12:30:45", "2026-02-30", "1735000000", "2026/12/24"} {
+		if _, msg := resolveDispatchDepartureTime(invalid, bjNoon+10); msg == "" {
+			t.Fatalf("expected invalid departure_time %q to be rejected", invalid)
+		}
 	}
 	// 极速开单：未来日期拒绝
-	if _, msg := resolveDispatchDepartureTime(bjMidnight+86400, bjNoon); msg == "" {
+	if _, msg := resolveDispatchDepartureTime("2026-12-25", bjNoon); msg == "" {
 		t.Fatal("expected future dispatch departure_time to be rejected")
 	}
 
-	// 极速开单修改：留空沿用原值，传未改动的老单非零时值兼容，改为新非零时值拒绝，改为合法零时值放行
+	// 极速开单修改：留空沿用原值（兼容老单非零时值），改非法串/未来日期拒绝，改合法 YYYY-MM-DD 转为北京时间零时
 	legacyNonMidnight := bjMidnight - 86400 + 3600
-	if got, msg := resolveUpdateDispatchDepartureTime(0, legacyNonMidnight, bjNoon); msg != "" || got != legacyNonMidnight {
+	if got, msg := resolveUpdateDispatchDepartureTime("", legacyNonMidnight, bjNoon); msg != "" || got != legacyNonMidnight {
 		t.Fatalf("update empty departure_time should preserve existing: got=(%d, %q)", got, msg)
 	}
-	if got, msg := resolveUpdateDispatchDepartureTime(legacyNonMidnight, legacyNonMidnight, bjNoon); msg != "" || got != legacyNonMidnight {
-		t.Fatalf("update unchanged legacy departure_time should pass: got=(%d, %q)", got, msg)
+	if _, msg := resolveUpdateDispatchDepartureTime("2026-12-24 00:02:00", legacyNonMidnight, bjNoon); msg == "" {
+		t.Fatal("expected datetime string departure_time to be rejected")
 	}
-	if _, msg := resolveUpdateDispatchDepartureTime(bjMidnight+120, legacyNonMidnight, bjNoon); msg == "" {
-		t.Fatal("expected modified non-midnight departure_time to be rejected")
+	if _, msg := resolveUpdateDispatchDepartureTime("2026-12-25", legacyNonMidnight, bjNoon); msg == "" {
+		t.Fatal("expected future departure_time to be rejected")
 	}
-	if got, msg := resolveUpdateDispatchDepartureTime(bjMidnight, legacyNonMidnight, bjNoon); msg != "" || got != bjMidnight {
-		t.Fatalf("update to valid Beijing midnight should pass: got=(%d, %q)", got, msg)
+	if got, msg := resolveUpdateDispatchDepartureTime("2026-12-24", legacyNonMidnight, bjNoon); msg != "" || got != bjMidnight {
+		t.Fatalf("update to valid YYYY-MM-DD should pass: got=(%d, %q)", got, msg)
+	}
+
+	// 报表/列表日期区间：2026-11-30 13:00:00 签收单必须被 2026-11-01 ~ 2026-11-30 覆盖
+	startUnix, endUnix, err := timex.ParseDateRange("2026-11-01", "2026-11-30", true)
+	if err != nil {
+		t.Fatalf("unexpected ParseDateRange error: %v", err)
+	}
+	afternoonReceipt := time.Date(2026, 11, 30, 13, 0, 0, 0, timex.BeijingZone).Unix()
+	if afternoonReceipt < startUnix || afternoonReceipt > endUnix {
+		t.Fatalf("expected 2026-11-30 13:00:00 (%d) inside [%d, %d]", afternoonReceipt, startUnix, endUnix)
 	}
 }

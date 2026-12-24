@@ -53,21 +53,21 @@ test("material quote service validates inputs, formats Beijing day boundaries an
 	await assert.rejects(
 		run(
 			c,
-			`fetchNewCustomerMaterials({page:1,size:20,customer_id:'',start_time:${start},end_time:${end},quote_status:'',material_name:'',material_model:''})`
+			"fetchNewCustomerMaterials({page:1,size:20,customer_id:'',start_time:'2026-12-01',end_time:'2026-12-17',quote_status:'',material_name:'',material_model:''})"
 		),
 		/请先选择客户/
 	);
 	await assert.rejects(
 		run(
 			c,
-			`fetchNewCustomerMaterials({page:1,size:20,customer_id:'bad-id',start_time:${start},end_time:${end},quote_status:'',material_name:'',material_model:''})`
+			"fetchNewCustomerMaterials({page:1,size:20,customer_id:'bad-id',start_time:'2026-12-01',end_time:'2026-12-17',quote_status:'',material_name:'',material_model:''})"
 		),
 		/客户标识无效/
 	);
 	await assert.rejects(
 		run(
 			c,
-			`fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:${end},end_time:${start},quote_status:'',material_name:'',material_model:''})`
+			"fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:'2026-12-17',end_time:'2026-12-01',quote_status:'',material_name:'',material_model:''})"
 		),
 		/截止日期不能早于起始日期/
 	);
@@ -75,7 +75,7 @@ test("material quote service validates inputs, formats Beijing day boundaries an
 
 	const emptyPage = await run(
 		c,
-		`fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:${start},end_time:${end},quote_status:' quoted ',material_name:' 螺栓 ',material_model:' M8 '})`
+		"fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:'2026-12-01',end_time:'2026-12-17',quote_status:' quoted ',material_name:' 螺栓 ',material_model:' M8 '})"
 	);
 	assert.deepEqual(plain(emptyPage), { total: 0, list: [] });
 	assert.deepEqual(calls[0], {
@@ -85,8 +85,8 @@ test("material quote service validates inputs, formats Beijing day boundaries an
 			page: 1,
 			size: 20,
 			customer_id: "0123456789abcdef01234567",
-			start_time: start,
-			end_time: end,
+			start_time: "2026-12-01",
+			end_time: "2026-12-17",
 			quote_status: "quoted",
 			material_name: "螺栓",
 			material_model: "M8"
@@ -118,7 +118,7 @@ test("material quote service validates inputs, formats Beijing day boundaries an
 	};
 	const filled = await run(
 		c,
-		`fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:${start},end_time:${end},quote_status:'',material_name:'',material_model:''})`
+		"fetchNewCustomerMaterials({page:1,size:20,customer_id:'0123456789abcdef01234567',start_time:'2026-12-01',end_time:'2026-12-17',quote_status:'',material_name:'',material_model:''})"
 	);
 	assert.equal(filled.total, 1);
 	assert.equal(filled.list[0].latest_quote_no, "QT-20261201-001");
@@ -228,6 +228,8 @@ test("material quote page handles search, applied-filter pagination, stale repli
 		assert.equal(pending[0].query.customer_id, "0123456789abcdef01234567");
 		assert.equal(pending[0].query.page, 1);
 		assert.equal(pending[0].query.size, 20);
+		assert.equal(pending[0].query.start_time, "2026-12-01");
+		assert.equal(pending[0].query.end_time, "2026-12-17");
 		assert.equal(run(c, "startDate.value"), "2026-12-01");
 		assert.equal(run(c, "endDate.value"), "2026-12-17");
 

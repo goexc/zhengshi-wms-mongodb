@@ -6,7 +6,7 @@ import { getInvoiceReconciliation, saveInvoiceOpening } from '@/api/finance_invo
 import { reqSetCustomerReconciledDate } from '@/api/customer';
 import { reqSetSupplierReconciledDate } from '@/api/supplier';
 import type { InvoiceReconciliationData, InvoiceReconciliationPartner } from '@/api/finance_invoice/types';
-import { dayStart, dayEnd, dateInput } from '../components/document-utils';
+import { dateInput } from '../components/document-utils';
 
 defineOptions({ name: 'InvoiceReconciliation' });
 
@@ -47,8 +47,8 @@ async function load() {
       side: side.value,
       ...(operatingEntityId.value ? { operating_entity_id: operatingEntityId.value } : {}),
       keyword: keyword.value.trim(),
-      date_start: dates.value?.length === 2 ? dayStart(dates.value[0]) : undefined,
-      date_end: dates.value?.length === 2 ? dayEnd(dates.value[1]) : undefined,
+      date_start: dates.value?.length === 2 ? dates.value[0] : undefined,
+      date_end: dates.value?.length === 2 ? dates.value[1] : undefined,
       only_nonzero: onlyNonzero.value,
     });
     if (res.code !== 200) {
@@ -100,7 +100,7 @@ async function submitOpening() {
     const res = await saveInvoiceOpening({
       partner_type: side.value,
       partner_id: openingForm.value.partner_id,
-      as_of_date: dayStart(openingForm.value.as_of_date),
+      as_of_date: openingForm.value.as_of_date,
       amount: openingForm.value.amount,
       remark: openingForm.value.remark.trim(),
       version: openingForm.value.version || undefined,
@@ -133,8 +133,7 @@ function openLockDateDialog(row: InvoiceReconciliationPartner) {
 async function submitLockDate() {
   lockDateSaving.value = true;
   try {
-    const ts = lockDateForm.value.reconciled_until_date ? dayStart(lockDateForm.value.reconciled_until_date) : 0;
-    const req = { id: lockDateForm.value.partner_id, reconciled_until_date: ts };
+    const req = { id: lockDateForm.value.partner_id, reconciled_until_date: lockDateForm.value.reconciled_until_date || '' };
     const res = side.value === 'supplier' ? await reqSetSupplierReconciledDate(req) : await reqSetCustomerReconciledDate(req);
     if (res.code !== 200) {
       ElMessage.error(res.msg);

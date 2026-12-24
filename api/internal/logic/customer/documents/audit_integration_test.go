@@ -6,6 +6,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	code "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"os"
 	"sync"
@@ -39,7 +40,7 @@ func TestMongoUpdateReceiptsRecoverConcurrentAndLaterStateRetries(t *testing.T) 
 			t.Fatalf("update applied more than once: %+v", row)
 		}
 	}
-	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: req.Id, Version: 2, RedemptionDate: 1700000200, IdempotencyKey: "update-paid"}))
+	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: req.Id, Version: 2, RedemptionDate: "2023-11-15", IdempotencyKey: "update-paid"}))
 	if row := requireAcceptance(t, SaveAcceptance(ctx, s, &req, false)); row.Status != "redeemed" || row.Version != paid.Version {
 		t.Fatalf("old update rewrote later state: %+v", row)
 	}
@@ -47,7 +48,7 @@ func TestMongoUpdateReceiptsRecoverConcurrentAndLaterStateRetries(t *testing.T) 
 	if result := SaveAcceptance(ctx, s, &req, false); result.Code != 409 {
 		t.Fatalf("different stale update accepted: %+v", result)
 	}
-	inv := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-update", CustomerId: c.Id.Hex(), InvoiceNumber: "INV-UPDATE", InvoiceDate: 1700000000, AmountExcludingTax: 100, TotalAmount: 100}
+	inv := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-update", CustomerId: c.Id.Hex(), InvoiceNumber: "INV-UPDATE", InvoiceDate: "2023-11-15", AmountExcludingTax: 100, TotalAmount: 100}
 	createdInvoice := SaveInvoice(ctx, s, &inv, true)
 	if createdInvoice.Code != 200 {
 		t.Fatal(createdInvoice)
@@ -76,25 +77,26 @@ func TestMongoUpdateReceiptsRecoverConcurrentAndLaterStateRetries(t *testing.T) 
 func TestMongoAcceptanceCalendarDayPreservesLegacyTimesAndReplay(t *testing.T) {
 	ctx, s, c := documentFixture(t, 1000)
 	day := time.Date(2026, 10, 17, 16, 0, 0, 0, time.UTC).Unix()
+	dayStr := "2026-10-18"
 	req := acceptanceRequest(c, "LEGACY-DATE-TIMES", 100)
-	req.IssueDate, req.ReceivedDate, req.DueDate = day+20*3600, day+12*3600, day
+	req.IssueDate, req.ReceivedDate, req.DueDate = dayStr, dayStr, dayStr
 	created := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
-	redeem := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: day - 1, IdempotencyKey: "legacy-day-redeem"}
+	redeem := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: "2026-10-17", IdempotencyKey: "legacy-day-redeem"}
 	if result := RedeemAcceptance(ctx, s, &redeem); result.Code != 400 {
 		t.Fatalf("prior Beijing day redemption accepted: %+v", result)
 	}
 	if paymentCount(t, ctx, s) != 0 || customerBalance(t, ctx, s, c.Id) != 1000 {
 		t.Fatal("invalid redemption day changed ledger")
 	}
-	redeem.RedemptionDate = day
+	redeem.RedemptionDate = dayStr
 	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &redeem))
 	replayed := requireAcceptance(t, RedeemAcceptance(ctx, s, &redeem))
 	createdReplay := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
 	if paid.TransactionId != replayed.TransactionId || replayed.Version != 2 || createdReplay.Status != "redeemed" {
 		t.Fatal("same-day validation changed action receipts")
 	}
-	if paid.ReceivedDate != req.ReceivedDate || paid.IssueDate != req.IssueDate || paid.DueDate != req.DueDate || paid.RedemptionDate != day {
-		t.Fatalf("calendar comparison normalized persisted values: %+v", paid)
+	if paid.ReceivedDate != day || paid.IssueDate != day || paid.DueDate != day || paid.RedemptionDate != day {
+		t.Fatalf("persisted values do not match Beijing midnight %d: %+v", day, paid)
 	}
 	var payment model.CustomerTransaction
 	if err := s.CustomerTransactionModel.FindOne(ctx, bson.M{"acceptance_id": paid.Id}).Decode(&payment); err != nil {
@@ -119,7 +121,7 @@ func TestMongoNewAttachmentBindingsEnforceScopeAndRetainOldReferences(t *testing
 	}
 	req.Annex = []string{"acceptance/bill.pdf", "legacy.pdf"}
 	created := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
-	redemption := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: 1, RedemptionDate: 1700000200, IdempotencyKey: "scope-redeem", RedemptionAnnex: []string{"invoice/invoice.pdf"}}
+	redemption := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: 1, RedemptionDate: "2023-11-15", IdempotencyKey: "scope-redeem", RedemptionAnnex: []string{"invoice/invoice.pdf"}}
 	if result := RedeemAcceptance(ctx, s, &redemption); result.Code != 400 {
 		t.Fatalf("cross-scope redemption: %+v", result)
 	}
@@ -128,7 +130,7 @@ func TestMongoNewAttachmentBindingsEnforceScopeAndRetainOldReferences(t *testing
 	}
 	redemption.RedemptionAnnex = []string{"acceptance/redemption/proof.pdf"}
 	requireAcceptance(t, RedeemAcceptance(ctx, s, &redemption))
-	inv := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-scope", CustomerId: c.Id.Hex(), InvoiceNumber: "INV-SCOPE", InvoiceDate: 1700000000, AmountExcludingTax: 100, TotalAmount: 100, Annex: []string{"acceptance/bill.pdf"}}
+	inv := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-scope", CustomerId: c.Id.Hex(), InvoiceNumber: "INV-SCOPE", InvoiceDate: "2023-11-15", AmountExcludingTax: 100, TotalAmount: 100, Annex: []string{"acceptance/bill.pdf"}}
 	if result := SaveInvoice(ctx, s, &inv, true); result.Code != 400 {
 		t.Fatalf("cross-scope invoice: %+v", result)
 	}
@@ -193,7 +195,7 @@ func TestMongoManualPaymentRetriesAndBindingKeepOneLedgerEntry(t *testing.T) {
 	}
 	acceptance := acceptanceRequest(c, "MANUAL-AUDIT", 100)
 	created := requireAcceptance(t, SaveAcceptance(ctx, s, &acceptance, true))
-	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: 1, RedemptionDate: req.Time, IdempotencyKey: "manual-bind-audit", TransactionId: payment.Id.Hex()}))
+	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: 1, RedemptionDate: timex.FormatDate(req.Time), IdempotencyKey: "manual-bind-audit", TransactionId: payment.Id.Hex()}))
 	if response, _ := transactionlogic.NewAddLogic(ctx, s).Add(&req); response.Code != 200 {
 		t.Fatalf("bound payment retry: %+v", response)
 	}
@@ -262,7 +264,7 @@ func TestMongoDocumentNumberIndexesSurviveConcurrentCreateAndVoid(t *testing.T) 
 	if result := SaveAcceptance(ctx, s, &req, true); result.Code != 409 {
 		t.Fatalf("void released bill number: %+v", result)
 	}
-	first := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-unique-first", CustomerId: c.Id.Hex(), InvoiceNumber: "Unique-Invoice", InvoiceDate: 1700000000, AmountExcludingTax: 100, TotalAmount: 100}
+	first := types.CustomerInvoiceSaveRequest{IdempotencyKey: "inv-unique-first", CustomerId: c.Id.Hex(), InvoiceNumber: "Unique-Invoice", InvoiceDate: "2023-11-15", AmountExcludingTax: 100, TotalAmount: 100}
 	created := SaveInvoice(ctx, s, &first, true)
 	if created.Code != 200 {
 		t.Fatal(created)
@@ -334,7 +336,7 @@ func TestMongoCommitAcknowledgementFailurePreservesFinancialReceipts(t *testing.
 	if replay := requireAcceptance(t, SaveAcceptance(ctx, &s, &req, false)); replay.Version != row.Version {
 		t.Fatal("update commit retry duplicated history")
 	}
-	redeem := types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: 1700000200, IdempotencyKey: "uncertain-redeem"}
+	redeem := types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "uncertain-redeem"}
 	runUncertainCommit(func() { row = requireAcceptance(t, RedeemAcceptance(ctx, &s, &redeem)) })
 	requireAcceptance(t, RedeemAcceptance(ctx, &s, &redeem))
 	reverse := types.CustomerDocumentVoidRequest{Id: row.Id, Version: row.Version, Reason: "撤销错误兑付", IdempotencyKey: "uncertain-reverse"}

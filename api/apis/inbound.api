@@ -29,7 +29,7 @@ type InboundReceiptAddRequest {
     SupplierId string `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
     CustomerId string `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-    ReceivingDate int64 `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+    ReceivingDate string `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
     Materials []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
     Annex []string `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
     Remark string `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
@@ -54,7 +54,7 @@ type InboundReceiptUpdateRequest {
     SupplierId string `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
     CustomerId string `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-    ReceivingDate int64 `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+    ReceivingDate string `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
     Materials []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
     Annex []string `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
     Remark string `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
@@ -67,7 +67,7 @@ type InboundFastRequest {
     SupplierId string `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
     CustomerId string `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-    ReceivingDate int64 `json:"receiving_date,optional" validate:"required,gt=0" comment:"入库日期"`
+    ReceivingDate string `json:"receiving_date,optional" validate:"required,date_ymd" comment:"入库日期"`
     TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
     CarrierId string `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
     CarrierCost float64 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
@@ -86,7 +86,7 @@ type InboundFinanceApproveRequest {
     CustomerId string `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
     TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
-    ReceivingDate int64 `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+    ReceivingDate string `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
     CarrierId string `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
     CarrierCost float64 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
     OtherCost float64 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`
@@ -116,8 +116,8 @@ type InboundReceiptsRequest {
     SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
     CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-    StartTime int64 `form:"start_time,optional" validate:"omitempty,gte=0" comment:"入库起始时间"`
-    EndTime int64 `form:"end_time,optional" validate:"omitempty,gte=0" comment:"入库截止时间"`
+    StartTime string `form:"start_time,optional" validate:"omitempty,date_ymd" comment:"入库起始日期"`
+    EndTime string `form:"end_time,optional" validate:"omitempty,date_ymd" comment:"入库截止日期"`
     IncludeAutoIn bool `form:"include_auto_in,optional"`
 }
 
@@ -298,7 +298,7 @@ type InboundReceiptCorrectRequest {
     SupplierId string `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
     CustomerId string `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-    ReceivingDate int64 `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+    ReceivingDate string `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
     TaxMode string `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
     CarrierId string `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
     CarrierCost float64 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
@@ -392,8 +392,8 @@ type InboundSummaryRequest {
     CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
     OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
     Type string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
-    StartDate int64 `form:"start_date,optional" validate:"required,number,gt=0" comment:"起始日期"`
-    EndDate int64 `form:"end_date,optional" validate:"required,number,gt=0" comment:"截止日期"`
+    StartDate string `form:"start_date,optional" validate:"required,date_ymd" comment:"起始日期"`
+    EndDate string `form:"end_date,optional" validate:"required,date_ymd" comment:"截止日期"`
 }
 
 type InboundSummaryRecord {

@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	financeCode "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"regexp"
@@ -90,13 +91,19 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 			"materials.model": bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(modelKw), Options: "i"}},
 		})
 	}
-	if req.StartTime > 0 || req.EndTime > 0 {
+	startUnix, endUnix, dateErr := timex.ParseDateRange(req.StartTime, req.EndTime, false)
+	if dateErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = dateErr.Error()
+		return resp, nil
+	}
+	if startUnix > 0 || endUnix > 0 {
 		timeRange := bson.M{}
-		if req.StartTime > 0 {
-			timeRange["$gte"] = req.StartTime
+		if startUnix > 0 {
+			timeRange["$gte"] = startUnix
 		}
-		if req.EndTime > 0 {
-			timeRange["$lte"] = req.EndTime
+		if endUnix > 0 {
+			timeRange["$lte"] = endUnix
 		}
 		andClauses = append(andClauses, bson.M{"receiving_date": timeRange})
 	}

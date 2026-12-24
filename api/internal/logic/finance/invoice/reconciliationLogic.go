@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"sort"
@@ -118,13 +119,14 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 		}
 	}
 	keyword := strings.ToLower(strings.TrimSpace(req.Keyword))
-	rangeStartDay := code.BeijingDayKey(req.DateStart)
-	rangeEndDay := code.BeijingDayKey(req.DateEnd)
-	if rangeStartDay > 0 && rangeEndDay > 0 && rangeStartDay > rangeEndDay {
+	startUnix, endUnix, dateErr := timex.ParseDateRange(req.DateStart, req.DateEnd, false)
+	if dateErr != nil {
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "日期范围不合法"
 		return resp, nil
 	}
+	rangeStartDay := timex.DayKey(startUnix)
+	rangeEndDay := timex.DayKey(endUnix)
 
 	buckets := make(map[string]*partnerBucket)
 	ensureBucket := func(id, name string) *partnerBucket {

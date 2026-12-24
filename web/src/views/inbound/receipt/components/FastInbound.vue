@@ -3,7 +3,6 @@
 import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import NP from "number-precision";
-import dayjs from "dayjs";
 import { InboundReceiptTypes } from "@/enums/inbound.ts";
 import {
   reqFastInboundReceipt,
@@ -59,7 +58,7 @@ const form = reactive({
   supplier_id: "",
   customer_id: "",
   operating_entity_id: "",
-  receiving_date: beijingStartOfDayUnix(),
+  receiving_date: DateFormat(beijingStartOfDayUnix()),
   tax_mode: "tax_included" as TaxMode,
   carrier_id: "",
   carrier_cost: 0,
@@ -134,8 +133,9 @@ const rules = reactive<FormRules>({
   receiving_date: [
     {
       validator: (_rule, value, callback) => {
-        if (!value || Number(value) <= 0) callback(new Error("请选择入库日期"));
-        else if (Number(value) > dayjs().unix() + 60) callback(new Error("入库日期不能超过当前时间"));
+        const dateStr = String(value || "").trim();
+        if (!dateStr) callback(new Error("请选择入库日期"));
+        else if (dateStr > DateFormat(beijingStartOfDayUnix())) callback(new Error("入库日期不能超过今天"));
         else callback();
       },
       trigger: ["blur", "change"],
@@ -483,7 +483,7 @@ const submit = async () => {
       supplier_id: isReturn.value ? undefined : form.supplier_id,
       customer_id: isReturn.value ? form.customer_id : undefined,
       operating_entity_id: form.operating_entity_id || undefined,
-      receiving_date: Number(form.receiving_date),
+      receiving_date: (form.receiving_date || "").trim(),
       tax_mode: form.tax_mode,
       carrier_id: form.carrier_id || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
@@ -600,9 +600,9 @@ const submit = async () => {
           <el-col :span="12">
             <el-form-item label="入库日期（默认今天）" prop="receiving_date">
               <el-date-picker
-                v-model.number="form.receiving_date"
+                v-model="form.receiving_date"
                 type="date"
-                value-format="X"
+                value-format="YYYY-MM-DD"
                 placeholder="默认今天"
                 size="large"
                 style="width: 100%"
@@ -806,7 +806,7 @@ const submit = async () => {
             <span class="summary-partner">{{ selectedPartnerName || `已选${partnerRoleLabel}` }}</span>
             <el-tag size="large" type="primary">{{ form.type }}</el-tag>
             <el-tag size="large" type="info">{{ form.code.trim() || "单号自动生成" }}</el-tag>
-            <el-tag size="large" type="info">{{ DateFormat(form.receiving_date) }}</el-tag>
+            <el-tag size="large" type="info">{{ form.receiving_date || "-" }}</el-tag>
             <el-tag v-if="unpricedCount > 0" size="large" type="warning">
               还有 {{ unpricedCount }} 种未填单价
             </el-tag>

@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	financeCode "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"reflect"
@@ -95,7 +96,7 @@ func TestLifecycleIntegrationDispatchReceiptRejectApproveFlow(t *testing.T) {
 	dispatchResp, err := NewDispatchLogic(ctx, svcCtx).Dispatch(&types.OutboundDispatchRequest{
 		Type:          "销售出库",
 		CustomerId:    f.Customer.Id.Hex(),
-		DepartureTime: beijingStartOfDayUnix(now),
+		DepartureTime: timex.FormatDate(now),
 		Remark:        "测试极速开单",
 		Materials:     []types.OutboundDispatchMaterial{{MaterialId: f.Material.MaterialId, Quantity: 10}},
 	})

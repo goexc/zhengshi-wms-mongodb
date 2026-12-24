@@ -16,7 +16,6 @@ import {
   DateFormat,
   beijingMonthCode,
   beijingStartOfDayUnix,
-  parseBeijingDateStartUnix,
 } from "@/utils/time.ts";
 import { nameEncrypt } from "@/utils/name_encrypt.ts";
 
@@ -26,11 +25,10 @@ defineOptions({
 
 const emit = defineEmits(["success"]);
 
-const nowSeconds = () => Math.floor(Date.now() / 1000);
-const todayStartSeconds = () => beijingStartOfDayUnix();
+const todayDateYmd = () => DateFormat(beijingStartOfDayUnix());
 
 const initFastForm = (): FastOutboundRequest => {
-  const today = todayStartSeconds();
+  const today = todayDateYmd();
   return {
     code: `O-${beijingMonthCode()}-`,
     type: "销售出库",
@@ -38,8 +36,8 @@ const initFastForm = (): FastOutboundRequest => {
     operating_entity_id: "",
     departure_time: today,
     picking_time: today,
-    packing_time: undefined,
-    weighing_time: undefined,
+    packing_time: "",
+    weighing_time: "",
     receipt_time: today,
     tax_mode: "tax_included",
     annex: [],
@@ -55,52 +53,6 @@ const submitting = ref(false);
 const formRef = ref<FormInstance>();
 const materialStepRef = ref<InstanceType<typeof MaterialSelectStep>>();
 const fastForm = reactive<FastOutboundRequest>(initFastForm());
-
-const createBeijingDateModel = (
-  getter: () => number | undefined,
-  setter: (val: number | undefined) => void,
-) =>
-  computed<string>({
-    get: () => {
-      const ts = Number(getter() || 0);
-      return ts > 0 ? DateFormat(ts) : "";
-    },
-    set: (ymd: string) => {
-      const parsed = ymd ? parseBeijingDateStartUnix(ymd) : 0;
-      setter(parsed > 0 ? parsed : undefined);
-    },
-  });
-
-const departureDateYmd = createBeijingDateModel(
-  () => fastForm.departure_time,
-  (val) => {
-    fastForm.departure_time = val ?? 0;
-  },
-);
-const pickingDateYmd = createBeijingDateModel(
-  () => fastForm.picking_time,
-  (val) => {
-    fastForm.picking_time = val ?? 0;
-  },
-);
-const receiptDateYmd = createBeijingDateModel(
-  () => fastForm.receipt_time,
-  (val) => {
-    fastForm.receipt_time = val;
-  },
-);
-const packingDateYmd = createBeijingDateModel(
-  () => fastForm.packing_time,
-  (val) => {
-    fastForm.packing_time = val;
-  },
-);
-const weighingDateYmd = createBeijingDateModel(
-  () => fastForm.weighing_time,
-  (val) => {
-    fastForm.weighing_time = val;
-  },
-);
 type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity"> & {
   quantity?: number;
 };
@@ -177,15 +129,15 @@ const handleRecentCustomerSelect = (item: OutboundRecentCustomerItem) => {
 
 // 默认用一个简洁的“出库/签收日期”联动拣货、出库、签收三个时间，减少老人重复选择
 const handleSimpleDateChange = () => {
-  if (!fastForm.departure_time) return;
-  const d = Number(fastForm.departure_time);
+  const d = (fastForm.departure_time || "").trim();
+  if (!d) return;
   fastForm.picking_time = d;
   fastForm.receipt_time = d;
 };
 
 const handlePickingTimeChange = () => {
-  if (!fastForm.picking_time) return;
-  const pickingTime = Number(fastForm.picking_time);
+  const pickingTime = (fastForm.picking_time || "").trim();
+  if (!pickingTime) return;
   fastForm.departure_time = pickingTime;
   fastForm.receipt_time = pickingTime;
 };
@@ -279,25 +231,27 @@ const removeMaterialPrice = async (id: string, customerId: string, price: number
 };
 
 const validateTimeChain = () => {
-  const now = nowSeconds();
-  const departureTime = Number(fastForm.departure_time);
-  if (!departureTime || departureTime <= 0) {
+  const today = todayDateYmd();
+  const departureTime = (fastForm.departure_time || "").trim();
+  if (!departureTime) {
     ElMessage.warning("请选择出库日期");
     return false;
   }
-  const pickingTime = Number(fastForm.picking_time || departureTime);
-  const receiptTime = Number(fastForm.receipt_time || todayStartSeconds());
+  const pickingTime = (fastForm.picking_time || "").trim() || departureTime;
+  const receiptTime = (fastForm.receipt_time || "").trim() || today;
+  const packingTime = (fastForm.packing_time || "").trim();
+  const weighingTime = (fastForm.weighing_time || "").trim();
   const chain = [
-    { label: "拣货时间", value: pickingTime },
-    ...(fastForm.packing_time ? [{ label: "打包时间", value: Number(fastForm.packing_time) }] : []),
-    ...(fastForm.weighing_time ? [{ label: "称重时间", value: Number(fastForm.weighing_time) }] : []),
-    { label: "出库时间", value: departureTime },
-    { label: "签收时间", value: receiptTime }
+    { label: "拣货日期", value: pickingTime },
+    ...(packingTime ? [{ label: "打包日期", value: packingTime }] : []),
+    ...(weighingTime ? [{ label: "称重日期", value: weighingTime }] : []),
+    { label: "出库日期", value: departureTime },
+    { label: "签收日期", value: receiptTime }
   ];
 
   for (const one of chain) {
-    if (one.value > now) {
-      ElMessage.warning(`${one.label}不能超过当前时间`);
+    if (one.value > today) {
+      ElMessage.warning(`${one.label}不能超过今天`);
       return false;
     }
   }
@@ -430,15 +384,15 @@ const submit = async () => {
     return;
   }
 
-  const departureTime = Number(fastForm.departure_time);
+  const departureTime = (fastForm.departure_time || "").trim();
   const payload: FastOutboundRequest = {
     ...fastForm,
     code: fastForm.code.trim(),
     departure_time: departureTime,
-    picking_time: Number(fastForm.picking_time || departureTime),
-    packing_time: fastForm.packing_time ? Number(fastForm.packing_time) : undefined,
-    weighing_time: fastForm.weighing_time ? Number(fastForm.weighing_time) : undefined,
-    receipt_time: fastForm.receipt_time ? Number(fastForm.receipt_time) : undefined,
+    picking_time: (fastForm.picking_time || "").trim() || departureTime,
+    packing_time: (fastForm.packing_time || "").trim() || undefined,
+    weighing_time: (fastForm.weighing_time || "").trim() || undefined,
+    receipt_time: (fastForm.receipt_time || "").trim() || undefined,
     tax_mode: fastForm.tax_mode || "tax_included",
     annex: fastForm.annex || [],
     remark: (fastForm.remark || "").trim(),
@@ -534,7 +488,7 @@ const submit = async () => {
             <el-col :span="12">
               <el-form-item label="出库 / 签收日期" prop="departure_time">
                 <el-date-picker
-                    v-model="departureDateYmd"
+                    v-model="fastForm.departure_time"
                     type="date"
                     value-format="YYYY-MM-DD"
                     placeholder="默认今天"
@@ -582,7 +536,7 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="拣货时间" prop="picking_time">
                     <el-date-picker
-                        v-model="pickingDateYmd"
+                        v-model="fastForm.picking_time"
                         type="date"
                         value-format="YYYY-MM-DD"
                         placeholder="请选择拣货日期"
@@ -595,7 +549,7 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="签收时间" prop="receipt_time">
                     <el-date-picker
-                        v-model="receiptDateYmd"
+                        v-model="fastForm.receipt_time"
                         type="date"
                         value-format="YYYY-MM-DD"
                         placeholder="默认与出库日期相同"
@@ -607,7 +561,7 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="打包时间（可选）" prop="packing_time">
                     <el-date-picker
-                        v-model="packingDateYmd"
+                        v-model="fastForm.packing_time"
                         type="date"
                         value-format="YYYY-MM-DD"
                         placeholder="可选"
@@ -619,7 +573,7 @@ const submit = async () => {
                 <el-col :span="12">
                   <el-form-item label="称重时间（可选）" prop="weighing_time">
                     <el-date-picker
-                        v-model="weighingDateYmd"
+                        v-model="fastForm.weighing_time"
                         type="date"
                         value-format="YYYY-MM-DD"
                         placeholder="可选"
@@ -719,7 +673,7 @@ const submit = async () => {
               <span class="summary-customer">{{ selectedCustomerName || "已选客户" }}</span>
               <el-tag size="large" type="info">{{ fastForm.code }}</el-tag>
               <el-tag size="large" type="primary">{{ fastForm.type }}</el-tag>
-              <el-tag size="large" type="info">{{ DateFormat(fastForm.departure_time) }}</el-tag>
+              <el-tag size="large" type="info">{{ fastForm.departure_time || "-" }}</el-tag>
               <el-tag v-if="unpricedCount > 0" size="large" type="warning">还有 {{ unpricedCount }} 种未填单价</el-tag>
             </div>
             <div class="summary-sub">

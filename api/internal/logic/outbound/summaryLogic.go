@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -14,19 +13,10 @@ import (
 
 	"api/internal/svc"
 	"api/internal/types"
+	"api/pkg/timex"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
-
-var shanghaiTZ = loadShanghaiLocation()
-
-func loadShanghaiLocation() *time.Location {
-	loc, err := time.LoadLocation("Asia/Shanghai")
-	if err != nil {
-		return time.FixedZone("CST", 8*3600)
-	}
-	return loc
-}
 
 type SummaryLogic struct {
 	logx.Logger
@@ -47,10 +37,12 @@ func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.O
 	resp.Data = make([]types.OutboundOrderRecord, 0)
 
 	//1.确定起止时间（统一按 Asia/Shanghai 业务自然日边界）
-	year, month, day := time.Unix(req.StartDate, 0).In(shanghaiTZ).Date()
-	startDate := time.Date(year, month, day, 0, 0, 0, 0, shanghaiTZ).Unix()
-	year, month, day = time.Unix(req.EndDate, 0).In(shanghaiTZ).Date()
-	endDate := time.Date(year, month, day+1, 0, 0, -1, 0, shanghaiTZ).Unix()
+	startDate, endDate, rangeErr := timex.ParseDateRange(req.StartDate, req.EndDate, true)
+	if rangeErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = rangeErr.Error()
+		return resp, nil
+	}
 
 	//2.客户是否存在
 	customerId, e := primitive.ObjectIDFromHex(req.CustomerId)

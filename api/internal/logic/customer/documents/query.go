@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	code "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"math"
 	"regexp"
@@ -31,16 +32,17 @@ func pagination(page, size int64) (int64, int64, error) {
 	}
 	return (page - 1) * size, size, nil
 }
-func dateRange(start, end int64) (bson.M, error) {
-	result := bson.M{}
-	if !validDate(start, true) || !validDate(end, true) || (end > 0 && start > end) {
+func dateRange(start, end string) (bson.M, error) {
+	startUnix, endUnix, err := timex.ParseDateRange(start, end, false)
+	if err != nil {
 		return nil, invalid("日期范围不合法")
 	}
-	if start > 0 {
-		result["$gte"] = start
+	result := bson.M{}
+	if startUnix > 0 {
+		result["$gte"] = startUnix
 	}
-	if end > 0 {
-		result["$lte"] = end
+	if endUnix > 0 {
+		result["$lte"] = endUnix
 	}
 	return result, nil
 }
@@ -125,8 +127,7 @@ func documentFilter(req *types.CustomerDocumentPageRequest, acceptance bool) (bs
 }
 
 func shanghaiToday(now time.Time) int64 {
-	local := now.In(time.FixedZone("Asia/Shanghai", 8*3600))
-	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location()).Unix()
+	return timex.StartOfDayUnix(now.Unix())
 }
 func sumStatus(field, status string) bson.M {
 	return bson.M{"$sum": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$status", status}}, "$" + field, 0}}}

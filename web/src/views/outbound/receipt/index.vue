@@ -15,12 +15,7 @@ import {
 } from "@/api/outbound/types.ts";
 import { reqOutboundOrders, reqOutboundOrders2 } from "@/api/outbound";
 import { useAuthStore } from "@/store/modules/auth.ts";
-import {
-  DateFormat,
-  TimeFormat,
-  parseBeijingDateEndUnix,
-  parseBeijingDateStartUnix,
-} from "@/utils/time.ts";
+import { DateFormat, TimeFormat } from "@/utils/time.ts";
 import { amountToChineseUppercase } from "@/utils/rmb.ts";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import MaterialModelRemoteSelect from "@/components/Material/MaterialModelRemoteSelect.vue";
@@ -101,8 +96,8 @@ const initQuery = (): OutboundOrdersRequest => ({
   model: "",
   customer_id: "",
   operating_entity_id: "",
-  start_time: 0,
-  end_time: 0,
+  start_time: "",
+  end_time: "",
 });
 
 const initReceipt = (): OutboundOrder => ({
@@ -169,9 +164,9 @@ const refreshBadges = async () => {
 };
 
 const getReceipts = async () => {
-  const startUnix = parseBeijingDateStartUnix(receiptStartDate.value);
-  const endUnix = parseBeijingDateEndUnix(receiptEndDate.value);
-  if (startUnix > 0 && endUnix > 0 && startUnix > endUnix) {
+  const startDate = (receiptStartDate.value || "").trim();
+  const endDate = (receiptEndDate.value || "").trim();
+  if (startDate && endDate && startDate > endDate) {
     ElMessage.warning("签收开始日期不能晚于签收结束日期");
     return;
   }
@@ -180,8 +175,8 @@ const getReceipts = async () => {
   try {
     const params: OutboundOrdersRequest = {
       ...form.value,
-      start_time: startUnix,
-      end_time: endUnix,
+      start_time: startDate,
+      end_time: endDate,
     };
     const res = await reqOutboundOrders2(params);
     if (reqId !== listRequest) return;

@@ -96,17 +96,17 @@ test('index.vue: tab switching, price_status filter, split date pickers, and res
     assert.equal(requests.at(-1).price_status, 'has_unpriced');
     assert.equal(requests.at(-1).page, 1);
 
-    // 单独选择开始日期 / 结束日期 / 两者组合（北京时间自然日起止）
+    // 单独选择开始日期 / 结束日期 / 两者组合（直传 YYYY-MM-DD，由后端按北京时间自然日解析）
     instance.state.receiptStartDate = '2026-12-01';
     instance.state.receiptEndDate = '';
     await instance.state.handleSearch();
-    assert.equal(requests.at(-1).start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
-    assert.equal(requests.at(-1).end_time, 0);
+    assert.equal(requests.at(-1).start_time, '2026-12-01');
+    assert.equal(requests.at(-1).end_time, '');
 
     instance.state.receiptEndDate = '2026-12-23';
     await instance.state.handleSearch();
-    assert.equal(requests.at(-1).start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
-    assert.equal(requests.at(-1).end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
+    assert.equal(requests.at(-1).start_time, '2026-12-01');
+    assert.equal(requests.at(-1).end_time, '2026-12-23');
 
     // 开始日期晚于结束日期时阻止请求并提示
     const countBeforeInvalid = requests.length;
@@ -128,8 +128,8 @@ test('index.vue: tab switching, price_status filter, split date pickers, and res
     assert.equal(instance.state.receiptEndDate, '');
     assert.equal(requests.at(-1).price_status, '');
     assert.equal(requests.at(-1).status, '已签收');
-    assert.equal(requests.at(-1).start_time, 0);
-    assert.equal(requests.at(-1).end_time, 0);
+    assert.equal(requests.at(-1).start_time, '');
+    assert.equal(requests.at(-1).end_time, '');
   } finally {
     instance.unmount();
   }
@@ -332,7 +332,7 @@ test('Revise.vue: sorts latest prices first, auto-fills only unpriced lines pref
   }
 });
 
-test('material/quote/index.vue: split date pickers compute Beijing full-day Unix timestamps and validate range', async () => {
+test('material/quote/index.vue: split date pickers submit YYYY-MM-DD strings and validate range', async () => {
   const queryCalls = [];
   const warnings = [];
   const page = mountSfc('../src/views/material/quote/index.vue', {
@@ -370,17 +370,15 @@ test('material/quote/index.vue: split date pickers compute Beijing full-day Unix
     state.endDate = '2026-12-23';
     await state.getDeliveries();
     assert.equal(queryCalls.length, 1);
-    assert.equal(queryCalls[0].start_time, timeUtils.parseBeijingDateStartUnix('2026-12-01'));
-    assert.equal(queryCalls[0].end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
-    assert.equal(queryCalls[0].end_time - queryCalls[0].start_time, 23 * 86400 - 1);
+    assert.equal(queryCalls[0].start_time, '2026-12-01');
+    assert.equal(queryCalls[0].end_time, '2026-12-23');
 
-    // 同一天选择也应覆盖全天 00:00:00 ~ 23:59:59
+    // 同一天选择直传相同 YYYY-MM-DD，由后端自动扩展为全天 00:00:00 ~ 23:59:59
     state.startDate = '2026-12-23';
     state.endDate = '2026-12-23';
     const exportPayload = state.buildExportPayload();
-    assert.equal(exportPayload.start_time, timeUtils.parseBeijingDateStartUnix('2026-12-23'));
-    assert.equal(exportPayload.end_time, timeUtils.parseBeijingDateEndUnix('2026-12-23'));
-    assert.equal(exportPayload.end_time - exportPayload.start_time, 86399);
+    assert.equal(exportPayload.start_time, '2026-12-23');
+    assert.equal(exportPayload.end_time, '2026-12-23');
 
     // 缺少开始/结束日期或开始晚于结束应拦截
     state.startDate = '';

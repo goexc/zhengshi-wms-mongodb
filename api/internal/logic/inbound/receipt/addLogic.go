@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"fmt"
 	"math"
@@ -51,9 +52,12 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 	if !code.IsAllowedNewInboundType(receiptType) {
 		return createBadRequest("入库类型仅支持采购入库、外协入库、退货入库"), nil
 	}
-	receivingDate := req.ReceivingDate
-	if receivingDate <= 0 {
-		receivingDate = now
+	receivingDate, dateErr := timex.ParseOptionalDateStart(req.ReceivingDate)
+	if dateErr != nil {
+		return createBadRequest("入库" + dateErr.Error()), nil
+	}
+	if receivingDate == 0 {
+		receivingDate = timex.StartOfDayUnix(now)
 	}
 	if receivingDate > now {
 		return createBadRequest("入库日期不能超过当前时间"), nil

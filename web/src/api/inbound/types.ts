@@ -18,7 +18,7 @@ export interface InboundReceiptAddRequest {
   supplier_id?: string;
   customer_id?: string;
   operating_entity_id?: string;
-  receiving_date?: number;
+  receiving_date?: string;
   materials: InboundSimpleMaterial[];
   annex?: string[];
   remark?: string;
@@ -42,7 +42,7 @@ export interface InboundReceiptUpdateRequest {
   supplier_id?: string;
   customer_id?: string;
   operating_entity_id?: string;
-  receiving_date?: number;
+  receiving_date?: string;
   materials: InboundSimpleMaterial[];
   annex?: string[];
   remark?: string;
@@ -54,7 +54,7 @@ export interface InboundFastRequest {
   supplier_id?: string;
   customer_id?: string;
   operating_entity_id?: string;
-  receiving_date: number;
+  receiving_date: string;
   tax_mode?: TaxMode;
   carrier_id?: string;
   carrier_cost?: number;
@@ -72,7 +72,7 @@ export interface InboundFinanceApproveRequest {
   customer_id?: string;
   operating_entity_id?: string;
   tax_mode?: TaxMode;
-  receiving_date?: number;
+  receiving_date?: string;
   carrier_id?: string;
   carrier_cost?: number;
   other_cost?: number;
@@ -100,8 +100,8 @@ export interface InboundReceiptsRequest {
   supplier_id?: string;
   customer_id?: string;
   operating_entity_id?: string;
-  start_time?: number;
-  end_time?: number;
+  start_time?: string;
+  end_time?: string;
   include_auto_in?: boolean;
 }
 
@@ -265,7 +265,7 @@ export interface InboundReceiptCorrectRequest {
   supplier_id?: string;
   customer_id?: string;
   operating_entity_id?: string;
-  receiving_date?: number;
+  receiving_date?: string;
   tax_mode?: TaxMode;
   carrier_id?: string;
   carrier_cost?: number;
@@ -355,8 +355,8 @@ export interface InboundSummaryRequest {
   customer_id?: string;
   operating_entity_id?: string;
   type?: string;
-  start_date: number;
-  end_date: number;
+  start_date: string;
+  end_date: string;
 }
 
 export interface InboundSummaryRecord {

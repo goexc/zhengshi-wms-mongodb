@@ -77,5 +77,5 @@ export const reqSupplierTransactions = (req: SupplierTransactionPageRequest) =>
 export const reqAddSupplierTransaction = (data: SupplierTransactionAddRequest) =>
   request.post<any, baseResponse>(API.SUPPLIER_TRANSACTION_URL, data);
 
-export const reqSetSupplierReconciledDate = (data: { id: string; reconciled_until_date: number }) =>
+export const reqSetSupplierReconciledDate = (data: { id: string; reconciled_until_date: string }) =>
   request.patch<any, baseResponse>(API.SUPPLIER_RECONCILED_DATE_URL, data);

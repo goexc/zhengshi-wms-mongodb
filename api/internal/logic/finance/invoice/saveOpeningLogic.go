@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"errors"
 	"math"
@@ -43,9 +44,15 @@ func (l *SaveOpeningLogic) SaveOpening(req *types.InvoiceOpeningSaveRequest) (*t
 		resp.Msg = "伙伴ID格式错误"
 		return resp, nil
 	}
-	if req.AsOfDate <= 0 {
+	if strings.TrimSpace(req.AsOfDate) == "" {
 		resp.Code = http.StatusBadRequest
 		resp.Msg = "期初截点日期必填"
+		return resp, nil
+	}
+	asOfDate, dateErr := timex.ParseDateStart(req.AsOfDate)
+	if dateErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "期初截点日期格式错误，请使用 YYYY-MM-DD"
 		return resp, nil
 	}
 	if math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) || math.Abs(req.Amount) > 9999999999.99 {
@@ -96,7 +103,7 @@ func (l *SaveOpeningLogic) SaveOpening(req *types.InvoiceOpeningSaveRequest) (*t
 			PartnerType: partnerType,
 			PartnerId:   oid.Hex(),
 			PartnerName: partnerName,
-			AsOfDate:    req.AsOfDate,
+			AsOfDate:    asOfDate,
 			AmountMinor: amountMinor,
 			Remark:      remark,
 			Version:     1,
@@ -144,7 +151,7 @@ func (l *SaveOpeningLogic) SaveOpening(req *types.InvoiceOpeningSaveRequest) (*t
 		l.ctx,
 		bson.M{"_id": current.Id, "version": current.Version},
 		bson.M{
-			"$set":  bson.M{"partner_name": partnerName, "as_of_date": req.AsOfDate, "amount_minor": amountMinor, "remark": remark, "updated_at": now},
+			"$set":  bson.M{"partner_name": partnerName, "as_of_date": asOfDate, "amount_minor": amountMinor, "remark": remark, "updated_at": now},
 			"$inc":  bson.M{"version": 1},
 			"$push": bson.M{"history": ev},
 		},
@@ -164,7 +171,7 @@ func (l *SaveOpeningLogic) SaveOpening(req *types.InvoiceOpeningSaveRequest) (*t
 	resp.Msg = "成功"
 	resp.Data = types.InvoiceOpeningItem{
 		Id: current.Id.Hex(), PartnerType: partnerType, PartnerId: oid.Hex(), PartnerName: partnerName,
-		AsOfDate: req.AsOfDate, Amount: code.MinorToMoney(amountMinor), Remark: remark,
+		AsOfDate: asOfDate, Amount: code.MinorToMoney(amountMinor), Remark: remark,
 		Version: current.Version + 1, UpdatedAt: now,
 	}
 	return resp, nil

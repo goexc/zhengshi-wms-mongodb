@@ -14,6 +14,7 @@ import (
 
 	"api/internal/svc"
 	"api/internal/types"
+	"api/pkg/timex"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -124,6 +125,13 @@ func (l *AddLogic) Add(req *types.PlanAddRequest) (resp *types.BaseResponse, err
 		}
 	}
 
+	deadlineUnix, deadlineErr := timex.ParseDateStart(req.Deadline)
+	if deadlineErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "截止日期格式错误，请使用 YYYY-MM-DD"
+		return resp, nil
+	}
+
 	creatorId, _ := l.ctx.Value("uid").(string)
 	creatorName, _ := l.ctx.Value("name").(string)
 	//4.添加计划
@@ -141,7 +149,7 @@ func (l *AddLogic) Add(req *types.PlanAddRequest) (resp *types.BaseResponse, err
 		MaterialModel:    material.Model,
 		MaterialUnit:     material.Unit,
 		MaterialQuantity: req.MaterialQuantity,
-		Deadline:         req.Deadline,
+		Deadline:         deadlineUnix,
 		CreatorId:        creatorId,
 		CreatorName:      creatorName,
 		CreatedAt:        time.Now().Unix(),

@@ -10,8 +10,8 @@ export interface OutboundOrdersRequest {
   model: string; // 物料型号
   customer_id: string; // 客户
   operating_entity_id?: string; // 我方交易主体
-  start_time?: number; // 签收起始日期
-  end_time?: number; // 签收截止日期
+  start_time?: string; // 签收起始日期（YYYY-MM-DD）
+  end_time?: string; // 签收截止日期（YYYY-MM-DD）
 }
 
 export interface OutboundOrdersResponse {
@@ -152,7 +152,7 @@ export interface OutboundDispatchRequest {
   type: string;
   customer_id: string;
   operating_entity_id?: string;
-  departure_time?: number;
+  departure_time?: string;
   remark?: string;
   materials: OutboundDispatchMaterial[];
 }
@@ -163,7 +163,7 @@ export interface OutboundDispatchUpdateRequest {
   type: string;
   customer_id: string;
   operating_entity_id?: string;
-  departure_time?: number;
+  departure_time?: string;
   remark?: string;
   materials: OutboundDispatchMaterial[];
 }
@@ -269,8 +269,8 @@ export interface OutboundFinanceRejectRequest {
 export interface OutboundOrderSummaryRequest {
   customer_id: string;
   operating_entity_id?: string;
-  start_date: number;
-  end_date: number;
+  start_date: string;
+  end_date: string;
 }
 
 export interface OutboundOrderSummaryResponse {
@@ -325,11 +325,11 @@ export interface FastOutboundRequest {
   type: string;
   customer_id: string;
   operating_entity_id?: string;
-  departure_time: number;
-  picking_time?: number;
-  packing_time?: number;
-  weighing_time?: number;
-  receipt_time?: number;
+  departure_time: string;
+  picking_time?: string;
+  packing_time?: string;
+  weighing_time?: string;
+  receipt_time?: string;
   tax_mode?: 'tax_included' | 'tax_excluded';
   annex?: string[];
   remark?: string;

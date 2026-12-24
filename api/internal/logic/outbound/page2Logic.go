@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 
@@ -30,9 +31,9 @@ func NewPage2Logic(ctx context.Context, svcCtx *svc.ServiceContext) *Page2Logic 
 func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.OutboundOrdersResponse, err error) {
 	resp = new(types.OutboundOrdersResponse)
 
-	if req.StartTime > 0 && req.EndTime > 0 && req.StartTime > req.EndTime {
+	if _, _, rangeErr := timex.ParseDateRange(req.StartTime, req.EndTime, false); rangeErr != nil {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "签收起始时间不能晚于截止时间"
+		resp.Msg = rangeErr.Error()
 		return resp, nil
 	}
 

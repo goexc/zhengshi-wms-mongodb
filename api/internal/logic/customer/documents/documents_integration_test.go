@@ -7,6 +7,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	code "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/url"
 	"os"
@@ -77,7 +78,7 @@ func documentFixture(t *testing.T, opening float64) (context.Context, *svc.Servi
 	return ctx, s, customer
 }
 func acceptanceRequest(customer model.Customer, number string, amount float64) types.CustomerAcceptanceSaveRequest {
-	return types.CustomerAcceptanceSaveRequest{IdempotencyKey: "create:" + number, CustomerId: customer.Id.Hex(), BillNumber: number, Amount: amount, IssueDate: 1700000000, ReceivedDate: 1700000100, DueDate: 1800000000}
+	return types.CustomerAcceptanceSaveRequest{IdempotencyKey: "create:" + number, CustomerId: customer.Id.Hex(), BillNumber: number, Amount: amount, IssueDate: "2023-11-15", ReceivedDate: "2023-11-15", DueDate: "2027-01-15"}
 }
 func requireAcceptance(t *testing.T, response *types.CustomerAcceptanceResponse) types.CustomerAcceptance {
 	t.Helper()
@@ -160,7 +161,7 @@ func TestMongoRedeemConcurrentRetryPostsExactlyOnce(t *testing.T) {
 	ctx, s, c := documentFixture(t, 1000)
 	req := acceptanceRequest(c, "B-R", 100)
 	row := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
-	redeem := types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: 1700000200, IdempotencyKey: "redeem:r"}
+	redeem := types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "redeem:r"}
 	start := make(chan struct{})
 	responses := make(chan *types.CustomerAcceptanceResponse, 2)
 	var wg sync.WaitGroup
@@ -188,7 +189,7 @@ func TestMongoRedeemConcurrentRetryPostsExactlyOnce(t *testing.T) {
 	if resp := VoidAcceptance(ctx, s, &types.CustomerDocumentVoidRequest{Id: row.Id, Version: 2, Reason: "不能撤销已到账", IdempotencyKey: "void-r"}); resp.Code != 409 {
 		t.Fatalf("redeemed void accepted: %+v", resp)
 	}
-	if resp := SaveAcceptance(ctx, s, &types.CustomerAcceptanceSaveRequest{Id: row.Id, Version: 2, CustomerId: c.Id.Hex(), BillNumber: row.BillNumber, Amount: 100, IssueDate: row.IssueDate, ReceivedDate: row.ReceivedDate, DueDate: row.DueDate}, false); resp.Code != 409 {
+	if resp := SaveAcceptance(ctx, s, &types.CustomerAcceptanceSaveRequest{Id: row.Id, Version: 2, CustomerId: c.Id.Hex(), BillNumber: row.BillNumber, Amount: 100, IssueDate: timex.FormatDate(row.IssueDate), ReceivedDate: timex.FormatDate(row.ReceivedDate), DueDate: timex.FormatDate(row.DueDate)}, false); resp.Code != 409 {
 		t.Fatalf("redeemed edit accepted: %+v", resp)
 	}
 	var record model.CustomerTransaction
@@ -233,7 +234,7 @@ func TestMongoExistingPaymentCanBindOnlyOneAcceptanceWithoutSecondReduction(t *t
 		go func(row types.CustomerAcceptance) {
 			defer wg.Done()
 			<-start
-			responses <- RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: 1700000200, IdempotencyKey: "bind:" + row.Id, TransactionId: paymentID})
+			responses <- RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: row.Id, Version: row.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "bind:" + row.Id, TransactionId: paymentID})
 		}(row)
 	}
 	close(start)
@@ -269,7 +270,7 @@ func TestMongoInvoiceDoesNotPostAndProtectsCustomerAndAttachmentHistory(t *testi
 			t.Fatal(err)
 		}
 	}
-	req := types.CustomerInvoiceSaveRequest{IdempotencyKey: "invoice-1", CustomerId: c.Id.Hex(), InvoiceNumber: "FP1", InvoiceDate: 1700000000, TaxRate: 13, AmountExcludingTax: 100, TaxAmount: 13.01, TotalAmount: 113.01, Annex: []string{"invoice/a.pdf"}}
+	req := types.CustomerInvoiceSaveRequest{IdempotencyKey: "invoice-1", CustomerId: c.Id.Hex(), InvoiceNumber: "FP1", InvoiceDate: "2023-11-15", TaxRate: 13, AmountExcludingTax: 100, TaxAmount: 13.01, TotalAmount: 113.01, Annex: []string{"invoice/a.pdf"}}
 	created := SaveInvoice(ctx, s, &req, true)
 	if created.Code != 200 {
 		t.Fatalf("invoice create: %+v", created)
@@ -324,7 +325,7 @@ func TestMongoReverseGeneratedPaymentRestoresBalanceAndAllowsNewRedemption(t *te
 	ctx, s, c := documentFixture(t, 1000)
 	req := acceptanceRequest(c, "B-REV", 100)
 	created := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
-	redeem := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: 1700000200, IdempotencyKey: "redeem-original"}
+	redeem := types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "redeem-original"}
 	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &redeem))
 	reverse := types.CustomerDocumentVoidRequest{Id: paid.Id, Version: paid.Version, Reason: "到账登记有误", IdempotencyKey: "reverse-original"}
 	start := make(chan struct{})
@@ -363,7 +364,7 @@ func TestMongoReverseGeneratedPaymentRestoresBalanceAndAllowsNewRedemption(t *te
 	}
 	redeem.Version = pending.Version
 	redeem.IdempotencyKey = "redeem-corrected"
-	redeem.RedemptionDate = 1700000300
+	redeem.RedemptionDate = "2023-11-16"
 	corrected := requireAcceptance(t, RedeemAcceptance(ctx, s, &redeem))
 	requireAcceptance(t, RedeemAcceptance(ctx, s, &redeem))
 	if corrected.TransactionId == paid.TransactionId {
@@ -394,7 +395,7 @@ func TestMongoReverseManualBindingOnlyUnlinksOriginalPayment(t *testing.T) {
 	}
 	req := acceptanceRequest(c, "B-MREV", 100)
 	created := requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
-	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: 1700000200, IdempotencyKey: "bind-m", TransactionId: payment.Id.Hex()}))
+	paid := requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: created.Id, Version: created.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "bind-m", TransactionId: payment.Id.Hex()}))
 	pending := requireAcceptance(t, ReverseAcceptance(ctx, s, &types.CustomerDocumentVoidRequest{Id: paid.Id, Version: paid.Version, Reason: "关联错误", IdempotencyKey: "unlink-m"}))
 	var saved model.CustomerTransaction
 	if err := s.CustomerTransactionModel.FindOne(ctx, bson.M{"_id": payment.Id}).Decode(&saved); err != nil {
@@ -410,7 +411,7 @@ func TestMongoReverseManualBindingOnlyUnlinksOriginalPayment(t *testing.T) {
 	if available.Code != 200 || available.Data.Total != 1 {
 		t.Fatalf("unlinked payment unavailable: %+v", available)
 	}
-	requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: pending.Id, Version: pending.Version, RedemptionDate: 1700000200, IdempotencyKey: "rebind-m", TransactionId: payment.Id.Hex()}))
+	requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: pending.Id, Version: pending.Version, RedemptionDate: "2023-11-15", IdempotencyKey: "rebind-m", TransactionId: payment.Id.Hex()}))
 	if got := customerBalance(t, ctx, s, c.Id); got != 900 || paymentCount(t, ctx, s) != 1 {
 		t.Fatalf("manual rebind balance=%v", got)
 	}
@@ -421,9 +422,9 @@ func TestMongoDueRedemptionAndTaxRateFilters(t *testing.T) {
 	today := shanghaiToday(time.Now())
 	for _, tt := range []struct {
 		number string
-		due    int64
+		due    string
 		amount float64
-	}{{"OLD", today - 86400, 100}, {"TODAY", today, 200}, {"SOON", today + 6*86400, 300}, {"LATER", today + 7*86400, 400}} {
+	}{{"OLD", timex.FormatDate(today - 86400), 100}, {"TODAY", timex.FormatDate(today), 200}, {"SOON", timex.FormatDate(today + 6*86400), 300}, {"LATER", timex.FormatDate(today + 7*86400), 400}} {
 		req := acceptanceRequest(c, tt.number, tt.amount)
 		req.DueDate = tt.due
 		requireAcceptance(t, SaveAcceptance(ctx, s, &req, true))
@@ -441,13 +442,13 @@ func TestMongoDueRedemptionAndTaxRateFilters(t *testing.T) {
 		t.Fatalf("soon filter: %+v", soon)
 	}
 	old := overdue.Data.List[0]
-	requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: old.Id, Version: old.Version, RedemptionDate: 1700000500, IdempotencyKey: "pay-old"}))
-	paid := PageAcceptance(ctx, s, &types.CustomerDocumentPageRequest{RedemptionStart: 1700000400, RedemptionEnd: 1700000600})
+	requireAcceptance(t, RedeemAcceptance(ctx, s, &types.CustomerAcceptanceRedeemRequest{Id: old.Id, Version: old.Version, RedemptionDate: "2023-11-16", IdempotencyKey: "pay-old"}))
+	paid := PageAcceptance(ctx, s, &types.CustomerDocumentPageRequest{RedemptionStart: "2023-11-15", RedemptionEnd: "2023-11-17"})
 	if paid.Code != 200 || paid.Data.Total != 1 || paid.Data.Summary.RedeemedAmount != 100 || paid.Data.Summary.OverdueAmount != 0 {
 		t.Fatalf("redemption filter: %+v", paid)
 	}
 	for _, rate := range []float64{0, 13} {
-		req := types.CustomerInvoiceSaveRequest{CustomerId: c.Id.Hex(), InvoiceNumber: primitive.NewObjectID().Hex(), InvoiceDate: 1700000000, TaxRate: rate, AmountExcludingTax: 100, TaxAmount: rate, TotalAmount: 100 + rate, IdempotencyKey: primitive.NewObjectID().Hex()}
+		req := types.CustomerInvoiceSaveRequest{CustomerId: c.Id.Hex(), InvoiceNumber: primitive.NewObjectID().Hex(), InvoiceDate: "2023-11-15", TaxRate: rate, AmountExcludingTax: 100, TaxAmount: rate, TotalAmount: 100 + rate, IdempotencyKey: primitive.NewObjectID().Hex()}
 		if resp := SaveInvoice(ctx, s, &req, true); resp.Code != 200 {
 			t.Fatalf("invoice: %+v", resp)
 		}

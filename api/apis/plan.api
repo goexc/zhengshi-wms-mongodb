@@ -17,14 +17,14 @@ type PlanAddRequest {
     SupplierId string `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`//供应商id
     MaterialId string `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`//物料id
     MaterialQuantity float64 `json:"material_quantity,optional" validate:"number,gt=0" comment:"数量"` //数量
-    Deadline int64 `json:"deadline,optional" validate:"required,gte=0" comment:"截止时间"`//截止时间
+    Deadline string `json:"deadline,optional" validate:"required,date_ymd" comment:"截止日期"`//截止日期
 }
 
 //修改计划
 type PlanUpdateRequest {
     Id string `json:"id,optional" validate:"omitempty,mongodb" comment:"计划"`
     MaterialQuantity float64 `json:"material_quantity,optional" validate:"number,gt=0" comment:"数量"` //数量
-    Deadline int64 `json:"deadline,optional" validate:"required,gte=0" comment:"截止时间"`//截止时间
+    Deadline string `json:"deadline,optional" validate:"required,date_ymd" comment:"截止日期"`//截止日期
 }
 
 //删除计划

@@ -16,8 +16,8 @@ import { reqCustomerList } from "@/api/customer";
 import { useUserStore } from "@/store/modules/user.ts";
 import {
   DateFormat,
-  beijingEndOfDayUnix,
   beijingNowUnix,
+  beijingStartOfDayUnix,
   beijingSubtractMonthsStartUnix,
 } from "@/utils/time.ts";
 import { amountToChineseUppercase } from "@/utils/rmb.ts";
@@ -30,8 +30,8 @@ const userStore = useUserStore();
 const form = ref<OutboundOrderSummaryRequest>({
   customer_id: "",
   operating_entity_id: "",
-  start_date: beijingSubtractMonthsStartUnix(1),
-  end_date: beijingEndOfDayUnix(),
+  start_date: DateFormat(beijingSubtractMonthsStartUnix(1)),
+  end_date: DateFormat(beijingStartOfDayUnix()),
 });
 const customerName = ref<string>("");
 const selectedCustomerEntityName = ref<string>("");
@@ -245,10 +245,10 @@ const resolveCustomerName = async (customerId: string) => {
 };
 
 const buildReportTitle = () =>
-  `${reportCompanyTitle.value}（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
+  `${reportCompanyTitle.value}（${searchedForm.value.start_date} 至 ${searchedForm.value.end_date}）`;
 
 const buildFileName = (type: string) =>
-  `出库报表-${searchedCustomerName.value ? `${searchedCustomerName.value}-` : ""}${type}-${DateFormat(searchedForm.value.start_date)}-${DateFormat(searchedForm.value.end_date)}.xlsx`;
+  `出库报表-${searchedCustomerName.value ? `${searchedCustomerName.value}-` : ""}${type}-${searchedForm.value.start_date}-${searchedForm.value.end_date}.xlsx`;
 
 type ExportColumn = {
   header: string;
@@ -607,7 +607,7 @@ const printReport = () => {
   </div>
   <div class="meta">
     <span><b>对账客户：</b>${escapeHtml(searchedCustomerName.value || "-")}</span>
-    <span><b>对账周期：</b>${escapeHtml(DateFormat(searchedForm.value.start_date))} 至 ${escapeHtml(DateFormat(searchedForm.value.end_date))}</span>
+    <span><b>对账周期：</b>${escapeHtml(searchedForm.value.start_date)} 至 ${escapeHtml(searchedForm.value.end_date)}</span>
     <span><b>统计汇总：</b>${orderCount.value} 单 / ${materialKindCount.value} 种物料 / ${list.value.length} 条明细</span>
   </div>
   <table>
@@ -728,10 +728,10 @@ const handleSearch = async () => {
         </el-form-item>
         <el-form-item label="起始日期" prop="start_date">
           <el-date-picker
-            v-model.number="form.start_date"
+            v-model="form.start_date"
             type="date"
             placeholder="请选择起始日期"
-            value-format="X"
+            value-format="YYYY-MM-DD"
             :disabled-date="disabledDate"
             :shortcuts="shortcuts"
             style="width: 160px"
@@ -739,10 +739,10 @@ const handleSearch = async () => {
         </el-form-item>
         <el-form-item label="截止日期" prop="end_date">
           <el-date-picker
-            v-model.number="form.end_date"
+            v-model="form.end_date"
             type="date"
             placeholder="请选择截止日期"
-            value-format="X"
+            value-format="YYYY-MM-DD"
             :disabled-date="disabledDate"
             :shortcuts="shortcuts"
             style="width: 160px"
@@ -863,16 +863,10 @@ const handleSearch = async () => {
               <h2 class="voucher-title">{{ reportCompanyTitle }}</h2>
               <div class="voucher-subtitle">
                 客户出库明细汇总对账表（{{
-                  DateFormat(
-                    hasSearched ? searchedForm.start_date : form.start_date,
-                  )
+                  hasSearched ? searchedForm.start_date : form.start_date
                 }}
                 至
-                {{
-                  DateFormat(
-                    hasSearched ? searchedForm.end_date : form.end_date,
-                  )
-                }}）
+                {{ hasSearched ? searchedForm.end_date : form.end_date }}）
               </div>
             </div>
 
@@ -919,17 +913,9 @@ const handleSearch = async () => {
               <div class="meta-cell">
                 <span class="meta-label">统计周期（签收日）：</span>
                 <span class="meta-value meta-num">
-                  {{
-                    DateFormat(
-                      hasSearched ? searchedForm.start_date : form.start_date,
-                    )
-                  }}
+                  {{ hasSearched ? searchedForm.start_date : form.start_date }}
                   至
-                  {{
-                    DateFormat(
-                      hasSearched ? searchedForm.end_date : form.end_date,
-                    )
-                  }}
+                  {{ hasSearched ? searchedForm.end_date : form.end_date }}
                 </span>
               </div>
               <div class="meta-cell">
@@ -947,7 +933,7 @@ const handleSearch = async () => {
             </div>
             <div v-else-if="list.length === 0" class="report-empty-panel">
               <el-empty
-                :description="`「${searchedCustomerName || '所选客户'}」在 ${DateFormat(searchedForm.start_date)} 至 ${DateFormat(searchedForm.end_date)} 期间暂无已签收出库记录`"
+                :description="`「${searchedCustomerName || '所选客户'}」在 ${searchedForm.start_date} 至 ${searchedForm.end_date} 期间暂无已签收出库记录`"
               />
             </div>
 

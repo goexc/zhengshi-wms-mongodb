@@ -17,7 +17,7 @@ import type {
 } from '@/api/finance_invoice/types';
 import type { DocumentSummary } from '@/api/customer_documents/types';
 import DocumentAttachments from '../components/DocumentAttachments.vue';
-import { dayStart, dayEnd, dateInput, invoiceTotals, operationKey } from '../components/document-utils';
+import { dateInput, invoiceTotals, operationKey } from '../components/document-utils';
 
 defineOptions({ name: 'SupplierInvoice' });
 
@@ -69,8 +69,8 @@ async function load() {
   try {
     const res = await getSupplierInvoices({
       ...query.value,
-      date_start: dates.value?.length === 2 ? dayStart(dates.value[0]) : undefined,
-      date_end: dates.value?.length === 2 ? dayEnd(dates.value[1]) : undefined,
+      date_start: dates.value?.length === 2 ? dates.value[0] : undefined,
+      date_end: dates.value?.length === 2 ? dates.value[1] : undefined,
     });
     if (res.code !== 200) throw new Error(res.msg);
     rows.value = res.data.list || [];
@@ -191,7 +191,7 @@ async function save() {
       supplier_id: form.value.supplier_id,
       ...(form.value.operating_entity_id ? { operating_entity_id: form.value.operating_entity_id } : {}),
       invoice_number: form.value.invoice_number.trim(),
-      invoice_date: dayStart(form.value.invoice_date),
+      invoice_date: form.value.invoice_date,
       tax_rate: form.value.tax_rate,
       amount_excluding_tax: form.value.amount_excluding_tax,
       tax_amount: form.value.tax_amount,

@@ -159,8 +159,8 @@ export interface NewCustomerMaterialRequest {
   page: number;
   size: number;
   customer_id: string;
-  start_time: number;
-  end_time: number;
+  start_time: string;
+  end_time: string;
   quote_status: string;
   material_name: string;
   material_model: string;
@@ -168,8 +168,8 @@ export interface NewCustomerMaterialRequest {
 
 export interface NewCustomerMaterialExportRequest {
   customer_id: string;
-  start_time: number;
-  end_time: number;
+  start_time: string;
+  end_time: string;
   quote_status: string;
   material_name: string;
   material_model: string;

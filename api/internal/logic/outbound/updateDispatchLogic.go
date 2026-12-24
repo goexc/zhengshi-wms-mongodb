@@ -62,11 +62,8 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 	if err != nil || customerOID.IsZero() {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "客户参数错误"}, nil
 	}
-	if req.DepartureTime < 0 {
-		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库日期参数不合法"}, nil
-	}
-	if req.DepartureTime > now {
-		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库时间不能超过当前时间"}, nil
+	if _, earlyTimeMsg := resolveUpdateDispatchDepartureTime(req.DepartureTime, 0, now); earlyTimeMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: earlyTimeMsg}, nil
 	}
 	if len(req.Materials) == 0 {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "发货物料明细不能为空"}, nil

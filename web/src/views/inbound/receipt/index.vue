@@ -14,12 +14,7 @@ import type {
   InboundReceiptsRequest,
 } from "@/api/inbound/types.ts";
 import { useAuthStore } from "@/store/modules/auth.ts";
-import {
-  DateFormat,
-  TimeFormat,
-  parseBeijingDateEndUnix,
-  parseBeijingDateStartUnix,
-} from "@/utils/time.ts";
+import { DateFormat, TimeFormat } from "@/utils/time.ts";
 import { amountToChineseUppercase } from "@/utils/rmb.ts";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
@@ -101,8 +96,8 @@ const initQuery = (): InboundReceiptsRequest => ({
   supplier_id: "",
   customer_id: "",
   operating_entity_id: "",
-  start_time: 0,
-  end_time: 0,
+  start_time: "",
+  end_time: "",
   include_auto_in: false,
 });
 
@@ -133,9 +128,9 @@ const refreshPendingBadge = async () => {
 };
 
 const getReceipts = async () => {
-  const startUnix = parseBeijingDateStartUnix(startDate.value);
-  const endUnix = parseBeijingDateEndUnix(endDate.value);
-  if (startUnix > 0 && endUnix > 0 && startUnix > endUnix) {
+  const startStr = (startDate.value || "").trim();
+  const endStr = (endDate.value || "").trim();
+  if (startStr && endStr && startStr > endStr) {
     ElMessage.warning("入库开始日期不能晚于入库结束日期");
     return;
   }
@@ -152,8 +147,8 @@ const getReceipts = async () => {
             ? "approved"
             : "",
       pending_finance: activeTab.value === "pending_finance" ? 1 : 0,
-      start_time: startUnix,
-      end_time: endUnix,
+      start_time: startStr,
+      end_time: endStr,
     };
     const res = await reqInboundReceipts(params);
     if (reqId !== listRequest) return;

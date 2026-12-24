@@ -1,6 +1,7 @@
 package validatorx
 
 import (
+	"api/pkg/timex"
 	"github.com/go-playground/locales/en"
 	"github.com/go-playground/locales/zh"
 	ut "github.com/go-playground/universal-translator"
@@ -31,6 +32,14 @@ func init() {
 		return ut.Add("mobile", "{0}格式错误", true)
 	}, func(ut ut.Translator, fe validator.FieldError) string {
 		t, _ := ut.T("mobile", fe.Field())
+		return t
+	})
+
+	Validator.RegisterValidation("date_ymd", DateYMDValidation)
+	Validator.RegisterTranslation("date_ymd", Trans, func(ut ut.Translator) error {
+		return ut.Add("date_ymd", "{0}格式错误，请使用YYYY-MM-DD", true)
+	}, func(ut ut.Translator, fe validator.FieldError) string {
+		t, _ := ut.T("date_ymd", fe.Field())
 		return t
 	})
 
@@ -69,4 +78,13 @@ func MobileValidation(fl validator.FieldLevel) bool {
 	default:
 		return false
 	}
+}
+
+// YYYY-MM-DD 公历业务日期校验
+func DateYMDValidation(fl validator.FieldLevel) bool {
+	field := fl.Field()
+	if field.Kind() != reflect.String {
+		return false
+	}
+	return timex.IsValidDate(field.String())
 }

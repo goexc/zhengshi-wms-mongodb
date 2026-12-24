@@ -3,6 +3,7 @@ package outbound
 import (
 	"api/internal/types"
 	financeCode "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"testing"
 	"time"
@@ -13,15 +14,16 @@ import (
 func TestPrepareFastDepartureSupportsTaxModesAndNoStockFields(t *testing.T) {
 	ctx := context.WithValue(context.WithValue(context.Background(), "uid", primitive.NewObjectID().Hex()), "name", "测试员")
 	logic := NewFastDepartureLogic(ctx, nil)
-	todayStart := beijingStartOfDayUnix(time.Now().Unix())
-	yesterdayStart := todayStart - 86400
+	todayStart := timex.StartOfDayUnix(time.Now().Unix())
+	todayStr := timex.FormatDate(todayStart)
+	yesterdayStr := timex.FormatDate(todayStart - 86400)
 
 	in, rejected := logic.prepareFastDeparture(&types.FastOutboundRequest{
 		Code:          "O-FAST-TAX-1",
 		Type:          "销售出库",
 		CustomerId:    primitive.NewObjectID().Hex(),
-		DepartureTime: yesterdayStart,
-		ReceiptTime:   todayStart,
+		DepartureTime: yesterdayStr,
+		ReceiptTime:   todayStr,
 		TaxMode:       financeCode.TaxModeExcluded,
 		Materials: []types.FastOutboundMaterial{
 			{MaterialId: primitive.NewObjectID().Hex(), Price: 100, Quantity: 2},
@@ -42,7 +44,7 @@ func TestPrepareFastDepartureSupportsTaxModesAndNoStockFields(t *testing.T) {
 		Code:          "O-FAST-TAX-BAD",
 		Type:          "销售出库",
 		CustomerId:    primitive.NewObjectID().Hex(),
-		DepartureTime: todayStart,
+		DepartureTime: todayStr,
 		TaxMode:       "invalid_mode",
 		Materials: []types.FastOutboundMaterial{
 			{MaterialId: primitive.NewObjectID().Hex(), Price: 10, Quantity: 1},
@@ -56,17 +58,19 @@ func TestPrepareFastDepartureSupportsTaxModesAndNoStockFields(t *testing.T) {
 func TestPrepareFastDepartureEnforcesBeijingStartOfDay(t *testing.T) {
 	ctx := context.WithValue(context.WithValue(context.Background(), "uid", primitive.NewObjectID().Hex()), "name", "测试员")
 	logic := NewFastDepartureLogic(ctx, nil)
-	todayStart := beijingStartOfDayUnix(time.Now().Unix())
-	yesterdayStart := todayStart - 86400
+	todayStart := timex.StartOfDayUnix(time.Now().Unix())
+	todayStr := timex.FormatDate(todayStart)
+	yesterdayStr := timex.FormatDate(todayStart - 86400)
+	tomorrowStr := timex.FormatDate(todayStart + 86400)
 
 	baseReq := func() *types.FastOutboundRequest {
 		return &types.FastOutboundRequest{
 			Code:          "O-FAST-DAY-1",
 			Type:          "销售出库",
 			CustomerId:    primitive.NewObjectID().Hex(),
-			DepartureTime: yesterdayStart,
-			ReceiptTime:   todayStart,
-			PickingTime:   yesterdayStart,
+			DepartureTime: yesterdayStr,
+			ReceiptTime:   todayStr,
+			PickingTime:   yesterdayStr,
 			Materials: []types.FastOutboundMaterial{
 				{MaterialId: primitive.NewObjectID().Hex(), Price: 10, Quantity: 1},
 			},
@@ -75,29 +79,30 @@ func TestPrepareFastDepartureEnforcesBeijingStartOfDay(t *testing.T) {
 
 	// 1. 留空时间默认落北京时间当日零时
 	defaultReq := baseReq()
-	defaultReq.DepartureTime = 0
-	defaultReq.ReceiptTime = 0
-	defaultReq.PickingTime = 0
+	defaultReq.DepartureTime = ""
+	defaultReq.ReceiptTime = ""
+	defaultReq.PickingTime = ""
 	in, rejected := logic.prepareFastDeparture(defaultReq)
 	if rejected != nil {
 		t.Fatalf("expected default today midnight to pass, got %+v", rejected)
 	}
-	if !isBeijingStartOfDay(in.DepartureTime) || !isBeijingStartOfDay(in.ReceiptTime) || !isBeijingStartOfDay(in.PickingTime) {
-		t.Fatalf("expected all defaulted timestamps to be Beijing midnight: dep=%d rec=%d pick=%d", in.DepartureTime, in.ReceiptTime, in.PickingTime)
+	if in.DepartureTime != todayStart || in.ReceiptTime != todayStart || in.PickingTime != todayStart {
+		t.Fatalf("expected all defaulted timestamps to be Beijing midnight %d: dep=%d rec=%d pick=%d", todayStart, in.DepartureTime, in.ReceiptTime, in.PickingTime)
 	}
 
-	// 2. 任一日期字段传入非零时时间戳必须被 400 拦截
+	// 2. 任一日期字段传入非法格式或未来日期必须被 400 拦截
 	badCases := []struct {
 		name   string
 		mutate func(req *types.FastOutboundRequest)
 	}{
-		{"non_midnight_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = yesterdayStart + 1 }},
-		{"utc_midnight_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = yesterdayStart + 8*3600 }},
-		{"non_midnight_receipt", func(req *types.FastOutboundRequest) { req.ReceiptTime = yesterdayStart + 3600 }},
-		{"non_midnight_picking", func(req *types.FastOutboundRequest) { req.PickingTime = yesterdayStart + 60 }},
-		{"non_midnight_packing", func(req *types.FastOutboundRequest) { req.PackingTime = yesterdayStart + 120 }},
-		{"non_midnight_weighing", func(req *types.FastOutboundRequest) { req.WeighingTime = yesterdayStart + 180 }},
-		{"future_midnight_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = todayStart + 86400; req.ReceiptTime = todayStart + 86400 }},
+		{"datetime_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = yesterdayStr + " 08:00:00" }},
+		{"unix_string_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = "1735000000" }},
+		{"invalid_calendar_date", func(req *types.FastOutboundRequest) { req.DepartureTime = "2026-02-30" }},
+		{"invalid_receipt", func(req *types.FastOutboundRequest) { req.ReceiptTime = yesterdayStr + " 01:00:00" }},
+		{"invalid_picking", func(req *types.FastOutboundRequest) { req.PickingTime = "2026/12/01" }},
+		{"invalid_packing", func(req *types.FastOutboundRequest) { req.PackingTime = "not-a-date" }},
+		{"invalid_weighing", func(req *types.FastOutboundRequest) { req.WeighingTime = "2026-13-01" }},
+		{"future_departure", func(req *types.FastOutboundRequest) { req.DepartureTime = tomorrowStr; req.ReceiptTime = tomorrowStr }},
 	}
 	for _, tc := range badCases {
 		t.Run(tc.name, func(t *testing.T) {

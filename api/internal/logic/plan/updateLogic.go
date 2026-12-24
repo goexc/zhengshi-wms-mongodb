@@ -4,6 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"api/model"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"strings"
@@ -64,9 +65,16 @@ func (l *UpdateLogic) Update(req *types.PlanUpdateRequest) (resp *types.BaseResp
 		return resp, nil
 	}
 
+	deadlineUnix, dateErr := timex.ParseDateStart(req.Deadline)
+	if dateErr != nil {
+		resp.Code = http.StatusBadRequest
+		resp.Msg = "截止" + dateErr.Error()
+		return resp, nil
+	}
+
 	update := bson.M{"$set": bson.M{
 		"material_quantity": req.MaterialQuantity,
-		"deadline":          req.Deadline,
+		"deadline":          deadlineUnix,
 	}}
 	updateRes, err := l.svcCtx.PlanModel.UpdateOne(l.ctx, bson.M{"_id": planId, "status": bson.M{"$ne": "已完成"}}, &update)
 	if err != nil {

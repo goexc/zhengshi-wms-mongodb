@@ -229,7 +229,7 @@ import {
 } from "@/services/outbound";
 import { fetchOperatingEntityOptions } from "@/services/operating-entity";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
-import { formatQuantity } from "@/utils/wms-format";
+import { formatDate, formatQuantity } from "@/utils/wms-format";
 import type { OperatingEntityOption } from "@/types/operating-entity";
 import type {
 	CustomerChoice,
@@ -475,7 +475,8 @@ async function saveChanges(): Promise<void> {
 			type: orderType.value,
 			customer_id: customerId.value.trim(),
 			operating_entity_id: operatingEntityId.value.trim(),
-			departure_time: order.value!.departure_time,
+			departure_time:
+				order.value!.departure_time > 0 ? formatDate(order.value!.departure_time) : "",
 			remark: remark.value.trim(),
 			materials: items
 		});

@@ -10,6 +10,7 @@ import (
 
 	"api/internal/svc"
 	"api/internal/types"
+	"api/pkg/timex"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
@@ -33,9 +34,10 @@ func NewNewDeliveryLogic(ctx context.Context, svcCtx *svc.ServiceContext) *NewDe
 
 func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (resp *types.NewCustomerMaterialResponse, err error) {
 	resp = new(types.NewCustomerMaterialResponse)
-	if req.EndTime < req.StartTime {
+	startUnix, endUnix, dateErr := timex.ParseDateRange(req.StartTime, req.EndTime, true)
+	if dateErr != nil {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "结束时间不能早于开始时间"
+		resp.Msg = dateErr.Error()
 		return resp, nil
 	}
 
@@ -45,8 +47,8 @@ func (l *NewDeliveryLogic) NewDelivery(req *types.NewCustomerMaterialRequest) (r
 			"$ne": false,
 		},
 		"first_delivery_time": bson.M{
-			"$gte": req.StartTime,
-			"$lte": req.EndTime,
+			"$gte": startUnix,
+			"$lte": endUnix,
 		},
 	}
 	if strings.TrimSpace(req.QuoteStatus) != "" {

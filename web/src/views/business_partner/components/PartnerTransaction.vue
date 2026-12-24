@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import {PartnerTransaction} from "@/api/supplier/types.ts";
 import {reqAddSupplierTransaction, reqSupplierTransactions} from "@/api/supplier";
 import {reqAddCarrierTransaction, reqCarrierTransactions} from "@/api/carrier";
-import {DateFormat, TimeFormat} from "@/utils/time.ts";
+import {DateFormat, TimeFormat, parseBeijingDateStartUnix} from "@/utils/time.ts";
 
 defineOptions({
   name: "PartnerTransaction",
@@ -132,6 +132,13 @@ const createEmptyRecordForm = (preset?: "increase" | "payment" | ""): RecordForm
 };
 
 const recordForm = ref<RecordFormState>(createEmptyRecordForm());
+
+const recordTimeYmd = computed<string>({
+  get: () => (recordForm.value.time > 0 ? DateFormat(recordForm.value.time) : ""),
+  set: (ymd: string) => {
+    recordForm.value.time = ymd ? parseBeijingDateStartUnix(ymd) : 0;
+  },
+});
 
 const isManualAdjustment = computed(() => recordForm.value.transaction_type === "manual_adjustment");
 
@@ -525,10 +532,10 @@ onBeforeUnmount(() => {
         </el-form-item>
         <el-form-item label="交易日期" prop="time">
           <el-date-picker
-            v-model.number="recordForm.time"
+            v-model="recordTimeYmd"
             type="date"
             placeholder="请选择交易日期"
-            value-format="X"
+            value-format="YYYY-MM-DD"
             style="width: 100%;"
           />
         </el-form-item>

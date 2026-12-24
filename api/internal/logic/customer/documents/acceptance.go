@@ -48,10 +48,22 @@ func prepareAcceptance(req *types.CustomerAcceptanceSaveRequest) (model.Customer
 		return row, err
 	}
 	row.Amount = major(row.AmountMinor)
-	if !validDate(req.ReceivedDate, false) || !validDate(req.IssueDate, false) || !validDate(req.DueDate, false) || beforeShanghaiDate(req.DueDate, req.IssueDate) || beforeShanghaiDate(req.ReceivedDate, req.IssueDate) {
+	receivedDate, err := parseRequiredDate(req.ReceivedDate, "出票、收票和到期日期必填；收票和到期日期不得早于出票日期")
+	if err != nil {
+		return row, err
+	}
+	issueDate, err := parseRequiredDate(req.IssueDate, "出票、收票和到期日期必填；收票和到期日期不得早于出票日期")
+	if err != nil {
+		return row, err
+	}
+	dueDate, err := parseRequiredDate(req.DueDate, "出票、收票和到期日期必填；收票和到期日期不得早于出票日期")
+	if err != nil {
+		return row, err
+	}
+	if beforeShanghaiDate(dueDate, issueDate) || beforeShanghaiDate(receivedDate, issueDate) {
 		return row, invalid("出票、收票和到期日期必填；收票和到期日期不得早于出票日期")
 	}
-	row.ReceivedDate, row.IssueDate, row.DueDate = req.ReceivedDate, req.IssueDate, req.DueDate
+	row.ReceivedDate, row.IssueDate, row.DueDate = receivedDate, issueDate, dueDate
 	row.Annex, err = annex(req.Annex)
 	if err != nil {
 		return row, err
@@ -219,10 +231,11 @@ func RedeemAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Cus
 	if err != nil {
 		return acceptanceResponse(ctx, result, err)
 	}
-	if !validDate(req.RedemptionDate, false) {
-		return acceptanceResponse(ctx, result, invalid("到账日期不合法"))
+	redemptionDate, err := parseRequiredDate(req.RedemptionDate, "到账日期不合法")
+	if err != nil {
+		return acceptanceResponse(ctx, result, err)
 	}
-	requestHash := hash([]any{"redeem", id.Hex(), req.Version, req.RedemptionDate, refs, note, strings.TrimSpace(req.TransactionId)})
+	requestHash := hash([]any{"redeem", id.Hex(), req.Version, redemptionDate, refs, note, strings.TrimSpace(req.TransactionId)})
 	err = transaction(ctx, s, func(dbCtx mongo.SessionContext) error {
 		var current model.CustomerAcceptance
 		if e := s.CustomerAcceptanceModel.FindOne(dbCtx, bson.M{"_id": id}).Decode(&current); e != nil {
@@ -242,7 +255,7 @@ func RedeemAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Cus
 		if e = checkVersion(current.Version, req.Version); e != nil {
 			return e
 		}
-		if beforeShanghaiDate(req.RedemptionDate, current.ReceivedDate) {
+		if beforeShanghaiDate(redemptionDate, current.ReceivedDate) {
 			return invalid("到账日期不能早于收票日期")
 		}
 		if _, e = touchCustomer(dbCtx, s, current.CustomerId); e != nil {
@@ -273,7 +286,7 @@ func RedeemAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Cus
 			transactionID = paymentID.Hex()
 		} else {
 			actorID, actorName := actor(ctx)
-			posted, e := finance.PostTransaction(dbCtx, s, finance.PostTransactionRequest{TransactionType: code.TransactionTypePayment, Status: code.TransactionStatusConfirmed, SourceType: acceptanceSource, SourceId: id.Hex(), SourceCode: current.BillNumber, IdempotencyKey: fmt.Sprintf("%s:%s:redeem:%d", acceptanceSource, id.Hex(), current.Version), CustomerId: current.CustomerId, CustomerName: current.CustomerName, Amount: current.Amount, Annex: refs, Remark: "承兑兑付到账：" + current.BillNumber + " " + note, Time: req.RedemptionDate, Creator: actorID, CreatorName: actorName})
+			posted, e := finance.PostTransaction(dbCtx, s, finance.PostTransactionRequest{TransactionType: code.TransactionTypePayment, Status: code.TransactionStatusConfirmed, SourceType: acceptanceSource, SourceId: id.Hex(), SourceCode: current.BillNumber, IdempotencyKey: fmt.Sprintf("%s:%s:redeem:%d", acceptanceSource, id.Hex(), current.Version), CustomerId: current.CustomerId, CustomerName: current.CustomerName, Amount: current.Amount, Annex: refs, Remark: "承兑兑付到账：" + current.BillNumber + " " + note, Time: redemptionDate, Creator: actorID, CreatorName: actorName})
 			if e != nil {
 				return e
 			}
@@ -284,7 +297,7 @@ func RedeemAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Cus
 		}
 		event := history(ctx, "redeem", note, requestKey, requestHash)
 		event.Before = beforeSnapshot(current)
-		update := bson.M{"$set": bson.M{"status": "redeemed", "redemption_date": req.RedemptionDate, "redemption_annex": refs, "transaction_id": transactionID, "updated_at": time.Now().Unix()}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(refs)}}}
+		update := bson.M{"$set": bson.M{"status": "redeemed", "redemption_date": redemptionDate, "redemption_annex": refs, "transaction_id": transactionID, "updated_at": time.Now().Unix()}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(refs)}}}
 		if e = modified(s.CustomerAcceptanceModel.UpdateOne(dbCtx, stateFilter(id, req.Version, "pending"), update)); e != nil {
 			return e
 		}

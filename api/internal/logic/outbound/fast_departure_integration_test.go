@@ -4,6 +4,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	financeCode "api/pkg/code"
+	"api/pkg/timex"
 	"net/http"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ import (
 func fastDepartureRequestForTest(f removalIntegrationFixture, quantity float64) *types.FastOutboundRequest {
 	return &types.FastOutboundRequest{
 		Code: "O-FAST-" + primitive.NewObjectID().Hex(), Type: "销售出库", CustomerId: f.Customer.Id.Hex(),
-		DepartureTime: beijingStartOfDayUnix(time.Now().Unix()),
+		DepartureTime: timex.FormatDate(time.Now().Unix()),
 		Materials:     []types.FastOutboundMaterial{{MaterialId: f.Material.MaterialId, Quantity: quantity, Price: 10}},
 	}
 }

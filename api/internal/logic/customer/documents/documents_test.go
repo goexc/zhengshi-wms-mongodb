@@ -29,7 +29,7 @@ func TestMoneyBoundaryUsesExactCents(t *testing.T) {
 }
 
 func TestInvoiceFaceAmountsAllowRoundingButMustBalance(t *testing.T) {
-	req := types.CustomerInvoiceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), InvoiceNumber: "FP-1", InvoiceDate: 1700000000, TaxRate: 13, AmountExcludingTax: 100, TaxAmount: 13.01, TotalAmount: 113.01}
+	req := types.CustomerInvoiceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), InvoiceNumber: "FP-1", InvoiceDate: "2023-11-15", TaxRate: 13, AmountExcludingTax: 100, TaxAmount: 13.01, TotalAmount: 113.01}
 	if _, err := prepareInvoice(&req); err != nil {
 		t.Fatalf("face rounding should be accepted: %v", err)
 	}
@@ -45,15 +45,15 @@ func TestInvoiceFaceAmountsAllowRoundingButMustBalance(t *testing.T) {
 }
 
 func TestAcceptanceDatesPermitOverdueReceipt(t *testing.T) {
-	req := types.CustomerAcceptanceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), BillNumber: "B1", Amount: 100, IssueDate: 1700000000, DueDate: 1700000100, ReceivedDate: 1700000200}
+	req := types.CustomerAcceptanceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), BillNumber: "B1", Amount: 100, IssueDate: "2023-11-10", DueDate: "2023-11-12", ReceivedDate: "2023-11-15"}
 	if _, err := prepareAcceptance(&req); err != nil {
 		t.Fatalf("overdue receipt rejected: %v", err)
 	}
-	req.IssueDate = 0
+	req.IssueDate = ""
 	if _, err := prepareAcceptance(&req); err == nil {
 		t.Fatal("missing issue date accepted")
 	}
-	req.IssueDate = 1700000000 + 86400
+	req.IssueDate = "2023-11-20"
 	if _, err := prepareAcceptance(&req); err == nil {
 		t.Fatal("issue after receipt accepted")
 	}
@@ -61,20 +61,20 @@ func TestAcceptanceDatesPermitOverdueReceipt(t *testing.T) {
 
 func TestAcceptanceDatesCompareBeijingDaysWithoutChangingSeconds(t *testing.T) {
 	day := time.Date(2026, 10, 17, 16, 0, 0, 0, time.UTC).Unix() // October 18 in Beijing.
-	req := types.CustomerAcceptanceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), BillNumber: "DAY", Amount: 100, IssueDate: day + 23*3600, ReceivedDate: day, DueDate: day + 12*3600}
+	req := types.CustomerAcceptanceSaveRequest{CustomerId: primitive.NewObjectID().Hex(), BillNumber: "DAY", Amount: 100, IssueDate: "2026-10-18", ReceivedDate: "2026-10-18", DueDate: "2026-10-18"}
 	prepared, err := prepareAcceptance(&req)
 	if err != nil {
-		t.Fatalf("same Beijing day rejected because of hidden times: %v", err)
+		t.Fatalf("same Beijing day rejected: %v", err)
 	}
-	if prepared.IssueDate != req.IssueDate || prepared.ReceivedDate != req.ReceivedDate || prepared.DueDate != req.DueDate {
-		t.Fatal("calendar validation rewrote stored dates or request fingerprint input")
+	if prepared.IssueDate != day || prepared.ReceivedDate != day || prepared.DueDate != day {
+		t.Fatalf("expected Beijing midnight %d, got issue=%d received=%d due=%d", day, prepared.IssueDate, prepared.ReceivedDate, prepared.DueDate)
 	}
 	for _, field := range []string{"received", "due"} {
 		changed := req
 		if field == "received" {
-			changed.ReceivedDate = day - 1
+			changed.ReceivedDate = "2026-10-17"
 		} else {
-			changed.DueDate = day - 1
+			changed.DueDate = "2026-10-17"
 		}
 		if _, err := prepareAcceptance(&changed); err == nil {
 			t.Fatalf("%s on earlier Beijing day accepted", field)
@@ -110,7 +110,7 @@ func TestShanghaiCalendarDueBoundaryAndQueryValidation(t *testing.T) {
 	if _, err := documentFilter(&types.CustomerDocumentPageRequest{TaxRate: "NaN"}, false); err == nil {
 		t.Fatal("invalid rate filter accepted")
 	}
-	if _, err := documentFilter(&types.CustomerDocumentPageRequest{RedemptionStart: 200, RedemptionEnd: 100}, true); err == nil {
+	if _, err := documentFilter(&types.CustomerDocumentPageRequest{RedemptionStart: "2026-10-20", RedemptionEnd: "2026-10-10"}, true); err == nil {
 		t.Fatal("reversed redemption interval accepted")
 	}
 }

@@ -42,13 +42,13 @@ export interface PlanAddRequest {
   supplier_id: string;
   material_id: string;
   material_quantity: number;
-  deadline: number;
+  deadline: string;
 }
 
 export interface PlanUpdateRequest {
   id: string;
   material_quantity: number;
-  deadline: number;
+  deadline: string;
 }
 
 export interface PlanStatusRequest {

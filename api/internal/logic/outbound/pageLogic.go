@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"regexp"
@@ -94,18 +95,22 @@ func buildOutboundListFilterAndSort(
 		return nil, nil, false, nil
 	}
 
+	startUnix, endUnix, err := timex.ParseDateRange(req.StartTime, req.EndTime, false)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	switch {
-	case req.StartTime > 0 && req.EndTime > 0:
-		filter["receipt_time"] = bson.M{"$gte": req.StartTime, "$lte": req.EndTime}
-	case req.StartTime == 0 && req.EndTime > 0:
-		filter["receipt_time"] = bson.M{"$lte": req.EndTime}
-	case req.StartTime > 0 && req.EndTime == 0:
-		filter["receipt_time"] = bson.M{"$gte": req.StartTime}
+	case startUnix > 0 && endUnix > 0:
+		filter["receipt_time"] = bson.M{"$gte": startUnix, "$lte": endUnix}
+	case startUnix == 0 && endUnix > 0:
+		filter["receipt_time"] = bson.M{"$lte": endUnix}
+	case startUnix > 0 && endUnix == 0:
+		filter["receipt_time"] = bson.M{"$gte": startUnix}
 	}
 
-	sortOrder := bson.D{{Key: "receipt_time", Value: -1}, {Key: "_id", Value: -1}}
+	sortOrder := bson.D{{Key: "receipt_time", Value: -1}, {Key: "created_at", Value: -1}, {Key: "_id", Value: -1}}
 	if strings.TrimSpace(req.Status) == code.OutboundStatusDispatched {
-		sortOrder = bson.D{{Key: "departure_time", Value: -1}, {Key: "_id", Value: -1}}
+		sortOrder = bson.D{{Key: "departure_time", Value: -1}, {Key: "created_at", Value: -1}, {Key: "_id", Value: -1}}
 	}
 	return filter, sortOrder, true, nil
 }
@@ -113,9 +118,9 @@ func buildOutboundListFilterAndSort(
 func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.OutboundOrdersResponse, err error) {
 	resp = new(types.OutboundOrdersResponse)
 
-	if req.StartTime > 0 && req.EndTime > 0 && req.StartTime > req.EndTime {
+	if _, _, rangeErr := timex.ParseDateRange(req.StartTime, req.EndTime, false); rangeErr != nil {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "签收起始时间不能晚于截止时间"
+		resp.Msg = rangeErr.Error()
 		return resp, nil
 	}
 

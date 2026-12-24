@@ -414,8 +414,8 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
             Type = SelectedType == "全部类型" ? null : SelectedType,
             CustomerId = string.IsNullOrWhiteSpace(SelectedCustomer?.Id) ? null : SelectedCustomer.Id,
             OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
-            StartTime = StartDate.HasValue ? BeijingTime.StartOfDayUnix(StartDate.Value) : null,
-            EndTime = EndDate.HasValue ? BeijingTime.EndOfDayUnix(EndDate.Value) : null
+            StartTime = StartDate.HasValue ? BeijingTime.FormatDate(StartDate.Value) : null,
+            EndTime = EndDate.HasValue ? BeijingTime.FormatDate(EndDate.Value) : null
         };
 
         switch (QueueIndex)

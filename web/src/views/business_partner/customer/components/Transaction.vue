@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {
   CustomerTransaction,
   CustomerTransactionAddRequest,
@@ -7,7 +7,7 @@ import {
 } from "@/api/customer/types.ts";
 import {reqAddCustomerTransaction, reqCustomerTransactions} from "@/api/customer";
 import {ElMessage, FormRules} from "element-plus";
-import {DateFormat} from "@/utils/time.ts";
+import {DateFormat, parseBeijingDateStartUnix} from "@/utils/time.ts";
 import {CustomerTransactionTypeLabels, CustomerTransactionTypes, CustomerTransactionSourceLabels, CustomerTransactionStatusLabels} from "@/enums/customer.ts";
 import DocumentAttachments from '@/views/finance/components/DocumentAttachments.vue';
 import dayjs from "dayjs";
@@ -114,6 +114,13 @@ const recordForm = ref<CustomerTransactionAddRequest>({
   annex: [],
 })
 const recordFormRef = ref()
+
+const recordTimeYmd = computed<string>({
+  get: () => (recordForm.value.time > 0 ? DateFormat(recordForm.value.time) : ''),
+  set: (ymd: string) => {
+    recordForm.value.time = ymd ? parseBeijingDateStartUnix(ymd) : 0
+  },
+})
 
 //图片域名
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN)
@@ -340,10 +347,10 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
         </el-form-item>
         <el-form-item label="交易日期" prop="time">
           <el-date-picker
-            v-model.number="recordForm.time"
+            v-model="recordTimeYmd"
             type="date"
             placeholder="请选择交易日期"
-            value-format="X"
+            value-format="YYYY-MM-DD"
             style="width: 100%"
           />
         </el-form-item>

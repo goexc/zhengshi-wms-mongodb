@@ -6,6 +6,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"fmt"
 	"math"
@@ -58,7 +59,11 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 	if req.OtherCost < 0 || math.IsNaN(req.OtherCost) || math.IsInf(req.OtherCost, 0) {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "其他费用不能小于 0"}, nil
 	}
-	if req.ReceivingDate > now {
+	reqReceivingDate, dateErr := timex.ParseOptionalDateStart(req.ReceivingDate)
+	if dateErr != nil {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "入库" + dateErr.Error()}, nil
+	}
+	if reqReceivingDate > now {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "入库日期不能超过当前时间"}, nil
 	}
 
@@ -132,11 +137,11 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 	}
 
 	receivingDate := receipt.ReceivingDate
-	if req.ReceivingDate > 0 {
-		receivingDate = req.ReceivingDate
+	if reqReceivingDate > 0 {
+		receivingDate = reqReceivingDate
 	}
 	if receivingDate <= 0 {
-		receivingDate = now
+		receivingDate = timex.StartOfDayUnix(now)
 	}
 
 	// 新往来单位或新日期同样校验期间关账锁

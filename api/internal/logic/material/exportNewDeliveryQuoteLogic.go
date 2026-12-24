@@ -19,6 +19,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	quoteCode "api/pkg/code"
+	"api/pkg/timex"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
@@ -43,13 +44,14 @@ func NewExportNewDeliveryQuoteLogic(ctx context.Context, svcCtx *svc.ServiceCont
 
 func (l *ExportNewDeliveryQuoteLogic) ExportNewDeliveryQuote(req *types.NewCustomerMaterialExportRequest) (fileName string, body []byte, resp *types.BaseResponse, err error) {
 	resp = new(types.BaseResponse)
-	if req.EndTime < req.StartTime {
+	startUnix, endUnix, dateErr := timex.ParseDateRange(req.StartTime, req.EndTime, true)
+	if dateErr != nil {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "结束时间不能早于开始时间"
+		resp.Msg = dateErr.Error()
 		return "", nil, resp, nil
 	}
 
-	deliveries, err := l.findExportDeliveries(req)
+	deliveries, err := l.findExportDeliveries(req, startUnix, endUnix)
 	if err != nil {
 		l.Errorf("[Error]查询客户新增物料报价导出数据失败:%s", err.Error())
 		resp.Code = http.StatusInternalServerError
@@ -120,15 +122,15 @@ func sanitizeExportFileName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func (l *ExportNewDeliveryQuoteLogic) findExportDeliveries(req *types.NewCustomerMaterialExportRequest) ([]model.CustomerMaterialDelivery, error) {
+func (l *ExportNewDeliveryQuoteLogic) findExportDeliveries(req *types.NewCustomerMaterialExportRequest, startUnix, endUnix int64) ([]model.CustomerMaterialDelivery, error) {
 	filter := bson.M{
 		"customer_id": req.CustomerId,
 		"source_valid": bson.M{
 			"$ne": false,
 		},
 		"first_delivery_time": bson.M{
-			"$gte": req.StartTime,
-			"$lte": req.EndTime,
+			"$gte": startUnix,
+			"$lte": endUnix,
 		},
 	}
 	if strings.TrimSpace(req.QuoteStatus) != "" {
@@ -456,11 +458,8 @@ func formatExportTime(value int64) string {
 	return time.Unix(value, 0).Format("2006-01-02 15:04:05")
 }
 
-func formatExportDate(value int64) string {
-	if value <= 0 {
-		return ""
-	}
-	return time.Unix(value, 0).Format("20060102")
+func formatExportDate(value string) string {
+	return strings.ReplaceAll(strings.TrimSpace(value), "-", "")
 }
 
 func deliveryQuoteStatusLabel(status string) string {

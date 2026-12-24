@@ -152,7 +152,7 @@ func TestInvoiceBindingRacesDeletionWithoutDanglingFile(t *testing.T) {
 		if _, err := s.ImageModel.InsertOne(ctx, bson.M{"object_key": key, "scope": "invoice"}); err != nil {
 			t.Fatal(err)
 		}
-		req := types.CustomerInvoiceSaveRequest{CustomerId: customerID.Hex(), InvoiceNumber: fmt.Sprintf("RACE-%d", i), InvoiceDate: 1700000000, AmountExcludingTax: 100, TaxAmount: 0, TaxRate: 0, TotalAmount: 100, Annex: []string{key}, IdempotencyKey: fmt.Sprintf("race-%d", i)}
+		req := types.CustomerInvoiceSaveRequest{CustomerId: customerID.Hex(), InvoiceNumber: fmt.Sprintf("RACE-%d", i), InvoiceDate: "2023-11-15", AmountExcludingTax: 100, TaxAmount: 0, TaxRate: 0, TotalAmount: 100, Annex: []string{key}, IdempotencyKey: fmt.Sprintf("race-%d", i)}
 		start := make(chan struct{})
 		var wg sync.WaitGroup
 		wg.Add(2)

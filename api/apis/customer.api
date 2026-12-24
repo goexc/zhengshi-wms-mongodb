@@ -103,7 +103,7 @@ type CustomerRequest {
 
 type PartnerReconciledDateRequest {
     Id string `json:"id,optional" validate:"required,mongodb" comment:"伙伴ID"`
-    ReconciledUntilDate int64 `json:"reconciled_until_date,optional" validate:"gte=0" comment:"已对账截至日期"`
+    ReconciledUntilDate string `json:"reconciled_until_date,optional" validate:"omitempty,date_ymd" comment:"已对账截至日期"`
 }
 
 

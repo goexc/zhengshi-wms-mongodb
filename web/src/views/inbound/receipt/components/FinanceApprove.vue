@@ -16,7 +16,7 @@ import type {
 import { reqMaterials } from "@/api/material";
 import type { Material } from "@/api/material/types.ts";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
-import { DateFormat } from "@/utils/time.ts";
+import { DateFormat, beijingStartOfDayUnix } from "@/utils/time.ts";
 
 defineOptions({ name: "InboundFinanceApprove" });
 
@@ -51,7 +51,9 @@ const form = reactive({
   type: props.receipt.type || "采购入库",
   operating_entity_id: props.receipt.operating_entity_id || "",
   tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
-  receiving_date: props.receipt.receiving_date || Math.floor(Date.now() / 1000),
+  receiving_date: props.receipt.receiving_date
+    ? DateFormat(props.receipt.receiving_date)
+    : DateFormat(beijingStartOfDayUnix()),
   carrier_id: props.receipt.carrier_id || "",
   carrier_cost: Number(props.receipt.carrier_cost || 0),
   other_cost: Number(props.receipt.other_cost || 0),
@@ -216,7 +218,7 @@ const handleApprove = async () => {
       customer_id: isReturn.value ? props.receipt.customer_id : undefined,
       operating_entity_id: form.operating_entity_id || undefined,
       tax_mode: form.tax_mode,
-      receiving_date: Number(form.receiving_date),
+      receiving_date: (form.receiving_date || "").trim() || undefined,
       carrier_id: form.carrier_id || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
       other_cost: Number(form.other_cost || 0),
@@ -367,9 +369,9 @@ onMounted(async () => {
           <el-col :span="8">
             <el-form-item label="入库日期">
               <el-date-picker
-                v-model.number="form.receiving_date"
+                v-model="form.receiving_date"
                 type="date"
-                value-format="X"
+                value-format="YYYY-MM-DD"
                 style="width: 100%"
               />
             </el-form-item>

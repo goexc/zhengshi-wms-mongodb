@@ -70,5 +70,5 @@ export const reqAddCustomerTransaction = (data: CustomerTransactionAddRequest) =
     return request.post<any, baseResponse>(API.CUSTOMER_TRANSACTION_URL, data);
 };
 
-export const reqSetCustomerReconciledDate = (data: { id: string; reconciled_until_date: number }) =>
+export const reqSetCustomerReconciledDate = (data: { id: string; reconciled_until_date: string }) =>
   request.patch<any, baseResponse>(API.CUSTOMER_RECONCILED_DATE_URL, data);

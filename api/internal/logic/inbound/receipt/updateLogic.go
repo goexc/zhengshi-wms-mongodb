@@ -5,6 +5,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"math"
 	"net/http"
@@ -70,12 +71,15 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "入库类型仅支持采购入库、外协入库、退货入库"}, nil
 	}
 
-	receivingDate := req.ReceivingDate
-	if receivingDate <= 0 {
+	receivingDate, dateErr := timex.ParseOptionalDateStart(req.ReceivingDate)
+	if dateErr != nil {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "入库" + dateErr.Error()}, nil
+	}
+	if receivingDate == 0 {
 		receivingDate = receipt.ReceivingDate
 	}
 	if receivingDate <= 0 {
-		receivingDate = now
+		receivingDate = timex.StartOfDayUnix(now)
 	}
 	if receivingDate > now {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "入库日期不能超过当前时间"}, nil

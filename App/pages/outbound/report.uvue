@@ -266,8 +266,10 @@ function selectCustomer(item: CustomerChoice): void {
 async function queryReport(): Promise<void> {
 	if (loading.value || !alive || !user.hasCredential() || !user.canAccess("outbound")) return;
 	invalidate();
-	const start = outboundDateTimestamp(startDate.value),
-		end = outboundDateTimestamp(endDate.value);
+	const startText = startDate.value.trim(),
+		endText = endDate.value.trim();
+	const start = outboundDateTimestamp(startText),
+		end = outboundDateTimestamp(endText);
 	if (customerID.value == "") {
 		error.value = "请先选择客户";
 		return;
@@ -279,7 +281,7 @@ async function queryReport(): Promise<void> {
 	const ticket = ++sequence;
 	loading.value = true;
 	try {
-		const result = await getOutboundSummary(customerID.value, start, end);
+		const result = await getOutboundSummary(customerID.value, startText, endText);
 		if (!alive || ticket != sequence) return;
 		rows.value = result;
 		queried.value = true;

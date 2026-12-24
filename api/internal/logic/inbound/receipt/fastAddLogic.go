@@ -6,6 +6,7 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"fmt"
 	"math"
@@ -51,8 +52,12 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 	if !code.IsAllowedNewInboundType(receiptType) {
 		return createBadRequest("入库类型仅支持采购入库、外协入库、退货入库"), nil
 	}
-	if req.ReceivingDate <= 0 || req.ReceivingDate > now {
-		return createBadRequest("入库日期不合法或超过当前时间"), nil
+	receivingDate, dateErr := timex.ParseDateStart(req.ReceivingDate)
+	if dateErr != nil {
+		return createBadRequest("入库" + dateErr.Error()), nil
+	}
+	if receivingDate > now {
+		return createBadRequest("入库日期不能超过当前时间"), nil
 	}
 	if req.CarrierCost < 0 || math.IsNaN(req.CarrierCost) || math.IsInf(req.CarrierCost, 0) {
 		return createBadRequest("运费不能小于 0"), nil
@@ -97,7 +102,7 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		DocType:   code.RevisionDocInbound,
 		PartnerId: partnerID,
 		PartnerIs: partnerIs,
-		BizDate:   req.ReceivingDate,
+		BizDate:   receivingDate,
 	}); lockErr != nil {
 		return nil, lockErr
 	} else if lockReason != "" {
@@ -140,7 +145,7 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 
 	receiptCode := strings.TrimSpace(req.Code)
 	if receiptCode == "" {
-		receiptCode, err = nextInboundReceiptCode(l.ctx, l.svcCtx, req.ReceivingDate)
+		receiptCode, err = nextInboundReceiptCode(l.ctx, l.svcCtx, receivingDate)
 		if err != nil {
 			return nil, fmt.Errorf("生成入库单号: %w", err)
 		}
@@ -180,7 +185,7 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		FinanceStatus:      code.InboundFinanceStatusApproved,
 		ApprovedAt:         now,
 		ApprovedBy:         uname,
-		ReceivingDate:      req.ReceivingDate,
+		ReceivingDate:      receivingDate,
 		Materials:          built.Materials,
 		Remark:             strings.TrimSpace(req.Remark),
 		Annex:              validAnnex,

@@ -32,8 +32,8 @@ type SupplierInvoicePageRequest {
     OperatingEntityId string `form:"operating_entity_id,optional"`
     Keyword string `form:"keyword,optional"`
     Status string `form:"status,optional"`
-    DateStart int64 `form:"date_start,optional"`
-    DateEnd int64 `form:"date_end,optional"`
+    DateStart string `form:"date_start,optional"`
+    DateEnd string `form:"date_end,optional"`
     TaxRate string `form:"tax_rate,optional"`
 }
 
@@ -44,7 +44,7 @@ type SupplierInvoiceSaveRequest {
     SupplierId string `json:"supplier_id"`
     OperatingEntityId string `json:"operating_entity_id,optional"`
     InvoiceNumber string `json:"invoice_number"`
-    InvoiceDate int64 `json:"invoice_date"`
+    InvoiceDate string `json:"invoice_date,optional"`
     TaxRate float64 `json:"tax_rate"`
     AmountExcludingTax float64 `json:"amount_excluding_tax"`
     TaxAmount float64 `json:"tax_amount"`
@@ -81,7 +81,7 @@ type InvoiceOpeningQueryRequest {
 type InvoiceOpeningSaveRequest {
     PartnerType string `json:"partner_type"`
     PartnerId string `json:"partner_id"`
-    AsOfDate int64 `json:"as_of_date"`
+    AsOfDate string `json:"as_of_date,optional"`
     Amount float64 `json:"amount"`
     Remark string `json:"remark,optional"`
     Version int64 `json:"version,optional"`
@@ -117,8 +117,8 @@ type InvoiceReconciliationRequest {
     PartnerId string `form:"partner_id,optional"`
     OperatingEntityId string `form:"operating_entity_id,optional"`
     Keyword string `form:"keyword,optional"`
-    DateStart int64 `form:"date_start,optional"`
-    DateEnd int64 `form:"date_end,optional"`
+    DateStart string `form:"date_start,optional"`
+    DateEnd string `form:"date_end,optional"`
     OnlyNonzero bool `form:"only_nonzero,optional"`
 }
 

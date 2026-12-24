@@ -75,7 +75,7 @@ test('scan code extraction, customer materials, and receipt submission match bac
     type: '销售出库',
     customer_id: '507f1f77bcf86cd799439011',
     operating_entity_id: '507f1f77bcf86cd799439022',
-    departure_time: 1700000000,
+    departure_time: '2023-11-15',
     remark: '修正发货物料数量',
     materials: [{ material_id: 'm1', quantity: 8 }]
   });
@@ -117,9 +117,9 @@ test('report sums material amounts and keeps unlike quantity units separate', as
     { id: 'b', code: 'CK-1', receipt_date: 30, departure_date: 10, quantity: 0.5, price: 10, unit: '千克' },
     { id: 'c', code: 'CK-2', receipt_date: 50, departure_date: 20, quantity: 3, price: 0.2, unit: '件' }
   ]; });
-  const rows = await api.getOutboundSummary('customer-1', 100, 200);
+  const rows = await api.getOutboundSummary('customer-1', '2026-11-01', '2026-11-30');
   assert.equal(request.url, '/outbound/summary');
-  assert.deepEqual(request.data, { customer_id: 'customer-1', start_date: 100, end_date: 200 });
+  assert.deepEqual(request.data, { customer_id: 'customer-1', start_date: '2026-11-01', end_date: '2026-11-30' });
   assert.equal(rows[0].receipt_date, 50); assert.equal(rows[0].departure_date, 20);
   const summary = api.summarizeOutbound(rows);
   assert.equal(summary.orderCount, 2); assert.equal(summary.lineCount, 3); assert.equal(summary.amount, 8.6);

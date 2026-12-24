@@ -44,10 +44,11 @@ func prepareInvoice(req *types.CustomerInvoiceSaveRequest) (model.CustomerInvoic
 	if err != nil {
 		return row, err
 	}
-	if !validDate(req.InvoiceDate, false) {
-		return row, invalid("开票日期不合法")
+	invoiceDate, err := parseRequiredDate(req.InvoiceDate, "开票日期不合法")
+	if err != nil {
+		return row, err
 	}
-	row.InvoiceDate = req.InvoiceDate
+	row.InvoiceDate = invoiceDate
 	if math.IsNaN(req.TaxRate) || math.IsInf(req.TaxRate, 0) || req.TaxRate < 0 || req.TaxRate > 100 {
 		return row, invalid("税率须在0到100之间，例如13表示13%")
 	}

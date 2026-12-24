@@ -8,6 +8,7 @@ import (
 	"api/model"
 	"api/pkg/attachmentx"
 	financeCode "api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"fmt"
 	"math"
@@ -113,11 +114,9 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 		TaxMode:           headerTaxMode,
 		OperatingEntityId: strings.TrimSpace(req.OperatingEntityId),
 		Uid:               uid,
-		Name:         name,
-		Now:          now,
-		PackingTime:  req.PackingTime,
-		WeighingTime: req.WeighingTime,
-		Remark:       strings.TrimSpace(req.Remark),
+		Name:              name,
+		Now:               now,
+		Remark:            strings.TrimSpace(req.Remark),
 	}
 	if len(req.Annex) > 0 {
 		validAnnex, annexErr := attachmentx.ValidateReferences(req.Annex)
@@ -141,52 +140,68 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 	}
 	input.CustomerId = customerId
 
-	for _, point := range []struct {
-		value int64
-		label string
-	}{
-		{req.PickingTime, "拣货日期"}, {req.PackingTime, "打包日期"}, {req.WeighingTime, "称重日期"},
-		{req.DepartureTime, "出库日期"}, {req.ReceiptTime, "签收日期"},
-	} {
-		if point.value < 0 {
-			return input, fastBadRequest(fmt.Sprintf("%s参数不合法", point.label))
+	parseOptionalFastDate := func(raw, label string) (int64, *types.BaseResponse) {
+		ts, parseErr := timex.ParseOptionalDateStart(raw)
+		if parseErr != nil {
+			return 0, fastBadRequest(fmt.Sprintf("%s格式错误，请使用YYYY-MM-DD", label))
 		}
-		if point.value > 0 && !isBeijingStartOfDay(point.value) {
-			return input, fastBadRequest(fmt.Sprintf("%s必须为北京时间当日零时（00:00:00）时间戳", point.label))
+		if ts > now {
+			return 0, fastBadRequest(fmt.Sprintf("%s不能超过当前时间", label))
 		}
-		if point.value > now {
-			return input, fastBadRequest(fmt.Sprintf("%s不能超过当前时间", point.label))
-		}
+		return ts, nil
 	}
 
-	todayStart := beijingStartOfDayUnix(now)
-	input.DepartureTime = req.DepartureTime
-	if input.DepartureTime == 0 {
-		input.DepartureTime = todayStart
+	todayStart := timex.StartOfDayUnix(now)
+	departureTime, badResp := parseOptionalFastDate(req.DepartureTime, "出库日期")
+	if badResp != nil {
+		return input, badResp
 	}
-	input.PickingTime = req.PickingTime
-	if input.PickingTime == 0 {
-		input.PickingTime = input.DepartureTime
+	if departureTime == 0 {
+		departureTime = todayStart
 	}
-	input.ReceiptTime = req.ReceiptTime
-	if input.ReceiptTime == 0 {
-		input.ReceiptTime = todayStart
+	pickingTime, badResp := parseOptionalFastDate(req.PickingTime, "拣货日期")
+	if badResp != nil {
+		return input, badResp
 	}
+	if pickingTime == 0 {
+		pickingTime = departureTime
+	}
+	packingTime, badResp := parseOptionalFastDate(req.PackingTime, "打包日期")
+	if badResp != nil {
+		return input, badResp
+	}
+	weighingTime, badResp := parseOptionalFastDate(req.WeighingTime, "称重日期")
+	if badResp != nil {
+		return input, badResp
+	}
+	receiptTime, badResp := parseOptionalFastDate(req.ReceiptTime, "签收日期")
+	if badResp != nil {
+		return input, badResp
+	}
+	if receiptTime == 0 {
+		receiptTime = todayStart
+	}
+
+	input.DepartureTime = departureTime
+	input.PickingTime = pickingTime
+	input.PackingTime = packingTime
+	input.WeighingTime = weighingTime
+	input.ReceiptTime = receiptTime
 
 	type timePoint struct {
 		label string
 		value int64
 	}
-	timeChain := []timePoint{{label: "拣货时间", value: input.PickingTime}}
-	if req.PackingTime > 0 {
-		timeChain = append(timeChain, timePoint{label: "打包时间", value: req.PackingTime})
+	timeChain := []timePoint{{label: "拣货日期", value: input.PickingTime}}
+	if input.PackingTime > 0 {
+		timeChain = append(timeChain, timePoint{label: "打包日期", value: input.PackingTime})
 	}
-	if req.WeighingTime > 0 {
-		timeChain = append(timeChain, timePoint{label: "称重时间", value: req.WeighingTime})
+	if input.WeighingTime > 0 {
+		timeChain = append(timeChain, timePoint{label: "称重日期", value: input.WeighingTime})
 	}
 	timeChain = append(timeChain,
-		timePoint{label: "出库时间", value: input.DepartureTime},
-		timePoint{label: "签收时间", value: input.ReceiptTime},
+		timePoint{label: "出库日期", value: input.DepartureTime},
+		timePoint{label: "签收日期", value: input.ReceiptTime},
 	)
 	for index := 1; index < len(timeChain); index++ {
 		if timeChain[index].value < timeChain[index-1].value {

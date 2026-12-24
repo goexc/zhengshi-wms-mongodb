@@ -5,6 +5,7 @@ import type { FormInstance, FormRules } from "element-plus";
 import { reqAddPlan, reqUpdatePlan } from "@/api/plan";
 import type { Plan, PlanAddRequest } from "@/api/plan/types.ts";
 import { PLAN_TYPE_OPTIONS } from "@/enums/plan.ts";
+import { DateFormat, beijingStartOfDayUnix } from "@/utils/time.ts";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import MaterialPageItem from "@/components/Material/MaterialPageItem.vue";
@@ -29,7 +30,9 @@ const form = ref<PlanAddRequest>({
   supplier_id: props.plan.supplier_id || "",
   material_id: props.plan.material_id || "",
   material_quantity: props.plan.material_quantity || 1,
-  deadline: props.plan.deadline || Math.floor(Date.now() / 1000),
+  deadline: props.plan.deadline
+    ? DateFormat(props.plan.deadline)
+    : DateFormat(beijingStartOfDayUnix()),
 });
 
 const rules = reactive<FormRules<PlanAddRequest>>({
@@ -68,12 +71,12 @@ const submit = async () => {
       ? await reqUpdatePlan({
           id: form.value.id,
           material_quantity: Number(form.value.material_quantity),
-          deadline: Number(form.value.deadline),
+          deadline: (form.value.deadline || "").trim(),
         })
       : await reqAddPlan({
           ...form.value,
           material_quantity: Number(form.value.material_quantity),
-          deadline: Number(form.value.deadline),
+          deadline: (form.value.deadline || "").trim(),
         });
     if (res.code === 200) {
       ElMessage.success(res.msg || "保存成功");
@@ -135,7 +138,7 @@ const submit = async () => {
       <el-date-picker
         v-model="form.deadline"
         type="date"
-        value-format="X"
+        value-format="YYYY-MM-DD"
         placeholder="请选择截止日期"
         style="width: 220px"
       />

@@ -236,19 +236,25 @@ public sealed class WmsApiClientAndSessionTests
     public void ValidateFastDepartureRejectsInvalidTimeChainAndDuplicateMaterials()
     {
         var now = new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.FromHours(8));
-        var d1 = BeijingTime.StartOfDayUnix(new DateTime(2026, 12, 22));
-        var d2 = BeijingTime.StartOfDayUnix(new DateTime(2026, 12, 23));
-        var future = BeijingTime.StartOfDayUnix(new DateTime(2026, 12, 25));
+        const string d1 = "2026-12-22";
+        const string d2 = "2026-12-23";
+        const string future = "2026-12-25";
 
         var reversed = CreateValidFastRequest("O-1");
+        reversed.PickingTime = d2;
         reversed.DepartureTime = d2;
         reversed.ReceiptTime = d1;
         Assert.NotNull(OutboundWorkflowService.ValidateFastDepartureRequest(reversed, now));
 
         var futureReq = CreateValidFastRequest("O-2");
+        futureReq.PickingTime = future;
         futureReq.DepartureTime = future;
         futureReq.ReceiptTime = future;
         Assert.NotNull(OutboundWorkflowService.ValidateFastDepartureRequest(futureReq, now));
+
+        var badFormat = CreateValidFastRequest("O-2B");
+        badFormat.DepartureTime = "2026-02-30";
+        Assert.NotNull(OutboundWorkflowService.ValidateFastDepartureRequest(badFormat, now));
 
         var dupMat = CreateValidFastRequest("O-3");
         dupMat.DepartureTime = d2;
@@ -315,7 +321,7 @@ public sealed class WmsApiClientAndSessionTests
 
     private static FastOutboundRequest CreateValidFastRequest(string code)
     {
-        var today = BeijingTime.StartOfDayUnix(BeijingTime.Today);
+        var today = BeijingTime.FormatDate(BeijingTime.Today);
         return new FastOutboundRequest
         {
             Code = code,

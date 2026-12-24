@@ -517,8 +517,10 @@ function search(): void {
 		error.value = "客户标识无效，请重新选择";
 		return;
 	}
-	const startTime = beijingDateStartTimestamp(startDate.value);
-	const endTime = beijingDateEndTimestamp(endDate.value);
+	const startDateText = startDate.value.trim();
+	const endDateText = endDate.value.trim();
+	const startTime = beijingDateStartTimestamp(startDateText);
+	const endTime = beijingDateEndTimestamp(endDateText);
 	if (startTime <= 0 || endTime <= 0 || endTime < startTime) {
 		clearResults();
 		error.value = "请选择有效的首次交付日期范围，截止日期不能早于起始日期";
@@ -527,7 +529,7 @@ function search(): void {
 	appliedCustomerName.value = customerName.value.trim();
 	const summaryParts: string[] = [
 		appliedCustomerName.value != "" ? appliedCustomerName.value : "已选客户",
-		`${startDate.value} 至 ${endDate.value}`
+		`${startDateText} 至 ${endDateText}`
 	];
 	if (quoteStatus.value.trim() != "") summaryParts.push(statusLabel(quoteStatus.value));
 	if (materialName.value.trim() != "") summaryParts.push(`名称:${materialName.value.trim()}`);
@@ -537,8 +539,8 @@ function search(): void {
 		page: 1,
 		size: 20,
 		customer_id: trimmedCustomerId,
-		start_time: startTime,
-		end_time: endTime,
+		start_time: startDateText,
+		end_time: endDateText,
 		quote_status: quoteStatus.value.trim(),
 		material_name: materialName.value.trim(),
 		material_model: materialModel.value.trim()

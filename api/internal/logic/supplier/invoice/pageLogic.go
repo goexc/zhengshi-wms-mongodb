@@ -4,6 +4,7 @@ import (
 	"api/internal/svc"
 	"api/internal/types"
 	"api/model"
+	"api/pkg/timex"
 	"context"
 	"math"
 	"regexp"
@@ -75,17 +76,18 @@ func (l *PageLogic) Page(req *types.SupplierInvoicePageRequest) (*types.Supplier
 		pat := primitive.Regex{Pattern: regexp.QuoteMeta(kw), Options: "i"}
 		filter["$or"] = bson.A{bson.M{"invoice_number": pat}, bson.M{"supplier_name": pat}}
 	}
-	if !validDate(req.DateStart, true) || !validDate(req.DateEnd, true) || (req.DateEnd > 0 && req.DateStart > req.DateEnd) {
+	startUnix, endUnix, dateErr := timex.ParseDateRange(req.DateStart, req.DateEnd, false)
+	if dateErr != nil {
 		resp.Code, resp.Msg = responseStatus(l.ctx, invalid("日期范围不合法"))
 		return resp, nil
 	}
-	if req.DateStart > 0 || req.DateEnd > 0 {
+	if startUnix > 0 || endUnix > 0 {
 		r := bson.M{}
-		if req.DateStart > 0 {
-			r["$gte"] = req.DateStart
+		if startUnix > 0 {
+			r["$gte"] = startUnix
 		}
-		if req.DateEnd > 0 {
-			r["$lte"] = req.DateEnd
+		if endUnix > 0 {
+			r["$lte"] = endUnix
 		}
 		filter["invoice_date"] = r
 	}

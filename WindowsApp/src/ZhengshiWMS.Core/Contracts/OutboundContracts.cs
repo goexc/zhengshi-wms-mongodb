@@ -219,8 +219,8 @@ public sealed class OutboundOrdersQuery
     public string? Model { get; set; }
     public string? CustomerId { get; set; }
     public string? OperatingEntityId { get; set; }
-    public long? StartTime { get; set; }
-    public long? EndTime { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
 }
 
 public sealed class OutboundDispatchMaterial
@@ -250,7 +250,7 @@ public sealed class OutboundDispatchRequest
 
     [JsonPropertyName("departure_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? DepartureTime { get; set; }
+    public string? DepartureTime { get; set; }
 
     [JsonPropertyName("remark")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -280,7 +280,7 @@ public sealed class OutboundDispatchUpdateRequest
 
     [JsonPropertyName("departure_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? DepartureTime { get; set; }
+    public string? DepartureTime { get; set; }
 
     [JsonPropertyName("remark")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -422,23 +422,23 @@ public sealed class FastOutboundRequest
     public string? OperatingEntityId { get; set; }
 
     [JsonPropertyName("departure_time")]
-    public long DepartureTime { get; set; }
+    public string DepartureTime { get; set; } = string.Empty;
 
     [JsonPropertyName("picking_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? PickingTime { get; set; }
+    public string? PickingTime { get; set; }
 
     [JsonPropertyName("packing_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? PackingTime { get; set; }
+    public string? PackingTime { get; set; }
 
     [JsonPropertyName("weighing_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? WeighingTime { get; set; }
+    public string? WeighingTime { get; set; }
 
     [JsonPropertyName("receipt_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public long? ReceiptTime { get; set; }
+    public string? ReceiptTime { get; set; }
 
     [JsonPropertyName("tax_mode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

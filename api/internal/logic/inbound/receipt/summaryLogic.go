@@ -5,11 +5,11 @@ import (
 	"api/internal/types"
 	"api/model"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
@@ -40,13 +40,10 @@ func (l *SummaryLogic) Summary(req *types.InboundSummaryRequest) (*types.Inbound
 		Data: make([]types.InboundSummaryRecord, 0),
 	}
 
-	y1, m1, d1 := time.Unix(req.StartDate, 0).In(inboundBeijingZone).Date()
-	startDate := time.Date(y1, m1, d1, 0, 0, 0, 0, inboundBeijingZone).Unix()
-	y2, m2, d2 := time.Unix(req.EndDate, 0).In(inboundBeijingZone).Date()
-	endDate := time.Date(y2, m2, d2+1, 0, 0, -1, 0, inboundBeijingZone).Unix()
-	if startDate > endDate {
+	startDate, endDate, rangeErr := timex.ParseDateRange(req.StartDate, req.EndDate, true)
+	if rangeErr != nil {
 		resp.Code = http.StatusBadRequest
-		resp.Msg = "起止日期不合法"
+		resp.Msg = rangeErr.Error()
 		return resp, nil
 	}
 

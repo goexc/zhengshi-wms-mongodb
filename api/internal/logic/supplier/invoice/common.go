@@ -6,6 +6,7 @@ import (
 	"api/model"
 	"api/pkg/attachmentx"
 	"api/pkg/code"
+	"api/pkg/timex"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,8 +30,6 @@ import (
 )
 
 const maxSupplierMoney = 9999999999.99
-
-var beijingZone = time.FixedZone("CST", 8*3600)
 
 type ruleError struct {
 	code    int
@@ -99,17 +98,6 @@ func invoiceNumberKey(value string) (string, string, error) {
 		}
 	}
 	return value, hashJSON(strings.ToUpper(value)), nil
-}
-
-func validDate(value int64, allowZero bool) bool {
-	if value == 0 {
-		return allowZero
-	}
-	if value < 0 {
-		return false
-	}
-	year := time.Unix(value, 0).In(beijingZone).Year()
-	return year >= 1970 && year <= 2100
 }
 
 func annexString(values []string) (string, error) {
@@ -295,10 +283,11 @@ func prepareSupplierInvoice(req *types.SupplierInvoiceSaveRequest) (model.Suppli
 	if err != nil {
 		return row, err
 	}
-	if !validDate(req.InvoiceDate, false) {
+	invoiceDate, err := timex.ParseDateStart(req.InvoiceDate)
+	if err != nil {
 		return row, invalid("开票日期不合法")
 	}
-	row.InvoiceDate = req.InvoiceDate
+	row.InvoiceDate = invoiceDate
 	if math.IsNaN(req.TaxRate) || math.IsInf(req.TaxRate, 0) || req.TaxRate < 0 || req.TaxRate > 100 {
 		return row, invalid("税率须在0到100之间，例如13表示13%")
 	}

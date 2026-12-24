@@ -3,6 +3,7 @@ package supplier
 import (
 	"api/internal/svc"
 	"api/internal/types"
+	"api/pkg/timex"
 	"context"
 	"net/http"
 	"strings"
@@ -32,10 +33,14 @@ func (l *ReconciledDateLogic) ReconciledDate(req *types.PartnerReconciledDateReq
 	if err != nil || id.IsZero() {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "供应商ID格式错误"}, nil
 	}
+	reconciledUntilUnix, dateErr := timex.ParseOptionalDateStart(req.ReconciledUntilDate)
+	if dateErr != nil {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "已对账截至" + dateErr.Error()}, nil
+	}
 	res, err := l.svcCtx.SupplierModel.UpdateOne(
 		l.ctx,
 		bson.M{"_id": id, "status": bson.M{"$ne": "删除"}},
-		bson.M{"$set": bson.M{"reconciled_until_date": req.ReconciledUntilDate, "updated_at": time.Now().Unix()}},
+		bson.M{"$set": bson.M{"reconciled_until_date": reconciledUntilUnix, "updated_at": time.Now().Unix()}},
 	)
 	if err != nil {
 		l.Errorf("设置供应商[%s]已对账截至日期: %v", id.Hex(), err)

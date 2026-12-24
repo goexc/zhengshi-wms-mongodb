@@ -11,7 +11,7 @@ import {
 import type { OutboundDispatchSnapshot, OutboundOrder } from "@/api/outbound/types.ts";
 import { reqMaterialLatestPrices, reqMaterials } from "@/api/material";
 import type { Material, MaterialLatestPriceItem } from "@/api/material/types.ts";
-import { DateFormat } from "@/utils/time.ts";
+import { DateFormat, parseBeijingDateStartUnix } from "@/utils/time.ts";
 
 defineOptions({ name: "FinanceApprove" });
 
@@ -54,6 +54,24 @@ const form = reactive({
   other_cost: Number(props.order.other_cost || 0),
   remark: props.order.remark || "",
   annex: [...(props.order.annex || [])],
+});
+
+const receiptDateYmd = computed<string>({
+  get: () => (form.receipt_time > 0 ? DateFormat(form.receipt_time) : ""),
+  set: (ymd: string) => {
+    if (!ymd) {
+      form.receipt_time = 0;
+      return;
+    }
+    if (
+      props.order.receipt_time > 0 &&
+      DateFormat(props.order.receipt_time) === ymd
+    ) {
+      form.receipt_time = props.order.receipt_time;
+      return;
+    }
+    form.receipt_time = parseBeijingDateStartUnix(ymd);
+  },
 });
 
 const lines = ref<ReviewLine[]>([]);
@@ -452,9 +470,9 @@ onMounted(async () => {
           <el-col :span="7">
             <el-form-item label="签收日期">
               <el-date-picker
-                v-model.number="form.receipt_time"
+                v-model="receiptDateYmd"
                 type="date"
-                value-format="X"
+                value-format="YYYY-MM-DD"
                 style="width: 100%"
               />
             </el-form-item>

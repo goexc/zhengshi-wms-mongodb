@@ -389,7 +389,7 @@ type CustomerAcceptancePaymentsResponse struct {
 type CustomerAcceptanceRedeemRequest struct {
 	Id              string   `json:"id"`
 	Version         int64    `json:"version"`
-	RedemptionDate  int64    `json:"redemption_date"`
+	RedemptionDate  string   `json:"redemption_date,optional"`
 	RedemptionAnnex []string `json:"redemption_annex,optional"`
 	Remark          string   `json:"remark,optional"`
 	IdempotencyKey  string   `json:"idempotency_key"`
@@ -410,9 +410,9 @@ type CustomerAcceptanceSaveRequest struct {
 	OperatingEntityId string   `json:"operating_entity_id,optional"`
 	BillNumber        string   `json:"bill_number"`
 	Amount            float64  `json:"amount"`
-	ReceivedDate      int64    `json:"received_date"`
-	IssueDate         int64    `json:"issue_date"`
-	DueDate           int64    `json:"due_date"`
+	ReceivedDate      string   `json:"received_date,optional"`
+	IssueDate         string   `json:"issue_date,optional"`
+	DueDate           string   `json:"due_date,optional"`
 	Annex             []string `json:"annex,optional"`
 	Remark            string   `json:"remark,optional"`
 }
@@ -445,12 +445,12 @@ type CustomerDocumentPageRequest struct {
 	OperatingEntityId string `form:"operating_entity_id,optional"`
 	Keyword           string `form:"keyword,optional"`
 	Status            string `form:"status,optional"`
-	DateStart         int64  `form:"date_start,optional"`
-	DateEnd           int64  `form:"date_end,optional"`
-	DueStart          int64  `form:"due_start,optional"`
-	DueEnd            int64  `form:"due_end,optional"`
-	RedemptionStart   int64  `form:"redemption_start,optional"`
-	RedemptionEnd     int64  `form:"redemption_end,optional"`
+	DateStart         string `form:"date_start,optional"`
+	DateEnd           string `form:"date_end,optional"`
+	DueStart          string `form:"due_start,optional"`
+	DueEnd            string `form:"due_end,optional"`
+	RedemptionStart   string `form:"redemption_start,optional"`
+	RedemptionEnd     string `form:"redemption_end,optional"`
 	TaxRate           string `form:"tax_rate,optional"`
 	DueState          string `form:"due_state,optional"`
 }
@@ -511,7 +511,7 @@ type CustomerInvoiceSaveRequest struct {
 	CustomerId         string   `json:"customer_id"`
 	OperatingEntityId  string   `json:"operating_entity_id,optional"`
 	InvoiceNumber      string   `json:"invoice_number"`
-	InvoiceDate        int64    `json:"invoice_date"`
+	InvoiceDate        string   `json:"invoice_date,optional"`
 	TaxRate            float64  `json:"tax_rate"`
 	AmountExcludingTax float64  `json:"amount_excluding_tax"`
 	TaxAmount          float64  `json:"tax_amount"`
@@ -685,11 +685,11 @@ type FastOutboundRequest struct {
 	Type              string                 `json:"type,optional" validate:"required,oneof=销售出库 样品出库 赠品出库"`
 	CustomerId        string                 `json:"customer_id,optional" validate:"required,mongodb"`
 	OperatingEntityId string                 `json:"operating_entity_id,optional" validate:"omitempty,mongodb"`
-	DepartureTime     int64                  `json:"departure_time,optional" validate:"required,gt=0"`
-	PickingTime       int64                  `json:"picking_time,optional" validate:"omitempty,gt=0"`
-	PackingTime       int64                  `json:"packing_time,optional" validate:"omitempty,gt=0"`
-	WeighingTime      int64                  `json:"weighing_time,optional" validate:"omitempty,gt=0"`
-	ReceiptTime       int64                  `json:"receipt_time,optional" validate:"omitempty,gt=0"`
+	DepartureTime     string                 `json:"departure_time,optional" validate:"required,date_ymd" comment:"出库日期"`
+	PickingTime       string                 `json:"picking_time,optional" validate:"omitempty,date_ymd" comment:"拣货日期"`
+	PackingTime       string                 `json:"packing_time,optional" validate:"omitempty,date_ymd" comment:"打包日期"`
+	WeighingTime      string                 `json:"weighing_time,optional" validate:"omitempty,date_ymd" comment:"称重日期"`
+	ReceiptTime       string                 `json:"receipt_time,optional" validate:"omitempty,date_ymd" comment:"签收日期"`
 	TaxMode           string                 `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded"`
 	Annex             []string               `json:"annex,optional" validate:"omitempty,dive,gt=0"`
 	Remark            string                 `json:"remark,optional" validate:"omitempty,lte=500"`
@@ -739,7 +739,7 @@ type InboundFastRequest struct {
 	SupplierId        string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
 	CustomerId        string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string                  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	ReceivingDate     int64                   `json:"receiving_date,optional" validate:"required,gt=0" comment:"入库日期"`
+	ReceivingDate     string                  `json:"receiving_date,optional" validate:"required,date_ymd" comment:"入库日期"`
 	TaxMode           string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
 	CarrierId         string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
 	CarrierCost       float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
@@ -757,7 +757,7 @@ type InboundFinanceApproveRequest struct {
 	CustomerId        string                  `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string                  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 	TaxMode           string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
-	ReceivingDate     int64                   `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+	ReceivingDate     string                  `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
 	CarrierId         string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
 	CarrierCost       float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
 	OtherCost         float64                 `json:"other_cost,optional" validate:"omitempty,gte=0" comment:"其他费用"`
@@ -896,7 +896,7 @@ type InboundReceiptAddRequest struct {
 	SupplierId        string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
 	CustomerId        string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string                  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	ReceivingDate     int64                   `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+	ReceivingDate     string                  `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
 	Materials         []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
 	Annex             []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
 	Remark            string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
@@ -909,7 +909,7 @@ type InboundReceiptCorrectRequest struct {
 	SupplierId        string                  `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
 	CustomerId        string                  `json:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string                  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	ReceivingDate     int64                   `json:"receiving_date,optional" validate:"omitempty,gt=0" comment:"入库日期"`
+	ReceivingDate     string                  `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
 	TaxMode           string                  `json:"tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"表头计税方式"`
 	CarrierId         string                  `json:"carrier_id,optional" validate:"omitempty,mongodb" comment:"承运商"`
 	CarrierCost       float64                 `json:"carrier_cost,optional" validate:"omitempty,gte=0" comment:"运费"`
@@ -960,7 +960,7 @@ type InboundReceiptUpdateRequest struct {
 	SupplierId        string                  `json:"supplier_id,optional" validate:"excluded_if=Type 退货入库,omitempty,mongodb" comment:"供应商"`
 	CustomerId        string                  `json:"customer_id,optional" validate:"required_if=Type 退货入库,omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string                  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	ReceivingDate     int64                   `json:"receiving_date,optional" validate:"omitempty,gte=0" comment:"入库日期"`
+	ReceivingDate     string                  `json:"receiving_date,optional" validate:"omitempty,date_ymd" comment:"入库日期"`
 	Materials         []InboundSimpleMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"物料"`
 	Annex             []string                `json:"annex,optional" validate:"omitempty,dive,gt=0" comment:"送货单附件"`
 	Remark            string                  `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
@@ -979,8 +979,8 @@ type InboundReceiptsRequest struct {
 	SupplierId        string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
 	CustomerId        string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	StartTime         int64  `form:"start_time,optional" validate:"omitempty,gte=0" comment:"入库起始时间"`
-	EndTime           int64  `form:"end_time,optional" validate:"omitempty,gte=0" comment:"入库截止时间"`
+	StartTime         string `form:"start_time,optional" validate:"omitempty,date_ymd" comment:"入库起始日期"`
+	EndTime           string `form:"end_time,optional" validate:"omitempty,date_ymd" comment:"入库截止日期"`
 	IncludeAutoIn     bool   `form:"include_auto_in,optional"`
 }
 
@@ -1122,8 +1122,8 @@ type InboundSummaryRequest struct {
 	CustomerId        string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 	Type              string `form:"type,optional" validate:"omitempty,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
-	StartDate         int64  `form:"start_date,optional" validate:"required,number,gt=0" comment:"起始日期"`
-	EndDate           int64  `form:"end_date,optional" validate:"required,number,gt=0" comment:"截止日期"`
+	StartDate         string `form:"start_date,optional" validate:"required,date_ymd" comment:"起始日期"`
+	EndDate           string `form:"end_date,optional" validate:"required,date_ymd" comment:"截止日期"`
 }
 
 type InboundSummaryResponse struct {
@@ -1164,7 +1164,7 @@ type InvoiceOpeningResponse struct {
 type InvoiceOpeningSaveRequest struct {
 	PartnerType string  `json:"partner_type"`
 	PartnerId   string  `json:"partner_id"`
-	AsOfDate    int64   `json:"as_of_date"`
+	AsOfDate    string  `json:"as_of_date,optional"`
 	Amount      float64 `json:"amount"`
 	Remark      string  `json:"remark,optional"`
 	Version     int64   `json:"version,optional"`
@@ -1209,8 +1209,8 @@ type InvoiceReconciliationRequest struct {
 	PartnerId         string `form:"partner_id,optional"`
 	OperatingEntityId string `form:"operating_entity_id,optional"`
 	Keyword           string `form:"keyword,optional"`
-	DateStart         int64  `form:"date_start,optional"`
-	DateEnd           int64  `form:"date_end,optional"`
+	DateStart         string `form:"date_start,optional"`
+	DateEnd           string `form:"date_end,optional"`
 	OnlyNonzero       bool   `form:"only_nonzero,optional"`
 }
 
@@ -1599,8 +1599,8 @@ type MetaProps struct {
 
 type NewCustomerMaterialExportRequest struct {
 	CustomerId    string `json:"customer_id" validate:"required,mongodb" comment:"customer id"`                                          // customer id
-	StartTime     int64  `json:"start_time" validate:"required,gt=0" comment:"first delivery start time"`                                // first delivery start time
-	EndTime       int64  `json:"end_time" validate:"required,gt=0" comment:"first delivery end time"`                                    // first delivery end time
+	StartTime     string `json:"start_time,optional" validate:"required,date_ymd" comment:"首次交付开始日期"`                                    // first delivery start date
+	EndTime       string `json:"end_time,optional" validate:"required,date_ymd" comment:"首次交付结束日期"`                                      // first delivery end date
 	QuoteStatus   string `json:"quote_status,optional" validate:"omitempty,oneof=unquoted quoting quoted priced" comment:"quote status"` // quote status
 	MaterialName  string `json:"material_name,optional" validate:"omitempty" comment:"material name"`                                    // material name
 	MaterialModel string `json:"material_model,optional" validate:"omitempty" comment:"material model"`                                  // material model
@@ -1634,8 +1634,8 @@ type NewCustomerMaterialRequest struct {
 	Page          int64  `form:"page,optional" validate:"required,gte=1" comment:"页码"`                                           // 页码
 	Size          int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"每页条数"`                                 // 每页条数
 	CustomerId    string `form:"customer_id,optional" validate:"required,mongodb" comment:"客户id"`                                // 客户id
-	StartTime     int64  `form:"start_time,optional" validate:"required,gt=0" comment:"首次交付开始时间"`                                // 首次交付开始时间
-	EndTime       int64  `form:"end_time,optional" validate:"required,gt=0" comment:"首次交付结束时间"`                                  // 首次交付结束时间
+	StartTime     string `form:"start_time,optional" validate:"required,date_ymd" comment:"首次交付开始日期"`                            // 首次交付开始日期
+	EndTime       string `form:"end_time,optional" validate:"required,date_ymd" comment:"首次交付结束日期"`                              // 首次交付结束日期
 	QuoteStatus   string `form:"quote_status,optional" validate:"omitempty,oneof=unquoted quoting quoted priced" comment:"报价状态"` // 报价状态：unquoted、quoting、quoted、priced
 	MaterialName  string `form:"material_name,optional" validate:"omitempty" comment:"物料名称"`                                     // 物料名称
 	MaterialModel string `form:"material_model,optional" validate:"omitempty" comment:"物料型号"`                                    // 物料型号
@@ -1793,7 +1793,7 @@ type OutboundDispatchRequest struct {
 	Type              string                     `json:"type,optional" validate:"required,oneof=销售出库 样品出库 赠品出库" comment:"出库类型"`
 	CustomerId        string                     `json:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
 	OperatingEntityId string                     `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	DepartureTime     int64                      `json:"departure_time,optional" validate:"omitempty,gte=0" comment:"出库时间"`
+	DepartureTime     string                     `json:"departure_time,optional" validate:"omitempty,date_ymd" comment:"出库日期"`
 	Remark            string                     `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
 	Materials         []OutboundDispatchMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"发货物料"`
 }
@@ -1820,7 +1820,7 @@ type OutboundDispatchUpdateRequest struct {
 	Type              string                     `json:"type,optional" validate:"required,oneof=销售出库 样品出库 赠品出库" comment:"出库类型"`
 	CustomerId        string                     `json:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
 	OperatingEntityId string                     `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	DepartureTime     int64                      `json:"departure_time,optional" validate:"omitempty,gte=0" comment:"出库时间"`
+	DepartureTime     string                     `json:"departure_time,optional" validate:"omitempty,date_ymd" comment:"出库日期"`
 	Remark            string                     `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
 	Materials         []OutboundDispatchMaterial `json:"materials,optional" validate:"required,gt=0,dive" comment:"发货物料"`
 }
@@ -1987,8 +1987,8 @@ type OutboundOrdersRequest struct {
 	Model             string `form:"model,optional" validate:"omitempty" comment:"物料型号"`
 	CustomerId        string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	StartTime         int64  `form:"start_time,optional" validate:"omitempty,gte=0" comment:"签收起始时间"`
-	EndTime           int64  `form:"end_time,optional" validate:"omitempty,gte=0" comment:"签收截止时间"`
+	StartTime         string `form:"start_time,optional" validate:"omitempty,date_ymd" comment:"签收起始日期"`
+	EndTime           string `form:"end_time,optional" validate:"omitempty,date_ymd" comment:"签收截止日期"`
 }
 
 type OutboundOrdersResponse struct {
@@ -2057,8 +2057,8 @@ type OutboundRemovePreviewResponse struct {
 type OutboundSummaryRequest struct {
 	CustomerId        string `form:"customer_id,optional" validate:"required,mongodb" comment:"客户"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
-	StartDate         int64  `form:"start_date,optional" validate:"required,number,gt=0" comment:"起始日期"`
-	EndDate           int64  `form:"end_date,optional" validate:"required,number,gt=0" comment:"截止日期"`
+	StartDate         string `form:"start_date,optional" validate:"required,date_ymd" comment:"起始日期"`
+	EndDate           string `form:"end_date,optional" validate:"required,date_ymd" comment:"截止日期"`
 }
 
 type OutboundSummaryResponse struct {
@@ -2069,7 +2069,7 @@ type OutboundSummaryResponse struct {
 
 type PartnerReconciledDateRequest struct {
 	Id                  string `json:"id,optional" validate:"required,mongodb" comment:"伙伴ID"`
-	ReconciledUntilDate int64  `json:"reconciled_until_date,optional" validate:"gte=0" comment:"已对账截至日期"`
+	ReconciledUntilDate string `json:"reconciled_until_date,optional" validate:"omitempty,date_ymd" comment:"已对账截至日期"`
 }
 
 type PartnerTransaction struct {
@@ -2134,7 +2134,7 @@ type PlanAddRequest struct {
 	SupplierId       string  `json:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"` //供应商id
 	MaterialId       string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`   //物料id
 	MaterialQuantity float64 `json:"material_quantity,optional" validate:"number,gt=0" comment:"数量"`  //数量
-	Deadline         int64   `json:"deadline,optional" validate:"required,gte=0" comment:"截止时间"`      //截止时间
+	Deadline         string  `json:"deadline,optional" validate:"required,date_ymd" comment:"截止日期"`   //截止日期
 }
 
 type PlanIdRequest struct {
@@ -2154,7 +2154,7 @@ type PlanStatusRequest struct {
 type PlanUpdateRequest struct {
 	Id               string  `json:"id,optional" validate:"omitempty,mongodb" comment:"计划"`
 	MaterialQuantity float64 `json:"material_quantity,optional" validate:"number,gt=0" comment:"数量"` //数量
-	Deadline         int64   `json:"deadline,optional" validate:"required,gte=0" comment:"截止时间"`     //截止时间
+	Deadline         string  `json:"deadline,optional" validate:"required,date_ymd" comment:"截止日期"`  //截止日期
 }
 
 type PlansRequest struct {
@@ -2360,8 +2360,8 @@ type SupplierInvoicePageRequest struct {
 	OperatingEntityId string `form:"operating_entity_id,optional"`
 	Keyword           string `form:"keyword,optional"`
 	Status            string `form:"status,optional"`
-	DateStart         int64  `form:"date_start,optional"`
-	DateEnd           int64  `form:"date_end,optional"`
+	DateStart         string `form:"date_start,optional"`
+	DateEnd           string `form:"date_end,optional"`
 	TaxRate           string `form:"tax_rate,optional"`
 }
 
@@ -2384,7 +2384,7 @@ type SupplierInvoiceSaveRequest struct {
 	SupplierId         string   `json:"supplier_id"`
 	OperatingEntityId  string   `json:"operating_entity_id,optional"`
 	InvoiceNumber      string   `json:"invoice_number"`
-	InvoiceDate        int64    `json:"invoice_date"`
+	InvoiceDate        string   `json:"invoice_date,optional"`
 	TaxRate            float64  `json:"tax_rate"`
 	AmountExcludingTax float64  `json:"amount_excluding_tax"`
 	TaxAmount          float64  `json:"tax_amount"`

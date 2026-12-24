@@ -18,11 +18,9 @@ import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import {
   DateFormat,
-  beijingEndOfDayUnix,
   beijingNowUnix,
+  beijingStartOfDayUnix,
   beijingSubtractMonthsStartUnix,
-  parseBeijingDateEndUnix,
-  parseBeijingDateStartUnix,
 } from "@/utils/time.ts";
 import { amountToChineseUppercase } from "@/utils/rmb.ts";
 
@@ -53,12 +51,12 @@ const form = ref<InboundSummaryRequest>({
   customer_id: "",
   operating_entity_id: "",
   type: "",
-  start_date: beijingSubtractMonthsStartUnix(1),
-  end_date: beijingEndOfDayUnix(),
+  start_date: DateFormat(beijingSubtractMonthsStartUnix(1)),
+  end_date: DateFormat(beijingStartOfDayUnix()),
 });
 
-const startDateYmd = ref<string>(DateFormat(form.value.start_date));
-const endDateYmd = ref<string>(DateFormat(form.value.end_date));
+const startDateYmd = ref<string>(form.value.start_date);
+const endDateYmd = ref<string>(form.value.end_date);
 
 const searchedForm = ref<InboundSummaryRequest>({ ...form.value });
 const searchedPartnerName = ref<string>("");
@@ -205,12 +203,12 @@ const isCustomerSide = computed(
 const activePeriodStart = computed(() =>
   hasSearched.value
     ? searchedForm.value.start_date
-    : parseBeijingDateStartUnix(startDateYmd.value) || form.value.start_date,
+    : startDateYmd.value || form.value.start_date,
 );
 const activePeriodEnd = computed(() =>
   hasSearched.value
     ? searchedForm.value.end_date
-    : parseBeijingDateEndUnix(endDateYmd.value) || form.value.end_date,
+    : endDateYmd.value || form.value.end_date,
 );
 
 const typeScopeLabel = computed(() => {
@@ -290,13 +288,13 @@ const handleSideChange = () => {
 
 // 查询
 const handleSearch = async () => {
-  const startUnix = parseBeijingDateStartUnix(startDateYmd.value);
-  const endUnix = parseBeijingDateEndUnix(endDateYmd.value);
-  if (!startUnix || !endUnix) {
+  const startDate = (startDateYmd.value || "").trim();
+  const endDate = (endDateYmd.value || "").trim();
+  if (!startDate || !endDate) {
     ElMessage.warning("请选择起止日期");
     return;
   }
-  if (startUnix > endUnix) {
+  if (startDate > endDate) {
     ElMessage.warning("起始日期不能晚于截止日期");
     return;
   }
@@ -309,8 +307,8 @@ const handleSearch = async () => {
       form.value.side === "customer" ? form.value.customer_id : undefined,
     operating_entity_id: form.value.operating_entity_id || undefined,
     type: form.value.type || undefined,
-    start_date: startUnix,
-    end_date: endUnix,
+    start_date: startDate,
+    end_date: endDate,
   };
 
   const seq = ++searchSeq;
@@ -344,14 +342,14 @@ const handleSearch = async () => {
 
 // Excel 导出（样式对齐出库对账表，严格遵循 canViewPrice 隔离）
 const buildReportTitle = () =>
-  `${reportCompanyTitle.value}（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
+  `${reportCompanyTitle.value}（${searchedForm.value.start_date} 至 ${searchedForm.value.end_date}）`;
 
 const buildFileName = (modeLabel: string) => {
   const prefix = isCustomerSide.value ? "退货入库报表" : "入库报表";
   const partner = searchedPartnerName.value
     ? `${searchedPartnerName.value}-`
     : "";
-  return `${prefix}-${partner}${modeLabel}-${DateFormat(searchedForm.value.start_date)}-${DateFormat(searchedForm.value.end_date)}.xlsx`;
+  return `${prefix}-${partner}${modeLabel}-${searchedForm.value.start_date}-${searchedForm.value.end_date}.xlsx`;
 };
 
 type ExportColumn = {
@@ -873,7 +871,7 @@ const printReport = () => {
   </div>
   <div class="meta">
     <span><b>${partnerLabel}：</b>${escapeHtml(partnerDisplay)}</span>
-    <span><b>统计周期：</b>${escapeHtml(DateFormat(searchedForm.value.start_date))} 至 ${escapeHtml(DateFormat(searchedForm.value.end_date))}</span>
+    <span><b>统计周期：</b>${escapeHtml(searchedForm.value.start_date)} 至 ${escapeHtml(searchedForm.value.end_date)}</span>
     <span><b>统计汇总：</b>${orderCount.value} 单 / ${materialKindCount.value} 种物料 / ${list.value.length} 条明细</span>
   </div>
   <table>
@@ -1112,8 +1110,7 @@ const printReport = () => {
                   isCustomerSide
                     ? "客户退货入库明细汇总表"
                     : "供应商入库明细汇总对账表"
-                }}（{{ DateFormat(activePeriodStart) }} 至
-                {{ DateFormat(activePeriodEnd) }}）
+                }}（{{ activePeriodStart }} 至 {{ activePeriodEnd }}）
               </div>
             </div>
 
@@ -1188,8 +1185,7 @@ const printReport = () => {
               <div class="meta-cell">
                 <span class="meta-label">统计周期（入库日）：</span>
                 <span class="meta-value meta-num">
-                  {{ DateFormat(activePeriodStart) }} 至
-                  {{ DateFormat(activePeriodEnd) }}
+                  {{ activePeriodStart }} 至 {{ activePeriodEnd }}
                 </span>
               </div>
               <div class="meta-cell">
@@ -1209,7 +1205,7 @@ const printReport = () => {
             </div>
             <div v-else-if="list.length === 0" class="report-empty-panel">
               <el-empty
-                :description="`所选范围在 ${DateFormat(searchedForm.start_date)} 至 ${DateFormat(searchedForm.end_date)} 期间暂无已核验入库记录`"
+                :description="`所选范围在 ${searchedForm.start_date} 至 ${searchedForm.end_date} 期间暂无已核验入库记录`"
               />
             </div>
 

@@ -11,7 +11,11 @@ import type {
 } from "@/api/outbound/types.ts";
 import { reqMaterials } from "@/api/material";
 import type { Material } from "@/api/material/types.ts";
-import { beijingStartOfDayUnix } from "@/utils/time.ts";
+import {
+  DateFormat,
+  beijingStartOfDayUnix,
+  parseBeijingDateStartUnix,
+} from "@/utils/time.ts";
 import dayjs from "dayjs";
 
 defineOptions({
@@ -51,6 +55,13 @@ const form = reactive<{
   annex: [],
   delivery_has_mark: false,
   delivery_remark: "",
+});
+
+const receiptDateYmd = computed<string>({
+  get: () => (form.receipt_time > 0 ? DateFormat(form.receipt_time) : ""),
+  set: (ymd: string) => {
+    form.receipt_time = ymd ? parseBeijingDateStartUnix(ymd) : 0;
+  },
 });
 
 const lines = ref<ActualLine[]>([]);
@@ -239,10 +250,10 @@ onMounted(async () => {
         <el-col :span="12">
           <el-form-item label="签收日期" prop="receipt_time">
             <el-date-picker
-              v-model.number="form.receipt_time"
+              v-model="receiptDateYmd"
               type="date"
               placeholder="请选择签收日期"
-              value-format="X"
+              value-format="YYYY-MM-DD"
               style="width: 100%"
             />
           </el-form-item>

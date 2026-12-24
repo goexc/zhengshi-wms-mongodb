@@ -83,14 +83,8 @@ const form = reactive({
   type: "销售出库",
   customer_id: "",
   operating_entity_id: "",
-  departure_time: beijingStartOfDayUnix(),
+  departure_time: DateFormat(beijingStartOfDayUnix()),
   remark: "",
-});
-const departureDateYmd = computed<string>({
-  get: () => (form.departure_time > 0 ? DateFormat(form.departure_time) : ""),
-  set: (ymd: string) => {
-    form.departure_time = ymd ? parseBeijingDateStartUnix(ymd) : 0;
-  },
 });
 const rows = ref<DispatchRow[]>([]);
 
@@ -348,6 +342,9 @@ async function submit(andPrint: boolean) {
         unit: r.unit,
         weight: 0,
       }));
+    const departureDateStr = (form.departure_time || "").trim();
+    const departureDateUnix =
+      parseBeijingDateStartUnix(departureDateStr) || beijingStartOfDayUnix();
     if (isEdit.value && props.order) {
       const res = await reqUpdateDispatchOutboundOrder({
         code: props.order.code,
@@ -355,7 +352,7 @@ async function submit(andPrint: boolean) {
         type: form.type,
         customer_id: form.customer_id,
         operating_entity_id: form.operating_entity_id || undefined,
-        departure_time: Number(form.departure_time) || undefined,
+        departure_time: departureDateStr || undefined,
         remark: form.remark.trim(),
         materials: materialsPayload,
       });
@@ -373,7 +370,7 @@ async function submit(andPrint: boolean) {
             operating_entity_id: form.operating_entity_id || props.order.operating_entity_id || "",
             operating_entity_name: selectedEntityName.value || props.order.operating_entity_name || "",
             operating_entity_short_name: selectedEntityShortName.value || props.order.operating_entity_short_name || "",
-            departure_time: Number(form.departure_time) || props.order.departure_time || 0,
+            departure_time: departureDateStr ? departureDateUnix : (props.order.departure_time || 0),
             remark: form.remark.trim(),
             item_count: rows.value.length,
             materials: snapshotMaterials(props.order.code),
@@ -388,7 +385,7 @@ async function submit(andPrint: boolean) {
         type: form.type,
         customer_id: form.customer_id,
         operating_entity_id: form.operating_entity_id || undefined,
-        departure_time: Number(form.departure_time) || undefined,
+        departure_time: departureDateStr || undefined,
         remark: form.remark.trim(),
         materials: materialsPayload,
       });
@@ -406,7 +403,7 @@ async function submit(andPrint: boolean) {
             operating_entity_id: form.operating_entity_id || "",
             operating_entity_name: selectedEntityName.value || "",
             operating_entity_short_name: selectedEntityShortName.value || "",
-            departure_time: Number(form.departure_time) || beijingStartOfDayUnix(),
+            departure_time: departureDateUnix,
             remark: form.remark.trim(),
             item_count: rows.value.length,
             materials: snapshotMaterials(res.data.code),
@@ -432,7 +429,9 @@ onMounted(async () => {
       form.operating_entity_id = props.order.operating_entity_id || "";
       selectedEntityName.value = props.order.operating_entity_name || "";
       selectedEntityShortName.value = props.order.operating_entity_short_name || props.order.operating_entity_name || "";
-      form.departure_time = props.order.departure_time || beijingStartOfDayUnix();
+      form.departure_time = props.order.departure_time
+        ? DateFormat(props.order.departure_time)
+        : DateFormat(beijingStartOfDayUnix());
       form.remark = props.order.remark || "";
       const res = await reqOutboundOrderMaterials({ order_code: props.order.code });
       if (res.code === 200) {
@@ -524,7 +523,7 @@ onMounted(async () => {
               <el-col :span="12">
                 <el-form-item label="出库日期">
                   <el-date-picker
-                    v-model="departureDateYmd"
+                    v-model="form.departure_time"
                     type="date"
                     value-format="YYYY-MM-DD"
                     placeholder="默认今天"
@@ -642,7 +641,7 @@ onMounted(async () => {
           <div class="summary-line">
             <span class="summary-customer">{{ selectedCustomerName || "已选客户" }}</span>
             <el-tag size="large" type="primary">{{ form.type }}</el-tag>
-            <el-tag size="large" type="info">{{ DateFormat(form.departure_time) }}</el-tag>
+            <el-tag size="large" type="info">{{ form.departure_time || "-" }}</el-tag>
             <el-tag size="large" type="success">{{ totalQuantityText }}</el-tag>
           </div>
           <div class="summary-sub">

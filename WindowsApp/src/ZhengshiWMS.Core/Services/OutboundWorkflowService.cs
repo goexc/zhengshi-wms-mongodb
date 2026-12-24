@@ -31,7 +31,7 @@ public sealed class OutboundWorkflowService
 
     public static ValidationIssue? ValidateFastDepartureRequest(FastOutboundRequest request, DateTimeOffset? nowOverride = null)
     {
-        var now = (nowOverride ?? BeijingTime.Now).ToUnixTimeSeconds();
+        var today = DateOnly.FromDateTime((nowOverride ?? BeijingTime.Now).Date);
         if (string.IsNullOrWhiteSpace(request.Code))
         {
             return new ValidationIssue("code", "出库单号不能为空");
@@ -44,33 +44,51 @@ public sealed class OutboundWorkflowService
         {
             return new ValidationIssue("customer", "必须选择客户");
         }
-        if (request.DepartureTime <= 0)
+        if (!BeijingTime.TryParseDate(request.DepartureTime, out var departureDate))
         {
-            return new ValidationIssue("departure", "必须选择出库日期");
+            return new ValidationIssue("departure", "必须选择有效的出库日期（YYYY-MM-DD）");
         }
 
-        var picking = request.PickingTime ?? request.DepartureTime;
-        var receipt = request.ReceiptTime ?? request.DepartureTime;
-        var chain = new List<(string Field, string Label, long Value)>
+        var pickingDate = departureDate;
+        if (!string.IsNullOrWhiteSpace(request.PickingTime) && !BeijingTime.TryParseDate(request.PickingTime, out pickingDate))
         {
-            ("picking", "拣货日期", picking)
+            return new ValidationIssue("picking", "拣货日期格式错误，请使用 YYYY-MM-DD");
+        }
+
+        var receiptDate = departureDate;
+        if (!string.IsNullOrWhiteSpace(request.ReceiptTime) && !BeijingTime.TryParseDate(request.ReceiptTime, out receiptDate))
+        {
+            return new ValidationIssue("receipt", "签收日期格式错误，请使用 YYYY-MM-DD");
+        }
+
+        var chain = new List<(string Field, string Label, DateOnly Value)>
+        {
+            ("picking", "拣货日期", pickingDate)
         };
-        if (request.PackingTime is > 0)
+        if (!string.IsNullOrWhiteSpace(request.PackingTime))
         {
-            chain.Add(("packing", "打包日期", request.PackingTime.Value));
+            if (!BeijingTime.TryParseDate(request.PackingTime, out var packingDate))
+            {
+                return new ValidationIssue("packing", "打包日期格式错误，请使用 YYYY-MM-DD");
+            }
+            chain.Add(("packing", "打包日期", packingDate));
         }
-        if (request.WeighingTime is > 0)
+        if (!string.IsNullOrWhiteSpace(request.WeighingTime))
         {
-            chain.Add(("weighing", "称重日期", request.WeighingTime.Value));
+            if (!BeijingTime.TryParseDate(request.WeighingTime, out var weighingDate))
+            {
+                return new ValidationIssue("weighing", "称重日期格式错误，请使用 YYYY-MM-DD");
+            }
+            chain.Add(("weighing", "称重日期", weighingDate));
         }
-        chain.Add(("departure", "出库日期", request.DepartureTime));
-        chain.Add(("receipt", "签收日期", receipt));
+        chain.Add(("departure", "出库日期", departureDate));
+        chain.Add(("receipt", "签收日期", receiptDate));
 
-        long? prevValue = null;
+        DateOnly? prevValue = null;
         string? prevLabel = null;
         foreach (var (field, label, value) in chain)
         {
-            if (value > now)
+            if (value > today)
             {
                 return new ValidationIssue(field, $"{label}不能晚于今天");
             }

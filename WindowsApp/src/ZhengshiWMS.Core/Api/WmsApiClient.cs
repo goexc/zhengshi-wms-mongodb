@@ -184,8 +184,8 @@ public sealed class WmsApiClient : IWmsApiClient
             ["model"] = query.Model,
             ["customer_id"] = query.CustomerId,
             ["operating_entity_id"] = query.OperatingEntityId,
-            ["start_time"] = query.StartTime is > 0 ? query.StartTime.Value.ToString() : null,
-            ["end_time"] = query.EndTime is > 0 ? query.EndTime.Value.ToString() : null
+            ["start_time"] = string.IsNullOrWhiteSpace(query.StartTime) ? null : query.StartTime.Trim(),
+            ["end_time"] = string.IsNullOrWhiteSpace(query.EndTime) ? null : query.EndTime.Trim()
         };
         return await SendJsonAsync<PaginateData<OutboundOrderItem>>(HttpMethod.Get, ApiRoutes.OutboundPage, qp, null, ReadTimeout, ct).ConfigureAwait(false)
                ?? new PaginateData<OutboundOrderItem>();

@@ -70,7 +70,7 @@ export type OutboundDispatchUpdatePayload = {
 	type: string;
 	customer_id: string;
 	operating_entity_id?: string;
-	departure_time: number;
+	departure_time: string;
 	remark: string;
 	materials: OutboundReceiptMaterialItem[];
 };
