@@ -39,6 +39,7 @@ type Profile {
     Sex string `json:"sex"`                        //性别
     DepartmentId string `json:"department_id"`     //部门id
     DepartmentName string `json:"department_name"` //部门名称
+    CompanyName string `json:"company_name,optional"` //本企业完整名称
     Mobile string `json:"mobile,optional"`         //手机号码
     Email string `json:"email,optional"`           //邮箱
     Status string `json:"status,optional"`         //用户状态：启用，禁用，删除

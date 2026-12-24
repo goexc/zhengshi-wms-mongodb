@@ -1169,14 +1169,15 @@ type InvoiceReconciliationSummary struct {
 }
 
 type LoginData struct {
-	Name           string `json:"name"`            //账号名称
-	Avatar         string `json:"avatar"`          //头像
-	Mobile         string `json:"mobile"`          //注册手机号码
-	Email          string `json:"email"`           //注册手机号码
-	DepartmentId   string `json:"department_id"`   //部门id
-	DepartmentName string `json:"department_name"` //部门名称
-	Token          string `json:"token"`           //
-	Exp            int64  `json:"exp"`             //过期时间戳
+	Name           string `json:"name"`                  //账号名称
+	Avatar         string `json:"avatar"`                //头像
+	Mobile         string `json:"mobile"`                //注册手机号码
+	Email          string `json:"email"`                 //注册手机号码
+	DepartmentId   string `json:"department_id"`         //部门id
+	DepartmentName string `json:"department_name"`       //部门名称
+	CompanyName    string `json:"company_name,optional"` //本企业完整名称
+	Token          string `json:"token"`                 //
+	Exp            int64  `json:"exp"`                   //过期时间戳
 }
 
 type LoginRequest struct {
@@ -1974,15 +1975,16 @@ type PlansResponse struct {
 }
 
 type Profile struct {
-	Name           string `json:"name"`            //账号名称
-	Sex            string `json:"sex"`             //性别
-	DepartmentId   string `json:"department_id"`   //部门id
-	DepartmentName string `json:"department_name"` //部门名称
-	Mobile         string `json:"mobile,optional"` //手机号码
-	Email          string `json:"email,optional"`  //邮箱
-	Status         string `json:"status,optional"` //用户状态：启用，禁用，删除
-	Avatar         string `json:"avatar"`          //头像
-	Remark         string `json:"remark,optional"` //备注
+	Name           string `json:"name"`                  //账号名称
+	Sex            string `json:"sex"`                   //性别
+	DepartmentId   string `json:"department_id"`         //部门id
+	DepartmentName string `json:"department_name"`       //部门名称
+	CompanyName    string `json:"company_name,optional"` //本企业完整名称
+	Mobile         string `json:"mobile,optional"`       //手机号码
+	Email          string `json:"email,optional"`        //邮箱
+	Status         string `json:"status,optional"`       //用户状态：启用，禁用，删除
+	Avatar         string `json:"avatar"`                //头像
+	Remark         string `json:"remark,optional"`       //备注
 	CreatedAt      int64  `json:"created_at,optional"`
 	UpdatedAt      int64  `json:"updated_at,optional"`
 }

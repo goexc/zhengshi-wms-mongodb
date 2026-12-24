@@ -89,6 +89,7 @@ func (l *ProfileLogic) Profile() (resp *types.ProfileResponse, err error) {
 	resp.Data.Sex = profile.Sex
 	resp.Data.DepartmentId = profile.DepartmentId
 	resp.Data.DepartmentName = profile.DepartmentName
+	resp.Data.CompanyName = svc.ResolveCompanyName(l.ctx, l.svcCtx)
 	resp.Data.Avatar = profile.Avatar
 	resp.Data.Mobile = profile.Mobile
 	resp.Data.Email = profile.Email

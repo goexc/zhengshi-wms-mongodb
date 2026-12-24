@@ -155,6 +155,7 @@ func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, 
 		Email:          user.Email,
 		DepartmentId:   user.DepartmentId,
 		DepartmentName: user.DepartmentName,
+		CompanyName:    svc.ResolveCompanyName(l.ctx, l.svcCtx),
 		Token:          token,
 		Exp:            now.Unix() + l.svcCtx.Config.Auth.AccessExpire,
 	}

@@ -97,9 +97,13 @@ func TestAuthMiddlewareWhitelistAndSelfServiceRules(t *testing.T) {
 		t.Fatal("expected POST /app/version/check not to be whitelisted")
 	}
 	if !isSelfServiceAuthenticatedRoute(http.MethodPost, "/auth/logout") ||
+		!isSelfServiceAuthenticatedRoute(http.MethodGet, "/account/profile") ||
 		!isSelfServiceAuthenticatedRoute(http.MethodPatch, "/account/password") ||
 		!isSelfServiceAuthenticatedRoute(http.MethodPost, "/account/password") {
-		t.Fatal("expected logout and change-password routes to be self-service allowed")
+		t.Fatal("expected logout, profile query and change-password routes to be self-service allowed")
+	}
+	if isSelfServiceAuthenticatedRoute(http.MethodPut, "/account/profile") {
+		t.Fatal("unexpected self-service allowance for PUT /account/profile")
 	}
 	if isSelfServiceAuthenticatedRoute(http.MethodDelete, "/account/password") {
 		t.Fatal("unexpected self-service allowance for DELETE /account/password")

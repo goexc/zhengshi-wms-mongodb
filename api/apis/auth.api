@@ -40,6 +40,7 @@ type LoginData {
     Email string `json:"email"` //注册手机号码
     DepartmentId string `json:"department_id"` //部门id
     DepartmentName string `json:"department_name"`//部门名称
+    CompanyName string `json:"company_name,optional"` //本企业完整名称
     Token string `json:"token"`//
     Exp int64 `json:"exp"`     //过期时间戳
 }
