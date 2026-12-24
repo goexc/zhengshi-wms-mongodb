@@ -219,6 +219,7 @@ const dialogWidth = computed(() => {
     case "add":
     case "edit":
     case "fast":
+      return "min(1380px, calc(100vw - 32px))";
     case "correct":
     case "record":
       return "960px";

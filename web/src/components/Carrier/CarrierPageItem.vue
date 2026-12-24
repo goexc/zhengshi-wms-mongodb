@@ -8,7 +8,18 @@ import { Carrier, CarriersRequest } from "@/api/carrier/types.ts";
 import { reqCarriers } from "@/api/carrier";
 import { ElMessage } from "element-plus";
 
-defineProps(["form"]);
+withDefaults(
+  defineProps<{
+    form: Record<string, any>;
+    size?: "large" | "default" | "small";
+    placeholder?: string;
+  }>(),
+  {
+    size: "default",
+    placeholder: "请选择或输入承运商名称搜索",
+  },
+);
+const emit = defineEmits<{ (e: "select", carrier: Carrier | undefined): void }>();
 
 const initCarriersForm = (): CarriersRequest => ({
   page: 1,
@@ -56,7 +67,12 @@ const handleRemoteSearch = (keyword: string) => {
   }, 250);
 };
 
+const handleChange = (id: string) => {
+  emit("select", carriers.value.find((c) => c.id === id));
+};
+
 const handleClear = () => {
+  emit("select", undefined);
   if (carriersForm.value.name !== "") {
     carriersForm.value.name = "";
     carriersForm.value.page = 1;
@@ -74,6 +90,8 @@ onBeforeUnmount(() => {
   <el-form-item label="承运商" prop="carrier_id">
     <el-select
       v-model="form.carrier_id"
+      :size="size"
+      :placeholder="placeholder"
       filterable
       remote
       reserve-keyword
@@ -81,6 +99,8 @@ onBeforeUnmount(() => {
       :loading="loading"
       autocomplete="off"
       clearable
+      style="width: 100%"
+      @change="handleChange"
       @clear="handleClear"
     >
       <el-pagination

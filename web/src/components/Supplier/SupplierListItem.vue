@@ -9,8 +9,18 @@ import {Supplier, SuppliersRequest} from "@/api/supplier/types.ts";
 import {reqSupplierList} from "@/api/supplier";
 import {ElMessage} from "element-plus";
 
-defineProps(['form'])
-const emit = defineEmits<{ (e: 'select', supplier: Supplier | undefined): void }>()
+withDefaults(
+  defineProps<{
+    form: Record<string, any>;
+    size?: "large" | "default" | "small";
+    placeholder?: string;
+  }>(),
+  {
+    size: "default",
+    placeholder: "请选择或输入供应商名称搜索",
+  },
+);
+const emit = defineEmits<{ (e: "select", supplier: Supplier | undefined): void }>();
 
 const initSuppliersForm = () => {
   return {
@@ -50,10 +60,19 @@ onMounted(() => {
 
 <template>
   <el-form-item label="供应商" prop="supplier_id">
-    <el-select filterable v-model.trim="form.supplier_id" autocomplete="off" clearable @change="handleChange">
+    <el-select
+      filterable
+      v-model.trim="form.supplier_id"
+      :size="size"
+      :placeholder="placeholder"
+      autocomplete="off"
+      clearable
+      style="width: 100%"
+      @change="handleChange"
+    >
       <el-option v-for="(one,idx) in suppliers"
                  :label="`${suppliersForm.size * (suppliersForm.page-1) + idx+1}. ${one.name}`"
-                 :value="one.id" :key="idx"/>
+                 :value="one.id" :key="one.id || idx"/>
     </el-select>
   </el-form-item>
 </template>

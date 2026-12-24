@@ -1,5 +1,6 @@
+<!-- 财务一步带价录单（直达已核验并入账 · 适老化三步引导） -->
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import NP from "number-precision";
 import dayjs from "dayjs";
@@ -7,16 +8,19 @@ import { InboundReceiptTypes } from "@/enums/inbound.ts";
 import {
   reqFastInboundReceipt,
   reqInboundLatestPrices,
+  reqInboundReceipts,
 } from "@/api/inbound";
-import type { TaxMode } from "@/api/inbound/types.ts";
+import type { InboundReceipt, TaxMode } from "@/api/inbound/types.ts";
+import type { Supplier } from "@/api/supplier/types.ts";
+import type { Customer } from "@/api/customer/types.ts";
+import type { Carrier } from "@/api/carrier/types.ts";
+import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
-import MaterialPickerDialog, {
-  type MaterialFilterFields,
-} from "@/components/Material/MaterialPickerDialog.vue";
-import { beijingStartOfDayUnix } from "@/utils/time.ts";
+import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
+import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
 
 defineOptions({ name: "FastInbound" });
 
@@ -26,8 +30,15 @@ const emit = defineEmits<{
 }>();
 
 const ossDomain = import.meta.env.VITE_OSS_DOMAIN as string;
+const activeStep = ref(0); // 0: 往来单位和抬头, 1: 选货物, 2: 填数量和单价
+const showMoreSettings = ref<string[]>([]);
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
+const loadingPrices = ref(false);
+const uploadingAnnex = ref(false);
+const selectedPartnerName = ref("");
+const selectedCarrierName = ref("");
+const entityOptions = ref<OperatingEntityOption[]>([]);
 
 interface FastLine {
   material_id: string;
@@ -35,9 +46,10 @@ interface FastLine {
   model: string;
   specification: string;
   unit: string;
-  quantity: number;
+  quantity?: number;
   price: number;
   tax_mode: TaxMode;
+  priceAutoFetched?: boolean;
 }
 
 const form = reactive({
@@ -56,25 +68,47 @@ const form = reactive({
 });
 
 const lines = ref<FastLine[]>([]);
-const pickerVisible = ref(false);
-const materialFilter = reactive<MaterialFilterFields>({
-  model: "",
-  name: "",
-  specification: "",
-});
-const selectedIds = computed(() => lines.value.map((l) => l.material_id));
+const historyReceipts = ref<InboundReceipt[]>([]);
+const historyReceiptCode = ref("");
+let historyRequestSeq = 0;
+let priceRequestSeq = 0;
 
 const isReturn = computed(() => form.type === "退货入库");
+const partnerRoleLabel = computed(() => (isReturn.value ? "退货客户" : "供应商"));
+const partnerId = computed(() => (isReturn.value ? form.customer_id : form.supplier_id));
+const selectedIds = computed(() => new Set(lines.value.map((l) => l.material_id)));
 
 const totalAmount = computed(() =>
-  lines.value.reduce((s, r) => NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))), 0),
-);
-const taxableAmount = computed(() =>
   lines.value.reduce(
-    (s, r) => (r.tax_mode === "tax_excluded" ? s : NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0)))),
+    (s, r) => NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))),
     0,
   ),
 );
+const taxableAmount = computed(() =>
+  lines.value.reduce(
+    (s, r) =>
+      r.tax_mode === "tax_excluded"
+        ? s
+        : NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))),
+    0,
+  ),
+);
+const unpricedCount = computed(
+  () => lines.value.filter((l) => Number(l.price || 0) <= 0).length,
+);
+
+const moreCollapseTitle = computed(() => {
+  const extras: string[] = [];
+  if (form.tax_mode === "tax_excluded") extras.push("默认未税");
+  if (selectedCarrierName.value) extras.push(`承运商：${selectedCarrierName.value}`);
+  if (Number(form.carrier_cost || 0) > 0) extras.push(`运费 ¥${Number(form.carrier_cost).toFixed(3)}`);
+  if (Number(form.other_cost || 0) > 0) extras.push(`杂费 ¥${Number(form.other_cost).toFixed(3)}`);
+  if (form.annex.length > 0) extras.push(`${form.annex.length} 张单据照片`);
+  if (form.remark.trim()) extras.push("已填备注");
+  return extras.length > 0
+    ? `更多设置（计税、承运商、费用、备注、照片 · ${extras.join(" / ")}）`
+    : "更多设置（含税/未税、承运商、运费/杂费、备注、送货单照片，一般不用改）";
+});
 
 const rules = reactive<FormRules>({
   type: [{ required: true, message: "请选择入库类型", trigger: ["blur", "change"] }],
@@ -108,9 +142,23 @@ const rules = reactive<FormRules>({
   ],
 });
 
-const handleTypeChange = () => {
-  if (isReturn.value) form.supplier_id = "";
-  else form.customer_id = "";
+const applyPartnerEntity = (entityId?: string) => {
+  if (entityId) {
+    form.operating_entity_id = entityId;
+    return;
+  }
+  if (!form.operating_entity_id && entityOptions.value.length > 0) {
+    const def =
+      entityOptions.value.find((item) => item.is_default && item.status === "active") ||
+      entityOptions.value[0];
+    if (def) {
+      form.operating_entity_id = def.id;
+    }
+  }
+};
+
+const handleEntityOptionsLoaded = (opts: OperatingEntityOption[]) => {
+  entityOptions.value = opts;
 };
 
 const applyDefaultTax = (mode?: string) => {
@@ -121,50 +169,206 @@ const applyDefaultTax = (mode?: string) => {
   });
 };
 
-const resetMaterialFilter = () => {
-  materialFilter.model = "";
-  materialFilter.name = "";
-  materialFilter.specification = "";
+const handleSupplierSelect = (supplier: Supplier | undefined) => {
+  selectedPartnerName.value = supplier?.name || "";
+  if (supplier) {
+    applyDefaultTax(supplier.default_tax_mode);
+    applyPartnerEntity(supplier.operating_entity_id);
+  }
 };
 
-const syncMaterialFilter = (next: MaterialFilterFields) => {
-  materialFilter.model = next.model;
-  materialFilter.name = next.name;
-  materialFilter.specification = next.specification;
+const handleCustomerSelect = (customer: Customer | undefined) => {
+  selectedPartnerName.value = customer?.name || "";
+  if (customer) {
+    applyDefaultTax(customer.default_tax_mode);
+    applyPartnerEntity(customer.operating_entity_id);
+  }
 };
 
-const toggleMaterial = async (target: Material) => {
+const handleCarrierSelect = (carrier: Carrier | undefined) => {
+  selectedCarrierName.value = carrier?.name || "";
+};
+
+const handleTypeChange = () => {
+  if (isReturn.value) {
+    if (form.supplier_id) {
+      form.supplier_id = "";
+      selectedPartnerName.value = "";
+    }
+  } else if (form.customer_id) {
+    form.customer_id = "";
+    selectedPartnerName.value = "";
+  }
+};
+
+const loadHistoryReceipts = async () => {
+  const seq = ++historyRequestSeq;
+  historyReceipts.value = [];
+  historyReceiptCode.value = "";
+  const currentPartnerId = partnerId.value;
+  if (!currentPartnerId) return;
+
+  try {
+    const res = await reqInboundReceipts({
+      page: 1,
+      size: 10,
+      type: form.type,
+      supplier_id: isReturn.value ? undefined : currentPartnerId,
+      customer_id: isReturn.value ? currentPartnerId : undefined,
+      include_auto_in: false,
+    });
+    if (seq !== historyRequestSeq) return;
+    if (res.code === 200) {
+      historyReceipts.value = (res.data.list || []).filter(
+        (r) => (r.materials?.length || 0) > 0,
+      );
+    }
+  } catch {
+    if (seq === historyRequestSeq) {
+      historyReceipts.value = [];
+    }
+  }
+};
+
+watch(
+  () => [form.type, form.supplier_id, form.customer_id] as const,
+  () => {
+    if (!partnerId.value) {
+      selectedPartnerName.value = "";
+    }
+    // 切换类型或往来单位后，允许下次进第 3 步重新带入新往来单位的参考价
+    lines.value.forEach((l) => {
+      l.priceAutoFetched = false;
+    });
+    void loadHistoryReceipts();
+  },
+);
+
+const toggleMaterial = (target: Material) => {
   const existingIndex = lines.value.findIndex((l) => l.material_id === target.id);
   if (existingIndex >= 0) {
     lines.value.splice(existingIndex, 1);
     return;
   }
-  const line: FastLine = {
+  lines.value.push({
     material_id: target.id,
     name: target.name,
     model: target.model,
     specification: target.specification || "",
     unit: target.unit,
-    quantity: 1,
+    quantity: undefined,
     price: 0,
     tax_mode: form.tax_mode,
-  };
-  lines.value.push(line);
+    priceAutoFetched: false,
+  });
+};
 
-  // 自动回填参考价
-  if ((isReturn.value && form.customer_id) || (!isReturn.value && form.supplier_id)) {
+const removeById = (materialId: string) => {
+  lines.value = lines.value.filter((l) => l.material_id !== materialId);
+};
+
+const removeLine = (index: number) => {
+  lines.value.splice(index, 1);
+};
+
+const clearLines = () => {
+  lines.value = [];
+};
+
+const copyHistoryReceipt = (receiptCode: string) => {
+  if (!receiptCode) return;
+  const matched = historyReceipts.value.find((r) => r.code === receiptCode);
+  historyReceiptCode.value = "";
+  if (!matched) return;
+
+  let added = 0;
+  for (const m of matched.materials || []) {
+    if (!m.id || selectedIds.value.has(m.id)) continue;
+    const qty = Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0);
+    lines.value.push({
+      material_id: m.id,
+      name: m.name,
+      model: m.model,
+      specification: m.specification || "",
+      unit: m.unit,
+      quantity: qty > 0 ? qty : undefined,
+      price: 0,
+      tax_mode: form.tax_mode,
+      priceAutoFetched: false,
+    });
+    added++;
+  }
+  if (added > 0) {
+    ElMessage.success(`已复制 ${added} 种货物，进入下一步将自动尝试带入参考价`);
+  } else {
+    ElMessage.info("上次单子里的货物都已经选过了");
+  }
+};
+
+const fetchReferencePrices = async (mode: "auto" | "manual") => {
+  if (!partnerId.value) {
+    if (mode === "manual") ElMessage.warning(`请先选择${partnerRoleLabel.value}`);
+    return;
+  }
+  const targets =
+    mode === "auto"
+      ? lines.value.filter((l) => !l.priceAutoFetched && Number(l.price || 0) <= 0)
+      : lines.value.filter((l) => Number(l.price || 0) <= 0);
+
+  if (targets.length === 0) {
+    if (mode === "manual") {
+      ElMessage.info(lines.value.length === 0 ? "请先选择货物" : "所有货物均已填写单价");
+    }
+    return;
+  }
+
+  const seq = ++priceRequestSeq;
+  loadingPrices.value = true;
+  try {
     const res = await reqInboundLatestPrices({
       type: form.type,
       supplier_id: isReturn.value ? undefined : form.supplier_id,
       customer_id: isReturn.value ? form.customer_id : undefined,
-      material_ids: [target.id],
+      material_ids: targets.map((l) => l.material_id),
     });
-    const refItem = res.code === 200 ? res.data?.[0] : undefined;
-    if (refItem && refItem.price > 0) {
-      line.price = refItem.price;
-      if (refItem.tax_mode) line.tax_mode = refItem.tax_mode;
+    if (seq !== priceRequestSeq) return;
+    if (res.code !== 200) {
+      if (mode === "manual") ElMessage.error(res.msg || "查询参考价失败");
+      return;
+    }
+    const map = new Map((res.data || []).map((item) => [item.material_id, item]));
+    let filled = 0;
+    targets.forEach((line) => {
+      line.priceAutoFetched = true;
+      const info = map.get(line.material_id);
+      if (info && info.price > 0 && Number(line.price || 0) <= 0) {
+        line.price = info.price;
+        if (info.tax_mode) {
+          line.tax_mode = info.tax_mode;
+        }
+        filled++;
+      }
+    });
+    if (mode === "manual") {
+      ElMessage.success(
+        filled > 0 ? `已自动带入 ${filled} 种货物的参考单价` : "暂无可带入的参考单价",
+      );
+    } else if (filled > 0) {
+      ElMessage.success(`已自动带入 ${filled} 种货物的往来参考价`);
+    }
+  } finally {
+    if (seq === priceRequestSeq) {
+      loadingPrices.value = false;
     }
   }
+};
+
+const annexFullUrl = (key: string) =>
+  /^https?:\/\//i.test(key) ? key : `${ossDomain}${key.replace(/^\/+/, "")}`;
+
+const annexThumbUrl = (key: string) => {
+  const base = annexFullUrl(key);
+  return base.toLowerCase().endsWith(".svg") ? base : `${base}_148x148`;
 };
 
 const handleAnnexSelect = (key: string) => {
@@ -174,14 +378,93 @@ const handleAnnexRemove = (key: string) => {
   form.annex = form.annex.filter((u) => u !== key);
 };
 
-const submit = async () => {
-  if (submitting.value) return;
+const validateStep1 = async (): Promise<boolean> => {
+  if (!partnerId.value) {
+    ElMessage.warning(`请先选择${partnerRoleLabel.value}`);
+    return false;
+  }
   const valid = await formRef.value?.validate().catch(() => false);
-  if (!valid) return;
-  if (lines.value.length === 0) {
-    ElMessage.error("请至少添加一项入库物料");
+  return Boolean(valid);
+};
+
+const enterStep3 = () => {
+  activeStep.value = 2;
+  void fetchReferencePrices("auto");
+};
+
+const goStep = async (target: number) => {
+  if (target === activeStep.value) return;
+  if (target === 0) {
+    activeStep.value = 0;
     return;
   }
+  if (!(await validateStep1())) {
+    activeStep.value = 0;
+    return;
+  }
+  if (target === 2) {
+    if (lines.value.length === 0) {
+      ElMessage.warning("请至少选择一种入库货物");
+      return;
+    }
+    enterStep3();
+    return;
+  }
+  activeStep.value = target;
+};
+
+const nextFromStep1 = async () => {
+  if (!(await validateStep1())) return;
+  activeStep.value = 1;
+};
+
+const nextFromStep2 = () => {
+  if (lines.value.length === 0) {
+    ElMessage.warning("请至少选择一种入库货物");
+    return;
+  }
+  enterStep3();
+};
+
+const openMoreSettingsInStep1 = () => {
+  if (!showMoreSettings.value.includes("more")) {
+    showMoreSettings.value = ["more"];
+  }
+  activeStep.value = 0;
+};
+
+const submit = async () => {
+  if (submitting.value) return;
+  if (uploadingAnnex.value) {
+    ElMessage.warning("送货单照片正在上传，请稍候再提交");
+    return;
+  }
+  if (!(await validateStep1())) {
+    activeStep.value = 0;
+    return;
+  }
+  if (lines.value.length === 0) {
+    activeStep.value = 1;
+    ElMessage.warning("请至少选择一种入库货物");
+    return;
+  }
+  for (let i = 0; i < lines.value.length; i++) {
+    const line = lines.value[i];
+    const qty = Number(line.quantity);
+    if (line.quantity == null || !Number.isFinite(qty) || qty <= 0) {
+      ElMessage.warning(
+        line.quantity == null
+          ? `请填写第 ${i + 1} 行「${line.name}」的实收数量`
+          : `第 ${i + 1} 行「${line.name}」实收数量必须大于 0`,
+      );
+      return;
+    }
+    if (!Number.isFinite(Number(line.price)) || Number(line.price) < 0) {
+      ElMessage.warning(`第 ${i + 1} 行「${line.name}」单价不能小于 0`);
+      return;
+    }
+  }
+
   submitting.value = true;
   try {
     const res = await reqFastInboundReceipt({
@@ -217,296 +500,826 @@ const submit = async () => {
 </script>
 
 <template>
-  <div class="fast-inbound">
+  <div class="elder-fast-inbound">
     <el-alert
       type="warning"
       :closable="false"
       show-icon
-      class="mb-3"
+      class="top-warn"
       title="财务一步带价录单：保存后直接为「已核验入账」状态；采购/外协全定价自动增加供应商应付（仅计物料金额，不含第三方运费），退货全定价自动冲减客户应收。"
     />
 
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" size="default">
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="入库类型" prop="type">
-            <el-radio-group v-model="form.type" @change="handleTypeChange">
-              <el-radio-button v-for="t in InboundReceiptTypes" :key="t" :value="t" :label="t" />
-            </el-radio-group>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="入库日期" prop="receiving_date">
-            <el-date-picker
-              v-model.number="form.receiving_date"
-              type="date"
-              value-format="X"
-              placeholder="选择入库日期"
-              style="width: 100%"
-            />
-          </el-form-item>
-        </el-col>
-      </el-row>
-
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <SupplierListItem
-            v-if="!isReturn"
-            :form="form"
-            @select="(s: any) => { applyDefaultTax(s?.default_tax_mode); if (s?.operating_entity_id) form.operating_entity_id = s.operating_entity_id }"
-          />
-          <CustomerListItem
-            v-else
-            :form="form"
-            @select="(c: any) => { applyDefaultTax(c?.default_tax_mode); if (c?.operating_entity_id) form.operating_entity_id = c.operating_entity_id }"
-          />
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="我方交易主体">
-            <OperatingEntitySelect
-              v-model="form.operating_entity_id"
-              :auto-select-default="true"
-              placeholder="选往来单位后自动带出，可按需切换"
-            />
-          </el-form-item>
-        </el-col>
-      </el-row>
-
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="入库单号">
-            <el-input v-model.trim="form.code" placeholder="留空自动生成 I-YYYYMMDD-001" clearable />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="表头计税">
-            <el-checkbox
-              :model-value="form.tax_mode === 'tax_included'"
-              @update:model-value="(v: any) => applyDefaultTax(v ? 'tax_included' : 'tax_excluded')"
-            >含税价（纳入发票差额对账池）</el-checkbox>
-          </el-form-item>
-        </el-col>
-      </el-row>
-
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <CarrierPageItem :form="form" />
-        </el-col>
-      </el-row>
-
-      <el-row :gutter="16">
-        <el-col :span="8">
-          <el-form-item label="运费(独立)">
-            <el-input-number v-model="form.carrier_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="其他费用">
-            <el-input-number v-model="form.other_cost" :min="0" :precision="3" :controls="false" style="width: 100%" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="合计概览">
-            <span>
-              物料 <b>￥{{ totalAmount.toFixed(3) }}</b>
-              <span class="ml-2 text-blue-600">入票池 ￥{{ taxableAmount.toFixed(3) }}</span>
-            </span>
-          </el-form-item>
-        </el-col>
-      </el-row>
-
-      <el-form-item label="入库物料">
-        <div style="width: 100%">
-          <div class="filter-bar">
-            <div class="filter-field">
-              <span class="filter-label">型号</span>
-              <el-input
-                v-model.trim="materialFilter.model"
-                clearable
-                placeholder="请填写型号"
-                style="width: 155px"
-                @keyup.enter="pickerVisible = true"
-              />
-            </div>
-            <div class="filter-field">
-              <span class="filter-label">名称</span>
-              <el-input
-                v-model.trim="materialFilter.name"
-                clearable
-                placeholder="请填写名称"
-                style="width: 155px"
-                @keyup.enter="pickerVisible = true"
-              />
-            </div>
-            <div class="filter-field">
-              <span class="filter-label">规格</span>
-              <el-input
-                v-model.trim="materialFilter.specification"
-                clearable
-                placeholder="请填写规格"
-                style="width: 155px"
-                @keyup.enter="pickerVisible = true"
-              />
-            </div>
-            <el-button type="primary" icon="Search" @click="pickerVisible = true">查询选货</el-button>
-            <el-button icon="RefreshRight" @click="resetMaterialFilter">重置</el-button>
-            <el-text type="info" size="small" class="count-text">已选 {{ lines.length }} 项</el-text>
-          </div>
-
-          <el-table :data="lines" border stripe size="small" max-height="280">
-            <template #empty>
-              <el-empty description="暂未选择入库物料，请在上方输入型号、名称或规格后点击「查询选货」" :image-size="56" />
-            </template>
-            <el-table-column type="index" label="#" width="46" align="center" />
-            <el-table-column label="型号" prop="model" min-width="120" />
-            <el-table-column label="名称" prop="name" min-width="140" />
-            <el-table-column label="规格" prop="specification" min-width="110" />
-            <el-table-column label="实收数量" width="145" align="center">
-              <template #default="{ row }">
-                <QuantityInput v-model="row.quantity" :controls="false" :min="0.001" size="small" style="width: 90px" />
-                <span class="ml-1">{{ row.unit }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="单价" width="135" align="center">
-              <template #default="{ row }">
-                <el-input-number v-model="row.price" :controls="false" :precision="3" :min="0" size="small" style="width: 105px" />
-              </template>
-            </el-table-column>
-            <el-table-column label="含税" width="76" align="center">
-              <template #default="{ row }">
-                <el-checkbox
-                  :model-value="row.tax_mode === 'tax_included'"
-                  @update:model-value="(v: any) => (row.tax_mode = v ? 'tax_included' : 'tax_excluded')"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column label="小计" width="115" align="right">
-              <template #default="{ row }">
-                ￥{{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(3) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="60" align="center">
-              <template #default="{ $index }">
-                <el-button type="danger" link size="small" @click="lines.splice($index, 1)">删</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
-      </el-form-item>
-
-      <el-form-item label="送货单附件">
-        <div style="width: 100%">
-          <ImageUpload
-            scope="inbound_receipt"
-            title="上传送货单/退货单照片"
-            :multiple="true"
-            :limit="10"
-            :urls="form.annex"
-            @select="handleAnnexSelect"
-            @remove="handleAnnexRemove"
-          />
-          <div v-if="form.annex.length > 0" class="thumb-grid">
-            <div v-for="(img, idx) in form.annex" :key="img" class="thumb-card">
-              <el-image
-                :src="img.endsWith('.svg') ? `${ossDomain}${img}` : `${ossDomain}${img}_148x148`"
-                :preview-src-list="form.annex.map((u) => `${ossDomain}${u}`)"
-                :initial-index="idx"
-                preview-teleported
-                fit="cover"
-                class="thumb-img"
-              />
-              <el-button type="danger" icon="Delete" circle size="small" class="thumb-del" @click="handleAnnexRemove(img)" />
-            </div>
-          </div>
-        </div>
-      </el-form-item>
-
-      <el-form-item label="备注">
-        <el-input v-model.trim="form.remark" type="textarea" :rows="2" maxlength="500" show-word-limit />
-      </el-form-item>
-    </el-form>
-
-    <div class="footer-actions">
-      <el-button @click="emit('cancel')">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">确认录单并入账</el-button>
+    <!-- 清晰的大号三步引导条 -->
+    <div class="steps-shell">
+      <el-steps :active="activeStep" finish-status="success" align-center class="elder-steps">
+        <el-step title="第一步：往来单位和抬头" description="填单据抬头" @click="goStep(0)" />
+        <el-step title="第二步：选入库货物" description="筛选并选货" @click="goStep(1)" />
+        <el-step title="第三步：填数量和单价" description="核对金额并入账" @click="goStep(2)" />
+      </el-steps>
     </div>
 
-    <MaterialPickerDialog
-      v-model="pickerVisible"
-      :selected-ids="selectedIds"
-      :initial-filters="materialFilter"
-      title="查询并选择入库物料（自动带出参考价）"
-      :elderly="false"
-      @toggle="toggleMaterial"
-      @update:filters="syncMaterialFilter"
-    />
+    <!-- ============ 第一步：往来单位和抬头 ============ -->
+    <div v-show="activeStep === 0" class="step-panel step-basic">
+      <div class="step-heading">请填写本次入库抬头信息</div>
+      <div class="step-subheading">只需选入库类型、来货单位和日期，运费与照片等可在下方展开补充</div>
+
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        size="large"
+        class="basic-form"
+      >
+        <el-form-item label="入库类型（默认采购入库）" prop="type" class="type-item">
+          <el-radio-group
+            v-model="form.type"
+            size="large"
+            class="elder-radio-group"
+            @change="handleTypeChange"
+          >
+            <el-radio-button
+              v-for="t in InboundReceiptTypes"
+              :key="t"
+              :label="t"
+              :value="t"
+            />
+          </el-radio-group>
+        </el-form-item>
+
+        <SupplierListItem
+          v-if="!isReturn"
+          :form="form"
+          size="large"
+          placeholder="点击这里选择供应商，或直接打字搜索"
+          @select="handleSupplierSelect"
+        />
+        <CustomerListItem
+          v-else
+          :form="form"
+          size="large"
+          placeholder="点击这里选择退货客户，或直接打字搜索"
+          @select="handleCustomerSelect"
+        />
+
+        <div v-if="partnerId" class="selected-partner-card">
+          <span class="selected-partner-badge">✓ 已选{{ partnerRoleLabel }}</span>
+          <span class="selected-partner-name">{{ selectedPartnerName || `已选中${partnerRoleLabel}` }}</span>
+          <el-tag
+            size="large"
+            :type="form.tax_mode === 'tax_excluded' ? 'info' : 'primary'"
+            class="tax-tag"
+          >
+            {{ form.tax_mode === "tax_excluded" ? "默认未税（不入票池）" : "默认含税（入票池）" }}
+          </el-tag>
+        </div>
+
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="入库单号（留空自动生成）" prop="code">
+              <el-input
+                v-model.trim="form.code"
+                size="large"
+                placeholder="留空自动生成 I-YYYYMMDD-001"
+                clearable
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="入库日期（默认今天）" prop="receiving_date">
+              <el-date-picker
+                v-model.number="form.receiving_date"
+                type="date"
+                value-format="X"
+                placeholder="默认今天"
+                size="large"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item label="我方交易主体（选往来单位后自动带出，可按需改选）" prop="operating_entity_id">
+          <OperatingEntitySelect
+            v-model="form.operating_entity_id"
+            size="large"
+            :auto-select-default="true"
+            placeholder="请选择我方交易主体"
+            @loaded="handleEntityOptionsLoaded"
+          />
+        </el-form-item>
+
+        <!-- 低频项默认折叠，减轻视觉负担 -->
+        <el-collapse v-model="showMoreSettings" class="more-collapse">
+          <el-collapse-item name="more" :title="moreCollapseTitle">
+            <el-form-item label="表头计税方式（选往来单位后已自动带出）">
+              <el-checkbox
+                size="large"
+                :model-value="form.tax_mode === 'tax_included'"
+                @update:model-value="(v: any) => applyDefaultTax(v ? 'tax_included' : 'tax_excluded')"
+              >
+                含税价（纳入发票差额对账池）
+              </el-checkbox>
+            </el-form-item>
+
+            <el-row :gutter="16">
+              <el-col :span="10">
+                <CarrierPageItem
+                  :form="form"
+                  size="large"
+                  placeholder="可选，搜索承运商"
+                  @select="handleCarrierSelect"
+                />
+              </el-col>
+              <el-col :span="7">
+                <el-form-item label="运费（独立，不计应付）">
+                  <el-input-number
+                    v-model="form.carrier_cost"
+                    :min="0"
+                    :precision="3"
+                    :controls="false"
+                    size="large"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="7">
+                <el-form-item label="其他费用">
+                  <el-input-number
+                    v-model="form.other_cost"
+                    :min="0"
+                    :precision="3"
+                    :controls="false"
+                    size="large"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </el-col>
+            </el-row>
+
+            <el-form-item label="备注（选填）">
+              <el-input
+                v-model.trim="form.remark"
+                size="large"
+                placeholder="没有特殊说明可以不填"
+                maxlength="500"
+              />
+            </el-form-item>
+
+            <el-form-item label="送货单 / 退货单照片（选填，最多 10 张）">
+              <div class="annex-body">
+                <ImageUpload
+                  scope="inbound_receipt"
+                  title="上传送货单/退货单照片"
+                  :multiple="true"
+                  :limit="10"
+                  :urls="form.annex"
+                  @select="handleAnnexSelect"
+                  @remove="handleAnnexRemove"
+                  @uploading="(val: boolean) => (uploadingAnnex = val)"
+                />
+                <div v-if="form.annex.length > 0" class="thumb-grid">
+                  <div v-for="(img, idx) in form.annex" :key="img" class="thumb-card">
+                    <el-image
+                      :src="annexThumbUrl(img)"
+                      :preview-src-list="form.annex.map(annexFullUrl)"
+                      :initial-index="idx"
+                      preview-teleported
+                      fit="cover"
+                      class="thumb-img"
+                    />
+                    <el-button
+                      type="danger"
+                      icon="Delete"
+                      circle
+                      size="small"
+                      class="thumb-del"
+                      @click="handleAnnexRemove(img)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
+      </el-form>
+
+      <div class="elder-footer">
+        <el-button size="large" class="elder-btn" @click="emit('cancel')">取消</el-button>
+        <el-button
+          type="primary"
+          size="large"
+          class="elder-btn elder-btn-primary"
+          :disabled="!partnerId"
+          @click="nextFromStep1"
+        >
+          下一步：选入库货物 →
+        </el-button>
+      </div>
+    </div>
+
+    <!-- ============ 第二步：选入库货物 ============ -->
+    <div v-show="activeStep === 1" class="step-panel">
+      <div class="step-context-bar">
+        <div class="context-left">
+          <span class="context-partner">
+            {{ partnerRoleLabel }}：<strong>{{ selectedPartnerName || `已选${partnerRoleLabel}` }}</strong>
+          </span>
+          <el-tag size="large" type="primary">{{ form.type }}</el-tag>
+          <el-tag v-if="form.code.trim()" size="large" type="info">单号：{{ form.code.trim() }}</el-tag>
+          <el-tag size="large" type="success" effect="dark" class="context-count">
+            已选 {{ lines.length }} 种货物
+          </el-tag>
+        </div>
+        <div class="context-right">
+          <el-select
+            v-if="historyReceipts.length > 0"
+            v-model="historyReceiptCode"
+            size="large"
+            clearable
+            class="tool-history"
+            placeholder="复制上次的货"
+            @change="copyHistoryReceipt"
+          >
+            <el-option
+              v-for="ord in historyReceipts"
+              :key="ord.id || ord.code"
+              :value="ord.code"
+              :label="`${ord.code}（${DateFormat(ord.receiving_date || ord.created_at || 0)}）`"
+            />
+          </el-select>
+          <el-button size="large" @click="activeStep = 0">改抬头</el-button>
+        </div>
+      </div>
+
+      <MaterialSelectStep
+        :selected-items="lines"
+        section-title="已选入库货物"
+        picker-title="查询并选择入库物料（进入下一步自动带入参考价）"
+        empty-text="暂未选择入库物料，请在上方输入型号、名称或规格后点击「查询选货」"
+        @toggle="toggleMaterial"
+        @remove="removeById"
+        @clear="clearLines"
+      />
+
+      <div class="elder-footer">
+        <el-button size="large" class="elder-btn" @click="activeStep = 0">← 上一步：改抬头</el-button>
+        <el-button
+          type="primary"
+          size="large"
+          class="elder-btn elder-btn-primary"
+          :disabled="lines.length === 0"
+          @click="nextFromStep2"
+        >
+          下一步：填数量和单价（已选 {{ lines.length }} 种）→
+        </el-button>
+      </div>
+    </div>
+
+    <!-- ============ 第三步：填数量、单价并核对入账 ============ -->
+    <div v-show="activeStep === 2" class="step-panel">
+      <div class="confirm-summary-card">
+        <div class="summary-main">
+          <div class="summary-line">
+            <span class="summary-partner">{{ selectedPartnerName || `已选${partnerRoleLabel}` }}</span>
+            <el-tag size="large" type="primary">{{ form.type }}</el-tag>
+            <el-tag size="large" type="info">{{ form.code.trim() || "单号自动生成" }}</el-tag>
+            <el-tag size="large" type="info">{{ DateFormat(form.receiving_date) }}</el-tag>
+            <el-tag v-if="unpricedCount > 0" size="large" type="warning">
+              还有 {{ unpricedCount }} 种未填单价
+            </el-tag>
+            <el-tag v-if="form.annex.length > 0" size="large" type="success">
+              已附 {{ form.annex.length }} 张照片
+            </el-tag>
+          </div>
+          <div class="summary-sub">
+            点“− / +”或直接输入数字修改数量和单价，核对总金额无误后点击「确认录单并入账」。
+            <span v-if="form.remark" class="summary-remark">备注：{{ form.remark }}</span>
+          </div>
+          <div class="summary-quick-links">
+            <el-button link type="primary" size="large" @click="activeStep = 0">修改抬头/日期</el-button>
+            <el-button link type="primary" size="large" @click="openMoreSettingsInStep1">
+              补充运费/承运商/照片
+            </el-button>
+            <el-button link type="primary" size="large" @click="activeStep = 1">继续加货/减货</el-button>
+          </div>
+        </div>
+        <div class="summary-amount-box">
+          <div class="amount-label">物料金额合计</div>
+          <div class="amount-value">¥ {{ totalAmount.toFixed(3) }}</div>
+          <div class="amount-sub">入发票池：¥ {{ taxableAmount.toFixed(3) }}</div>
+          <div
+            v-if="Number(form.carrier_cost || 0) > 0 || Number(form.other_cost || 0) > 0"
+            class="amount-extra"
+          >
+            运费 ¥{{ Number(form.carrier_cost || 0).toFixed(3) }} · 杂费 ¥{{ Number(form.other_cost || 0).toFixed(3) }}
+          </div>
+        </div>
+      </div>
+
+      <div class="step3-toolbar">
+        <el-button
+          icon="MagicStick"
+          size="large"
+          type="success"
+          plain
+          :loading="loadingPrices"
+          @click="fetchReferencePrices('manual')"
+        >
+          一键带入往来参考价
+        </el-button>
+        <span class="toolbar-hint">
+          提示：进入此步已自动尝试带入最近一次参考单价，仍为空的行可手工录入或点击按钮重新带入
+        </span>
+      </div>
+
+      <el-table
+        v-loading="loadingPrices"
+        border
+        stripe
+        :data="lines"
+        max-height="420"
+        class="elder-table"
+      >
+        <template #empty>
+          <el-empty description="还没有选择货物，请点击“上一步”挑选" :image-size="72" />
+        </template>
+        <el-table-column type="index" label="序号" width="72" align="center" />
+        <el-table-column label="货物（型号 / 名称 / 规格）" min-width="230">
+          <template #default="{ row }">
+            <div class="table-model">{{ row.model || row.name }}</div>
+            <div class="table-sub">
+              {{ row.name }}
+              <span v-if="row.specification"> · {{ row.specification }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="实收数量" width="250" align="center">
+          <template #default="{ row }">
+            <div class="qty-cell">
+              <QuantityInput
+                v-model="row.quantity"
+                :min="0.001"
+                :step="1"
+                size="large"
+                class="qty-input"
+              />
+              <span class="unit-text">{{ row.unit }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="入库单价" width="210" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.price"
+              :controls="false"
+              :precision="3"
+              :step="10"
+              :min="0"
+              size="large"
+              class="price-input"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="含税入票" width="110" align="center">
+          <template #default="{ row }">
+            <el-checkbox
+              size="large"
+              :model-value="row.tax_mode === 'tax_included'"
+              @update:model-value="(v: any) => (row.tax_mode = v ? 'tax_included' : 'tax_excluded')"
+            >
+              含税
+            </el-checkbox>
+          </template>
+        </el-table-column>
+        <el-table-column label="小计" width="145" align="right">
+          <template #default="{ row }">
+            <span class="row-amount">
+              ¥ {{ NP.times(Number(row.quantity || 0), Number(row.price || 0)).toFixed(3) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="96" align="center">
+          <template #default="{ $index }">
+            <el-button type="danger" plain size="default" @click="removeLine($index)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="elder-footer">
+        <el-button size="large" class="elder-btn" @click="activeStep = 1">← 上一步：改货物</el-button>
+        <el-button size="large" class="elder-btn" @click="emit('cancel')">取消</el-button>
+        <el-button
+          icon="Select"
+          type="primary"
+          size="large"
+          class="elder-btn elder-btn-primary"
+          :loading="submitting"
+          :disabled="uploadingAnnex"
+          @click="submit"
+        >
+          确认录单并入账
+        </el-button>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-.fast-inbound {
-  .filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    padding: 10px 12px;
-    margin-bottom: 10px;
-    background-color: var(--zs-surface-subtle);
-    border: 1px solid var(--zs-border);
-    border-radius: var(--zs-radius-sm);
+.elder-fast-inbound {
+  font-size: 16px;
+  color: var(--zs-ink);
+}
+
+.top-warn {
+  margin-bottom: 12px;
+
+  :deep(.el-alert__title) {
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.steps-shell {
+  padding: 12px 16px 8px;
+  margin-bottom: 18px;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: 10px;
+}
+
+.elder-steps {
+  :deep(.el-step) {
+    cursor: pointer;
   }
 
-  .filter-field {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
+  :deep(.el-step__title) {
+    font-size: 17px;
+    font-weight: 700;
   }
 
-  .filter-label {
-    font-size: 13px;
+  :deep(.el-step__description) {
+    font-size: 14px;
+  }
+}
+
+.step-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+}
+
+/* 第一步 */
+.step-basic {
+  width: 100%;
+  max-width: 780px;
+  padding-top: 6px;
+  margin: 0 auto;
+}
+
+.step-heading {
+  margin-bottom: 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--zs-ink);
+  text-align: center;
+}
+
+.step-subheading {
+  margin-bottom: 20px;
+  font-size: 15px;
+  color: var(--zs-ink-muted);
+  text-align: center;
+}
+
+.basic-form {
+  :deep(.el-form-item__label) {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--zs-ink);
+  }
+
+  :deep(.el-input__inner) {
+    font-size: 17px;
+  }
+}
+
+.type-item {
+  margin-bottom: 18px;
+}
+
+.elder-radio-group {
+  :deep(.el-radio-button__inner) {
+    padding: 12px 24px;
+    font-size: 16px;
+  }
+}
+
+.selected-partner-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  background-color: var(--zs-success-soft);
+  border: 2px solid var(--zs-success);
+  border-radius: 10px;
+}
+
+.selected-partner-badge {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background-color: var(--zs-success);
+  border-radius: 6px;
+}
+
+.selected-partner-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--zs-ink);
+}
+
+.tax-tag {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.more-collapse {
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 8px;
+
+  :deep(.el-collapse-item__header) {
+    padding-left: 12px;
+    font-size: 15px;
+    font-weight: 600;
     color: var(--zs-ink-secondary);
-    white-space: nowrap;
+    background-color: var(--zs-surface-subtle);
   }
 
-  .count-text {
-    margin-left: auto;
+  :deep(.el-collapse-item__content) {
+    padding: 16px 12px 6px;
   }
+}
 
-  .thumb-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 8px;
-  }
+.annex-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+}
 
-  .thumb-card {
-    position: relative;
-    width: 78px;
-    height: 78px;
-    overflow: hidden;
-    border: 1px solid var(--zs-border);
-    border-radius: var(--zs-radius-sm);
-  }
+.thumb-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 
-  .thumb-img {
-    width: 100%;
-    height: 100%;
-  }
+.thumb-card {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
+}
 
-  .thumb-del {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-  }
+.thumb-img {
+  width: 100%;
+  height: 100%;
+}
 
-  .footer-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-    padding-top: 12px;
-    margin-top: 12px;
-    border-top: 1px solid var(--zs-border);
+.thumb-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+/* 第二步 */
+.step-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  background-color: var(--zs-brand-soft);
+  border: 1px solid var(--zs-brand-border);
+  border-radius: 10px;
+}
+
+.context-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.context-partner {
+  font-size: 18px;
+  color: var(--zs-ink);
+}
+
+.context-count {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.context-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.tool-history {
+  width: 240px;
+}
+
+/* 第三步 */
+.confirm-summary-card {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  margin-bottom: 12px;
+  background-color: var(--zs-brand-soft);
+  border: 1px solid var(--zs-brand-border);
+  border-radius: 10px;
+}
+
+.summary-main {
+  flex: 1;
+}
+
+.summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.summary-partner {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--zs-ink);
+}
+
+.summary-sub {
+  font-size: 14px;
+  color: var(--zs-ink-secondary);
+}
+
+.summary-remark {
+  margin-left: 10px;
+  font-weight: 600;
+  color: var(--zs-warning);
+}
+
+.summary-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.summary-amount-box {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  text-align: right;
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-brand-border);
+  border-radius: 8px;
+}
+
+.amount-label {
+  font-size: 13px;
+  color: var(--zs-ink-muted);
+}
+
+.amount-value {
+  font-family: var(--zs-font-num);
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: var(--zs-danger);
+}
+
+.amount-sub {
+  font-family: var(--zs-font-num);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--zs-brand);
+}
+
+.amount-extra {
+  margin-top: 2px;
+  font-family: var(--zs-font-num);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--zs-ink-muted);
+}
+
+.step3-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.toolbar-hint {
+  font-size: 14px;
+  color: var(--zs-ink-muted);
+}
+
+.elder-table {
+  font-size: 16px;
+
+  :deep(.el-table__cell) {
+    padding: 12px 8px;
   }
+}
+
+.table-model {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--zs-ink);
+}
+
+.table-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--zs-ink-secondary);
+}
+
+.qty-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.qty-input {
+  width: 170px;
+
+  :deep(.el-input__inner) {
+    font-size: 18px;
+    font-weight: 700;
+  }
+}
+
+.price-input {
+  width: 160px;
+
+  :deep(.el-input__inner) {
+    font-size: 18px;
+    font-weight: 700;
+  }
+}
+
+.unit-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--zs-ink-secondary);
+}
+
+.row-amount {
+  font-family: var(--zs-font-num);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--zs-ink);
+}
+
+/* 底部大号按钮栏 */
+.elder-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: flex-end;
+  padding-top: 20px;
+  margin-top: auto;
+}
+
+.elder-btn {
+  min-height: 46px;
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.elder-btn-primary {
+  min-width: 210px;
 }
 </style>

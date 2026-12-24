@@ -378,13 +378,38 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   );
   assert.match(
     quickInboundSource,
-    /MaterialPickerDialog/,
-    "QuickInbound should use MaterialPickerDialog with model/name/specification filters",
+    /el-steps/,
+    "QuickInbound should use 3-step wizard navigation aligned with Dispatch",
+  );
+  assert.match(
+    quickInboundSource,
+    /MaterialSelectStep/,
+    "QuickInbound step 2 should use MaterialSelectStep with model/name/specification filters",
   );
   assert.doesNotMatch(
     quickInboundSource,
     /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
     "QuickInbound should not separate frequent partner materials from all materials",
+  );
+
+  const fastInboundSource = fs.readFileSync(
+    path.join(webRoot, "src/views/inbound/receipt/components/FastInbound.vue"),
+    "utf8",
+  );
+  assert.match(
+    fastInboundSource,
+    /el-steps/,
+    "FastInbound should use 3-step wizard navigation aligned with FastOutbound",
+  );
+  assert.match(
+    fastInboundSource,
+    /MaterialSelectStep/,
+    "FastInbound step 2 should use MaterialSelectStep so selected materials appear below the filter form",
+  );
+  assert.doesNotMatch(
+    fastInboundSource,
+    /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
+    "FastInbound should not separate frequent partner materials from all materials",
   );
 
   const selectStepSource = fs.readFileSync(
