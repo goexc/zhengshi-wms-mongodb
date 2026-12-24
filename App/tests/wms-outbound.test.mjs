@@ -239,6 +239,13 @@ test('price visibility is hidden for warehouse/delivery role and receipt page co
   const editTemplate = read('pages/outbound/edit.uvue').split('<script')[0];
   assert.doesNotMatch(editTemplate, /单价|总金额|小计|¥/);
 
+  const receiptSrc = read('pages/outbound/receipt.uvue');
+  const editSrc = read('pages/outbound/edit.uvue');
+  assert.doesNotMatch(receiptSrc, /quantity_text:\s*"1"/);
+  assert.doesNotMatch(editSrc, /quantity_text:\s*"1"/);
+  assert.match(receiptSrc, /quantity_text:\s*""/);
+  assert.match(editSrc, /quantity_text:\s*""/);
+
   const panelTemplate = read('components/wms/OutboundOrderPanel.uvue').split('<script')[0];
   assert.match(panelTemplate, /@tap="scanOrderCode"/);
   assert.doesNotMatch(panelTemplate, /v-if="canReceipt"[\s\S]{0,120}@tap="scanOrderCode"/);

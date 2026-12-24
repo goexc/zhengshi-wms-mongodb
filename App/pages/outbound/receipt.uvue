@@ -324,7 +324,7 @@ function originalQuantityOf(
 function buildEditLines(current: OutboundOrder, materials: OutboundMaterial[]): ReceiptEditLine[] {
 	const snapshots = current.dispatch_materials;
 	return materials.map((item: OutboundMaterial): ReceiptEditLine => {
-		const qty = item.quantity != null && item.quantity > 0 ? item.quantity : 1;
+		const qty = item.quantity != null && item.quantity > 0 ? item.quantity : 0;
 		const origin = originalQuantityOf(item.material_id, snapshots, qty);
 		lineKeySeq += 1;
 		return {
@@ -336,7 +336,7 @@ function buildEditLines(current: OutboundOrder, materials: OutboundMaterial[]): 
 			unit: item.unit,
 			original_quantity: origin,
 			quantity: qty,
-			quantity_text: formatQuantity(qty)
+			quantity_text: qty > 0 ? formatQuantity(qty) : ""
 		};
 	});
 }
@@ -446,8 +446,8 @@ function addMaterialOption(item: OutboundCustomerMaterial): void {
 		specification: item.specification,
 		unit: item.unit,
 		original_quantity: null,
-		quantity: 1,
-		quantity_text: "1"
+		quantity: 0,
+		quantity_text: ""
 	};
 	lines.value.push(nextLine);
 }
@@ -521,7 +521,12 @@ function buildMaterialItems(): OutboundReceiptMaterialItem[] | null {
 	const result: OutboundReceiptMaterialItem[] = [];
 	for (let i = 0; i < lines.value.length; i++) {
 		const row = lines.value[i];
-		const parsed = parseFloat(row.quantity_text.trim());
+		const text = row.quantity_text.trim();
+		if (text == "") {
+			uni.showToast({ title: `请填写第 ${i + 1} 行数量`, icon: "none" });
+			return null;
+		}
+		const parsed = parseFloat(text);
 		if (isNaN(parsed) || !isFinite(parsed) || parsed <= 0) {
 			uni.showToast({ title: `第 ${i + 1} 行数量必须大于 0`, icon: "none" });
 			return null;
