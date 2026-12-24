@@ -73,8 +73,8 @@ const canFastOutbound = computed(
     hasPerm("outbound:order:revise"),
 );
 
-type TabKey = "dispatched" | "pending_finance" | "signed" | "all";
-const activeTab = ref<TabKey>("dispatched");
+type TabKey = "all" | "dispatched" | "pending_finance" | "signed";
+const activeTab = ref<TabKey>("all");
 
 const pendingReceiptCount = ref(0);
 const pendingFinanceCount = ref(0);
@@ -477,10 +477,6 @@ const annexPreviewList = (annex?: string[]) =>
   });
 
 onMounted(async () => {
-  if (canFinanceApprove.value && !hasPerm("outbound:order:dispatch")) {
-    activeTab.value = "pending_finance";
-    form.value = initQuery();
-  }
   await getReceipts();
 });
 </script>
@@ -495,6 +491,7 @@ onMounted(async () => {
         class="status-tabs"
         @tab-change="(val: any) => switchTab(val)"
       >
+        <el-tab-pane name="all" label="全部单据" />
         <el-tab-pane name="dispatched">
           <template #label>
             <span class="tab-label">
@@ -528,7 +525,6 @@ onMounted(async () => {
           </template>
         </el-tab-pane>
         <el-tab-pane name="signed" label="已签收" />
-        <el-tab-pane name="all" label="全部单据" />
       </el-tabs>
 
       <div v-if="canDispatch || canFastOutbound" class="status-tabs-actions">

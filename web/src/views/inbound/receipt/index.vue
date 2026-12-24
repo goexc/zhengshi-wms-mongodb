@@ -78,8 +78,8 @@ const canViewRecord = computed(
   () => hasPerm("inbound:receipt:record") || hasPerm("inbound:receipt:list"),
 );
 
-type TabKey = "pending_finance" | "approved" | "all";
-const activeTab = ref<TabKey>("pending_finance");
+type TabKey = "all" | "pending_finance" | "approved";
+const activeTab = ref<TabKey>("all");
 const pendingFinanceCount = ref(0);
 const startDate = ref<string>("");
 const endDate = ref<string>("");
@@ -437,6 +437,7 @@ onMounted(async () => {
         class="status-tabs"
         @tab-change="(val: any) => switchTab(val)"
       >
+        <el-tab-pane name="all" label="全部单据" />
         <el-tab-pane name="pending_finance">
           <template #label>
             <span class="tab-label">
@@ -454,7 +455,6 @@ onMounted(async () => {
           </template>
         </el-tab-pane>
         <el-tab-pane name="approved" label="已核验入账" />
-        <el-tab-pane name="all" label="全部单据" />
       </el-tabs>
 
       <div v-if="canAdd || canFastAdd" class="status-tabs-actions">

@@ -49,6 +49,7 @@ function mountSfc(path, dependencies, props = {}) {
 const settle = async () => { await Promise.resolve(); await vue.nextTick(); };
 
 const outboundEnums = loadTypeScript('../src/enums/outbound.ts');
+const inboundEnums = loadTypeScript('../src/enums/inbound.ts');
 const timeUtils = loadTypeScript('../src/utils/time.ts');
 const rmbUtils = loadTypeScript('../src/utils/rmb.ts', {'number-precision': {__esModule: true, default: NP}});
 
@@ -75,9 +76,15 @@ test('index.vue: tab switching, price_status filter, split date pickers, and res
 
   try {
     await settle();
+    assert.equal(instance.state.activeTab, 'all');
     assert.equal(requests.length, 1);
-    assert.equal(requests[0].status, '已出库');
+    assert.equal(requests[0].status, '');
+    assert.equal(requests[0].pending_finance, 0);
     assert.equal(requests[0].page, 1);
+
+    await instance.state.switchTab('dispatched');
+    assert.equal(requests.at(-1).status, '已出库');
+    assert.equal(requests.at(-1).pending_finance, 0);
 
     await instance.state.switchTab('pending_finance');
     assert.equal(requests.at(-1).status, '已签收');
@@ -146,6 +153,7 @@ test('index.vue: unpriced tag applies only to receivable types and finance/revis
   try {
     await settle();
     const {state} = instance;
+    assert.equal(state.activeTab, 'all');
     assert.equal(state.hasUnpricedMaterial({
       type: '销售出库',
       materials: [{price: 12, quantity: 2}, {price: 0, quantity: 5}],
@@ -172,6 +180,43 @@ test('index.vue: unpriced tag applies only to receivable types and finance/revis
     state.openFinanceApprove(signedOrder);
     assert.equal(state.action, 'finance_approve');
     assert.match(state.title, /D-20261223-001/);
+  } finally {
+    instance.unmount();
+  }
+});
+
+test('inbound/receipt/index.vue: defaults to all tab and switches queues cleanly', async () => {
+  const requests = [];
+  const instance = mountSfc('../src/views/inbound/receipt/index.vue', {
+    '@/enums/inbound.ts': inboundEnums,
+    '@/store/modules/auth.ts': {useAuthStore: () => ({authButtonListGet: [{perms: 'inbound:receipt:list'}, {perms: 'inbound:price:view'}]})},
+    '@/api/inbound': {
+      reqInboundReceipts: async (params) => {
+        requests.push({...params});
+        return {code: 200, msg: '成功', data: {list: [], total: 0}};
+      },
+    },
+    'element-plus': {ElMessage: {error() {}, warning() {}}},
+    'number-precision': {__esModule: true, default: NP},
+    '@/utils/time.ts': timeUtils,
+    '@/utils/rmb.ts': rmbUtils,
+  });
+
+  try {
+    await settle();
+    assert.equal(instance.state.activeTab, 'all');
+    const listRequests = () => requests.filter((r) => r.size !== 5);
+    assert.equal(listRequests().length, 1);
+    assert.equal(listRequests()[0].finance_status, '');
+    assert.equal(listRequests()[0].pending_finance, 0);
+
+    await instance.state.switchTab('pending_finance');
+    assert.equal(listRequests().at(-1).finance_status, 'pending_review');
+    assert.equal(listRequests().at(-1).pending_finance, 1);
+
+    await instance.state.switchTab('approved');
+    assert.equal(listRequests().at(-1).finance_status, 'approved');
+    assert.equal(listRequests().at(-1).pending_finance, 0);
   } finally {
     instance.unmount();
   }
