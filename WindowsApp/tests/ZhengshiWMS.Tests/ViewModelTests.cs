@@ -1,0 +1,193 @@
+using System.Net.Http;
+using Xunit;
+using ZhengshiWMS.App.Services;
+using ZhengshiWMS.App.ViewModels;
+using ZhengshiWMS.Core.Api;
+using ZhengshiWMS.Core.Configuration;
+using ZhengshiWMS.Core.Contracts;
+using ZhengshiWMS.Core.Printing;
+using ZhengshiWMS.Core.Services;
+
+namespace ZhengshiWMS.Tests;
+
+internal sealed class FakeDialogService : IDialogService
+{
+    public bool ConfirmResult { get; set; } = true;
+    public List<string> ShownInfos { get; } = [];
+    public List<string> ShownWarnings { get; } = [];
+    public List<string> ShownErrors { get; } = [];
+
+    public void ShowInfo(string title, string message) => ShownInfos.Add($"{title}:{message}");
+    public void ShowWarning(string title, string message) => ShownWarnings.Add($"{title}:{message}");
+    public void ShowError(string title, string message) => ShownErrors.Add($"{title}:{message}");
+    public bool Confirm(string title, string message, bool warning = false) => ConfirmResult;
+    public IReadOnlyList<string>? PickImageFiles(string title = "") => null;
+    public IReadOnlyList<MaterialItem>? PickMaterials(IReadOnlySet<string>? existingMaterialIds = null) => null;
+    public bool ShowConfirmReceiptDialog(OutboundOrderItem order) => false;
+    public void ShowDeliveryPrintPreview(DeliveryPrintDocument document) { }
+    public void ShowOrderQrCode(OutboundOrderItem order, Action? onPrintRequested = null) { }
+    public void ShowMaterialPriceHistory(MaterialItem material, string? customerId) { }
+    public void ShowAttachments(string title, IReadOnlyList<string> references) { }
+}
+
+public sealed class ViewModelTests
+{
+    [Fact]
+    public async Task FastReceiptViewModelCalculatesExactDecimalTotalsAndLocksOnUncertainFailure()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.CustomerList)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new
+                    {
+                        total = 1,
+                        list = new[]
+                        {
+                            new { id = "65f000000000000000000001", name = "华泰钢构", code = "C001", default_tax_mode = "tax_excluded" }
+                        }
+                    }
+                }));
+            }
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.OutboundCustomerMaterials)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        new { material_id = "65f100000000000000000001", name = "螺栓", model = "M10", specification = "304", unit = "个", delivery_count = 5 }
+                    }
+                }));
+            }
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.MaterialLatestPrices)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        new { material_id = "65f100000000000000000001", price = 0.35m, has_price = true, source_type = "outbound" }
+                    }
+                }));
+            }
+            throw new HttpRequestException("simulated timeout");
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var workflow = new OutboundWorkflowService(apiClient);
+        var dialogs = new FakeDialogService { ConfirmResult = true };
+        var vm = new FastReceiptViewModel(apiClient, workflow, dialogs, _ => { }, (_, _) => { });
+
+        await vm.EnsureCustomersLoadedAsync();
+        Assert.Single(vm.FilteredCustomers);
+
+        vm.SelectedCustomer = vm.FilteredCustomers[0];
+        Assert.False(vm.HeaderTaxIncluded); // 自动带出客户默认未税
+
+        vm.OrderCode = "O-202612-999";
+        vm.AddFrequentMaterialCommand.Execute(new OutboundCustomerMaterialItem
+        {
+            MaterialId = "65f100000000000000000001",
+            Name = "螺栓",
+            Model = "M10",
+            Specification = "304",
+            Unit = "个"
+        });
+        await vm.RefreshBatchReferencePricesCommand.ExecuteAsync(null);
+
+        Assert.Single(vm.Lines);
+        Assert.Equal(0.35m, vm.Lines[0].Price);
+        vm.Lines[0].Quantity = 100m;
+        Assert.Equal(35.00m, vm.TotalAmount);
+        Assert.Equal(0m, vm.TaxableAmount); // 未税不计入开票池
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.True(vm.IsLocked); // 网络不确定自动防重锁定
+        Assert.False(vm.CanEditForm);
+    }
+
+    [Fact]
+    public async Task FastDispatchThreeStepFlowAndQuantityStepperWorkSmoothly()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.CustomerList)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new
+                    {
+                        total = 1,
+                        list = new[] { new { id = "65f000000000000000000001", name = "双喜机械", code = "C01" } }
+                    }
+                }));
+            }
+            if (req.RequestUri!.AbsolutePath == ApiRoutes.OutboundCustomerMaterials)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        new { material_id = "65f100000000000000000001", name = "六角螺栓", model = "M12×40", specification = "304", unit = "个", delivery_count = 12 }
+                    }
+                }));
+            }
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 0, list = Array.Empty<object>() } }));
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var session = new UserSession
+        {
+            ApiBaseUrl = ClientConstants.DefaultApiBaseUrl,
+            Login = new LoginData { Name = "王师傅" },
+            Profile = new UserProfile { Name = "王师傅", CompanyName = "双喜" },
+            Permissions = new AccountPermissions()
+        };
+        var vm = new FastDispatchViewModel(apiClient, session, new FakeDialogService(), _ => { }, () => { }, (_, _) => { });
+
+        // 未选客户不能进第 2 步
+        Assert.Equal(0, vm.CurrentStep);
+        vm.NextFromStep0Command.Execute(null);
+        Assert.Equal(0, vm.CurrentStep);
+        Assert.True(vm.HasError);
+
+        await vm.EnsureCustomersLoadedAsync();
+        vm.SelectedCustomer = vm.FilteredCustomers[0];
+        vm.NextFromStep0Command.Execute(null);
+        Assert.Equal(1, vm.CurrentStep);
+
+        // 未选货不能进第 3 步
+        vm.NextFromStep1Command.Execute(null);
+        Assert.Equal(1, vm.CurrentStep);
+
+        // 点选常购物料进入第 3 步并测试步进器
+        var opt = new FrequentMaterialOptionVm(
+            new OutboundCustomerMaterialItem { MaterialId = "65f100000000000000000001", Name = "六角螺栓", Model = "M12×40", Unit = "个" },
+            false);
+        vm.ToggleFrequentMaterialCommand.Execute(opt);
+        Assert.Single(vm.Lines);
+
+        vm.NextFromStep1Command.Execute(null);
+        Assert.Equal(2, vm.CurrentStep);
+
+        vm.IncrementQuantityCommand.Execute(vm.Lines[0]);
+        Assert.Equal(2m, vm.Lines[0].Quantity);
+        vm.DecrementQuantityCommand.Execute(vm.Lines[0]);
+        Assert.Equal(1m, vm.Lines[0].Quantity);
+        vm.DecrementQuantityCommand.Execute(vm.Lines[0]); // 不低于 1
+        Assert.Equal(1m, vm.Lines[0].Quantity);
+    }
+}

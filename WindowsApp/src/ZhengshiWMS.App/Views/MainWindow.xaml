@@ -1,0 +1,198 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Views.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:vm="clr-namespace:ZhengshiWMS.App.ViewModels"
+                 xmlns:views="clr-namespace:ZhengshiWMS.App.Views"
+                 Title="正时 WMS · 发货与签收"
+                 Width="1360"
+                 Height="860"
+                 MinWidth="1060"
+                 MinHeight="700"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCurrentCommand}" />
+        <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.OutboundList}" />
+        <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.FastDispatch}" />
+        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.FastReceipt}" />
+    </Window.InputBindings>
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:OutboundListViewModel}">
+            <views:OutboundListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FastDispatchViewModel}">
+            <views:FastDispatchView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FastReceiptViewModel}">
+            <views:FastReceiptView />
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="正时 WMS" Height="38" />
+
+        <!-- 清爽左导航 + 通透右工作区 -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="248" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧大字轻导航 -->
+            <Border Grid.Column="0"
+                    Background="{StaticResource AppSidebarBrush}"
+                    BorderBrush="{StaticResource AppDividerBrush}"
+                    BorderThickness="0,1,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 企业名称与环境徽章 -->
+                    <Border Padding="18,18,18,16" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource AppPrimarySoftBrush}" Margin="0,0,10,0">
+                                    <Image Source="pack://application:,,,/ZhengshiWMS;component/Assets/logo.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CompanyName}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="162" />
+                                    <TextBlock Text="{Binding VersionText}" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border Padding="10,4" CornerRadius="6" HorizontalAlignment="Left">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{StaticResource AppPrimarySoftBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AppWarningBgBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding EnvironmentBadge}" FontSize="13" FontWeight="Bold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource AppPrimaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource AppWarningTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 三个核心大功能入口 -->
+                    <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                        <RadioButton GroupName="MainNav"
+                                     Style="{StaticResource NavButtonStyle}"
+                                     Height="64"
+                                     IsChecked="{Binding IsOutboundListActive, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}"
+                                     CommandParameter="{x:Static vm:NavSection.OutboundList}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="DocumentTable24" FontSize="22" Margin="0,0,12,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="发货单列表" FontSize="17" />
+                                    <TextBlock Text="查单 · 签收 · 打印" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
+                                </StackPanel>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton GroupName="MainNav"
+                                     Style="{StaticResource NavButtonStyle}"
+                                     Height="64"
+                                     Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
+                                     IsChecked="{Binding IsFastDispatchActive, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}"
+                                     CommandParameter="{x:Static vm:NavSection.FastDispatch}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="DocumentAdd24" FontSize="22" Margin="0,0,12,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="极速开单" FontSize="17" />
+                                    <TextBlock Text="三步开无价送货单" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
+                                </StackPanel>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton GroupName="MainNav"
+                                     Style="{StaticResource NavButtonStyle}"
+                                     Height="64"
+                                     Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
+                                     IsChecked="{Binding IsFastReceiptActive, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}"
+                                     CommandParameter="{x:Static vm:NavSection.FastReceipt}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="22" Margin="0,0,12,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="极速签收" FontSize="17" />
+                                    <TextBlock Text="手写纸单一步补录" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
+                                </StackPanel>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+
+                    <!-- 底部当前账号与大号退出按钮 -->
+                    <Border Grid.Row="2" Padding="16,14" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Background="{StaticResource AppCardSoftBrush}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding UserDisplayName}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                            <TextBlock Text="{Binding UserMetaLine}" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,12" TextTrimming="CharacterEllipsis" />
+                            <Button Style="{StaticResource ElderSecondaryButtonStyle}"
+                                    Content="退出登录"
+                                    Height="42"
+                                    FontSize="15.5"
+                                    Command="{Binding LogoutCommand}"
+                                    IsEnabled="{Binding IsLoggingOut, Converter={StaticResource InvBool}}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- 右侧内容区 -->
+            <Border Grid.Column="1" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0">
+                <ContentControl Content="{Binding CurrentViewModel}" />
+            </Border>
+        </Grid>
+
+        <!-- 清爽底部状态提示 -->
+        <Border Grid.Row="2"
+                Background="#FFFFFF"
+                BorderBrush="{StaticResource AppDividerBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,8">
+            <TextBlock Text="{Binding StatusBanner}" FontSize="14" VerticalAlignment="Center">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource AppDangerTextBrush}" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

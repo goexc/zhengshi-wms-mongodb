@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.0"
+  #define MyAppVersion "3.0.0"
 #endif
 #ifndef MyAppArch
   #define MyAppArch "amd64"
@@ -7,7 +7,7 @@
 
 #define MyAppName "正时 WMS"
 #define MyAppPublisher "Zhengshi"
-#define MyAppExeName "ZhengshiWMS-" + MyAppArch + ".exe"
+#define MyAppExeName "ZhengshiWMS.exe"
 
 [Setup]
 AppId={{D67042A1-E59C-4EE2-95C4-42A5074B1D67}
@@ -41,8 +41,13 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 
+[InstallDelete]
+; 清理旧版 lxn/walk 可执行文件残留
+Type: files; Name: "{app}\ZhengshiWMS-amd64.exe"
+Type: files; Name: "{app}\ZhengshiWMS-arm64.exe"
+
 [Files]
-Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\publish-{#MyAppArch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

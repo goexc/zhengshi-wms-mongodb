@@ -1,0 +1,773 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Services;
+using ZhengshiWMS.Core.Api;
+using ZhengshiWMS.Core.Configuration;
+using ZhengshiWMS.Core.Contracts;
+using ZhengshiWMS.Core.Services;
+
+namespace ZhengshiWMS.App.ViewModels;
+
+public sealed record LocalAttachmentItem(string FullPath, string FileName);
+
+public sealed partial class FastReceiptLineItem : ObservableObject
+{
+    public string MaterialId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string Model { get; init; } = string.Empty;
+    public string Specification { get; init; } = string.Empty;
+    public string Unit { get; init; } = string.Empty;
+    public MaterialItem MaterialSnapshot { get; init; } = new();
+
+    [ObservableProperty] private int _index;
+    [ObservableProperty] private decimal _quantity = 1m;
+    [ObservableProperty] private decimal _price;
+    [ObservableProperty] private bool _isTaxIncluded = true;
+    [ObservableProperty] private string _referenceHint = "暂无参考价";
+    [ObservableProperty] private decimal? _referencePrice;
+
+    public string PrimaryDisplay => string.IsNullOrWhiteSpace(Model) ? Name : Model;
+    public string SecondaryDisplay => string.IsNullOrWhiteSpace(Specification)
+        ? Name
+        : $"{Name} · {Specification}";
+    public decimal Subtotal => Math.Round(Quantity * Price, 3, MidpointRounding.AwayFromZero);
+    public string TaxMode => IsTaxIncluded ? TaxModes.Included : TaxModes.Excluded;
+
+    partial void OnQuantityChanged(decimal value) => OnPropertyChanged(nameof(Subtotal));
+    partial void OnPriceChanged(decimal value) => OnPropertyChanged(nameof(Subtotal));
+}
+
+public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
+{
+    private readonly IWmsApiClient _apiClient;
+    private readonly OutboundWorkflowService _workflowService;
+    private readonly IDialogService _dialogs;
+    private readonly Action<string> _onSubmitted;
+    private readonly Action<string, bool> _onNotify;
+
+    private List<CustomerItem> _allCustomers = [];
+    private List<OutboundCustomerMaterialItem> _allFrequent = [];
+    private CancellationTokenSource? _frequentCts;
+    private CancellationTokenSource? _priceCts;
+    private bool _customersLoaded;
+    private bool _suppressDirty;
+    private bool _syncingDates;
+
+    public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
+    public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
+    public ObservableCollection<FastReceiptLineItem> Lines { get; } = [];
+    public ObservableCollection<LocalAttachmentItem> Attachments { get; } = [];
+
+    public IReadOnlyList<string> OrderTypes { get; } = OutboundTypes.All;
+
+    [ObservableProperty] private int _currentStep; // 0: 填纸单抬头, 1: 选货物, 2: 填数量单价并签收
+    [ObservableProperty] private string _orderCode = $"O-{BeijingTime.CurrentMonthPrefix()}-";
+    [ObservableProperty] private string _orderType = OutboundTypes.Sale;
+    [ObservableProperty] private string _customerSearchText = string.Empty;
+    [ObservableProperty] private CustomerItem? _selectedCustomer;
+    [ObservableProperty] private bool _headerTaxIncluded = true;
+    [ObservableProperty] private string _remark = string.Empty;
+    [ObservableProperty] private string _frequentKeyword = string.Empty;
+
+    [ObservableProperty] private DateTime _unifiedDate = BeijingTime.Today;
+    [ObservableProperty] private bool _useAdvancedDates;
+    [ObservableProperty] private DateTime _pickingDate = BeijingTime.Today;
+    [ObservableProperty] private DateTime? _packingDate;
+    [ObservableProperty] private DateTime? _weighingDate;
+    [ObservableProperty] private DateTime _departureDate = BeijingTime.Today;
+    [ObservableProperty] private DateTime _receiptDate = BeijingTime.Today;
+
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isLocked;
+    [ObservableProperty] private bool _isDirty;
+    [ObservableProperty] private bool _isLoadingFrequent;
+    [ObservableProperty] private string _statusMessage = "第一步：先选客户并核对纸单单号与日期。";
+    [ObservableProperty] private bool _hasError;
+
+    public bool IsStep0 => CurrentStep == 0;
+    public bool IsStep1 => CurrentStep == 1;
+    public bool IsStep2 => CurrentStep == 2;
+    public bool CanEditForm => !IsBusy && !IsLocked;
+    public bool HasSelectedCustomer => SelectedCustomer is not null && !string.IsNullOrWhiteSpace(SelectedCustomer.Id);
+    public string SelectedCustomerName => SelectedCustomer?.Name ?? "尚未选择客户";
+    public string HeaderTaxLabel => HeaderTaxIncluded ? "默认含税（需开票）" : "默认未税（不开票）";
+    public string UnifiedDateText => (UseAdvancedDates ? DepartureDate : UnifiedDate).ToString("yyyy-MM-dd");
+
+    public bool IsSaleType => OrderType == OutboundTypes.Sale;
+    public bool IsSampleType => OrderType == OutboundTypes.Sample;
+    public bool IsGiftType => OrderType == OutboundTypes.Gift;
+
+    public int LinesCount => Lines.Count;
+    public decimal TotalQuantity => Lines.Sum(x => x.Quantity);
+    public decimal TotalAmount => Lines.Sum(x => x.Subtotal);
+    public decimal TaxableAmount => Lines.Where(x => x.IsTaxIncluded).Sum(x => x.Subtotal);
+    public int UnpricedCount => Lines.Count(x => x.Price <= 0);
+
+    public string FormattedTotalAmount => $"¥ {TotalAmount:0.00}";
+    public string FormattedTaxableAmount => $"计入开票池：¥ {TaxableAmount:0.00}";
+    public string UnpricedReminder => UnpricedCount > 0 ? $"还有 {UnpricedCount} 种未填单价" : "全部已填单价";
+    public string NextToStep2Text => Lines.Count > 0 ? $"下一步：填数量和单价（已选 {Lines.Count} 种）→" : "请先选至少 1 种货物";
+
+    public string SummaryBanner =>
+        $"共 {Lines.Count} 种 · 总数量 {TotalQuantity:0.###} · 总金额 ¥{TotalAmount:0.00} · 开票池 ¥{TaxableAmount:0.00}";
+
+    public FastReceiptViewModel(
+        IWmsApiClient apiClient,
+        OutboundWorkflowService workflowService,
+        IDialogService dialogs,
+        Action<string> onSubmitted,
+        Action<string, bool> onNotify)
+    {
+        _apiClient = apiClient;
+        _workflowService = workflowService;
+        _dialogs = dialogs;
+        _onSubmitted = onSubmitted;
+        _onNotify = onNotify;
+
+        Lines.CollectionChanged += (_, _) =>
+        {
+            RenumberLines();
+            SyncFrequentPickedFlags();
+            NotifySummaries();
+        };
+    }
+
+    partial void OnCurrentStepChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsStep0));
+        OnPropertyChanged(nameof(IsStep1));
+        OnPropertyChanged(nameof(IsStep2));
+    }
+
+    public async Task EnsureCustomersLoadedAsync()
+    {
+        if (_customersLoaded) return;
+        await ReloadCustomersAsync();
+    }
+
+    public async Task ReloadCustomersAsync()
+    {
+        try
+        {
+            var prevId = SelectedCustomer?.Id;
+            var list = await _apiClient.GetCustomersAsync();
+            _allCustomers = list.ToList();
+            _customersLoaded = true;
+            ApplyCustomerFilter(prevId);
+        }
+        catch (Exception ex)
+        {
+            HasError = true;
+            StatusMessage = $"加载客户失败：{ApiErrorFormatter.Format(ex)}";
+        }
+    }
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanEditForm));
+    partial void OnIsLockedChanged(bool value) => OnPropertyChanged(nameof(CanEditForm));
+    partial void OnCustomerSearchTextChanged(string value) => ApplyCustomerFilter(SelectedCustomer?.Id);
+    partial void OnFrequentKeywordChanged(string value) => ApplyFrequentFilter();
+
+    partial void OnSelectedCustomerChanged(CustomerItem? value)
+    {
+        if (value is not null && !string.IsNullOrWhiteSpace(value.DefaultTaxMode))
+        {
+            HeaderTaxIncluded = TaxModes.Normalize(value.DefaultTaxMode) == TaxModes.Included;
+        }
+        OnPropertyChanged(nameof(HasSelectedCustomer));
+        OnPropertyChanged(nameof(SelectedCustomerName));
+        MarkDirty();
+        _ = LoadCustomerFrequentAsync(value?.Id);
+        _ = RefreshBatchReferencePricesAsync();
+    }
+
+    partial void OnHeaderTaxIncludedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HeaderTaxLabel));
+        foreach (var line in Lines) line.IsTaxIncluded = value;
+        NotifySummaries();
+        MarkDirty();
+    }
+
+    partial void OnUnifiedDateChanged(DateTime value)
+    {
+        if (_syncingDates) return;
+        _syncingDates = true;
+        PickingDate = value;
+        DepartureDate = value;
+        ReceiptDate = value;
+        _syncingDates = false;
+        OnPropertyChanged(nameof(UnifiedDateText));
+        MarkDirty();
+    }
+
+    partial void OnDepartureDateChanged(DateTime value) => OnPropertyChanged(nameof(UnifiedDateText));
+    partial void OnUseAdvancedDatesChanged(bool value) => OnPropertyChanged(nameof(UnifiedDateText));
+
+    partial void OnOrderTypeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsSaleType));
+        OnPropertyChanged(nameof(IsSampleType));
+        OnPropertyChanged(nameof(IsGiftType));
+        MarkDirty();
+    }
+
+    partial void OnOrderCodeChanged(string value) => MarkDirty();
+    partial void OnRemarkChanged(string value) => MarkDirty();
+
+    [RelayCommand]
+    private void SelectOrderType(string type)
+    {
+        if (CanEditForm && OutboundTypes.IsValid(type)) OrderType = type;
+    }
+
+    [RelayCommand]
+    private void GoToStep(string stepText)
+    {
+        if (!int.TryParse(stepText, out var target)) return;
+        if (target >= 1)
+        {
+            if (!HasSelectedCustomer)
+            {
+                HasError = true;
+                StatusMessage = "请先选择客户，再进入下一步。";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(OrderCode))
+            {
+                HasError = true;
+                StatusMessage = "请先填写纸质送货单号。";
+                return;
+            }
+        }
+        if (target == 2 && Lines.Count == 0)
+        {
+            HasError = true;
+            StatusMessage = "请先选好至少一种货物。";
+            return;
+        }
+
+        HasError = false;
+        CurrentStep = Math.Clamp(target, 0, 2);
+        StatusMessage = CurrentStep switch
+        {
+            0 => "第一步：确认客户、单号与发货日期。",
+            1 => "第二步：点选客户常拿的货，或点「去全库找货」挑选。",
+            _ => "第三步：核对数量、单价和总金额，无误后点右下角「确认极速签收」。"
+        };
+
+        if (CurrentStep == 2)
+        {
+            _ = RefreshBatchReferencePricesAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void NextFromStep0() => GoToStep("1");
+
+    [RelayCommand]
+    private void NextFromStep1() => GoToStep("2");
+
+    private void ApplyCustomerFilter(string? preserveId)
+    {
+        var kw = CustomerSearchText?.Trim() ?? string.Empty;
+        var filtered = string.IsNullOrEmpty(kw)
+            ? _allCustomers
+            : _allCustomers.Where(c =>
+                c.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || c.Code.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        FilteredCustomers.Clear();
+        foreach (var c in filtered) FilteredCustomers.Add(c);
+
+        if (!string.IsNullOrWhiteSpace(preserveId))
+        {
+            var match = FilteredCustomers.FirstOrDefault(c => c.Id == preserveId);
+            if (match is not null) SelectedCustomer = match;
+        }
+    }
+
+    private async Task LoadCustomerFrequentAsync(string? customerId)
+    {
+        _frequentCts?.Cancel();
+        _frequentCts?.Dispose();
+        _frequentCts = null;
+        FrequentMaterials.Clear();
+        _allFrequent.Clear();
+
+        if (string.IsNullOrWhiteSpace(customerId)) return;
+
+        _frequentCts = new CancellationTokenSource();
+        var ct = _frequentCts.Token;
+        IsLoadingFrequent = true;
+        try
+        {
+            var items = await _apiClient.GetCustomerMaterialsAsync(customerId, null, 80, ct);
+            if (ct.IsCancellationRequested) return;
+            _allFrequent = items.ToList();
+            ApplyFrequentFilter();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) IsLoadingFrequent = false;
+        }
+    }
+
+    private void ApplyFrequentFilter()
+    {
+        var kw = FrequentKeyword?.Trim() ?? string.Empty;
+        var filtered = string.IsNullOrEmpty(kw)
+            ? _allFrequent
+            : _allFrequent.Where(m =>
+                m.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || m.Model.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || m.Specification.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
+        FrequentMaterials.Clear();
+        foreach (var m in filtered)
+        {
+            FrequentMaterials.Add(new FrequentMaterialOptionVm(m, pickedIds.Contains(m.MaterialId)));
+        }
+    }
+
+    private void SyncFrequentPickedFlags()
+    {
+        var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
+        foreach (var opt in FrequentMaterials)
+        {
+            opt.IsPicked = pickedIds.Contains(opt.MaterialId);
+        }
+    }
+
+    [RelayCommand]
+    private void GenerateSuggestedCode()
+    {
+        if (!CanEditForm) return;
+        OrderCode = $"O-FAST-{BeijingTime.Now:yyyyMMdd-HHmmss}";
+    }
+
+    [RelayCommand]
+    private void ToggleFrequentMaterial(FrequentMaterialOptionVm? option)
+    {
+        if (option is null || !CanEditForm) return;
+        var existing = Lines.FirstOrDefault(x => x.MaterialId == option.MaterialId);
+        if (existing is not null)
+        {
+            Lines.Remove(existing);
+            MarkDirty();
+            StatusMessage = $"已取消选择「{option.Name}」。";
+        }
+        else
+        {
+            var mat = new MaterialItem
+            {
+                Id = option.MaterialId,
+                Name = option.Name,
+                Model = option.Model,
+                Specification = option.Specification,
+                Unit = option.Unit
+            };
+            if (AddLine(mat))
+            {
+                HasError = false;
+                StatusMessage = $"已选上「{option.Name}（{option.Model}）」。";
+                _ = RefreshBatchReferencePricesAsync();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void AddFrequentMaterial(OutboundCustomerMaterialItem? item)
+    {
+        if (item is null || !CanEditForm) return;
+        var mat = new MaterialItem
+        {
+            Id = item.MaterialId,
+            Name = item.Name,
+            Model = item.Model,
+            Specification = item.Specification,
+            Unit = item.Unit
+        };
+        if (AddLine(mat))
+        {
+            _ = RefreshBatchReferencePricesAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void PickMaterials()
+    {
+        if (!CanEditForm) return;
+        var existing = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
+        var picked = _dialogs.PickMaterials(existing);
+        if (picked is null || picked.Count == 0) return;
+
+        var addedAny = false;
+        foreach (var m in picked)
+        {
+            if (AddLine(m)) addedAny = true;
+        }
+        if (addedAny) _ = RefreshBatchReferencePricesAsync();
+    }
+
+    [RelayCommand]
+    private void IncrementQuantity(FastReceiptLineItem? line)
+    {
+        if (line is null || !CanEditForm) return;
+        line.Quantity = Math.Round(line.Quantity + 1m, 3);
+    }
+
+    [RelayCommand]
+    private void DecrementQuantity(FastReceiptLineItem? line)
+    {
+        if (line is null || !CanEditForm) return;
+        if (line.Quantity > 1m) line.Quantity = Math.Round(line.Quantity - 1m, 3);
+    }
+
+    [RelayCommand]
+    private void RemoveLine(FastReceiptLineItem? line)
+    {
+        if (line is null || !CanEditForm) return;
+        Lines.Remove(line);
+        MarkDirty();
+    }
+
+    [RelayCommand]
+    private void ShowLinePriceHistory(FastReceiptLineItem? line)
+    {
+        if (line is null) return;
+        _dialogs.ShowMaterialPriceHistory(line.MaterialSnapshot, SelectedCustomer?.Id);
+    }
+
+    [RelayCommand]
+    private async Task RefreshBatchReferencePricesAsync()
+    {
+        _priceCts?.Cancel();
+        _priceCts?.Dispose();
+        _priceCts = null;
+
+        if (!HasSelectedCustomer || Lines.Count == 0) return;
+
+        _priceCts = new CancellationTokenSource();
+        var ct = _priceCts.Token;
+        var customerId = SelectedCustomer!.Id;
+        var matIds = Lines.Select(x => x.MaterialId).Distinct().ToList();
+
+        foreach (var line in Lines) line.ReferenceHint = "正在查参考价……";
+
+        try
+        {
+            var refs = await _apiClient.GetLatestMaterialPricesAsync(customerId, matIds, ct);
+            if (ct.IsCancellationRequested) return;
+            var map = refs.ToDictionary(x => x.MaterialId, StringComparer.Ordinal);
+            foreach (var line in Lines)
+            {
+                if (map.TryGetValue(line.MaterialId, out var r) && r.HasPrice && r.Price > 0)
+                {
+                    var src = r.SourceType == "material_quote" ? "报价单" : "历史价";
+                    line.ReferencePrice = r.Price;
+                    line.ReferenceHint = $"{src} ¥{r.Price:0.###}";
+                    if (line.Price <= 0 && OrderType != OutboundTypes.Gift)
+                    {
+                        line.Price = r.Price;
+                    }
+                }
+                else
+                {
+                    line.ReferencePrice = null;
+                    line.ReferenceHint = "暂无历史价";
+                }
+            }
+            NotifySummaries();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            foreach (var line in Lines) line.ReferenceHint = "参考价查询失败";
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyAllReferencePrices()
+    {
+        if (!CanEditForm) return;
+        var applied = 0;
+        foreach (var line in Lines)
+        {
+            if (line.ReferencePrice is > 0)
+            {
+                line.Price = line.ReferencePrice.Value;
+                applied++;
+            }
+        }
+        NotifySummaries();
+        StatusMessage = applied > 0 ? $"已为 {applied} 种货物带入客户参考价。" : "当前没有可带入的参考价。";
+    }
+
+    [RelayCommand]
+    private void PickAttachments()
+    {
+        if (!CanEditForm) return;
+        var files = _dialogs.PickImageFiles("选择纸质回单照片（可多选）");
+        if (files is not null) AddAttachmentFiles(files);
+    }
+
+    public void AddAttachmentFiles(IEnumerable<string> paths)
+    {
+        if (!CanEditForm) return;
+        var existing = Attachments.Select(a => a.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in paths)
+        {
+            if (string.IsNullOrWhiteSpace(p) || !File.Exists(p)) continue;
+            var ext = Path.GetExtension(p).ToLowerInvariant();
+            if (ext is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp")) continue;
+            if (existing.Add(p))
+            {
+                Attachments.Add(new LocalAttachmentItem(p, Path.GetFileName(p)));
+                MarkDirty();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveAttachment(LocalAttachmentItem? item)
+    {
+        if (item is null || !CanEditForm) return;
+        Attachments.Remove(item);
+        MarkDirty();
+    }
+
+    [RelayCommand]
+    private void ResetForm()
+    {
+        if (IsBusy) return;
+        if (IsDirty && !IsLocked && !_dialogs.Confirm("重新填写", "确定要清空当前内容重新开始吗？", warning: true))
+        {
+            return;
+        }
+        ResetFormCore();
+    }
+
+    private void ResetFormCore()
+    {
+        _suppressDirty = true;
+        IsLocked = false;
+        CurrentStep = 0;
+        OrderCode = $"O-{BeijingTime.CurrentMonthPrefix()}-";
+        OrderType = OutboundTypes.Sale;
+        HeaderTaxIncluded = SelectedCustomer is not null && !string.IsNullOrWhiteSpace(SelectedCustomer.DefaultTaxMode)
+            ? TaxModes.Normalize(SelectedCustomer.DefaultTaxMode) == TaxModes.Included
+            : true;
+        Remark = string.Empty;
+        UseAdvancedDates = false;
+        _syncingDates = true;
+        var today = BeijingTime.Today;
+        UnifiedDate = today;
+        PickingDate = today;
+        PackingDate = null;
+        WeighingDate = null;
+        DepartureDate = today;
+        ReceiptDate = today;
+        _syncingDates = false;
+        Lines.Clear();
+        Attachments.Clear();
+        HasError = false;
+        StatusMessage = "第一步：先选客户并核对纸单单号与日期。";
+        IsDirty = false;
+        _suppressDirty = false;
+        NotifySummaries();
+    }
+
+    [RelayCommand]
+    private async Task SubmitAsync()
+    {
+        if (!CanEditForm) return;
+
+        var request = BuildRequest(annexUrls: null);
+        var issue = OutboundWorkflowService.ValidateFastDepartureRequest(request);
+        if (issue is not null)
+        {
+            HasError = true;
+            StatusMessage = $"请检查：{issue.Message}";
+            return;
+        }
+
+        var confirmMsg =
+            $"请最后核对一遍单据信息：\r\n\r\n" +
+            $"单号：{request.Code}\r\n" +
+            $"客户：{SelectedCustomer!.Name}\r\n" +
+            $"类型：{request.Type}（{(HeaderTaxIncluded ? "含税" : "未税")}）\r\n" +
+            $"货物：{Lines.Count} 种 / 合计 {TotalQuantity:0.###}\r\n" +
+            $"总金额：¥ {TotalAmount:0.00}（开票池 ¥ {TaxableAmount:0.00}）\r\n" +
+            (UnpricedCount > 0 ? $"提醒：有 {UnpricedCount} 种货物单价为 0，将按 0 元提交。\r\n" : string.Empty) +
+            "\r\n提交后会直接完成签收并记入客户应收账款，确认提交吗？";
+
+        if (!_dialogs.Confirm("确认极速签收", confirmMsg, warning: true))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        HasError = false;
+        try
+        {
+            List<string>? uploadedAnnex = null;
+            if (Attachments.Count > 0)
+            {
+                uploadedAnnex = new List<string>(Attachments.Count);
+                for (var i = 0; i < Attachments.Count; i++)
+                {
+                    StatusMessage = $"正在上传纸质回单照片（第 {i + 1}/{Attachments.Count} 张）……";
+                    var url = await _apiClient.UploadScopedImageAsync(Attachments[i].FullPath, ClientConstants.OutboundReceiptImageScope);
+                    uploadedAnnex.Add(url);
+                }
+            }
+
+            request.Annex = uploadedAnnex is { Count: > 0 } ? uploadedAnnex : null;
+            StatusMessage = "正在提交签收并核验结果……";
+
+            var result = await _workflowService.SubmitFastDepartureWithVerificationAsync(request);
+            switch (result.Outcome)
+            {
+                case FastDepartureOutcome.ConfirmedSuccess:
+                case FastDepartureOutcome.RecoveredAfterUncertainResponse:
+                    _dialogs.ShowInfo("极速签收成功", result.Message);
+                    var completedCode = request.Code;
+                    ResetFormCore();
+                    _onSubmitted(completedCode);
+                    break;
+
+                case FastDepartureOutcome.RejectedByServer:
+                    HasError = true;
+                    StatusMessage = result.Message;
+                    _dialogs.ShowWarning("未能提交", result.Message);
+                    break;
+
+                case FastDepartureOutcome.ConfirmedSuccessButVerifyFailed:
+                case FastDepartureOutcome.UncertainLockRequired:
+                    HasError = true;
+                    IsLocked = true;
+                    IsDirty = false;
+                    StatusMessage = result.Message;
+                    _dialogs.ShowWarning("请先回列表核对（已锁定防重复）", result.Message);
+                    _onNotify(result.Message, true);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            HasError = true;
+            StatusMessage = $"提交中断：{ApiErrorFormatter.Format(ex)}";
+            _dialogs.ShowError("提交中断", StatusMessage);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private FastOutboundRequest BuildRequest(List<string>? annexUrls)
+    {
+        var depDate = UseAdvancedDates ? DepartureDate : UnifiedDate;
+        var pickDate = UseAdvancedDates ? PickingDate : UnifiedDate;
+        var recDate = UseAdvancedDates ? ReceiptDate : UnifiedDate;
+
+        return new FastOutboundRequest
+        {
+            Code = OrderCode?.Trim() ?? string.Empty,
+            Type = OrderType,
+            CustomerId = SelectedCustomer?.Id ?? string.Empty,
+            DepartureTime = BeijingTime.StartOfDayUnix(depDate),
+            PickingTime = BeijingTime.StartOfDayUnix(pickDate),
+            PackingTime = UseAdvancedDates && PackingDate.HasValue ? BeijingTime.StartOfDayUnix(PackingDate.Value) : null,
+            WeighingTime = UseAdvancedDates && WeighingDate.HasValue ? BeijingTime.StartOfDayUnix(WeighingDate.Value) : null,
+            ReceiptTime = BeijingTime.StartOfDayUnix(recDate),
+            TaxMode = HeaderTaxIncluded ? TaxModes.Included : TaxModes.Excluded,
+            Annex = annexUrls,
+            Remark = string.IsNullOrWhiteSpace(Remark) ? null : Remark.Trim(),
+            Materials = Lines.Select(l => new FastOutboundMaterialRequest
+            {
+                MaterialId = l.MaterialId,
+                Price = l.Price,
+                Quantity = l.Quantity,
+                TaxMode = l.TaxMode
+            }).ToList()
+        };
+    }
+
+    private bool AddLine(MaterialItem material)
+    {
+        if (Lines.Any(x => x.MaterialId == material.Id))
+        {
+            StatusMessage = $"「{material.Name}（{material.Model}）」已经选过了。";
+            return false;
+        }
+        var line = new FastReceiptLineItem
+        {
+            MaterialId = material.Id,
+            Name = material.Name,
+            Model = material.Model,
+            Specification = material.Specification,
+            Unit = material.Unit,
+            MaterialSnapshot = material,
+            Quantity = 1m,
+            Price = 0m,
+            IsTaxIncluded = HeaderTaxIncluded
+        };
+        line.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(FastReceiptLineItem.Quantity)
+                or nameof(FastReceiptLineItem.Price)
+                or nameof(FastReceiptLineItem.IsTaxIncluded))
+            {
+                NotifySummaries();
+                MarkDirty();
+            }
+        };
+        Lines.Add(line);
+        MarkDirty();
+        return true;
+    }
+
+    private void RenumberLines()
+    {
+        for (var i = 0; i < Lines.Count; i++) Lines[i].Index = i + 1;
+    }
+
+    private void NotifySummaries()
+    {
+        OnPropertyChanged(nameof(LinesCount));
+        OnPropertyChanged(nameof(TotalQuantity));
+        OnPropertyChanged(nameof(TotalAmount));
+        OnPropertyChanged(nameof(TaxableAmount));
+        OnPropertyChanged(nameof(UnpricedCount));
+        OnPropertyChanged(nameof(FormattedTotalAmount));
+        OnPropertyChanged(nameof(FormattedTaxableAmount));
+        OnPropertyChanged(nameof(UnpricedReminder));
+        OnPropertyChanged(nameof(NextToStep2Text));
+        OnPropertyChanged(nameof(SummaryBanner));
+    }
+
+    private void MarkDirty()
+    {
+        if (!_suppressDirty) IsDirty = true;
+    }
+
+    public void Dispose()
+    {
+        _frequentCts?.Cancel();
+        _frequentCts?.Dispose();
+        _priceCts?.Cancel();
+        _priceCts?.Dispose();
+    }
+}

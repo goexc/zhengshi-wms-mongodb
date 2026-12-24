@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>ZhengshiWMS.App</RootNamespace>
+    <AssemblyName>ZhengshiWMS</AssemblyName>
+    <ApplicationManifest>..\..\build\windowsapp.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('..\..\build\windowsapp.ico')">..\..\build\windowsapp.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZhengshiWMS.Core\ZhengshiWMS.Core.csproj" />
+    <ProjectReference Include="..\ZhengshiWMS.Infrastructure\ZhengshiWMS.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\logo.png')">
+    <Resource Include="..\..\logo.png" Link="Assets\logo.png" />
+  </ItemGroup>
+</Project>
