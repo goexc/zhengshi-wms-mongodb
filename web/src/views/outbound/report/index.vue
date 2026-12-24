@@ -10,8 +10,10 @@ import type {
   OutboundOrderSummaryRequest,
 } from "@/api/outbound/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
+import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import { reqOutboundOrderSummary } from "@/api/outbound";
 import { reqCustomerList } from "@/api/customer";
+import { useUserStore } from "@/store/modules/user.ts";
 import {
   DateFormat,
   beijingEndOfDayUnix,
@@ -24,15 +26,21 @@ defineOptions({ name: "OutboundReportView" });
 
 type ViewMode = "material" | "order";
 
+const userStore = useUserStore();
 const form = ref<OutboundOrderSummaryRequest>({
   customer_id: "",
+  operating_entity_id: "",
   start_date: beijingSubtractMonthsStartUnix(1),
   end_date: beijingEndOfDayUnix(),
 });
 const customerName = ref<string>("");
+const selectedCustomerEntityName = ref<string>("");
+const selectedFilterEntityName = ref<string>("");
+const searchedEntityName = ref<string>("");
 const searchedForm = ref<OutboundOrderSummaryRequest>({ ...form.value });
 const searchedCustomerName = ref<string>("");
 const customerNameMap = ref<Map<string, string>>(new Map<string, string>());
+const customerEntityNameMap = ref<Map<string, string>>(new Map<string, string>());
 const loading = ref(false);
 const hasSearched = ref(false);
 const viewMode = ref<ViewMode>("material");
@@ -184,10 +192,36 @@ const formatSummaryMoney = (value: number | undefined): string => {
 
 const handleCustomerChange = (customer?: Customer) => {
   customerName.value = customer?.name || "";
+  selectedCustomerEntityName.value = (customer?.operating_entity_name || "").trim();
   if (customer?.id && customer.name) {
     customerNameMap.value.set(customer.id, customer.name);
+    if (customer.operating_entity_name) {
+      customerEntityNameMap.value.set(customer.id, customer.operating_entity_name.trim());
+    }
   }
 };
+
+const handleEntityFilterChange = (opt?: OperatingEntityOption) => {
+  selectedFilterEntityName.value = (opt?.name || "").trim();
+};
+
+const reportCompanyTitle = computed(() => {
+  if (searchedEntityName.value) return searchedEntityName.value;
+  if (selectedFilterEntityName.value && !hasSearched.value) return selectedFilterEntityName.value;
+  const rowEntityNames = Array.from(
+    new Set(
+      list.value
+        .map((r) => (r.operating_entity_name || "").trim())
+        .filter(Boolean),
+    ),
+  );
+  if (rowEntityNames.length === 1) return rowEntityNames[0];
+  const cusEntity =
+    customerEntityNameMap.value.get(searchedForm.value.customer_id) ||
+    selectedCustomerEntityName.value;
+  if (cusEntity) return cusEntity;
+  return (userStore.account?.company_name || "").trim() || "诸城市双喜机械有限公司";
+});
 
 const resolveCustomerName = async (customerId: string) => {
   if (!customerId) return "";
@@ -201,12 +235,15 @@ const resolveCustomerName = async (customerId: string) => {
   }
   res.data.list.forEach((customer) => {
     customerNameMap.value.set(customer.id, customer.name);
+    if (customer.operating_entity_name) {
+      customerEntityNameMap.value.set(customer.id, customer.operating_entity_name.trim());
+    }
   });
   return customerNameMap.value.get(customerId) || "";
 };
 
 const buildReportTitle = () =>
-  `诸城市双喜机械有限公司（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
+  `${reportCompanyTitle.value}（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
 
 const buildFileName = (type: string) =>
   `出库报表-${searchedCustomerName.value ? `${searchedCustomerName.value}-` : ""}${type}-${DateFormat(searchedForm.value.start_date)}-${DateFormat(searchedForm.value.end_date)}.xlsx`;
@@ -563,7 +600,7 @@ const printReport = () => {
 </head>
 <body>
   <div class="head">
-    <div class="title">诸城市双喜机械有限公司</div>
+    <div class="title">${escapeHtml(reportCompanyTitle.value)}</div>
     <div class="sub">客户出库明细汇总对账表（${isMaterial ? "按物料汇总" : "按单据汇总"}）</div>
   </div>
   <div class="meta">
@@ -584,7 +621,7 @@ const printReport = () => {
     </tfoot>
   </table>
   <div class="foot">
-    <span>制表单位：诸城市双喜机械有限公司</span>
+    <span>制表单位：${escapeHtml(reportCompanyTitle.value)}</span>
     <span>客户确认（签字/盖章）：______________________</span>
     <span>打印日期：${escapeHtml(DateFormat(beijingNowUnix()))}</span>
   </div>
@@ -645,6 +682,9 @@ const handleSearch = async () => {
     if (seq !== searchSeq) return;
     if (res.code === 200) {
       searchedForm.value = queryForm;
+      searchedEntityName.value = queryForm.operating_entity_id
+        ? selectedFilterEntityName.value
+        : "";
       searchedCustomerName.value = await resolveCustomerName(
         queryForm.customer_id,
       );
@@ -675,6 +715,15 @@ const handleSearch = async () => {
         @submit.prevent="handleSearch"
       >
         <CustomerPageItem :form="form" @change="handleCustomerChange" />
+        <el-form-item label="我方主体" prop="operating_entity_id">
+          <OperatingEntitySelect
+            v-model="form.operating_entity_id"
+            status="all"
+            placeholder="全部经营主体"
+            width="190px"
+            @change="handleEntityFilterChange"
+          />
+        </el-form-item>
         <el-form-item label="起始日期" prop="start_date">
           <el-date-picker
             v-model.number="form.start_date"
@@ -809,7 +858,7 @@ const handleSearch = async () => {
             </div>
 
             <div class="masthead-center">
-              <h2 class="voucher-title">诸城市双喜机械有限公司</h2>
+              <h2 class="voucher-title">{{ reportCompanyTitle }}</h2>
               <div class="voucher-subtitle">
                 客户出库明细汇总对账表（{{
                   DateFormat(
@@ -1154,7 +1203,7 @@ const handleSearch = async () => {
             <footer class="voucher-sign-strip">
               <div class="sign-item">
                 <span class="meta-label">制表单位：</span>
-                <span class="meta-value">诸城市双喜机械有限公司</span>
+                <span class="meta-value">{{ reportCompanyTitle }}</span>
               </div>
               <div class="sign-item">
                 <span class="meta-label">客户核对签章：</span>

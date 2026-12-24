@@ -100,6 +100,7 @@ const initQuery = (): OutboundOrdersRequest => ({
   code: "",
   model: "",
   customer_id: "",
+  operating_entity_id: "",
   start_time: 0,
   end_time: 0,
 });
@@ -112,6 +113,9 @@ const initReceipt = (): OutboundOrder => ({
   total_amount: 0,
   customer_id: "",
   customer_name: "",
+  operating_entity_id: "",
+  operating_entity_name: "",
+  operating_entity_short_name: "",
   carrier_cost: 0,
   other_cost: 0,
   departure_time: 0,
@@ -590,6 +594,15 @@ onMounted(async () => {
           <MaterialModelRemoteSelect v-model="form.model" />
         </el-form-item>
         <CustomerPageItem :form="form" />
+        <el-form-item label="我方主体">
+          <OperatingEntitySelect
+            v-model="form.operating_entity_id"
+            status="all"
+            placeholder="全部经营主体"
+            width="180px"
+            @change="handleSearch"
+          />
+        </el-form-item>
         <el-form-item label="签收开始日期">
           <el-date-picker
             v-model="receiptStartDate"
@@ -900,6 +913,12 @@ onMounted(async () => {
                     </span>
                   </div>
 
+                  <div class="meta-cell">
+                    <span class="meta-label">我方交易主体：</span>
+                    <span class="meta-value" :title="item.operating_entity_name || ''">
+                      {{ item.operating_entity_short_name || item.operating_entity_name || "-" }}
+                    </span>
+                  </div>
                   <div class="meta-cell">
                     <span class="meta-label">承运商：</span>
                     <span class="meta-value">{{

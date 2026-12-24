@@ -118,6 +118,30 @@ test("delivery print preference storage normalizes invalid values and persists v
   });
 });
 
+test("resolveDeliveryCompanyName prefers order operating entity full name, then short name, then fallback", async () => {
+  const { resolveDeliveryCompanyName } = await loadDeliveryPrintHelpers();
+
+  assert.equal(
+    resolveDeliveryCompanyName(
+      { operating_entity_name: " 正时机械有限公司 ", operating_entity_short_name: "正时机械" },
+      "默认主体公司",
+    ),
+    "正时机械有限公司",
+  );
+  assert.equal(
+    resolveDeliveryCompanyName(
+      { operating_entity_name: "  ", operating_entity_short_name: " 正时贸易 " },
+      "默认主体公司",
+    ),
+    "正时贸易",
+  );
+  assert.equal(
+    resolveDeliveryCompanyName({}, " 默认主体公司 "),
+    "默认主体公司",
+  );
+  assert.equal(resolveDeliveryCompanyName(null, ""), "");
+});
+
 test("DeliveryPrint.vue uses srcdoc + afterprint lifecycle instead of post-close onload and 1000ms timeout removal", () => {
   const vueSource = fs.readFileSync(
     path.join(webRoot, "src/views/outbound/receipt/components/DeliveryPrint.vue"),

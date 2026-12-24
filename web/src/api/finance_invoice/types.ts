@@ -4,6 +4,9 @@ export interface SupplierInvoice {
   id: string;
   supplier_id: string;
   supplier_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   invoice_number: string;
   invoice_date: number;
   tax_rate: number;
@@ -25,6 +28,7 @@ export interface SupplierInvoiceQuery {
   page: number;
   size: number;
   supplier_id?: string;
+  operating_entity_id?: string;
   keyword?: string;
   status?: string;
   date_start?: number;
@@ -37,6 +41,7 @@ export interface SupplierInvoiceSaveRequest {
   version?: number;
   idempotency_key?: string;
   supplier_id: string;
+  operating_entity_id?: string;
   invoice_number: string;
   invoice_date: number;
   tax_rate: number;
@@ -78,6 +83,7 @@ export interface InvoiceOpeningSaveRequest {
 export interface InvoiceReconciliationQuery {
   side: 'supplier' | 'customer';
   partner_id?: string;
+  operating_entity_id?: string;
   keyword?: string;
   date_start?: number;
   date_end?: number;
@@ -96,6 +102,9 @@ export interface InvoiceReconciliationMonth {
 export interface InvoiceReconciliationPartner {
   partner_id: string;
   partner_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   default_tax_mode: string;
   reconciled_until_date: number;
   opening_as_of_date: number;

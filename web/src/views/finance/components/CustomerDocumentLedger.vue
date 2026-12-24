@@ -16,7 +16,7 @@ const auth = useAuthStore();
 const isAcceptance = computed(() => props.kind === 'acceptance');
 const title = computed(() => isAcceptance.value ? '客户承兑' : '销售开票记录');
 const can = (action: string) => auth.authButtonListGet.some(item => item.perms === `finance:${props.kind}:${action}`);
-const query = ref<DocumentQuery>({ page: 1, size: 20, customer_id: '', keyword: '', status: '' });
+const query = ref<DocumentQuery>({ page: 1, size: 20, customer_id: '', operating_entity_id: '', keyword: '', status: '' });
 const dates = ref<string[]>([]);
 const dueDates = ref<string[]>([]);
 const redemptionDates = ref<string[]>([]);
@@ -26,7 +26,7 @@ const total = ref(0);
 const loading = ref(false);
 const pageError = ref('');
 let loadGeneration = 0;
-const customerOptions = ref<{ id: string; name: string }[]>([]);
+const customerOptions = ref<{ id: string; name: string; operating_entity_id?: string }[]>([]);
 const customersLoading = ref(false);
 let customerGeneration = 0;
 const statusOptions = computed(() => isAcceptance.value ? [{ value: 'pending', label: '待到账' }, { value: 'redeemed', label: '已到账' }, { value: 'voided', label: '已作废' }] : [{ value: 'active', label: '有效' }, { value: 'voided', label: '已作废' }]);
@@ -61,7 +61,7 @@ async function loadCustomers(name = '') {
     if (generation !== customerGeneration) return;
     if (response.code !== 200) throw new Error(response.msg);
     const pinned = customerOptions.value.filter(item => item.id === query.value.customer_id || item.id === form.value.customer_id);
-    customerOptions.value = [...new Map([...pinned, ...response.data.list].map(item => [item.id, { id: item.id, name: item.name }])).values()];
+    customerOptions.value = [...new Map([...pinned, ...response.data.list].map(item => [item.id, { id: item.id, name: item.name, operating_entity_id: (item as { operating_entity_id?: string }).operating_entity_id }])).values()];
   } catch (error) { if (generation === customerGeneration) ElMessage.error(failure(error)); }
   finally { if (generation === customerGeneration) customersLoading.value = false; }
 }
@@ -92,7 +92,7 @@ async function load() {
   } finally { if (generation === loadGeneration) loading.value = false; }
 }
 function search() { query.value.page = 1; void load(); }
-function reset() { query.value = { page: 1, size: 20, customer_id: '', keyword: '', status: '' }; dates.value = []; dueDates.value = []; redemptionDates.value = []; void load(); }
+function reset() { query.value = { page: 1, size: 20, customer_id: '', operating_entity_id: '', keyword: '', status: '' }; dates.value = []; dueDates.value = []; redemptionDates.value = []; void load(); }
 function applyCustomerRoute() {
   query.value.customer_id = typeof route.query.customer_id === 'string' ? route.query.customer_id : '';
   if (query.value.customer_id && typeof route.query.customer_name === 'string') {
@@ -120,12 +120,18 @@ async function openDetail(row: CustomerDocument) {
 }
 
 interface EditorForm {
-  id: string; version: number; customer_id: string; bill_number: string; amount: number;
+  id: string; version: number; customer_id: string; operating_entity_id: string; operating_entity_name: string; bill_number: string; amount: number;
   received_date: string; issue_date: string; due_date: string; invoice_number: string; invoice_date: string;
   tax_rate: number; amount_excluding_tax: number; tax_amount: number; annex: string[]; related_codes: string[]; remark: string;
 }
 const today = () => dateInput(Math.floor(Date.now() / 1000));
-const emptyForm = (): EditorForm => ({ id: '', version: 0, customer_id: query.value.customer_id || '', bill_number: '', amount: 0, received_date: today(), issue_date: '', due_date: '', invoice_number: '', invoice_date: today(), tax_rate: 13, amount_excluding_tax: 0, tax_amount: 0, annex: [], related_codes: [], remark: '' });
+const emptyForm = (): EditorForm => ({ id: '', version: 0, customer_id: query.value.customer_id || '', operating_entity_id: '', operating_entity_name: '', bill_number: '', amount: 0, received_date: today(), issue_date: '', due_date: '', invoice_number: '', invoice_date: today(), tax_rate: 13, amount_excluding_tax: 0, tax_amount: 0, annex: [], related_codes: [], remark: '' });
+const handleFormCustomerChange = (customerId: string) => {
+  const matched = customerOptions.value.find(item => item.id === customerId);
+  if (matched?.operating_entity_id) {
+    form.value.operating_entity_id = matched.operating_entity_id;
+  }
+};
 const form = ref<EditorForm>(emptyForm());
 const formRef = ref<FormInstance>();
 const editVisible = ref(false);
@@ -164,7 +170,7 @@ async function edit(row?: CustomerDocument) {
       if (current.status !== (isAcceptance.value ? 'pending' : 'active')) { ElMessage.warning('记录状态已变化，请刷新列表'); await load(); return; }
       customerOptions.value = [...new Map([...customerOptions.value, { id: current.customer_id, name: current.customer_name }].map(item => [item.id, item])).values()];
       editVisible.value = false;
-      form.value = { ...emptyForm(), ...current, bill_number: current.bill_number || '', amount: current.amount || 0, received_date: current.received_date ? dateInput(current.received_date) : '', issue_date: current.issue_date ? dateInput(current.issue_date) : '', due_date: current.due_date ? dateInput(current.due_date) : '', invoice_number: current.invoice_number || '', invoice_date: current.invoice_date ? dateInput(current.invoice_date) : '', tax_rate: current.tax_rate ?? 13, amount_excluding_tax: current.amount_excluding_tax || 0, tax_amount: current.tax_amount || 0, annex: [...(current.annex || [])], related_codes: [...(current.related_codes || [])] };
+      form.value = { ...emptyForm(), ...current, operating_entity_id: current.operating_entity_id || '', operating_entity_name: current.operating_entity_name || current.operating_entity_short_name || '', bill_number: current.bill_number || '', amount: current.amount || 0, received_date: current.received_date ? dateInput(current.received_date) : '', issue_date: current.issue_date ? dateInput(current.issue_date) : '', due_date: current.due_date ? dateInput(current.due_date) : '', invoice_number: current.invoice_number || '', invoice_date: current.invoice_date ? dateInput(current.invoice_date) : '', tax_rate: current.tax_rate ?? 13, amount_excluding_tax: current.amount_excluding_tax || 0, tax_amount: current.tax_amount || 0, annex: [...(current.annex || [])], related_codes: [...(current.related_codes || [])] };
     } catch (error) { if (generation === editorGeneration) ElMessage.error(failure(error)); return; }
   } else { editVisible.value = false; form.value = emptyForm(); }
   saveKey = operationKey(props.kind);
@@ -184,6 +190,7 @@ async function save() {
   if (!isAcceptance.value && totalAmount.value > 9999999999.99) { formError.value = '价税合计不能超过 9,999,999,999.99 元'; return; }
   pendingSave.value = {
     customer_id: form.value.customer_id, annex: [...form.value.annex], remark: form.value.remark.trim(),
+    ...(form.value.operating_entity_id ? { operating_entity_id: form.value.operating_entity_id } : {}),
     ...(form.value.id ? { id: form.value.id, version: form.value.version } : { idempotency_key: saveKey }),
     ...(isAcceptance.value ? { bill_number: form.value.bill_number.trim(), amount: form.value.amount, received_date: dayStart(form.value.received_date), issue_date: dayStart(form.value.issue_date), due_date: dayStart(form.value.due_date) } : { invoice_number: form.value.invoice_number.trim(), invoice_date: dayStart(form.value.invoice_date), amount_excluding_tax: form.value.amount_excluding_tax, tax_rate: form.value.tax_rate, tax_amount: form.value.tax_amount, total_amount: totalAmount.value, related_codes: [...(form.value.related_codes || [])] }),
   };
@@ -313,6 +320,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
       <el-alert :title="isAcceptance ? '登记承兑时不改变客户应收；确认到账时生成回款，或关联已有等额回款。' : '发票记录用于查询与留档，不改变客户应收余额。'" type="info" :closable="false" show-icon class="mb-3" />
       <el-form inline @submit.prevent="search">
         <el-form-item label="客户"><el-select v-model="query.customer_id" filterable remote clearable :remote-method="loadCustomers" :loading="customersLoading" placeholder="全部客户 / 输入名称" style="width: 220px"><el-option v-for="customer in customerOptions" :key="customer.id" :label="customer.name" :value="customer.id" /></el-select></el-form-item>
+        <el-form-item label="我方主体"><OperatingEntitySelect v-model="query.operating_entity_id" status="all" placeholder="全部经营主体" width="180px" /></el-form-item>
         <el-form-item :label="isAcceptance ? '票号' : '发票号码'"><el-input v-model="query.keyword" clearable placeholder="输入号码查询" /></el-form-item>
         <el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width: 130px"><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
         <el-form-item :label="isAcceptance ? '收票日期' : '开票日期'"><el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 260px" /></el-form-item>
@@ -331,6 +339,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
       <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" class="mb-3" />
       <el-table v-loading="loading" :data="rows" border stripe row-key="id" empty-text="暂无符合条件的记录">
         <el-table-column prop="customer_name" label="客户" min-width="160" show-overflow-tooltip />
+        <el-table-column label="我方交易主体" min-width="145" show-overflow-tooltip><template #default="{ row }">{{ row.operating_entity_short_name || row.operating_entity_name || '—' }}</template></el-table-column>
         <el-table-column :prop="isAcceptance ? 'bill_number' : 'invoice_number'" :label="isAcceptance ? '票号' : '发票号码'" min-width="180" show-overflow-tooltip />
         <el-table-column :label="isAcceptance ? '收票日期' : '开票日期'" width="115"><template #default="{ row }">{{ dateText(isAcceptance ? row.received_date : row.invoice_date) }}</template></el-table-column>
         <el-table-column v-if="isAcceptance" label="出票日期" width="115"><template #default="{ row }">{{ dateText(row.issue_date) }}</template></el-table-column>
@@ -357,7 +366,8 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
 
     <el-dialog v-model="editVisible" :title="`${form.id ? '编辑' : '登记'}${title}`" width="760px" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!saving && !uploading && !pendingSave" :show-close="!saving && !uploading && !pendingSave">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" :disabled="saving || !!pendingSave">
-        <el-form-item label="客户" prop="customer_id"><el-select v-model="form.customer_id" :disabled="!!form.id" filterable remote :remote-method="loadCustomers" :loading="customersLoading" placeholder="输入名称选择客户" style="width: 100%"><el-option v-for="customer in customerOptions" :key="customer.id" :label="customer.name" :value="customer.id" /></el-select></el-form-item>
+        <el-form-item label="客户" prop="customer_id"><el-select v-model="form.customer_id" :disabled="!!form.id" filterable remote :remote-method="loadCustomers" :loading="customersLoading" placeholder="输入名称选择客户" style="width: 100%" @change="handleFormCustomerChange"><el-option v-for="customer in customerOptions" :key="customer.id" :label="customer.name" :value="customer.id" /></el-select></el-form-item>
+        <el-form-item label="我方交易主体"><OperatingEntitySelect v-model="form.operating_entity_id" :auto-select-default="!form.id" :fallback-name="form.operating_entity_name" placeholder="选客户后自动带出，可按需改选" /></el-form-item>
         <template v-if="isAcceptance">
           <el-form-item label="票号" prop="bill_number"><el-input v-model="form.bill_number" maxlength="100" /></el-form-item>
           <el-form-item label="票面金额" prop="amount"><el-input-number v-model="form.amount" :min="0" :max="9999999999.99" :precision="2" :controls="false" /><span class="ml-2">元</span></el-form-item>
@@ -386,6 +396,7 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
         <template v-if="detail">
           <el-descriptions border :column="2">
             <el-descriptions-item label="客户">{{ detail.customer_name }}</el-descriptions-item><el-descriptions-item label="状态"><el-tag :type="statusType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></el-descriptions-item>
+            <el-descriptions-item label="我方交易主体" :span="2">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</el-descriptions-item>
             <el-descriptions-item :label="isAcceptance ? '票号' : '发票号码'">{{ isAcceptance ? detail.bill_number : detail.invoice_number }}</el-descriptions-item><el-descriptions-item :label="isAcceptance ? '票面金额' : '价税合计'">¥ {{ money(isAcceptance ? detail.amount : detail.total_amount) }}</el-descriptions-item>
             <template v-if="isAcceptance"><el-descriptions-item label="收票日期">{{ dateText(detail.received_date) }}</el-descriptions-item><el-descriptions-item label="出票日期">{{ dateText(detail.issue_date) }}</el-descriptions-item><el-descriptions-item label="到期日期">{{ dateText(detail.due_date) }}</el-descriptions-item><el-descriptions-item label="到账日期">{{ dateText(detail.redemption_date) }}</el-descriptions-item><el-descriptions-item v-if="detail.transaction_id" label="关联回款" :span="2">{{ detail.transaction_id }}</el-descriptions-item></template>
             <template v-else><el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item><el-descriptions-item label="税率">{{ detail.tax_rate }}%</el-descriptions-item><el-descriptions-item label="未税金额">¥ {{ money(detail.amount_excluding_tax) }}</el-descriptions-item><el-descriptions-item label="税额">¥ {{ money(detail.tax_amount) }}</el-descriptions-item><el-descriptions-item label="关联出库单号" :span="2">{{ (detail.related_codes || []).join('、') || '—' }}</el-descriptions-item></template>

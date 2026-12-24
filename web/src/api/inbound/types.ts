@@ -17,6 +17,7 @@ export interface InboundReceiptAddRequest {
   type: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   receiving_date?: number;
   materials: InboundSimpleMaterial[];
   annex?: string[];
@@ -40,6 +41,7 @@ export interface InboundReceiptUpdateRequest {
   type: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   receiving_date?: number;
   materials: InboundSimpleMaterial[];
   annex?: string[];
@@ -51,6 +53,7 @@ export interface InboundFastRequest {
   type: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   receiving_date: number;
   tax_mode?: TaxMode;
   carrier_id?: string;
@@ -67,6 +70,7 @@ export interface InboundFinanceApproveRequest {
   type?: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   tax_mode?: TaxMode;
   receiving_date?: number;
   carrier_id?: string;
@@ -95,6 +99,7 @@ export interface InboundReceiptsRequest {
   model?: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   start_time?: number;
   end_time?: number;
   include_auto_in?: boolean;
@@ -137,6 +142,9 @@ export interface InboundReceipt {
   supplier_name: string;
   customer_id: string;
   customer_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   carrier_id?: string;
   carrier_name?: string;
   carrier_cost?: number;
@@ -256,6 +264,7 @@ export interface InboundReceiptCorrectRequest {
   type?: string;
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   receiving_date?: number;
   tax_mode?: TaxMode;
   carrier_id?: string;
@@ -321,6 +330,7 @@ export interface InboundSummaryRequest {
   side?: 'supplier' | 'customer';
   supplier_id?: string;
   customer_id?: string;
+  operating_entity_id?: string;
   type?: string;
   start_date: number;
   end_date: number;
@@ -330,6 +340,9 @@ export interface InboundSummaryRecord {
   code: string;
   type: string;
   partner_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   receiving_date: number;
   material_id: string;
   index: number;

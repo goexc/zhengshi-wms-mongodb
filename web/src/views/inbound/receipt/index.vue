@@ -100,6 +100,7 @@ const initQuery = (): InboundReceiptsRequest => ({
   model: "",
   supplier_id: "",
   customer_id: "",
+  operating_entity_id: "",
   start_time: 0,
   end_time: 0,
   include_auto_in: false,
@@ -534,6 +535,15 @@ onMounted(async () => {
         </el-form-item>
         <SupplierPageItem :form="query" />
         <CustomerPageItem :form="query" />
+        <el-form-item label="我方主体">
+          <OperatingEntitySelect
+            v-model="query.operating_entity_id"
+            status="all"
+            placeholder="全部经营主体"
+            width="180px"
+            @change="handleSearch"
+          />
+        </el-form-item>
         <el-form-item label="入库开始日期">
           <el-date-picker
             v-model="startDate"
@@ -833,6 +843,12 @@ onMounted(async () => {
                     </span>
                   </div>
 
+                  <div class="meta-cell">
+                    <span class="meta-label">我方交易主体：</span>
+                    <span class="meta-value" :title="item.operating_entity_name || ''">
+                      {{ item.operating_entity_short_name || item.operating_entity_name || "—" }}
+                    </span>
+                  </div>
                   <div class="meta-cell">
                     <span class="meta-label">承运商：</span>
                     <span class="meta-value">{{

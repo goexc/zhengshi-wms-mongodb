@@ -45,6 +45,7 @@ const form = reactive({
   type: "采购入库",
   supplier_id: "",
   customer_id: "",
+  operating_entity_id: "",
   receiving_date: beijingStartOfDayUnix(),
   tax_mode: "tax_included" as TaxMode,
   carrier_id: "",
@@ -188,6 +189,7 @@ const submit = async () => {
       type: form.type,
       supplier_id: isReturn.value ? undefined : form.supplier_id,
       customer_id: isReturn.value ? form.customer_id : undefined,
+      operating_entity_id: form.operating_entity_id || undefined,
       receiving_date: Number(form.receiving_date),
       tax_mode: form.tax_mode,
       carrier_id: form.carrier_id || undefined,
@@ -248,17 +250,34 @@ const submit = async () => {
 
       <el-row :gutter="16">
         <el-col :span="12">
-          <SupplierListItem v-if="!isReturn" :form="form" @select="(s) => applyDefaultTax(s?.default_tax_mode)" />
-          <CustomerListItem v-else :form="form" @select="(c) => applyDefaultTax(c?.default_tax_mode)" />
+          <SupplierListItem
+            v-if="!isReturn"
+            :form="form"
+            @select="(s: any) => { applyDefaultTax(s?.default_tax_mode); if (s?.operating_entity_id) form.operating_entity_id = s.operating_entity_id }"
+          />
+          <CustomerListItem
+            v-else
+            :form="form"
+            @select="(c: any) => { applyDefaultTax(c?.default_tax_mode); if (c?.operating_entity_id) form.operating_entity_id = c.operating_entity_id }"
+          />
         </el-col>
         <el-col :span="12">
-          <el-form-item label="入库单号">
-            <el-input v-model.trim="form.code" placeholder="留空自动生成 I-YYYYMMDD-001" clearable />
+          <el-form-item label="我方交易主体">
+            <OperatingEntitySelect
+              v-model="form.operating_entity_id"
+              :auto-select-default="true"
+              placeholder="选往来单位后自动带出，可按需切换"
+            />
           </el-form-item>
         </el-col>
       </el-row>
 
       <el-row :gutter="16">
+        <el-col :span="12">
+          <el-form-item label="入库单号">
+            <el-input v-model.trim="form.code" placeholder="留空自动生成 I-YYYYMMDD-001" clearable />
+          </el-form-item>
+        </el-col>
         <el-col :span="12">
           <el-form-item label="表头计税">
             <el-checkbox
@@ -267,6 +286,9 @@ const submit = async () => {
             >含税价（纳入发票差额对账池）</el-checkbox>
           </el-form-item>
         </el-col>
+      </el-row>
+
+      <el-row :gutter="16">
         <el-col :span="12">
           <CarrierPageItem :form="form" />
         </el-col>

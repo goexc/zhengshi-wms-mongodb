@@ -12,6 +12,9 @@ export interface CustomerDocument {
   id: string;
   customer_id: string;
   customer_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   status: string;
   annex: string[];
   related_codes?: string[];
@@ -41,6 +44,7 @@ export interface DocumentQuery {
   page: number;
   size: number;
   customer_id?: string;
+  operating_entity_id?: string;
   keyword?: string;
   status?: string;
   date_start?: number;
@@ -76,6 +80,7 @@ export interface DocumentSaveRequest {
   version?: number;
   idempotency_key?: string;
   customer_id: string;
+  operating_entity_id?: string;
   annex: string[];
   related_codes?: string[];
   remark: string;

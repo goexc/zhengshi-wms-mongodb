@@ -15,6 +15,7 @@ const can = (action: string) =>
   (auth.authButtonListGet || []).some(item => item.perms === `finance:reconciliation:${action}`);
 
 const side = ref<'supplier' | 'customer'>('supplier');
+const operatingEntityId = ref('');
 const keyword = ref('');
 const dates = ref<string[]>([]);
 const onlyNonzero = ref(false);
@@ -44,6 +45,7 @@ async function load() {
   try {
     const res = await getInvoiceReconciliation({
       side: side.value,
+      ...(operatingEntityId.value ? { operating_entity_id: operatingEntityId.value } : {}),
       keyword: keyword.value.trim(),
       date_start: dates.value?.length === 2 ? dayStart(dates.value[0]) : undefined,
       date_end: dates.value?.length === 2 ? dayEnd(dates.value[1]) : undefined,
@@ -164,6 +166,9 @@ onMounted(() => {
         <el-form-item label="伙伴名称/编号">
           <el-input v-model="keyword" clearable placeholder="输入名称或编号" style="width: 200px" />
         </el-form-item>
+        <el-form-item label="我方主体">
+          <OperatingEntitySelect v-model="operatingEntityId" status="all" placeholder="全部经营主体" width="180px" @change="load" />
+        </el-form-item>
         <el-form-item label="期间范围">
           <el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" />
         </el-form-item>
@@ -223,6 +228,9 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="partner_name" :label="side === 'supplier' ? '供应商' : '客户'" min-width="170" show-overflow-tooltip />
+        <el-table-column label="我方交易主体" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.operating_entity_short_name || row.operating_entity_name || '—' }}</template>
+        </el-table-column>
         <el-table-column label="默认计价" width="110" align="center">
           <template #default="{ row }">
             <el-tag :type="row.default_tax_mode === 'tax_excluded' ? 'info' : 'primary'" size="small">

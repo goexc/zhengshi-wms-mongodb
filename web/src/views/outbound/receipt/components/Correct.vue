@@ -19,6 +19,7 @@ const saving = ref(false);
 const customers = ref<Customer[]>([]);
 const materialOptions = ref<Material[]>([]);
 const customerId = ref(props.order.customer_id);
+const operatingEntityId = ref(props.order.operating_entity_id || '');
 const orderType = ref(props.order.type);
 const taxMode = ref<'tax_included' | 'tax_excluded'>(props.order.tax_mode === 'tax_excluded' ? 'tax_excluded' : 'tax_included');
 const remark = ref(props.order.remark || '');
@@ -101,6 +102,7 @@ async function submit() {
       code: props.order.code,
       revision_no: props.order.revision_no,
       customer_id: customerId.value,
+      operating_entity_id: operatingEntityId.value || undefined,
       type: orderType.value,
       tax_mode: taxMode.value,
       remark: remark.value.trim(),
@@ -159,9 +161,22 @@ onMounted(async () => {
     />
     <el-form label-width="100px" inline>
       <el-form-item label="客户">
-        <el-select v-model="customerId" filterable style="width: 240px">
+        <el-select
+          v-model="customerId"
+          filterable
+          style="width: 240px"
+          @change="(cid: string) => { const c = customers.find(i => i.id === cid); if (c?.operating_entity_id) operatingEntityId = c.operating_entity_id; }"
+        >
           <el-option v-for="c in customers" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
+      </el-form-item>
+      <el-form-item label="我方主体">
+        <OperatingEntitySelect
+          v-model="operatingEntityId"
+          :fallback-name="order.operating_entity_name || order.operating_entity_short_name"
+          width="210px"
+          placeholder="请选择我方交易主体"
+        />
       </el-form-item>
       <el-form-item label="出库类型">
         <el-select v-model="orderType" style="width: 140px">

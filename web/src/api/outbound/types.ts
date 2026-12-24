@@ -9,6 +9,7 @@ export interface OutboundOrdersRequest {
   code: string; // 出库单号
   model: string; // 物料型号
   customer_id: string; // 客户
+  operating_entity_id?: string; // 我方交易主体
   start_time?: number; // 签收起始日期
   end_time?: number; // 签收截止日期
 }
@@ -99,6 +100,9 @@ export interface OutboundOrder {
   supplier_name?: string;
   customer_id: string;
   customer_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   carrier_id?: string;
   carrier_name?: string;
   carrier_cost: number;
@@ -147,6 +151,7 @@ export interface OutboundDispatchRequest {
   code?: string;
   type: string;
   customer_id: string;
+  operating_entity_id?: string;
   departure_time?: number;
   remark?: string;
   materials: OutboundDispatchMaterial[];
@@ -157,6 +162,7 @@ export interface OutboundDispatchUpdateRequest {
   revision_no?: number;
   type: string;
   customer_id: string;
+  operating_entity_id?: string;
   departure_time?: number;
   remark?: string;
   materials: OutboundDispatchMaterial[];
@@ -214,6 +220,7 @@ export interface OutboundFinanceApproveRequest {
   code: string;
   revision_no?: number;
   type?: string;
+  operating_entity_id?: string;
   tax_mode?: 'tax_included' | 'tax_excluded';
   receipt_time?: number;
   carrier_cost?: number;
@@ -238,6 +245,7 @@ export interface OutboundFinanceRejectRequest {
 // 出库汇总
 export interface OutboundOrderSummaryRequest {
   customer_id: string;
+  operating_entity_id?: string;
   start_date: number;
   end_date: number;
 }
@@ -250,6 +258,9 @@ export interface OutboundOrderSummaryResponse {
 
 export interface OutboundOrderRecord extends OutboundOrderMaterial {
   code: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   departure_date: number;
   receipt_date: number;
   order_code: string;
@@ -272,6 +283,7 @@ export interface OutboundOrderCorrectRequest {
   code: string;
   revision_no?: number;
   customer_id: string;
+  operating_entity_id?: string;
   type?: string;
   tax_mode?: 'tax_included' | 'tax_excluded';
   remark?: string;
@@ -289,6 +301,7 @@ export interface FastOutboundRequest {
   code: string;
   type: string;
   customer_id: string;
+  operating_entity_id?: string;
   departure_time: number;
   picking_time?: number;
   packing_time?: number;

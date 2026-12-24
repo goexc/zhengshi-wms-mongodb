@@ -45,6 +45,7 @@ interface ReviewLine {
 
 const form = reactive({
   type: props.order.type || "销售出库",
+  operating_entity_id: props.order.operating_entity_id || "",
   tax_mode: (props.order.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as
     | "tax_included"
     | "tax_excluded",
@@ -244,6 +245,7 @@ async function handleApprove() {
       code: props.order.code,
       revision_no: props.order.revision_no || 0,
       type: form.type,
+      operating_entity_id: form.operating_entity_id || undefined,
       tax_mode: form.tax_mode,
       receipt_time: Number(form.receipt_time) || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
@@ -475,6 +477,18 @@ onMounted(async () => {
             </el-form-item>
           </el-col>
           <el-col :span="10">
+            <el-form-item label="我方主体">
+              <OperatingEntitySelect
+                v-model="form.operating_entity_id"
+                :fallback-name="order.operating_entity_name || order.operating_entity_short_name"
+                size="small"
+                placeholder="默认继承开单主体"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="10">
+          <el-col :span="24">
             <el-form-item label="财务备注">
               <el-input v-model.trim="form.remark" placeholder="选填" />
             </el-form-item>

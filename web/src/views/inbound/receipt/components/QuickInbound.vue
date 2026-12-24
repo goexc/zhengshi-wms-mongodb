@@ -48,6 +48,7 @@ const form = reactive({
   type: "采购入库",
   supplier_id: "",
   customer_id: "",
+  operating_entity_id: "",
   receiving_date: beijingStartOfDayUnix(),
   annex: [] as string[],
   remark: "",
@@ -183,6 +184,7 @@ const submit = async () => {
         type: form.type,
         supplier_id: isReturn.value ? undefined : form.supplier_id,
         customer_id: isReturn.value ? form.customer_id : undefined,
+        operating_entity_id: form.operating_entity_id || undefined,
         receiving_date: Number(form.receiving_date),
         materials: materialsPayload,
         annex: form.annex,
@@ -200,6 +202,7 @@ const submit = async () => {
         type: form.type,
         supplier_id: isReturn.value ? undefined : form.supplier_id,
         customer_id: isReturn.value ? form.customer_id : undefined,
+        operating_entity_id: form.operating_entity_id || undefined,
         receiving_date: Number(form.receiving_date),
         materials: materialsPayload,
         annex: form.annex,
@@ -225,6 +228,7 @@ onMounted(() => {
     form.type = props.receipt.type || "采购入库";
     form.supplier_id = props.receipt.supplier_id || "";
     form.customer_id = props.receipt.customer_id || "";
+    form.operating_entity_id = props.receipt.operating_entity_id || "";
     form.receiving_date = props.receipt.receiving_date || beijingStartOfDayUnix();
     form.annex = [...(props.receipt.annex || [])];
     form.remark = props.receipt.remark || "";
@@ -284,9 +288,30 @@ onMounted(() => {
 
       <el-row :gutter="16">
         <el-col :span="12">
-          <SupplierListItem v-if="!isReturn" :form="form" />
-          <CustomerListItem v-else :form="form" />
+          <SupplierListItem
+            v-if="!isReturn"
+            :form="form"
+            @select="(s: any) => { if (s?.operating_entity_id) form.operating_entity_id = s.operating_entity_id }"
+          />
+          <CustomerListItem
+            v-else
+            :form="form"
+            @select="(c: any) => { if (c?.operating_entity_id) form.operating_entity_id = c.operating_entity_id }"
+          />
         </el-col>
+        <el-col :span="12">
+          <el-form-item label="我方交易主体">
+            <OperatingEntitySelect
+              v-model="form.operating_entity_id"
+              :auto-select-default="mode !== 'edit'"
+              :fallback-name="receipt?.operating_entity_name || receipt?.operating_entity_short_name"
+              placeholder="选往来单位后自动带出，可按需切换"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="16">
         <el-col :span="12">
           <el-form-item label="入库单号">
             <el-input

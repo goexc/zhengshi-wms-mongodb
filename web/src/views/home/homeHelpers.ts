@@ -22,6 +22,9 @@ export interface DispatchOrderSnapshot {
   type: string;
   customer_id: string;
   customer_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   departure_time: number;
   remark: string;
   item_count: number;
@@ -132,6 +135,9 @@ export function buildFallbackDispatchedOrder(
     total_amount: 0,
     customer_id: snap?.customer_id || "",
     customer_name: snap?.customer_name || "",
+    operating_entity_id: snap?.operating_entity_id || "",
+    operating_entity_name: snap?.operating_entity_name || "",
+    operating_entity_short_name: snap?.operating_entity_short_name || "",
     carrier_cost: 0,
     other_cost: 0,
     departure_time: departureTime,

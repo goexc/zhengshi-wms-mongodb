@@ -49,6 +49,7 @@ interface ReviewLine {
 
 const form = reactive({
   type: props.receipt.type || "采购入库",
+  operating_entity_id: props.receipt.operating_entity_id || "",
   tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
   receiving_date: props.receipt.receiving_date || Math.floor(Date.now() / 1000),
   carrier_id: props.receipt.carrier_id || "",
@@ -207,6 +208,7 @@ const handleApprove = async () => {
       type: form.type,
       supplier_id: isReturn.value ? undefined : props.receipt.supplier_id,
       customer_id: isReturn.value ? props.receipt.customer_id : undefined,
+      operating_entity_id: form.operating_entity_id || undefined,
       tax_mode: form.tax_mode,
       receiving_date: Number(form.receiving_date),
       carrier_id: form.carrier_id || undefined,
@@ -374,15 +376,28 @@ onMounted(async () => {
         </el-row>
 
         <el-row :gutter="12">
-          <el-col :span="10">
+          <el-col :span="12">
+            <el-form-item label="我方主体">
+              <OperatingEntitySelect
+                v-model="form.operating_entity_id"
+                :fallback-name="receipt.operating_entity_name || receipt.operating_entity_short_name"
+                size="small"
+                placeholder="默认继承入库主体"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <CarrierPageItem :form="form" />
           </el-col>
-          <el-col :span="7">
+        </el-row>
+
+        <el-row :gutter="12">
+          <el-col :span="12">
             <el-form-item label="运费(独立)">
               <el-input-number v-model="form.carrier_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="7">
+          <el-col :span="12">
             <el-form-item label="其他费用">
               <el-input-number v-model="form.other_cost" :min="0" :precision="2" :controls="false" style="width: 100%" />
             </el-form-item>

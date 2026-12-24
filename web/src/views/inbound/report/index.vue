@@ -11,7 +11,9 @@ import type {
 } from "@/api/inbound/types.ts";
 import { reqSupplierList } from "@/api/supplier";
 import { reqCustomerList } from "@/api/customer";
+import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import { useAuthStore } from "@/store/modules/auth.ts";
+import { useUserStore } from "@/store/modules/user.ts";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import {
@@ -27,6 +29,7 @@ import { amountToChineseUppercase } from "@/utils/rmb.ts";
 defineOptions({ name: "InboundReportView" });
 
 const authStore = useAuthStore();
+const userStore = useUserStore();
 const permSet = computed(
   () => new Set((authStore.authButtonListGet || []).map((b) => b.perms)),
 );
@@ -48,6 +51,7 @@ const form = ref<InboundSummaryRequest>({
   side: "supplier",
   supplier_id: "",
   customer_id: "",
+  operating_entity_id: "",
   type: "",
   start_date: beijingSubtractMonthsStartUnix(1),
   end_date: beijingEndOfDayUnix(),
@@ -58,8 +62,28 @@ const endDateYmd = ref<string>(DateFormat(form.value.end_date));
 
 const searchedForm = ref<InboundSummaryRequest>({ ...form.value });
 const searchedPartnerName = ref<string>("");
+const selectedFilterEntityName = ref<string>("");
+const searchedEntityName = ref<string>("");
 const supplierNameMap = ref<Map<string, string>>(new Map<string, string>());
 const customerNameMap = ref<Map<string, string>>(new Map<string, string>());
+
+const handleEntityFilterChange = (opt?: OperatingEntityOption) => {
+  selectedFilterEntityName.value = (opt?.name || "").trim();
+};
+
+const reportCompanyTitle = computed(() => {
+  if (searchedEntityName.value) return searchedEntityName.value;
+  if (selectedFilterEntityName.value && !hasSearched.value) return selectedFilterEntityName.value;
+  const rowEntityNames = Array.from(
+    new Set(
+      list.value
+        .map((r) => (r.operating_entity_name || "").trim())
+        .filter(Boolean),
+    ),
+  );
+  if (rowEntityNames.length === 1) return rowEntityNames[0];
+  return (userStore.account?.company_name || "").trim() || "诸城市双喜机械有限公司";
+});
 
 const disabledDate = (time: Date) => time.getTime() > Date.now();
 
@@ -281,6 +305,7 @@ const handleSearch = async () => {
       form.value.side === "supplier" ? form.value.supplier_id : undefined,
     customer_id:
       form.value.side === "customer" ? form.value.customer_id : undefined,
+    operating_entity_id: form.value.operating_entity_id || undefined,
     type: form.value.type || undefined,
     start_date: startUnix,
     end_date: endUnix,
@@ -295,6 +320,9 @@ const handleSearch = async () => {
     if (seq !== searchSeq) return;
     if (res.code === 200) {
       searchedForm.value = queryForm;
+      searchedEntityName.value = queryForm.operating_entity_id
+        ? selectedFilterEntityName.value
+        : "";
       const partnerName =
         queryForm.side === "supplier"
           ? await resolveSupplierName(queryForm.supplier_id)
@@ -314,7 +342,7 @@ const handleSearch = async () => {
 
 // Excel 导出（样式对齐出库对账表，严格遵循 canViewPrice 隔离）
 const buildReportTitle = () =>
-  `诸城市双喜机械有限公司（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
+  `${reportCompanyTitle.value}（${DateFormat(searchedForm.value.start_date)} 至 ${DateFormat(searchedForm.value.end_date)}）`;
 
 const buildFileName = (modeLabel: string) => {
   const prefix = isCustomerSide.value ? "退货入库报表" : "入库报表";
@@ -838,7 +866,7 @@ const printReport = () => {
 </head>
 <body>
   <div class="head">
-    <div class="title">诸城市双喜机械有限公司</div>
+    <div class="title">${escapeHtml(reportCompanyTitle.value)}</div>
     <div class="sub">${escapeHtml(sheetLabel)}（${isMaterial ? "按物料汇总" : "按单据汇总"} · ${escapeHtml(typeScopeLabel.value)}）</div>
   </div>
   <div class="meta">
@@ -852,7 +880,7 @@ const printReport = () => {
     <tfoot>${footHtml}</tfoot>
   </table>
   <div class="foot">
-    <span>制表单位：诸城市双喜机械有限公司</span>
+    <span>制表单位：${escapeHtml(reportCompanyTitle.value)}</span>
     <span>${isCustomerSide.value ? "客户确认" : "供应商确认"}（签字/盖章）：______________________</span>
     <span>打印日期：${escapeHtml(DateFormat(beijingNowUnix()))}</span>
   </div>
@@ -922,6 +950,16 @@ const printReport = () => {
 
         <SupplierPageItem v-if="form.side === 'supplier'" :form="form" />
         <CustomerPageItem v-else :form="form" />
+
+        <el-form-item label="我方主体">
+          <OperatingEntitySelect
+            v-model="form.operating_entity_id"
+            status="all"
+            placeholder="全部经营主体"
+            width="190px"
+            @change="handleEntityFilterChange"
+          />
+        </el-form-item>
 
         <el-form-item label="起始日期">
           <el-date-picker
@@ -1066,7 +1104,7 @@ const printReport = () => {
             </div>
 
             <div class="masthead-center">
-              <h2 class="voucher-title">诸城市双喜机械有限公司</h2>
+              <h2 class="voucher-title">{{ reportCompanyTitle }}</h2>
               <div class="voucher-subtitle">
                 {{
                   isCustomerSide
@@ -1502,7 +1540,7 @@ const printReport = () => {
             <footer class="voucher-sign-strip">
               <div class="sign-item">
                 <span class="meta-label">制表单位：</span>
-                <span class="meta-value">诸城市双喜机械有限公司</span>
+                <span class="meta-value">{{ reportCompanyTitle }}</span>
               </div>
               <div class="sign-item">
                 <span class="meta-label">{{

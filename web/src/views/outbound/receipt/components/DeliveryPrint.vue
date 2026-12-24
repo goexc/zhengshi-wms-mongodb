@@ -14,6 +14,7 @@ import {
   DELIVERY_PAPER_SPECS,
   groupSheetsForA4TwoUp,
   loadDeliveryPrintPreferences,
+  resolveDeliveryCompanyName,
   saveDeliveryPrintPreferences,
   type DeliveryCopyPreset,
   type DeliveryCopySheet,
@@ -40,7 +41,10 @@ const previewPageIndex = ref(0);
 const loading = ref(false);
 const materials = ref<OutboundOrderMaterial[]>([]);
 const qrDataUrl = ref("");
-const companyName = ref<string>((userStore.account?.company_name || "").trim());
+const fallbackCompanyName = ref<string>((userStore.account?.company_name || "").trim());
+const companyName = computed<string>(() =>
+  resolveDeliveryCompanyName(props.order, fallbackCompanyName.value),
+);
 
 let activePrintFrame: HTMLIFrameElement | null = null;
 let activeCleanupTimer: number | null = null;
@@ -134,7 +138,7 @@ async function initPrintData() {
         ...accountRes.data,
       });
       if (latestCompany) {
-        companyName.value = latestCompany;
+        fallbackCompanyName.value = latestCompany;
       }
     }
     if (matRes && matRes.code === 200) {

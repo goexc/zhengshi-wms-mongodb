@@ -119,6 +119,20 @@ export const DELIVERY_COPY_LABELS: Record<DeliveryCopyPreset, string[]> = {
   3: ["第一联：仓库存根", "第二联：随货同行", "第三联：客户签收回执"],
 };
 
+export function resolveDeliveryCompanyName(
+  order?: {
+    operating_entity_name?: string;
+    operating_entity_short_name?: string;
+  } | null,
+  fallbackCompanyName?: string,
+): string {
+  const orderFull = (order?.operating_entity_name || "").trim();
+  if (orderFull) return orderFull;
+  const orderShort = (order?.operating_entity_short_name || "").trim();
+  if (orderShort) return orderShort;
+  return (fallbackCompanyName || "").trim();
+}
+
 export function normalizeDeliveryPrintPreferences(
   raw: unknown,
 ): DeliveryPrintPreferences {

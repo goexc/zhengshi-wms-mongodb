@@ -28,7 +28,7 @@ const can = (action: string) => {
   return btns.some(item => item.perms === `finance:supplier_invoice:${action}`);
 };
 
-const query = ref<SupplierInvoiceQuery>({ page: 1, size: 20, supplier_id: '', keyword: '', status: '' });
+const query = ref<SupplierInvoiceQuery>({ page: 1, size: 20, supplier_id: '', operating_entity_id: '', keyword: '', status: '' });
 const dates = ref<string[]>([]);
 const rows = ref<SupplierInvoice[]>([]);
 const total = ref(0);
@@ -36,7 +36,7 @@ const summary = ref<DocumentSummary>({ count: 0 });
 const loading = ref(false);
 const pageError = ref('');
 
-const supplierOptions = ref<{ id: string; name: string }[]>([]);
+const supplierOptions = ref<{ id: string; name: string; operating_entity_id?: string }[]>([]);
 const suppliersLoading = ref(false);
 
 const money = (v?: number) => (v ?? 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,7 +55,7 @@ async function loadSuppliers(name = '') {
     const res = await reqSuppliers({ page: 1, size: 50, name, code: '', manager: '', contact: '', email: '', level: 0 });
     if (res.code === 200) {
       const pinned = supplierOptions.value.filter(i => i.id === query.value.supplier_id || i.id === form.value.supplier_id);
-      supplierOptions.value = [...new Map([...pinned, ...res.data.list].map(i => [i.id, { id: i.id, name: i.name }])).values()];
+      supplierOptions.value = [...new Map([...pinned, ...res.data.list].map(i => [i.id, { id: i.id, name: i.name, operating_entity_id: (i as { operating_entity_id?: string }).operating_entity_id }])).values()];
     }
   } finally {
     suppliersLoading.value = false;
@@ -91,7 +91,7 @@ function search() {
   void load();
 }
 function reset() {
-  query.value = { page: 1, size: 20, supplier_id: '', keyword: '', status: '' };
+  query.value = { page: 1, size: 20, supplier_id: '', operating_entity_id: '', keyword: '', status: '' };
   dates.value = [];
   void load();
 }
@@ -101,6 +101,8 @@ const emptyForm = () => ({
   id: '',
   version: 0,
   supplier_id: query.value.supplier_id || '',
+  operating_entity_id: '',
+  operating_entity_name: '',
   invoice_number: '',
   invoice_date: today(),
   tax_rate: 13,
@@ -111,6 +113,12 @@ const emptyForm = () => ({
   remark: '',
 });
 const form = ref(emptyForm());
+const handleFormSupplierChange = (supplierId: string) => {
+  const matched = supplierOptions.value.find(i => i.id === supplierId);
+  if (matched?.operating_entity_id) {
+    form.value.operating_entity_id = matched.operating_entity_id;
+  }
+};
 const formRef = ref<FormInstance>();
 const editVisible = ref(false);
 const saving = ref(false);
@@ -153,6 +161,8 @@ async function openEdit(row?: SupplierInvoice) {
       id: cur.id,
       version: cur.version,
       supplier_id: cur.supplier_id,
+      operating_entity_id: cur.operating_entity_id || '',
+      operating_entity_name: cur.operating_entity_name || cur.operating_entity_short_name || '',
       invoice_number: cur.invoice_number,
       invoice_date: dateInput(cur.invoice_date),
       tax_rate: cur.tax_rate,
@@ -179,6 +189,7 @@ async function save() {
   try {
     const payload: SupplierInvoiceSaveRequest = {
       supplier_id: form.value.supplier_id,
+      ...(form.value.operating_entity_id ? { operating_entity_id: form.value.operating_entity_id } : {}),
       invoice_number: form.value.invoice_number.trim(),
       invoice_date: dayStart(form.value.invoice_date),
       tax_rate: form.value.tax_rate,
@@ -270,6 +281,9 @@ onMounted(() => {
             <el-option v-for="s in supplierOptions" :key="s.id" :label="s.name" :value="s.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="我方主体">
+          <OperatingEntitySelect v-model="query.operating_entity_id" status="all" placeholder="全部经营主体" width="180px" />
+        </el-form-item>
         <el-form-item label="关键词">
           <el-input v-model="query.keyword" clearable placeholder="发票号码/供应商名称" style="width: 200px" />
         </el-form-item>
@@ -301,6 +315,9 @@ onMounted(() => {
       <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" class="mb-3" />
       <el-table v-loading="loading" :data="rows" border stripe row-key="id">
         <el-table-column prop="supplier_name" label="供应商" min-width="170" show-overflow-tooltip />
+        <el-table-column label="我方交易主体" min-width="145" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.operating_entity_short_name || row.operating_entity_name || '—' }}</template>
+        </el-table-column>
         <el-table-column prop="invoice_number" label="发票号码" min-width="180" show-overflow-tooltip />
         <el-table-column label="开票日期" width="115"><template #default="{ row }">{{ dateText(row.invoice_date) }}</template></el-table-column>
         <el-table-column label="税率" width="80" align="right"><template #default="{ row }">{{ row.tax_rate }}%</template></el-table-column>
@@ -329,9 +346,12 @@ onMounted(() => {
     <el-dialog v-model="editVisible" :title="`${form.id ? '编辑' : '登记'}进项发票`" width="740px" destroy-on-close :close-on-click-modal="false">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" :disabled="saving">
         <el-form-item label="供应商" prop="supplier_id">
-          <el-select v-model="form.supplier_id" :disabled="!!form.id" filterable remote :remote-method="loadSuppliers" :loading="suppliersLoading" placeholder="输入名称选择供应商" style="width: 100%">
+          <el-select v-model="form.supplier_id" :disabled="!!form.id" filterable remote :remote-method="loadSuppliers" :loading="suppliersLoading" placeholder="输入名称选择供应商" style="width: 100%" @change="handleFormSupplierChange">
             <el-option v-for="s in supplierOptions" :key="s.id" :label="s.name" :value="s.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="我方交易主体">
+          <OperatingEntitySelect v-model="form.operating_entity_id" :auto-select-default="!form.id" :fallback-name="form.operating_entity_name" placeholder="选供应商后自动带出，可按需改选" />
         </el-form-item>
         <el-form-item label="发票号码" prop="invoice_number"><el-input v-model="form.invoice_number" maxlength="100" /></el-form-item>
         <el-form-item label="开票日期" prop="invoice_date"><el-date-picker v-model="form.invoice_date" value-format="YYYY-MM-DD" type="date" /></el-form-item>
@@ -355,6 +375,7 @@ onMounted(() => {
         <el-descriptions border :column="2">
           <el-descriptions-item label="供应商">{{ detail.supplier_name }}</el-descriptions-item>
           <el-descriptions-item label="状态"><el-tag :type="detail.status === 'voided' ? 'info' : 'success'">{{ detail.status === 'voided' ? '已作废' : '有效' }}</el-tag></el-descriptions-item>
+          <el-descriptions-item label="我方交易主体" :span="2">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</el-descriptions-item>
           <el-descriptions-item label="发票号码">{{ detail.invoice_number }}</el-descriptions-item>
           <el-descriptions-item label="价税合计">¥ {{ money(detail.total_amount) }}</el-descriptions-item>
           <el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item>

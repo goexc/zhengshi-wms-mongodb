@@ -33,6 +33,7 @@ const initFastForm = (): FastOutboundRequest => {
     code: `O-${beijingMonthCode()}-`,
     type: "销售出库",
     customer_id: "",
+    operating_entity_id: "",
     departure_time: today,
     picking_time: today,
     packing_time: undefined,
@@ -100,6 +101,9 @@ const handleCustomerSelect = (c: Customer | undefined) => {
   selectedCustomerName.value = c?.name || "";
   if (c) {
     fastForm.tax_mode = c.default_tax_mode || "tax_included";
+    if (c.operating_entity_id) {
+      fastForm.operating_entity_id = c.operating_entity_id;
+    }
     outboundMaterials.value.forEach(m => {
       m.tax_mode = fastForm.tax_mode;
     });
@@ -465,6 +469,15 @@ const submit = async () => {
               </el-form-item>
             </el-col>
           </el-row>
+
+          <el-form-item label="我方交易主体（选客户后自动带出，可按需改选）" prop="operating_entity_id">
+            <OperatingEntitySelect
+              v-model="fastForm.operating_entity_id"
+              size="large"
+              :auto-select-default="true"
+              placeholder="请选择我方交易主体"
+            />
+          </el-form-item>
 
           <el-form-item label="出库类型（默认销售出库）" prop="type">
             <el-radio-group v-model.trim="fastForm.type" size="large" class="elder-radio-group">

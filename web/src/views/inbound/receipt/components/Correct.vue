@@ -36,6 +36,7 @@ const form = reactive({
   type: props.receipt.type || "采购入库",
   supplier_id: props.receipt.supplier_id || "",
   customer_id: props.receipt.customer_id || "",
+  operating_entity_id: props.receipt.operating_entity_id || "",
   receiving_date: props.receipt.receiving_date || Math.floor(Date.now() / 1000),
   tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
   carrier_id: props.receipt.carrier_id || "",
@@ -144,6 +145,7 @@ const submit = async () => {
       type: form.type,
       supplier_id: isReturn.value ? undefined : form.supplier_id,
       customer_id: isReturn.value ? form.customer_id : undefined,
+      operating_entity_id: form.operating_entity_id || undefined,
       receiving_date: Number(form.receiving_date),
       tax_mode: form.tax_mode,
       carrier_id: form.carrier_id || undefined,
@@ -210,9 +212,30 @@ onMounted(() => {
 
       <el-row :gutter="12">
         <el-col :span="12">
-          <SupplierListItem v-if="!isReturn" :form="form" />
-          <CustomerListItem v-else :form="form" />
+          <SupplierListItem
+            v-if="!isReturn"
+            :form="form"
+            @select="(s: any) => { if (s?.operating_entity_id) form.operating_entity_id = s.operating_entity_id }"
+          />
+          <CustomerListItem
+            v-else
+            :form="form"
+            @select="(c: any) => { if (c?.operating_entity_id) form.operating_entity_id = c.operating_entity_id }"
+          />
         </el-col>
+        <el-col :span="12">
+          <el-form-item label="我方交易主体">
+            <OperatingEntitySelect
+              v-model="form.operating_entity_id"
+              :fallback-name="receipt.operating_entity_name || receipt.operating_entity_short_name"
+              size="small"
+              placeholder="请选择我方交易主体"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="12">
         <el-col :span="12">
           <el-form-item label="表头计税">
             <el-checkbox

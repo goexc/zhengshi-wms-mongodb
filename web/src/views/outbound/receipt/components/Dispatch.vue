@@ -13,6 +13,7 @@ import type {
   OutboundOrderMaterial,
 } from "@/api/outbound/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
+import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
@@ -31,6 +32,9 @@ interface DispatchOrderSnapshot {
   type: string;
   customer_id: string;
   customer_name: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
   departure_time: number;
   remark: string;
   item_count: number;
@@ -55,6 +59,9 @@ const formRef = ref<FormInstance>();
 const submitting = ref(false);
 const loadingInit = ref(false);
 const selectedCustomerName = ref("");
+const entityOptions = ref<OperatingEntityOption[]>([]);
+const selectedEntityName = ref("");
+const selectedEntityShortName = ref("");
 
 interface DispatchRow {
   material_id: string;
@@ -69,6 +76,7 @@ const form = reactive({
   code: "",
   type: "销售出库",
   customer_id: "",
+  operating_entity_id: "",
   departure_time: beijingStartOfDayUnix(),
   remark: "",
 });
@@ -94,8 +102,47 @@ const totalQuantityText = computed(() => {
   return `共 ${rows.value.length} 种货物`;
 });
 
+function syncEntityMeta(entityId: string, fallbackName = "", fallbackShortName = "") {
+  const matched = entityOptions.value.find((item) => item.id === entityId);
+  if (matched) {
+    selectedEntityName.value = matched.name || "";
+    selectedEntityShortName.value = matched.short_name || matched.name || "";
+    return;
+  }
+  selectedEntityName.value = fallbackName;
+  selectedEntityShortName.value = fallbackShortName || fallbackName;
+}
+
+function handleEntityOptionsLoaded(opts: OperatingEntityOption[]) {
+  entityOptions.value = opts;
+  if (form.operating_entity_id) {
+    syncEntityMeta(form.operating_entity_id, selectedEntityName.value, selectedEntityShortName.value);
+  }
+}
+
+function handleEntityChange(opt: OperatingEntityOption | undefined) {
+  selectedEntityName.value = opt?.name || "";
+  selectedEntityShortName.value = opt?.short_name || opt?.name || "";
+}
+
 function handleCustomerSelect(customer: Customer | undefined) {
   selectedCustomerName.value = customer?.name || "";
+  if (customer) {
+    if (customer.operating_entity_id) {
+      form.operating_entity_id = customer.operating_entity_id;
+      syncEntityMeta(
+        customer.operating_entity_id,
+        customer.operating_entity_name || "",
+        customer.operating_entity_short_name || "",
+      );
+    } else if (!form.operating_entity_id && entityOptions.value.length > 0) {
+      const def = entityOptions.value.find((item) => item.is_default && item.status === "active") || entityOptions.value[0];
+      if (def) {
+        form.operating_entity_id = def.id;
+        syncEntityMeta(def.id, def.name, def.short_name);
+      }
+    }
+  }
 }
 
 async function loadHistoryOrders(customerId: string) {
@@ -264,6 +311,7 @@ async function submit(andPrint: boolean) {
         revision_no: props.order.revision_no || 0,
         type: form.type,
         customer_id: form.customer_id,
+        operating_entity_id: form.operating_entity_id || undefined,
         departure_time: Number(form.departure_time) || undefined,
         remark: form.remark.trim(),
         materials: materialsPayload,
@@ -279,6 +327,9 @@ async function submit(andPrint: boolean) {
             type: form.type,
             customer_id: form.customer_id,
             customer_name: selectedCustomerName.value || props.order.customer_name || "",
+            operating_entity_id: form.operating_entity_id || props.order.operating_entity_id || "",
+            operating_entity_name: selectedEntityName.value || props.order.operating_entity_name || "",
+            operating_entity_short_name: selectedEntityShortName.value || props.order.operating_entity_short_name || "",
             departure_time: Number(form.departure_time) || props.order.departure_time || 0,
             remark: form.remark.trim(),
             item_count: rows.value.length,
@@ -293,6 +344,7 @@ async function submit(andPrint: boolean) {
         code: form.code.trim() || undefined,
         type: form.type,
         customer_id: form.customer_id,
+        operating_entity_id: form.operating_entity_id || undefined,
         departure_time: Number(form.departure_time) || undefined,
         remark: form.remark.trim(),
         materials: materialsPayload,
@@ -308,6 +360,9 @@ async function submit(andPrint: boolean) {
             type: form.type,
             customer_id: form.customer_id,
             customer_name: selectedCustomerName.value || "",
+            operating_entity_id: form.operating_entity_id || "",
+            operating_entity_name: selectedEntityName.value || "",
+            operating_entity_short_name: selectedEntityShortName.value || "",
             departure_time: Number(form.departure_time) || beijingStartOfDayUnix(),
             remark: form.remark.trim(),
             item_count: rows.value.length,
@@ -331,6 +386,9 @@ onMounted(async () => {
       form.type = props.order.type || "销售出库";
       form.customer_id = props.order.customer_id;
       selectedCustomerName.value = props.order.customer_name || "";
+      form.operating_entity_id = props.order.operating_entity_id || "";
+      selectedEntityName.value = props.order.operating_entity_name || "";
+      selectedEntityShortName.value = props.order.operating_entity_short_name || props.order.operating_entity_name || "";
       form.departure_time = props.order.departure_time || beijingStartOfDayUnix();
       form.remark = props.order.remark || "";
       const res = await reqOutboundOrderMaterials({ order_code: props.order.code });
@@ -390,6 +448,18 @@ onMounted(async () => {
           <span class="selected-customer-badge">✓ 已选客户</span>
           <span class="selected-customer-name">{{ selectedCustomerName || "已选中客户" }}</span>
         </div>
+
+        <el-form-item label="我方交易主体（送货单抬头，选客户后自动带出，可按需改选）" prop="operating_entity_id">
+          <OperatingEntitySelect
+            v-model="form.operating_entity_id"
+            size="large"
+            :auto-select-default="!isEdit"
+            :fallback-name="selectedEntityName || selectedEntityShortName"
+            placeholder="请选择我方交易主体"
+            @loaded="handleEntityOptionsLoaded"
+            @change="handleEntityChange"
+          />
+        </el-form-item>
 
         <el-form-item label="出库类型（默认销售出库）" prop="type" class="type-item">
           <el-radio-group v-model="form.type" size="large" class="elder-radio-group">
