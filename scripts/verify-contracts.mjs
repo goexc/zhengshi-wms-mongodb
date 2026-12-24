@@ -455,6 +455,12 @@ function auditWebDtosAndEnums(backendStructs) {
       backendType: "ProfilePasswordRequest",
       fields: ["old_password", "password"],
     },
+    {
+      file: "web/src/api/outbound/types.ts",
+      tsType: "OutboundRecentCustomerItem",
+      backendType: "OutboundRecentCustomerItem",
+      fields: ["customer_id", "customer_name", "customer_code", "default_tax_mode", "operating_entity_id", "operating_entity_name", "operating_entity_short_name", "order_count", "last_created_at"],
+    },
   ];
 
   const cache = new Map();
@@ -674,6 +680,7 @@ function auditWindowsRoutesAndDtos(backendRoutes, backendStructs) {
     { winType: "OutboundOrderReceiptRequest", backendType: "OutboundOrderReceiptRequest", fields: ["code", "revision_no", "receipt_time", "annex", "materials", "delivery_has_mark", "delivery_remark"] },
     { winType: "FastOutboundRequest", backendType: "FastOutboundRequest", fields: ["code", "type", "customer_id", "operating_entity_id", "departure_time", "picking_time", "packing_time", "weighing_time", "receipt_time", "tax_mode", "annex", "remark", "materials"] },
     { winType: "OutboundCustomerMaterialItem", backendType: "OutboundCustomerMaterialItem", fields: ["material_id", "name", "model", "specification", "unit", "delivery_count"] },
+    { winType: "OutboundRecentCustomerItem", backendType: "OutboundRecentCustomerItem", fields: ["customer_id", "customer_name", "customer_code", "default_tax_mode", "operating_entity_id", "operating_entity_name", "operating_entity_short_name", "order_count", "last_created_at"] },
   ];
 
   for (const group of dtoChecks) {
