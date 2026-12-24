@@ -10,13 +10,14 @@ import {
   reqInboundLatestPrices,
   reqInboundReceipts,
 } from "@/api/inbound";
-import type { InboundReceipt, TaxMode } from "@/api/inbound/types.ts";
+import type { InboundReceipt, InboundRecentSupplierItem, TaxMode } from "@/api/inbound/types.ts";
 import type { Supplier } from "@/api/supplier/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
 import type { Carrier } from "@/api/carrier/types.ts";
 import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
+import RecentFrequentSuppliersCard from "@/components/Supplier/RecentFrequentSuppliersCard.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
@@ -175,6 +176,15 @@ const handleSupplierSelect = (supplier: Supplier | undefined) => {
     applyDefaultTax(supplier.default_tax_mode);
     applyPartnerEntity(supplier.operating_entity_id);
   }
+};
+
+const handleRecentSupplierSelect = (item: InboundRecentSupplierItem) => {
+  if (isReturn.value) return;
+  form.supplier_id = item.supplier_id;
+  selectedPartnerName.value = item.supplier_name || "";
+  applyDefaultTax(item.default_tax_mode);
+  applyPartnerEntity(item.operating_entity_id);
+  formRef.value?.clearValidate("supplier_id");
 };
 
 const handleCustomerSelect = (customer: Customer | undefined) => {
@@ -519,11 +529,13 @@ const submit = async () => {
     </div>
 
     <!-- ============ 第一步：往来单位和抬头 ============ -->
-    <div v-show="activeStep === 0" class="step-panel step-basic">
-      <div class="step-heading">请填写本次入库抬头信息</div>
-      <div class="step-subheading">只需选入库类型、来货单位和日期，运费与照片等可在下方展开补充</div>
+    <div v-show="activeStep === 0" class="step-panel step-basic" :class="{ 'has-recent-aside': !isReturn }">
+      <div class="step-basic-layout" :class="{ 'has-aside': !isReturn }">
+        <div class="step-basic-main">
+          <div class="step-heading">请填写本次入库抬头信息</div>
+          <div class="step-subheading">只需选入库类型、来货单位和日期，运费与照片等可在下方展开补充</div>
 
-      <el-form
+          <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -703,6 +715,16 @@ const submit = async () => {
           </el-collapse-item>
         </el-collapse>
       </el-form>
+        </div>
+
+        <aside v-if="!isReturn" class="step-basic-aside">
+          <RecentFrequentSuppliersCard
+            :selected-supplier-id="form.supplier_id"
+            :disabled="submitting"
+            @select="handleRecentSupplierSelect"
+          />
+        </aside>
+      </div>
 
       <div class="elder-footer">
         <el-button size="large" class="elder-btn" @click="emit('cancel')">取消</el-button>
@@ -970,11 +992,41 @@ const submit = async () => {
 }
 
 /* 第一步 */
+/* 第一步：主表单 + 右侧高频供应商双栏（退货入库时自动收敛为单列居中） */
 .step-basic {
   width: 100%;
   max-width: 780px;
   padding-top: 6px;
   margin: 0 auto;
+
+  &.has-recent-aside {
+    max-width: 1140px;
+
+    .step-heading,
+    .step-subheading {
+      text-align: left;
+    }
+  }
+}
+
+.step-basic-layout {
+  &.has-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    align-items: start;
+  }
+}
+
+.step-basic-main,
+.step-basic-aside {
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .step-basic-layout.has-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .step-heading {

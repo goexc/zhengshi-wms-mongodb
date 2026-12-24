@@ -337,6 +337,30 @@ type InboundPartnerMaterialsResponse {
     Data []InboundPartnerMaterialItem `json:"data"`
 }
 
+// 近 N 天高频录入供应商查询（全公司口径，供仓库一步入库 / 财务一步录单第一步快捷选供应商）
+type InboundRecentSuppliersRequest {
+    Days int64 `form:"days,optional" validate:"omitempty,gte=1,lte=90" comment:"统计天数"`
+    Limit int64 `form:"limit,optional" validate:"omitempty,gte=1,lte=20" comment:"返回条数"`
+}
+
+type InboundRecentSupplierItem {
+    SupplierId string `json:"supplier_id"`
+    SupplierName string `json:"supplier_name"`
+    SupplierCode string `json:"supplier_code,optional"`
+    DefaultTaxMode string `json:"default_tax_mode,optional"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
+    ReceiptCount int64 `json:"receipt_count"`
+    LastCreatedAt int64 `json:"last_created_at"`
+}
+
+type InboundRecentSuppliersResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data []InboundRecentSupplierItem `json:"data"`
+}
+
 // 批量查询入库参考单价（供财务核价台自动回填）
 type InboundLatestPricesRequest {
     Type string `json:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`

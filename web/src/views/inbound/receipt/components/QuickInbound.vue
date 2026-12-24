@@ -10,12 +10,13 @@ import {
   reqInboundReceipts,
   reqUpdateInboundReceipt,
 } from "@/api/inbound";
-import type { InboundReceipt } from "@/api/inbound/types.ts";
+import type { InboundReceipt, InboundRecentSupplierItem } from "@/api/inbound/types.ts";
 import type { Supplier } from "@/api/supplier/types.ts";
 import type { Customer } from "@/api/customer/types.ts";
 import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
+import RecentFrequentSuppliersCard from "@/components/Supplier/RecentFrequentSuppliersCard.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
 import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
@@ -159,6 +160,14 @@ const handleSupplierSelect = (supplier: Supplier | undefined) => {
   if (supplier) {
     applyPartnerEntity(supplier.operating_entity_id);
   }
+};
+
+const handleRecentSupplierSelect = (item: InboundRecentSupplierItem) => {
+  if (isReturn.value) return;
+  form.supplier_id = item.supplier_id;
+  selectedPartnerName.value = item.supplier_name || "";
+  applyPartnerEntity(item.operating_entity_id);
+  formRef.value?.clearValidate("supplier_id");
 };
 
 const handleCustomerSelect = (customer: Customer | undefined) => {
@@ -472,11 +481,13 @@ onMounted(() => {
     </div>
 
     <!-- ============ 第一步：选往来单位 ============ -->
-    <div v-show="activeStep === 0" class="step-panel step-basic">
-      <div class="step-heading">这批货是从哪儿来的？</div>
-      <div class="step-subheading">选好入库类型、来货单位和日期即可，单号可留空自动生成</div>
+    <div v-show="activeStep === 0" class="step-panel step-basic" :class="{ 'has-recent-aside': !isReturn }">
+      <div class="step-basic-layout" :class="{ 'has-aside': !isReturn }">
+        <div class="step-basic-main">
+          <div class="step-heading">这批货是从哪儿来的？</div>
+          <div class="step-subheading">选好入库类型、来货单位和日期即可，单号可留空自动生成</div>
 
-      <el-form
+          <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -570,6 +581,16 @@ onMounted(() => {
           </el-collapse-item>
         </el-collapse>
       </el-form>
+        </div>
+
+        <aside v-if="!isReturn" class="step-basic-aside">
+          <RecentFrequentSuppliersCard
+            :selected-supplier-id="form.supplier_id"
+            :disabled="submitting"
+            @select="handleRecentSupplierSelect"
+          />
+        </aside>
+      </div>
 
       <div class="elder-footer">
         <el-button size="large" class="elder-btn" @click="emit('cancel')">取消</el-button>
@@ -805,11 +826,41 @@ onMounted(() => {
 }
 
 /* 第一步 */
+/* 第一步：主表单 + 右侧高频供应商双栏（退货入库时自动收敛为单列居中） */
 .step-basic {
   width: 100%;
   max-width: 760px;
   padding-top: 6px;
   margin: 0 auto;
+
+  &.has-recent-aside {
+    max-width: 1120px;
+
+    .step-heading,
+    .step-subheading {
+      text-align: left;
+    }
+  }
+}
+
+.step-basic-layout {
+  &.has-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    align-items: start;
+  }
+}
+
+.step-basic-main,
+.step-basic-aside {
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .step-basic-layout.has-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .step-heading {

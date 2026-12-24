@@ -582,6 +582,10 @@ service main {
 	@handler partnerMaterials
 	get /partner-materials (InboundPartnerMaterialsRequest) returns (InboundPartnerMaterialsResponse)
 
+	@doc "近N天高频录入供应商列表"
+	@handler recentSuppliers
+	get /recent-suppliers (InboundRecentSuppliersRequest) returns (InboundRecentSuppliersResponse)
+
 	@doc "批量查询入库参考单价"
 	@handler latestPrices
 	post /latest-prices (InboundLatestPricesRequest) returns (InboundLatestPricesResponse)

@@ -10,6 +10,8 @@ import type {
   InboundLatestPricesResponse,
   InboundPartnerMaterialsRequest,
   InboundPartnerMaterialsResponse,
+  InboundRecentSuppliersRequest,
+  InboundRecentSuppliersResponse,
   InboundReceiptAddRequest,
   InboundReceiptCorrectRequest,
   InboundReceiptCreateResponse,
@@ -36,6 +38,7 @@ enum API {
   INBOUND_CORRECT_URL = "/inbound/receipt/correct",
   INBOUND_LOCK_URL = "/inbound/receipt/lock",
   INBOUND_PARTNER_MATERIALS_URL = "/inbound/receipt/partner-materials",
+  INBOUND_RECENT_SUPPLIERS_URL = "/inbound/receipt/recent-suppliers",
   INBOUND_LATEST_PRICES_URL = "/inbound/receipt/latest-prices",
   INBOUND_SUMMARY_URL = "/inbound/receipt/summary",
 }
@@ -97,6 +100,12 @@ export const reqLockInboundReceipts = (data: DocumentLockRequest) =>
 // 往来单位历史常供/退货物料
 export const reqInboundPartnerMaterials = (params: InboundPartnerMaterialsRequest) =>
   request.get<any, InboundPartnerMaterialsResponse>(API.INBOUND_PARTNER_MATERIALS_URL, {
+    params,
+  });
+
+// 近 N 天高频录入供应商（全公司口径）
+export const reqInboundRecentSuppliers = (params?: InboundRecentSuppliersRequest) =>
+  request.get<any, InboundRecentSuppliersResponse>(API.INBOUND_RECENT_SUPPLIERS_URL, {
     params,
   });
 

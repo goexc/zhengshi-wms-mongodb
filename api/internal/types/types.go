@@ -1034,6 +1034,29 @@ type InboundReceivedRecordsResponse struct {
 	Data []InboundReceivedRecord `json:"data"`
 }
 
+type InboundRecentSupplierItem struct {
+	SupplierId               string `json:"supplier_id"`
+	SupplierName             string `json:"supplier_name"`
+	SupplierCode             string `json:"supplier_code,optional"`
+	DefaultTaxMode           string `json:"default_tax_mode,optional"`
+	OperatingEntityId        string `json:"operating_entity_id,optional"`
+	OperatingEntityName      string `json:"operating_entity_name,optional"`
+	OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
+	ReceiptCount             int64  `json:"receipt_count"`
+	LastCreatedAt            int64  `json:"last_created_at"`
+}
+
+type InboundRecentSuppliersRequest struct {
+	Days  int64 `form:"days,optional" validate:"omitempty,gte=1,lte=90" comment:"统计天数"`
+	Limit int64 `form:"limit,optional" validate:"omitempty,gte=1,lte=20" comment:"返回条数"`
+}
+
+type InboundRecentSuppliersResponse struct {
+	Code int                         `json:"code"`
+	Msg  string                      `json:"msg"`
+	Data []InboundRecentSupplierItem `json:"data"`
+}
+
 type InboundRemovePreview struct {
 	Id                 string  `json:"id"`
 	Code               string  `json:"code"`

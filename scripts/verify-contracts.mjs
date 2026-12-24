@@ -461,6 +461,12 @@ function auditWebDtosAndEnums(backendStructs) {
       backendType: "OutboundRecentCustomerItem",
       fields: ["customer_id", "customer_name", "customer_code", "default_tax_mode", "operating_entity_id", "operating_entity_name", "operating_entity_short_name", "order_count", "last_created_at"],
     },
+    {
+      file: "web/src/api/inbound/types.ts",
+      tsType: "InboundRecentSupplierItem",
+      backendType: "InboundRecentSupplierItem",
+      fields: ["supplier_id", "supplier_name", "supplier_code", "default_tax_mode", "operating_entity_id", "operating_entity_name", "operating_entity_short_name", "receipt_count", "last_created_at"],
+    },
   ];
 
   const cache = new Map();

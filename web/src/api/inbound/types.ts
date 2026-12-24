@@ -303,6 +303,29 @@ export interface InboundPartnerMaterialsResponse {
   data: InboundPartnerMaterialItem[];
 }
 
+export interface InboundRecentSuppliersRequest {
+  days?: number;
+  limit?: number;
+}
+
+export interface InboundRecentSupplierItem {
+  supplier_id: string;
+  supplier_name: string;
+  supplier_code?: string;
+  default_tax_mode?: string;
+  operating_entity_id?: string;
+  operating_entity_name?: string;
+  operating_entity_short_name?: string;
+  receipt_count: number;
+  last_created_at: number;
+}
+
+export interface InboundRecentSuppliersResponse {
+  code: number;
+  msg: string;
+  data: InboundRecentSupplierItem[];
+}
+
 export interface InboundLatestPricesRequest {
   type: string;
   supplier_id?: string;
