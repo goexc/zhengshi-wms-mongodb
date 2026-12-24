@@ -98,6 +98,10 @@ func (l *SummaryLogic) Summary(req *types.InboundSummaryRequest) (*types.Inbound
 		}
 	}
 
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		filter["operating_entity_id"] = entityID
+	}
+
 	cur, err := l.svcCtx.InboundReceiptModel.Find(l.ctx, filter)
 	if err != nil {
 		l.Errorf("查询入库汇总单据失败: %v", err)
@@ -192,10 +196,13 @@ func (l *SummaryLogic) Summary(req *types.InboundSummaryRequest) (*types.Inbound
 						}
 					}
 					resp.Data = append(resp.Data, types.InboundSummaryRecord{
-						Code:           r.Code,
-						Type:           r.Type,
-						PartnerName:    partnerName,
-						ReceivingDate:  bizDate,
+						Code:                     r.Code,
+						Type:                     r.Type,
+						PartnerName:              partnerName,
+						OperatingEntityId:        r.OperatingEntityId,
+						OperatingEntityName:      r.OperatingEntityName,
+						OperatingEntityShortName: r.OperatingEntityShortName,
+						ReceivingDate:            bizDate,
 						MaterialId:     m.Id,
 						Index:          m.Index,
 						Name:           m.Name,
@@ -233,10 +240,13 @@ func (l *SummaryLogic) Summary(req *types.InboundSummaryRequest) (*types.Inbound
 			}
 			billable := code.MinorToMoney(m.BillableAmountMinor)
 			resp.Data = append(resp.Data, types.InboundSummaryRecord{
-				Code:           r.Code,
-				Type:           r.Type,
-				PartnerName:    partnerName,
-				ReceivingDate:  bizDate,
+				Code:                     r.Code,
+				Type:                     r.Type,
+				PartnerName:              partnerName,
+				OperatingEntityId:        r.OperatingEntityId,
+				OperatingEntityName:      r.OperatingEntityName,
+				OperatingEntityShortName: r.OperatingEntityShortName,
+				ReceivingDate:            bizDate,
 				MaterialId:     m.Id,
 				Index:          m.Index,
 				Name:           m.Name,

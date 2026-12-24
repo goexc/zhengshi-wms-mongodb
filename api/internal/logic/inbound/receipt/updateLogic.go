@@ -94,6 +94,21 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 		return &types.BaseResponse{Code: httpStatus, Msg: msg}, nil
 	}
 
+	partnerChanged := receipt.SupplierId != partner.SupplierId || receipt.CustomerId != partner.CustomerId
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partner.OperatingEntityId,
+		receipt.OperatingEntityId,
+		receipt.OperatingEntityName,
+		receipt.OperatingEntityShortName,
+		partnerChanged,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	matIDs := make([]string, 0, len(req.Materials))
 	for _, line := range req.Materials {
 		if line.Quantity <= 0 || math.IsNaN(line.Quantity) || math.IsInf(line.Quantity, 0) {
@@ -137,9 +152,12 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 			"type_code":            code.InboundTypeCodeFromLabel(reqType),
 			"supplier_id":          partner.SupplierId,
 			"supplier_name":        partner.SupplierName,
-			"customer_id":          partner.CustomerId,
-			"customer_name":        partner.CustomerName,
-			"total_amount":         float64(0),
+			"customer_id":                 partner.CustomerId,
+			"customer_name":               partner.CustomerName,
+			"operating_entity_id":         entitySnap.Id,
+			"operating_entity_name":       entitySnap.Name,
+			"operating_entity_short_name": entitySnap.ShortName,
+			"total_amount":                float64(0),
 			"tax_mode":             partner.DefaultTaxMode,
 			"taxable_amount_minor": int64(0),
 			"unpriced_line_count":  len(materials),

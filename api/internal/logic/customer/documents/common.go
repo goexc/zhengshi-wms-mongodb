@@ -188,10 +188,10 @@ func touchCustomer(ctx context.Context, s *svc.ServiceContext, customerID string
 	}
 	return customer, err
 }
-func base(ctx context.Context, customer model.Customer, numberKey, status, annexValue, note, requestKey, requestHash string) model.CustomerDocumentBase {
+func base(ctx context.Context, customer model.Customer, entity svc.OperatingEntitySnapshot, numberKey, status, annexValue, note, requestKey, requestHash string) model.CustomerDocumentBase {
 	id, name := actor(ctx)
 	now := time.Now().Unix()
-	return model.CustomerDocumentBase{Id: primitive.NewObjectID(), CustomerId: customer.Id.Hex(), CustomerName: customer.Name, NumberKey: numberKey, Status: status, Annex: annexValue, Remark: note, Version: 1, IdempotencyKey: requestKey, RequestHash: requestHash, Creator: id, CreatorName: name, CreatedAt: now, UpdatedAt: now, History: []model.DocumentHistory{history(ctx, "create", "登记", requestKey, requestHash)}}
+	return model.CustomerDocumentBase{Id: primitive.NewObjectID(), CustomerId: customer.Id.Hex(), CustomerName: customer.Name, OperatingEntityId: entity.Id, OperatingEntityName: entity.Name, OperatingEntityShortName: entity.ShortName, NumberKey: numberKey, Status: status, Annex: annexValue, Remark: note, Version: 1, IdempotencyKey: requestKey, RequestHash: requestHash, Creator: id, CreatorName: name, CreatedAt: now, UpdatedAt: now, History: []model.DocumentHistory{history(ctx, "create", "登记", requestKey, requestHash)}}
 }
 func checkVersion(actual, requested int64) error {
 	if requested < 1 || actual != requested {

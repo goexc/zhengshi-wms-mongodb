@@ -73,6 +73,20 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 		return &types.InboundReceiptCreateResponse{Code: httpStatus, Msg: msg}, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partner.OperatingEntityId,
+		"",
+		"",
+		"",
+		false,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.InboundReceiptCreateResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	matIDs := make([]string, 0, len(req.Materials))
 	for _, line := range req.Materials {
 		if line.Quantity <= 0 || math.IsNaN(line.Quantity) || math.IsInf(line.Quantity, 0) {
@@ -133,9 +147,12 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 		Code:               receiptCode,
 		SupplierId:         partner.SupplierId,
 		SupplierName:       partner.SupplierName,
-		CustomerId:         partner.CustomerId,
-		CustomerName:       partner.CustomerName,
-		TotalAmount:        0,
+		CustomerId:               partner.CustomerId,
+		CustomerName:             partner.CustomerName,
+		OperatingEntityId:        entitySnap.Id,
+		OperatingEntityName:      entitySnap.Name,
+		OperatingEntityShortName: entitySnap.ShortName,
+		TotalAmount:              0,
 		TaxMode:            partner.DefaultTaxMode,
 		TaxableAmountMinor: 0,
 		UnpricedLineCount:  len(materials),

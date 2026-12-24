@@ -148,6 +148,21 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "部分物料不存在"}, nil
 	}
 
+	customerChanged := order.CustomerId != customer.Id.Hex()
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		customer.OperatingEntityId,
+		order.OperatingEntityId,
+		order.OperatingEntityName,
+		order.OperatingEntityShortName,
+		customerChanged,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	headerTaxMode := financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
 	materialDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
 	materialIfaces := make([]interface{}, 0, len(req.Materials))
@@ -195,9 +210,12 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 		"$set": bson.M{
 			"type":                 orderType,
 			"type_code":            orderTypeCode,
-			"customer_id":          customer.Id.Hex(),
-			"customer_name":        customer.Name,
-			"departure_time":       departureTime,
+			"customer_id":                 customer.Id.Hex(),
+			"customer_name":               customer.Name,
+			"operating_entity_id":         entitySnap.Id,
+			"operating_entity_name":       entitySnap.Name,
+			"operating_entity_short_name": entitySnap.ShortName,
+			"departure_time":              departureTime,
 			"tax_mode":             headerTaxMode,
 			"total_amount":         float64(0),
 			"taxable_amount_minor": int64(0),
@@ -229,8 +247,8 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 		Action:       financeCode.RevisionActionDispatch,
 		RevisionNo:   nextRev,
 		Reason:       "修改未签收送货单",
-		Before:       bson.M{"customer_id": order.CustomerId, "type": order.Type, "materials": order.DispatchMaterials},
-		After:        bson.M{"customer_id": customer.Id.Hex(), "type": orderType, "materials": snapshots},
+		Before:       bson.M{"customer_id": order.CustomerId, "operating_entity_id": order.OperatingEntityId, "operating_entity_name": order.OperatingEntityName, "type": order.Type, "materials": order.DispatchMaterials},
+		After:        bson.M{"customer_id": customer.Id.Hex(), "operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "type": orderType, "materials": snapshots},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

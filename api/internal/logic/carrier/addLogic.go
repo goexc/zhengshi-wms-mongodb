@@ -85,6 +85,13 @@ func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err
 		return resp, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolvePartnerOperatingEntity(l.ctx, l.svcCtx, req.OperatingEntityId, "")
+	if entityStatus != http.StatusOK {
+		resp.Code = entityStatus
+		resp.Msg = entityMsg
+		return resp, nil
+	}
+
 	//2.添加承运商
 	var carrier = model.Carrier{
 		Type:                          req.Type,
@@ -98,6 +105,9 @@ func (l *AddLogic) Add(req *types.CarrierRequest) (resp *types.BaseResponse, err
 		Manager:                       strings.TrimSpace(req.Manager),
 		Status:                        "待审核", //默认:待审核
 		Email:                         req.Email,
+		OperatingEntityId:             entitySnap.Id,
+		OperatingEntityName:           entitySnap.Name,
+		OperatingEntityShortName:      entitySnap.ShortName,
 		Remark:                        strings.TrimSpace(req.Remark),
 		Creator:                       uObjectID,
 		CreatedAt:                     time.Now().Unix(),

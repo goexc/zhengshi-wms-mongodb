@@ -74,6 +74,20 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		return &types.InboundReceiptCreateResponse{Code: pStatus, Msg: pMsg}, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partner.OperatingEntityId,
+		"",
+		"",
+		"",
+		false,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.InboundReceiptCreateResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	// 检查期间关账锁（不允许补录早于或等于已对账/期初截点的单据）
 	partnerID, partnerIs := partner.SupplierId, "supplier"
 	if code.IsCustomerReturnInboundType(receiptType) {
@@ -148,9 +162,12 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		Code:               receiptCode,
 		SupplierId:         partner.SupplierId,
 		SupplierName:       partner.SupplierName,
-		CustomerId:         partner.CustomerId,
-		CustomerName:       partner.CustomerName,
-		CarrierId:          carrierID,
+		CustomerId:               partner.CustomerId,
+		CustomerName:             partner.CustomerName,
+		OperatingEntityId:        entitySnap.Id,
+		OperatingEntityName:      entitySnap.Name,
+		OperatingEntityShortName: entitySnap.ShortName,
+		CarrierId:                carrierID,
 		CarrierName:        carrierName,
 		CarrierCost:        req.CarrierCost,
 		OtherCost:          req.OtherCost,
@@ -196,7 +213,7 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		Action:       code.RevisionActionFinanceApprove,
 		RevisionNo:   1,
 		Reason:       "财务一步带价录单",
-		After:        bson.M{"total_amount": receipt.TotalAmount, "tax_mode": receipt.TaxMode, "ledger_status": receipt.LedgerStatus},
+		After:        bson.M{"total_amount": receipt.TotalAmount, "tax_mode": receipt.TaxMode, "operating_entity_id": receipt.OperatingEntityId, "operating_entity_name": receipt.OperatingEntityName, "ledger_status": receipt.LedgerStatus},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

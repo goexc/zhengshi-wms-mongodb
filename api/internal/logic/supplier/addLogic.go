@@ -85,6 +85,13 @@ func (l *AddLogic) Add(req *types.SupplierRequest) (resp *types.BaseResponse, er
 		return resp, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolvePartnerOperatingEntity(l.ctx, l.svcCtx, req.OperatingEntityId, "")
+	if entityStatus != http.StatusOK {
+		resp.Code = entityStatus
+		resp.Msg = entityMsg
+		return resp, nil
+	}
+
 	//2.添加供应商
 	var supplier = model.Supplier{
 		Type:                          req.Type,
@@ -101,6 +108,9 @@ func (l *AddLogic) Add(req *types.SupplierRequest) (resp *types.BaseResponse, er
 		Address:                       strings.TrimSpace(req.Address),
 		Remark:                        strings.TrimSpace(req.Remark),
 		DefaultTaxMode:                financeCode.EffectiveTaxMode(req.DefaultTaxMode),
+		OperatingEntityId:             entitySnap.Id,
+		OperatingEntityName:           entitySnap.Name,
+		OperatingEntityShortName:      entitySnap.ShortName,
 		Creator:                       uObjectID,
 		CreatedAt:                     time.Now().Unix(),
 		UpdatedAt:                     time.Now().Unix(),

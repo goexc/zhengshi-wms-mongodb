@@ -57,6 +57,9 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 	if strings.TrimSpace(req.Email) != "" {
 		filter["email"] = strings.TrimSpace(req.Email)
 	}
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		filter["operating_entity_id"] = entityID
+	}
 	var matchStage = bson.D{{"$match", filter}}
 
 	//$lookup 阶段进行关联查询，
@@ -94,6 +97,9 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 			{"receivable_balance", 1},
 			{"credit_balance", 1},
 			{"default_tax_mode", 1},
+			{"operating_entity_id", 1},
+			{"operating_entity_name", 1},
+			{"operating_entity_short_name", 1},
 			{"reconciled_until_date", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
@@ -151,9 +157,25 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 		return resp, nil
 	}
 
-	resp.Data.Total = total
-	resp.Data.List = make([]types.Customer, 0)
+	entityIDs := make([]string, 0, len(customers))
 	for _, customer := range customers {
+		if id := strings.TrimSpace(customer.OperatingEntityId); id != "" {
+			entityIDs = append(entityIDs, id)
+		}
+	}
+	entityMap, _ := svc.ResolveOperatingEntityMap(l.ctx, l.svcCtx, entityIDs)
+
+	resp.Data.Total = total
+	resp.Data.List = make([]types.Customer, 0, len(customers))
+	for _, customer := range customers {
+		entityName := strings.TrimSpace(customer.OperatingEntityName)
+		entityShortName := strings.TrimSpace(customer.OperatingEntityShortName)
+		if snap, ok := entityMap[strings.TrimSpace(customer.OperatingEntityId)]; ok {
+			if snap.Name != "" {
+				entityName = snap.Name
+			}
+			entityShortName = snap.ShortName
+		}
 		resp.Data.List = append(resp.Data.List, types.Customer{
 			Id:                            customer.Id.Hex(),
 			Type:                          customer.Type,
@@ -171,6 +193,9 @@ func (l *PageLogic) Page(req *types.CustomersRequest) (resp *types.CustomersResp
 			ReceivableBalance:             customer.ReceivableBalance,
 			CreditBalance:                 customer.CreditBalance,
 			DefaultTaxMode:                financeCode.EffectiveTaxMode(customer.DefaultTaxMode),
+			OperatingEntityId:             strings.TrimSpace(customer.OperatingEntityId),
+			OperatingEntityName:           entityName,
+			OperatingEntityShortName:      entityShortName,
 			ReconciledUntilDate:           customer.ReconciledUntilDate,
 			CreateBy:                      customer.CreatorName,
 			CreatedAt:                     customer.CreatedAt,

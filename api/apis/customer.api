@@ -29,6 +29,7 @@ type CustomerListRequest {
     Manager string `form:"manager,optional" validate:"omitempty" comment:"负责人"`        //负责人
     Contact string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`   //联系方式
     Email string `form:"email,optional" validate:"omitempty,email" comment:"Email"`      //Email
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 //客户分页
@@ -40,6 +41,7 @@ type CustomersRequest {
     Manager string `form:"manager,optional" validate:"omitempty" comment:"负责人"`        //负责人
     Contact string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`   //联系方式
     Email string `form:"email,optional" validate:"omitempty,email" comment:"Email"`      //Email
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 type Customer {
@@ -59,6 +61,9 @@ type Customer {
     ReceivableBalance float64            `json:"receivable_balance"` //应收账款
     CreditBalance float64                `json:"credit_balance"` //贷项余额
     DefaultTaxMode string `json:"default_tax_mode,optional"` //默认计价方式：tax_included / tax_excluded
+    OperatingEntityId string `json:"operating_entity_id,optional"` //默认我方交易主体ID
+    OperatingEntityName string `json:"operating_entity_name,optional"` //默认我方交易主体全称
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"` //默认我方交易主体简称
     ReconciledUntilDate int64 `json:"reconciled_until_date,optional"` //已对账截至日期
     CreateBy string `json:"create_by,optional"`                                   //创建人
     CreatedAt int64 `json:"created_at,optional"`
@@ -93,6 +98,7 @@ type CustomerRequest {
     Remark string `json:"remark,optional" validate:"omitempty" comment:"备注"`
     ReceivableBalance float64 `json:"receivable_balance,optional" validate:"omitempty,gte=0" comment:"应收账款"`//应收账款
     DefaultTaxMode string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
+    OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 type PartnerReconciledDateRequest {

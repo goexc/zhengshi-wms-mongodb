@@ -19,7 +19,7 @@ func invoiceView(row model.CustomerInvoice) types.CustomerInvoice {
 	if codes == nil {
 		codes = []string{}
 	}
-	return types.CustomerInvoice{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, InvoiceNumber: row.InvoiceNumber, InvoiceDate: row.InvoiceDate, TaxRate: row.TaxRate, AmountExcludingTax: row.AmountExcludingTax, TaxAmount: row.TaxAmount, TotalAmount: row.TotalAmount, Annex: annexList(row.Annex), RelatedCodes: codes, Remark: row.Remark, Status: row.Status, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
+	return types.CustomerInvoice{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, OperatingEntityId: row.OperatingEntityId, OperatingEntityName: row.OperatingEntityName, OperatingEntityShortName: row.OperatingEntityShortName, InvoiceNumber: row.InvoiceNumber, InvoiceDate: row.InvoiceDate, TaxRate: row.TaxRate, AmountExcludingTax: row.AmountExcludingTax, TaxAmount: row.TaxAmount, TotalAmount: row.TotalAmount, Annex: annexList(row.Annex), RelatedCodes: codes, Remark: row.Remark, Status: row.Status, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
 }
 func invoiceResponse(ctx context.Context, row model.CustomerInvoice, err error) *types.CustomerInvoiceResponse {
 	status, message := responseStatus(ctx, err)
@@ -33,6 +33,13 @@ func prepareInvoice(req *types.CustomerInvoiceSaveRequest) (model.CustomerInvoic
 		return row, err
 	}
 	row.CustomerId = id.Hex()
+	if eid := strings.TrimSpace(req.OperatingEntityId); eid != "" {
+		eoid, eErr := objectID(eid)
+		if eErr != nil {
+			return row, invalid("我方交易主体 ID 格式错误")
+		}
+		row.OperatingEntityId = eoid.Hex()
+	}
 	row.InvoiceNumber, row.NumberKey, err = number(req.InvoiceNumber)
 	if err != nil {
 		return row, err
@@ -107,11 +114,15 @@ func SaveInvoice(ctx context.Context, s *svc.ServiceContext, req *types.Customer
 			if e != nil {
 				return e
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, customer.OperatingEntityId, "", "", "", false)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "invoice", nil); e != nil {
 				return e
 			}
 			result = prepared
-			result.CustomerDocumentBase = base(ctx, customer, prepared.NumberKey, "active", prepared.Annex, prepared.Remark, requestKey, requestHash)
+			result.CustomerDocumentBase = base(ctx, customer, entitySnap, prepared.NumberKey, "active", prepared.Annex, prepared.Remark, requestKey, requestHash)
 			result.AttachmentHistory = mergeReferences(nil, result.Annex)
 			_, e = s.CustomerInvoiceModel.InsertOne(dbCtx, result)
 			return e
@@ -159,12 +170,16 @@ func SaveInvoice(ctx context.Context, s *svc.ServiceContext, req *types.Customer
 					return e
 				}
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, customer.OperatingEntityId, current.OperatingEntityId, current.OperatingEntityName, current.OperatingEntityShortName, current.CustomerId != prepared.CustomerId)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "invoice", mergeReferences(current.AttachmentHistory, current.Annex)); e != nil {
 				return e
 			}
 			event := history(ctx, "update", "修改开票登记信息", requestKey, requestHash)
 			event.Before = beforeSnapshot(current)
-			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "number_key": prepared.NumberKey, "invoice_number": prepared.InvoiceNumber, "invoice_date": prepared.InvoiceDate, "tax_rate": prepared.TaxRate, "amount_excluding_tax": prepared.AmountExcludingTax, "tax_amount": prepared.TaxAmount, "total_amount": prepared.TotalAmount, "amount_excluding_tax_minor": prepared.AmountExcludingTaxMinor, "tax_amount_minor": prepared.TaxAmountMinor, "total_amount_minor": prepared.TotalAmountMinor, "annex": prepared.Annex, "related_codes": prepared.RelatedCodes, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
+			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "operating_entity_short_name": entitySnap.ShortName, "number_key": prepared.NumberKey, "invoice_number": prepared.InvoiceNumber, "invoice_date": prepared.InvoiceDate, "tax_rate": prepared.TaxRate, "amount_excluding_tax": prepared.AmountExcludingTax, "tax_amount": prepared.TaxAmount, "total_amount": prepared.TotalAmount, "amount_excluding_tax_minor": prepared.AmountExcludingTaxMinor, "tax_amount_minor": prepared.TaxAmountMinor, "total_amount_minor": prepared.TotalAmountMinor, "annex": prepared.Annex, "related_codes": prepared.RelatedCodes, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
 			if e = modified(s.CustomerInvoiceModel.UpdateOne(dbCtx, stateFilter(id, req.Version, "active"), update)); e != nil {
 				return e
 			}

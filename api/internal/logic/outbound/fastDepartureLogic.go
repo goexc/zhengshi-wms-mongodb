@@ -67,9 +67,10 @@ type fastDepartureInput struct {
 	PickingTime      int64
 	PackingTime      int64
 	WeighingTime     int64
-	DepartureTime    int64
-	ReceiptTime      int64
-	Annex            []string
+	DepartureTime     int64
+	ReceiptTime       int64
+	OperatingEntityId string
+	Annex             []string
 	Remark           string
 	Lines            []fastDepartureLine
 }
@@ -107,10 +108,11 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 	}
 
 	input := fastDepartureInput{
-		Code:         strings.TrimSpace(req.Code),
-		OutboundType: strings.TrimSpace(req.Type),
-		TaxMode:      headerTaxMode,
-		Uid:          uid,
+		Code:              strings.TrimSpace(req.Code),
+		OutboundType:      strings.TrimSpace(req.Type),
+		TaxMode:           headerTaxMode,
+		OperatingEntityId: strings.TrimSpace(req.OperatingEntityId),
+		Uid:               uid,
 		Name:         name,
 		Now:          now,
 		PackingTime:  req.PackingTime,
@@ -269,6 +271,20 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 		headerTaxMode = financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		in.OperatingEntityId,
+		customer.OperatingEntityId,
+		"",
+		"",
+		"",
+		false,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	// 3. 物料信息
 	materialIds := make([]primitive.ObjectID, 0, len(in.Lines))
 	for _, line := range in.Lines {
@@ -337,10 +353,13 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 		IsWeigh:            boolToInt(in.WeighingTime > 0),
 		Type:               in.OutboundType,
 		TypeCode:           in.OutboundTypeCode,
-		Code:               code,
-		CustomerId:         customer.Id.Hex(),
-		CustomerName:       customer.Name,
-		TotalAmount:        totalAmount.InexactFloat64(),
+		Code:                     code,
+		CustomerId:               customer.Id.Hex(),
+		CustomerName:             customer.Name,
+		OperatingEntityId:        entitySnap.Id,
+		OperatingEntityName:      entitySnap.Name,
+		OperatingEntityShortName: entitySnap.ShortName,
+		TotalAmount:              totalAmount.InexactFloat64(),
 		TaxMode:            headerTaxMode,
 		TaxableAmountMinor: taxableAmountMinor,
 		UnpricedLineCount:  unpricedCount,

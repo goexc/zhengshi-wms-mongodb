@@ -30,6 +30,7 @@ type SupplierListRequest {
     Contact string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`   //联系方式
     Email string `form:"email,optional" validate:"omitempty,email" comment:"Email"`      //Email
     Level int `form:"level,optional" validate:"omitempty,gte=1,lte=10" comment:"供应商等级"`  //供应商等级
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 //供应商分页
@@ -42,6 +43,7 @@ type SuppliersRequest {
     Contact string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`   //联系方式
     Email string `form:"email,optional" validate:"omitempty,email" comment:"Email"`      //Email
     Level int `form:"level,optional" validate:"omitempty,gte=1,lte=10" comment:"供应商等级"`  //供应商等级
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 type Supplier {
@@ -62,6 +64,9 @@ type Supplier {
     PayableBalance float64 `json:"payable_balance"`                                   //应付余额
     PrepaidBalance float64 `json:"prepaid_balance"`                                   //预付余额
     DefaultTaxMode string `json:"default_tax_mode,optional"`                          //默认计价方式：tax_included / tax_excluded
+    OperatingEntityId string `json:"operating_entity_id,optional"`                    //默认我方交易主体ID
+    OperatingEntityName string `json:"operating_entity_name,optional"`                //默认我方交易主体全称
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`     //默认我方交易主体简称
     ReconciledUntilDate int64 `json:"reconciled_until_date,optional"`                 //已对账截至日期
     CreateBy string `json:"create_by,optional"`                                       //创建人
     CreatedAt int64 `json:"created_at,optional"`
@@ -96,6 +101,7 @@ type SupplierRequest {
     Address string `json:"address,optional" validate:"omitempty" comment:"供应商地址"`                                                                         //供应商地址
     Remark string `json:"remark,optional"`                                                                                                                     //备注
     DefaultTaxMode string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
+    OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 

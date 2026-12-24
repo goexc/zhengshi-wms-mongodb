@@ -185,6 +185,30 @@ func (l *FinanceApproveLogic) financeApprove(req *types.OutboundFinanceApproveRe
 		headerTaxMode = normalized
 	}
 
+	partnerDefaultEntityID := ""
+	if strings.TrimSpace(req.OperatingEntityId) == "" && strings.TrimSpace(order.OperatingEntityId) == "" && strings.TrimSpace(order.CustomerId) != "" {
+		if cusOID, oidErr := primitive.ObjectIDFromHex(strings.TrimSpace(order.CustomerId)); oidErr == nil {
+			var cus struct {
+				OperatingEntityId string `bson:"operating_entity_id"`
+			}
+			_ = l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": cusOID}).Decode(&cus)
+			partnerDefaultEntityID = cus.OperatingEntityId
+		}
+	}
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partnerDefaultEntityID,
+		order.OperatingEntityId,
+		order.OperatingEntityName,
+		order.OperatingEntityShortName,
+		false,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	oldInvByMat := make(map[string][]model.OutboundMaterialInventory, len(oldMaterials))
 	hasLegacyInv := order.InventoryDeducted
 	for _, m := range oldMaterials {
@@ -375,10 +399,13 @@ func (l *FinanceApproveLogic) financeApprove(req *types.OutboundFinanceApproveRe
 
 	updateRes, err := l.svcCtx.OutboundOrderModel.UpdateOne(l.ctx, outboundStateFilter(order), bson.M{
 		"$set": bson.M{
-			"type":                 nextType,
-			"type_code":            nextTypeCode,
-			"tax_mode":             headerTaxMode,
-			"receipt_time":         receiptTime,
+			"type":                        nextType,
+			"type_code":                   nextTypeCode,
+			"tax_mode":                    headerTaxMode,
+			"operating_entity_id":         entitySnap.Id,
+			"operating_entity_name":       entitySnap.Name,
+			"operating_entity_short_name": entitySnap.ShortName,
+			"receipt_time":                receiptTime,
 			"carrier_cost":         req.CarrierCost,
 			"other_cost":           req.OtherCost,
 			"total_amount":         totalAmount.InexactFloat64(),
@@ -424,8 +451,8 @@ func (l *FinanceApproveLogic) financeApprove(req *types.OutboundFinanceApproveRe
 		Action:       financeCode.RevisionActionFinanceApprove,
 		RevisionNo:   revisionNo,
 		Reason:       "财务核价入账",
-		Before:       bson.M{"total_amount": order.TotalAmount, "price_status": order.PriceStatus, "ar_status": order.ArStatus, "finance_status": order.FinanceStatus, "materials": oldMaterials},
-		After:        bson.M{"total_amount": totalAmount.InexactFloat64(), "price_status": priceStatus, "ar_status": nextARStatus, "finance_status": financeCode.OutboundFinanceStatusApproved, "taxable_amount_minor": taxableMinor, "materials": newMaterialDocs},
+		Before:       bson.M{"total_amount": order.TotalAmount, "price_status": order.PriceStatus, "ar_status": order.ArStatus, "finance_status": order.FinanceStatus, "operating_entity_id": order.OperatingEntityId, "operating_entity_name": order.OperatingEntityName, "materials": oldMaterials},
+		After:        bson.M{"total_amount": totalAmount.InexactFloat64(), "price_status": priceStatus, "ar_status": nextARStatus, "finance_status": financeCode.OutboundFinanceStatusApproved, "operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "taxable_amount_minor": taxableMinor, "materials": newMaterialDocs},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

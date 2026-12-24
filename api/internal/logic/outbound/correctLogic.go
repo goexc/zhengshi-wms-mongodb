@@ -262,16 +262,32 @@ func (l *CorrectLogic) correct(req *types.OutboundOrderCorrectRequest) (*types.B
 	now := time.Now().Unix()
 	uid, uname := ctxActor(l.ctx)
 
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		newCustomer.OperatingEntityId,
+		order.OperatingEntityId,
+		order.OperatingEntityName,
+		order.OperatingEntityShortName,
+		customerChanged,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	// 记录 before 快照
 	beforeSnapshot := bson.M{
-		"customer_id":          order.CustomerId,
-		"customer_name":        order.CustomerName,
-		"type":                 order.Type,
-		"tax_mode":             financeCode.EffectiveTaxMode(order.TaxMode),
-		"total_amount":         order.TotalAmount,
-		"taxable_amount_minor": order.TaxableAmountMinor,
-		"remark":               order.Remark,
-		"materials":            oldMaterials,
+		"customer_id":           order.CustomerId,
+		"customer_name":         order.CustomerName,
+		"operating_entity_id":   order.OperatingEntityId,
+		"operating_entity_name": order.OperatingEntityName,
+		"type":                  order.Type,
+		"tax_mode":              financeCode.EffectiveTaxMode(order.TaxMode),
+		"total_amount":          order.TotalAmount,
+		"taxable_amount_minor":  order.TaxableAmountMinor,
+		"remark":                order.Remark,
+		"materials":             oldMaterials,
 	}
 
 	// 替换明细（保留原 order_code）
@@ -407,9 +423,12 @@ func (l *CorrectLogic) correct(req *types.OutboundOrderCorrectRequest) (*types.B
 	}
 	update := bson.M{
 		"$set": bson.M{
-			"customer_id":          newCustomer.Id.Hex(),
-			"customer_name":        newCustomer.Name,
-			"type":                 nextType,
+			"customer_id":                 newCustomer.Id.Hex(),
+			"customer_name":               newCustomer.Name,
+			"operating_entity_id":         entitySnap.Id,
+			"operating_entity_name":       entitySnap.Name,
+			"operating_entity_short_name": entitySnap.ShortName,
+			"type":                        nextType,
 			"type_code":            nextTypeCode,
 			"tax_mode":             headerTaxMode,
 			"total_amount":         totalAmount.InexactFloat64(),
@@ -453,7 +472,7 @@ func (l *CorrectLogic) correct(req *types.OutboundOrderCorrectRequest) (*types.B
 		RevisionNo:   revisionNo,
 		Reason:       reason,
 		Before:       beforeSnapshot,
-		After:        bson.M{"customer_id": newCustomer.Id.Hex(), "customer_name": newCustomer.Name, "type": nextType, "tax_mode": headerTaxMode, "total_amount": totalAmount.InexactFloat64(), "taxable_amount_minor": taxableMinor, "remark": nextRemark, "materials": newMaterialDocs},
+		After:        bson.M{"customer_id": newCustomer.Id.Hex(), "customer_name": newCustomer.Name, "operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "type": nextType, "tax_mode": headerTaxMode, "total_amount": totalAmount.InexactFloat64(), "taxable_amount_minor": taxableMinor, "remark": nextRemark, "materials": newMaterialDocs},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

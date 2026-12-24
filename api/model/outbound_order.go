@@ -26,9 +26,12 @@ type OutboundOrder struct {
 	Code               string                     `json:"code" bson:"code"`                                   // 出库单号
 	SupplierId         string                     `json:"supplier_id" bson:"supplier_id"`                     // 历史兼容字段
 	SupplierName       string                     `json:"supplier_name" bson:"supplier_name"`                 // 历史兼容字段
-	CustomerId         string                     `json:"customer_id" bson:"customer_id"`                     // 客户id
-	CustomerName       string                     `json:"customer_name" bson:"customer_name"`                 // 客户名称
-	CarrierId          string                     `json:"carrier_id" bson:"carrier_id,omitempty"`             // 承运商id
+	CustomerId               string                     `json:"customer_id" bson:"customer_id"`                                     // 客户id
+	CustomerName             string                     `json:"customer_name" bson:"customer_name"`                                 // 客户名称
+	OperatingEntityId        string                     `json:"operating_entity_id" bson:"operating_entity_id,omitempty"`           // 我方交易主体id
+	OperatingEntityName      string                     `json:"operating_entity_name" bson:"operating_entity_name,omitempty"`       // 我方交易主体全称快照
+	OperatingEntityShortName string                     `json:"operating_entity_short_name" bson:"operating_entity_short_name,omitempty"` // 我方交易主体简称快照
+	CarrierId                string                     `json:"carrier_id" bson:"carrier_id,omitempty"`                             // 承运商id
 	CarrierName        string                     `json:"carrier_name" bson:"carrier_name,omitempty"`         // 承运商名称
 	CarrierCost        float64                    `json:"carrier_cost" bson:"carrier_cost"`                   // 运费
 	OtherCost          float64                    `json:"other_cost" bson:"other_cost"`                       // 其他费用

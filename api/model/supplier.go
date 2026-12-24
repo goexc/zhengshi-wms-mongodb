@@ -30,8 +30,11 @@ type Supplier struct {
 	PayableBalance      float64            `json:"payable_balance" bson:"payable_balance"`                        //应付余额（正向欠供应商款项）
 	PrepaidBalance      float64            `json:"prepaid_balance" bson:"prepaid_balance"`                        //预付/抵扣余额（负向净额绝对值）
 	BalanceRevision     int64              `json:"balance_revision,omitempty" bson:"balance_revision"`            //余额修订号（并发乐观锁）
-	DefaultTaxMode      string             `json:"default_tax_mode" bson:"default_tax_mode,omitempty"`            //默认计价方式：tax_included主要含税 / tax_excluded主要非税
-	ReconciledUntilDate int64              `json:"reconciled_until_date" bson:"reconciled_until_date,omitempty"`  //已对账截至日期（Unix秒，含当日冻结）
+	DefaultTaxMode           string             `json:"default_tax_mode" bson:"default_tax_mode,omitempty"`                   //默认计价方式：tax_included主要含税 / tax_excluded主要非税
+	OperatingEntityId        string             `json:"operating_entity_id" bson:"operating_entity_id,omitempty"`             //默认我方交易主体ID
+	OperatingEntityName      string             `json:"operating_entity_name" bson:"operating_entity_name,omitempty"`         //默认我方交易主体全称快照
+	OperatingEntityShortName string             `json:"operating_entity_short_name" bson:"operating_entity_short_name,omitempty"` //默认我方交易主体简称快照
+	ReconciledUntilDate      int64              `json:"reconciled_until_date" bson:"reconciled_until_date,omitempty"`         //已对账截至日期（Unix秒，含当日冻结）
 	Remark              string             `json:"remark,optional" bson:"remark"`                                 //备注
 	Creator     primitive.ObjectID `json:"creator" bson:"creator"`                    //创建人
 	CreatorName string             `json:"creator_name,optional" bson:"creator_name"` //创建人

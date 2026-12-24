@@ -53,6 +53,13 @@ func documentFilter(req *types.CustomerDocumentPageRequest, acceptance bool) (bs
 		}
 		filter["customer_id"] = id.Hex()
 	}
+	if strings.TrimSpace(req.OperatingEntityId) != "" {
+		eid, err := objectID(req.OperatingEntityId)
+		if err != nil {
+			return nil, invalid("我方交易主体 ID 格式错误")
+		}
+		filter["operating_entity_id"] = eid.Hex()
+	}
 	status := strings.TrimSpace(req.Status)
 	if status != "" {
 		valid := status == "voided" || (acceptance && (status == "pending" || status == "redeemed")) || (!acceptance && status == "active")

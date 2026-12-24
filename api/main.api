@@ -18,6 +18,7 @@ import (
 	"apis/user.api"
 	"apis/account.api"
 	"apis/company.api"
+	"apis/operating_entity.api"
 	"apis/carrier.api"
 	"apis/supplier.api"
 	"apis/customer.api"
@@ -262,6 +263,42 @@ service main {
 	@doc "修改企业信息"
 	@handler update
 	put / (CompanyRequest) returns (BaseResponse)
+}
+
+// 经营主体管理
+@server (
+	jwt:    Auth
+	group:  operating_entity
+	prefix: operating-entity
+)
+service main {
+	@doc "经营主体分页"
+	@handler page
+	get / (OperatingEntityPageRequest) returns (OperatingEntityPageResponse)
+
+	@doc "经营主体下拉选项"
+	@handler options
+	get /options (OperatingEntityOptionsRequest) returns (OperatingEntityOptionsResponse)
+
+	@doc "新增经营主体"
+	@handler add
+	post / (OperatingEntitySaveRequest) returns (OperatingEntitySaveResponse)
+
+	@doc "修改经营主体"
+	@handler update
+	put / (OperatingEntitySaveRequest) returns (OperatingEntitySaveResponse)
+
+	@doc "修改经营主体状态"
+	@handler status
+	patch /status (OperatingEntityStatusRequest) returns (BaseResponse)
+
+	@doc "设为默认经营主体"
+	@handler setDefault
+	patch /default (OperatingEntityDefaultRequest) returns (BaseResponse)
+
+	@doc "删除经营主体"
+	@handler remove
+	delete / (OperatingEntityRemoveRequest) returns (BaseResponse)
 }
 
 // 供应商管理

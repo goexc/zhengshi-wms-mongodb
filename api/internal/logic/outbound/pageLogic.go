@@ -82,6 +82,9 @@ func buildOutboundListFilterAndSort(
 	if strings.TrimSpace(req.CustomerId) != "" {
 		filter["customer_id"] = strings.TrimSpace(req.CustomerId)
 	}
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		filter["operating_entity_id"] = entityID
+	}
 
 	matched, err := applyOutboundMaterialFilter(ctx, svcCtx.OutboundMaterialModel, filter, req.Model, req.PriceStatus, req.Type)
 	if err != nil {

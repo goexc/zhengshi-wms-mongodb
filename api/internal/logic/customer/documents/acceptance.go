@@ -18,7 +18,7 @@ import (
 )
 
 func acceptanceView(row model.CustomerAcceptance) types.CustomerAcceptance {
-	return types.CustomerAcceptance{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, BillNumber: row.BillNumber, Amount: row.Amount, ReceivedDate: row.ReceivedDate, IssueDate: row.IssueDate, DueDate: row.DueDate, RedemptionDate: row.RedemptionDate, Status: row.Status, Annex: annexList(row.Annex), RedemptionAnnex: annexList(row.RedemptionAnnex), Remark: row.Remark, Version: row.Version, TransactionId: row.TransactionId, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
+	return types.CustomerAcceptance{Id: row.Id.Hex(), CustomerId: row.CustomerId, CustomerName: row.CustomerName, OperatingEntityId: row.OperatingEntityId, OperatingEntityName: row.OperatingEntityName, OperatingEntityShortName: row.OperatingEntityShortName, BillNumber: row.BillNumber, Amount: row.Amount, ReceivedDate: row.ReceivedDate, IssueDate: row.IssueDate, DueDate: row.DueDate, RedemptionDate: row.RedemptionDate, Status: row.Status, Annex: annexList(row.Annex), RedemptionAnnex: annexList(row.RedemptionAnnex), Remark: row.Remark, Version: row.Version, TransactionId: row.TransactionId, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CreatorName: row.CreatorName, History: historyView(row.History)}
 }
 func acceptanceResponse(ctx context.Context, row model.CustomerAcceptance, err error) *types.CustomerAcceptanceResponse {
 	status, message := responseStatus(ctx, err)
@@ -32,6 +32,13 @@ func prepareAcceptance(req *types.CustomerAcceptanceSaveRequest) (model.Customer
 		return row, err
 	}
 	row.CustomerId = id.Hex()
+	if eid := strings.TrimSpace(req.OperatingEntityId); eid != "" {
+		eoid, eErr := objectID(eid)
+		if eErr != nil {
+			return row, invalid("我方交易主体 ID 格式错误")
+		}
+		row.OperatingEntityId = eoid.Hex()
+	}
 	row.BillNumber, row.NumberKey, err = number(req.BillNumber)
 	if err != nil {
 		return row, err
@@ -88,11 +95,15 @@ func SaveAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Custo
 			if e != nil {
 				return e
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, customer.OperatingEntityId, "", "", "", false)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "acceptance", nil); e != nil {
 				return e
 			}
 			result = prepared
-			result.CustomerDocumentBase = base(ctx, customer, prepared.NumberKey, "pending", prepared.Annex, prepared.Remark, requestKey, requestHash)
+			result.CustomerDocumentBase = base(ctx, customer, entitySnap, prepared.NumberKey, "pending", prepared.Annex, prepared.Remark, requestKey, requestHash)
 			result.AttachmentHistory = mergeReferences(nil, result.Annex)
 			_, e = s.CustomerAcceptanceModel.InsertOne(dbCtx, result)
 			return e
@@ -140,12 +151,16 @@ func SaveAcceptance(ctx context.Context, s *svc.ServiceContext, req *types.Custo
 					return e
 				}
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, customer.OperatingEntityId, current.OperatingEntityId, current.OperatingEntityName, current.OperatingEntityShortName, current.CustomerId != prepared.CustomerId)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "acceptance", mergeReferences(current.AttachmentHistory, current.Annex, current.RedemptionAnnex)); e != nil {
 				return e
 			}
 			event := history(ctx, "update", "修改承兑登记信息", requestKey, requestHash)
 			event.Before = beforeSnapshot(current)
-			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "number_key": prepared.NumberKey, "bill_number": prepared.BillNumber, "amount": prepared.Amount, "amount_minor": prepared.AmountMinor, "received_date": prepared.ReceivedDate, "issue_date": prepared.IssueDate, "due_date": prepared.DueDate, "annex": prepared.Annex, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
+			update := bson.M{"$set": bson.M{"customer_id": customer.Id.Hex(), "customer_name": customer.Name, "operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "operating_entity_short_name": entitySnap.ShortName, "number_key": prepared.NumberKey, "bill_number": prepared.BillNumber, "amount": prepared.Amount, "amount_minor": prepared.AmountMinor, "received_date": prepared.ReceivedDate, "issue_date": prepared.IssueDate, "due_date": prepared.DueDate, "annex": prepared.Annex, "remark": prepared.Remark, "updated_at": event.Time}, "$inc": bson.M{"version": 1}, "$push": bson.M{"history": event}, "$addToSet": bson.M{"attachment_history": bson.M{"$each": annexList(prepared.Annex)}}}
 			if e = modified(s.CustomerAcceptanceModel.UpdateOne(dbCtx, stateFilter(id, req.Version, "pending"), update)); e != nil {
 				return e
 			}

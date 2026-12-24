@@ -101,6 +101,21 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 		return &types.BaseResponse{Code: pStatus, Msg: pMsg}, nil
 	}
 
+	partnerChanged := receipt.SupplierId != partner.SupplierId || receipt.CustomerId != partner.CustomerId
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partner.OperatingEntityId,
+		receipt.OperatingEntityId,
+		receipt.OperatingEntityName,
+		receipt.OperatingEntityShortName,
+		partnerChanged,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	receivingDate := receipt.ReceivingDate
 	if req.ReceivingDate > 0 {
 		receivingDate = req.ReceivingDate
@@ -177,10 +192,12 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 	}
 
 	beforeSnapshot := bson.M{
-		"status":         receipt.Status,
-		"finance_status": receipt.FinanceStatus,
-		"total_amount":   receipt.TotalAmount,
-		"materials_len":  len(receipt.Materials),
+		"status":                receipt.Status,
+		"finance_status":        receipt.FinanceStatus,
+		"operating_entity_id":   receipt.OperatingEntityId,
+		"operating_entity_name": receipt.OperatingEntityName,
+		"total_amount":          receipt.TotalAmount,
+		"materials_len":         len(receipt.Materials),
 	}
 
 	nextRev := receipt.RevisionNo + 1
@@ -192,6 +209,9 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 	nextReceipt.SupplierName = partner.SupplierName
 	nextReceipt.CustomerId = partner.CustomerId
 	nextReceipt.CustomerName = partner.CustomerName
+	nextReceipt.OperatingEntityId = entitySnap.Id
+	nextReceipt.OperatingEntityName = entitySnap.Name
+	nextReceipt.OperatingEntityShortName = entitySnap.ShortName
 	nextReceipt.CarrierId = carrierID
 	nextReceipt.CarrierName = carrierName
 	nextReceipt.CarrierCost = req.CarrierCost
@@ -228,9 +248,12 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 			"type_code":            nextReceipt.TypeCode,
 			"supplier_id":          nextReceipt.SupplierId,
 			"supplier_name":        nextReceipt.SupplierName,
-			"customer_id":          nextReceipt.CustomerId,
-			"customer_name":        nextReceipt.CustomerName,
-			"carrier_id":           nextReceipt.CarrierId,
+			"customer_id":                 nextReceipt.CustomerId,
+			"customer_name":               nextReceipt.CustomerName,
+			"operating_entity_id":         nextReceipt.OperatingEntityId,
+			"operating_entity_name":       nextReceipt.OperatingEntityName,
+			"operating_entity_short_name": nextReceipt.OperatingEntityShortName,
+			"carrier_id":                  nextReceipt.CarrierId,
 			"carrier_name":         nextReceipt.CarrierName,
 			"carrier_cost":         nextReceipt.CarrierCost,
 			"other_cost":           nextReceipt.OtherCost,
@@ -269,7 +292,7 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 		RevisionNo:   nextRev,
 		Reason:       "财务核价审核入账",
 		Before:       beforeSnapshot,
-		After:        bson.M{"total_amount": nextReceipt.TotalAmount, "tax_mode": nextReceipt.TaxMode, "price_status": nextReceipt.PriceStatus, "ledger_status": nextReceipt.LedgerStatus},
+		After:        bson.M{"total_amount": nextReceipt.TotalAmount, "tax_mode": nextReceipt.TaxMode, "operating_entity_id": nextReceipt.OperatingEntityId, "operating_entity_name": nextReceipt.OperatingEntityName, "price_status": nextReceipt.PriceStatus, "ledger_status": nextReceipt.LedgerStatus},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

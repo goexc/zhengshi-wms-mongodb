@@ -26,6 +26,7 @@ import (
 	materialprice "api/internal/handler/material/price"
 	materialquote "api/internal/handler/material/quote"
 	menu "api/internal/handler/menu"
+	operating_entity "api/internal/handler/operating_entity"
 	outbound "api/internal/handler/outbound"
 	plan "api/internal/handler/plan"
 	role "api/internal/handler/role"
@@ -818,6 +819,55 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
 		rest.WithPrefix("/menu"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				// 经营主体分页
+				Method:  http.MethodGet,
+				Path:    "/",
+				Handler: operating_entity.PageHandler(serverCtx),
+			},
+			{
+				// 新增经营主体
+				Method:  http.MethodPost,
+				Path:    "/",
+				Handler: operating_entity.AddHandler(serverCtx),
+			},
+			{
+				// 修改经营主体
+				Method:  http.MethodPut,
+				Path:    "/",
+				Handler: operating_entity.UpdateHandler(serverCtx),
+			},
+			{
+				// 删除经营主体
+				Method:  http.MethodDelete,
+				Path:    "/",
+				Handler: operating_entity.RemoveHandler(serverCtx),
+			},
+			{
+				// 设为默认经营主体
+				Method:  http.MethodPatch,
+				Path:    "/default",
+				Handler: operating_entity.SetDefaultHandler(serverCtx),
+			},
+			{
+				// 经营主体下拉选项
+				Method:  http.MethodGet,
+				Path:    "/options",
+				Handler: operating_entity.OptionsHandler(serverCtx),
+			},
+			{
+				// 修改经营主体状态
+				Method:  http.MethodPatch,
+				Path:    "/status",
+				Handler: operating_entity.StatusHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/operating-entity"),
 	)
 
 	server.AddRoutes(

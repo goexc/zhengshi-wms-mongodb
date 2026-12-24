@@ -16,9 +16,12 @@ type InboundReceipt struct {
 	Code               string            `json:"code" bson:"code"`
 	SupplierId         string            `json:"supplier_id" bson:"supplier_id"`
 	SupplierName       string            `json:"supplier_name" bson:"supplier_name"`
-	CustomerId         string            `json:"customer_id" bson:"customer_id"`
-	CustomerName       string            `json:"customer_name" bson:"customer_name"`
-	CarrierId          string            `json:"carrier_id" bson:"carrier_id,omitempty"`
+	CustomerId               string            `json:"customer_id" bson:"customer_id"`
+	CustomerName             string            `json:"customer_name" bson:"customer_name"`
+	OperatingEntityId        string            `json:"operating_entity_id" bson:"operating_entity_id,omitempty"`
+	OperatingEntityName      string            `json:"operating_entity_name" bson:"operating_entity_name,omitempty"`
+	OperatingEntityShortName string            `json:"operating_entity_short_name" bson:"operating_entity_short_name,omitempty"`
+	CarrierId                string            `json:"carrier_id" bson:"carrier_id,omitempty"`
 	CarrierName        string            `json:"carrier_name" bson:"carrier_name,omitempty"`
 	CarrierCost        float64           `json:"carrier_cost" bson:"carrier_cost,omitempty"`
 	OtherCost          float64           `json:"other_cost" bson:"other_cost,omitempty"`

@@ -109,6 +109,15 @@ func (l *AddLogic) Add(req *types.CustomerRequest) (resp *types.BaseResponse, er
 			return nil, errCustomerMutationRejected
 		}
 
+		// 1.5 校验并解析我方交易主体
+		entitySnap, entityStatus, entityMsg := svc.ResolvePartnerOperatingEntity(dbCtx, l.svcCtx, req.OperatingEntityId, "")
+		if entityStatus != http.StatusOK {
+			res.Code = entityStatus
+			res.Msg = entityMsg
+			response = res
+			return nil, errCustomerMutationRejected
+		}
+
 		// 2. 添加客户
 		now := time.Now().Unix()
 		customer := model.Customer{
@@ -131,6 +140,9 @@ func (l *AddLogic) Add(req *types.CustomerRequest) (resp *types.BaseResponse, er
 			ReceivableBalance:             0,
 			CreditBalance:                 0,
 			DefaultTaxMode:                financeCode.EffectiveTaxMode(req.DefaultTaxMode),
+			OperatingEntityId:             entitySnap.Id,
+			OperatingEntityName:           entitySnap.Name,
+			OperatingEntityShortName:      entitySnap.ShortName,
 			Creator:                       uObjectID,
 			CreatedAt:                     now,
 			UpdatedAt:                     now,

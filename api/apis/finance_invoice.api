@@ -5,6 +5,9 @@ type SupplierInvoice {
     Id string `json:"id"`
     SupplierId string `json:"supplier_id"`
     SupplierName string `json:"supplier_name"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
     InvoiceNumber string `json:"invoice_number"`
     InvoiceDate int64 `json:"invoice_date"`
     TaxRate float64 `json:"tax_rate"`
@@ -26,6 +29,7 @@ type SupplierInvoicePageRequest {
     Page int64 `form:"page,default=1"`
     Size int64 `form:"size,default=20"`
     SupplierId string `form:"supplier_id,optional"`
+    OperatingEntityId string `form:"operating_entity_id,optional"`
     Keyword string `form:"keyword,optional"`
     Status string `form:"status,optional"`
     DateStart int64 `form:"date_start,optional"`
@@ -38,6 +42,7 @@ type SupplierInvoiceSaveRequest {
     Version int64 `json:"version,optional"`
     IdempotencyKey string `json:"idempotency_key,optional"`
     SupplierId string `json:"supplier_id"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
     InvoiceNumber string `json:"invoice_number"`
     InvoiceDate int64 `json:"invoice_date"`
     TaxRate float64 `json:"tax_rate"`
@@ -110,6 +115,7 @@ type InvoiceOpeningResponse {
 type InvoiceReconciliationRequest {
     Side string `form:"side"`
     PartnerId string `form:"partner_id,optional"`
+    OperatingEntityId string `form:"operating_entity_id,optional"`
     Keyword string `form:"keyword,optional"`
     DateStart int64 `form:"date_start,optional"`
     DateEnd int64 `form:"date_end,optional"`
@@ -128,6 +134,9 @@ type InvoiceReconciliationMonth {
 type InvoiceReconciliationPartner {
     PartnerId string `json:"partner_id"`
     PartnerName string `json:"partner_name"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
     DefaultTaxMode string `json:"default_tax_mode"`
     ReconciledUntilDate int64 `json:"reconciled_until_date"`
     OpeningAsOfDate int64 `json:"opening_as_of_date"`

@@ -12,6 +12,7 @@ type CustomerDocumentPageRequest {
     Page int64 `form:"page,default=1"`
     Size int64 `form:"size,default=20"`
     CustomerId string `form:"customer_id,optional"`
+    OperatingEntityId string `form:"operating_entity_id,optional"`
     Keyword string `form:"keyword,optional"`
     Status string `form:"status,optional"`
     DateStart int64 `form:"date_start,optional"`
@@ -39,6 +40,9 @@ type CustomerAcceptance {
     Id string `json:"id"`
     CustomerId string `json:"customer_id"`
     CustomerName string `json:"customer_name"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
     BillNumber string `json:"bill_number"`
     Amount float64 `json:"amount"`
     ReceivedDate int64 `json:"received_date"`
@@ -62,6 +66,7 @@ type CustomerAcceptanceSaveRequest {
     Version int64 `json:"version,optional"`
     IdempotencyKey string `json:"idempotency_key,optional"`
     CustomerId string `json:"customer_id"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
     BillNumber string `json:"bill_number"`
     Amount float64 `json:"amount"`
     ReceivedDate int64 `json:"received_date"`
@@ -140,6 +145,9 @@ type CustomerInvoice {
     Id string `json:"id"`
     CustomerId string `json:"customer_id"`
     CustomerName string `json:"customer_name"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
     InvoiceNumber string `json:"invoice_number"`
     InvoiceDate int64 `json:"invoice_date"`
     TaxRate float64 `json:"tax_rate"`
@@ -162,6 +170,7 @@ type CustomerInvoiceSaveRequest {
     Version int64 `json:"version,optional"`
     IdempotencyKey string `json:"idempotency_key,optional"`
     CustomerId string `json:"customer_id"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
     InvoiceNumber string `json:"invoice_number"`
     InvoiceDate int64 `json:"invoice_date"`
     TaxRate float64 `json:"tax_rate"`

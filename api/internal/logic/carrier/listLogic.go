@@ -59,6 +59,9 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 	if strings.TrimSpace(req.Email) != "" {
 		filter["email"] = strings.TrimSpace(req.Email)
 	}
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		filter["operating_entity_id"] = entityID
+	}
 	var matchStage = bson.D{{"$match", filter}}
 
 	//$lookup 阶段进行关联查询，
@@ -95,6 +98,9 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 			{"remark", 1},
 			{"payable_balance", 1},
 			{"prepaid_balance", 1},
+			{"operating_entity_id", 1},
+			{"operating_entity_name", 1},
+			{"operating_entity_short_name", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
 				//如果为空（即关联集合没有数据），则将 create_by 字段置为空字符串。
@@ -152,9 +158,25 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 		return resp, nil
 	}
 
-	resp.Data.Total = total
-	resp.Data.List = make([]types.Carrier, 0)
+	entityIDs := make([]string, 0, len(carriers))
 	for _, carrier := range carriers {
+		if id := strings.TrimSpace(carrier.OperatingEntityId); id != "" {
+			entityIDs = append(entityIDs, id)
+		}
+	}
+	entityMap, _ := svc.ResolveOperatingEntityMap(l.ctx, l.svcCtx, entityIDs)
+
+	resp.Data.Total = total
+	resp.Data.List = make([]types.Carrier, 0, len(carriers))
+	for _, carrier := range carriers {
+		entityName := strings.TrimSpace(carrier.OperatingEntityName)
+		entityShortName := strings.TrimSpace(carrier.OperatingEntityShortName)
+		if snap, ok := entityMap[strings.TrimSpace(carrier.OperatingEntityId)]; ok {
+			if snap.Name != "" {
+				entityName = snap.Name
+			}
+			entityShortName = snap.ShortName
+		}
 		resp.Data.List = append(resp.Data.List, types.Carrier{
 			Id:                            carrier.Id.Hex(),
 			Type:                          carrier.Type,
@@ -171,6 +193,9 @@ func (l *ListLogic) List(req *types.CarriersRequest) (resp *types.CarriersRespon
 			Remark:                        carrier.Remark,
 			PayableBalance:                carrier.PayableBalance,
 			PrepaidBalance:                carrier.PrepaidBalance,
+			OperatingEntityId:             strings.TrimSpace(carrier.OperatingEntityId),
+			OperatingEntityName:           entityName,
+			OperatingEntityShortName:      entityShortName,
 			CreateBy:                      carrier.CreatorName,
 			CreatedAt:                     carrier.CreatedAt,
 			UpdatedAt:                     carrier.UpdatedAt,

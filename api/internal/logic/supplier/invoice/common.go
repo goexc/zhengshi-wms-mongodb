@@ -268,6 +268,7 @@ func viewSupplierInvoice(row model.SupplierInvoice) types.SupplierInvoice {
 	}
 	return types.SupplierInvoice{
 		Id: row.Id.Hex(), SupplierId: row.SupplierId, SupplierName: row.SupplierName,
+		OperatingEntityId: row.OperatingEntityId, OperatingEntityName: row.OperatingEntityName, OperatingEntityShortName: row.OperatingEntityShortName,
 		InvoiceNumber: row.InvoiceNumber, InvoiceDate: row.InvoiceDate, TaxRate: row.TaxRate,
 		AmountExcludingTax: row.AmountExcludingTax, TaxAmount: row.TaxAmount, TotalAmount: row.TotalAmount,
 		Annex: annexList(row.Annex), RelatedCodes: codes, Remark: row.Remark, Status: row.Status,
@@ -283,6 +284,13 @@ func prepareSupplierInvoice(req *types.SupplierInvoiceSaveRequest) (model.Suppli
 		return row, err
 	}
 	row.SupplierId = id.Hex()
+	if eid := strings.TrimSpace(req.OperatingEntityId); eid != "" {
+		eoid, eErr := parseOID(eid)
+		if eErr != nil {
+			return row, invalid("我方交易主体 ID 格式错误")
+		}
+		row.OperatingEntityId = eoid.Hex()
+	}
 	row.InvoiceNumber, row.NumberKey, err = invoiceNumberKey(req.InvoiceNumber)
 	if err != nil {
 		return row, err
@@ -361,6 +369,10 @@ func saveSupplierInvoice(ctx context.Context, s *svc.ServiceContext, req *types.
 			if e != nil {
 				return e
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, supplier.OperatingEntityId, "", "", "", false)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "supplier_invoice", nil); e != nil {
 				return e
 			}
@@ -370,6 +382,9 @@ func saveSupplierInvoice(ctx context.Context, s *svc.ServiceContext, req *types.
 			result.Id = primitive.NewObjectID()
 			result.SupplierId = supplier.Id.Hex()
 			result.SupplierName = supplier.Name
+			result.OperatingEntityId = entitySnap.Id
+			result.OperatingEntityName = entitySnap.Name
+			result.OperatingEntityShortName = entitySnap.ShortName
 			result.Status = "active"
 			result.Version = 1
 			result.IdempotencyKey = reqKey
@@ -428,6 +443,10 @@ func saveSupplierInvoice(ctx context.Context, s *svc.ServiceContext, req *types.
 					return e
 				}
 			}
+			entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(dbCtx, s, prepared.OperatingEntityId, supplier.OperatingEntityId, current.OperatingEntityId, current.OperatingEntityName, current.OperatingEntityShortName, current.SupplierId != prepared.SupplierId)
+			if entityStatus != 200 {
+				return invalid(entityMsg)
+			}
 			if e = bindAttachments(dbCtx, s, annexList(prepared.Annex), "supplier_invoice", mergeRefs(current.AttachmentHistory, current.Annex)); e != nil {
 				return e
 			}
@@ -440,6 +459,7 @@ func saveSupplierInvoice(ctx context.Context, s *svc.ServiceContext, req *types.
 			update := bson.M{
 				"$set": bson.M{
 					"supplier_id": supplier.Id.Hex(), "supplier_name": supplier.Name,
+					"operating_entity_id": entitySnap.Id, "operating_entity_name": entitySnap.Name, "operating_entity_short_name": entitySnap.ShortName,
 					"number_key": prepared.NumberKey, "invoice_number": prepared.InvoiceNumber,
 					"invoice_date": prepared.InvoiceDate, "tax_rate": prepared.TaxRate,
 					"amount_excluding_tax": prepared.AmountExcludingTax, "tax_amount": prepared.TaxAmount,

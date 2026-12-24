@@ -74,6 +74,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "status", Value: 1}},
 					Options: options.Index().SetName("idx_outbound_order_supplier_status").SetBackground(true),
 				},
+				{
+					Keys:    bson.D{{Key: "operating_entity_id", Value: 1}, {Key: "receipt_time", Value: -1}},
+					Options: options.Index().SetName("idx_outbound_order_operating_entity").SetBackground(true),
+				},
 			},
 		},
 		{
@@ -113,6 +117,10 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 				{
 					Keys:    bson.D{{Key: "supplier_id", Value: 1}, {Key: "receiving_date", Value: -1}},
 					Options: options.Index().SetName("idx_inbound_receipt_supplier_date").SetBackground(true),
+				},
+				{
+					Keys:    bson.D{{Key: "operating_entity_id", Value: 1}, {Key: "receiving_date", Value: -1}},
+					Options: options.Index().SetName("idx_inbound_receipt_operating_entity").SetBackground(true),
 				},
 			},
 		},

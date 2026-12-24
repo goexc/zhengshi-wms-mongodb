@@ -20,9 +20,12 @@ type DocumentHistory struct {
 
 type CustomerDocumentBase struct {
 	Id                primitive.ObjectID `bson:"_id,omitempty"`
-	CustomerId        string             `bson:"customer_id"`
-	CustomerName      string             `bson:"customer_name"`
-	NumberKey         string             `bson:"number_key"`
+	CustomerId               string             `bson:"customer_id"`
+	CustomerName             string             `bson:"customer_name"`
+	OperatingEntityId        string             `bson:"operating_entity_id,omitempty"`
+	OperatingEntityName      string             `bson:"operating_entity_name,omitempty"`
+	OperatingEntityShortName string             `bson:"operating_entity_short_name,omitempty"`
+	NumberKey                string             `bson:"number_key"`
 	Status            string             `bson:"status"`
 	Annex             string             `bson:"annex"`
 	Remark            string             `bson:"remark"`
@@ -69,9 +72,12 @@ type CustomerInvoice struct {
 // SupplierInvoice mirrors CustomerInvoice for input (purchase) invoices.
 type SupplierInvoice struct {
 	Id                      primitive.ObjectID `bson:"_id,omitempty"`
-	SupplierId              string             `bson:"supplier_id"`
-	SupplierName            string             `bson:"supplier_name"`
-	NumberKey               string             `bson:"number_key"`
+	SupplierId               string             `bson:"supplier_id"`
+	SupplierName             string             `bson:"supplier_name"`
+	OperatingEntityId        string             `bson:"operating_entity_id,omitempty"`
+	OperatingEntityName      string             `bson:"operating_entity_name,omitempty"`
+	OperatingEntityShortName string             `bson:"operating_entity_short_name,omitempty"`
+	NumberKey                string             `bson:"number_key"`
 	Status                  string             `bson:"status"`
 	Annex                   string             `bson:"annex"`
 	Remark                  string             `bson:"remark"`

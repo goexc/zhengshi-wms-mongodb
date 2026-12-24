@@ -206,15 +206,32 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: buildMsg}, nil
 	}
 
+	partnerChanged := oldPartnerIs != newPartnerIs || oldPartnerID != newPartnerID
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		partner.OperatingEntityId,
+		receipt.OperatingEntityId,
+		receipt.OperatingEntityName,
+		receipt.OperatingEntityShortName,
+		partnerChanged,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	beforeSnapshot := bson.M{
-		"type":                 receipt.Type,
-		"supplier_id":          receipt.SupplierId,
-		"customer_id":          receipt.CustomerId,
-		"receiving_date":       receipt.ReceivingDate,
-		"total_amount":         receipt.TotalAmount,
-		"tax_mode":             receipt.TaxMode,
-		"taxable_amount_minor": receipt.TaxableAmountMinor,
-		"materials_len":        len(receipt.Materials),
+		"type":                  receipt.Type,
+		"supplier_id":           receipt.SupplierId,
+		"customer_id":           receipt.CustomerId,
+		"operating_entity_id":   receipt.OperatingEntityId,
+		"operating_entity_name": receipt.OperatingEntityName,
+		"receiving_date":        receipt.ReceivingDate,
+		"total_amount":          receipt.TotalAmount,
+		"tax_mode":              receipt.TaxMode,
+		"taxable_amount_minor":  receipt.TaxableAmountMinor,
+		"materials_len":         len(receipt.Materials),
 	}
 
 	nextRev := receipt.RevisionNo + 1
@@ -226,6 +243,9 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 	nextReceipt.SupplierName = partner.SupplierName
 	nextReceipt.CustomerId = partner.CustomerId
 	nextReceipt.CustomerName = partner.CustomerName
+	nextReceipt.OperatingEntityId = entitySnap.Id
+	nextReceipt.OperatingEntityName = entitySnap.Name
+	nextReceipt.OperatingEntityShortName = entitySnap.ShortName
 	nextReceipt.CarrierId = carrierID
 	nextReceipt.CarrierName = carrierName
 	nextReceipt.CarrierCost = req.CarrierCost
@@ -242,7 +262,6 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 	nextReceipt.Remark = strings.TrimSpace(req.Remark)
 
 	// 往来单位或入库方向变化时，先撤销旧伙伴下本单产生的流水并重建旧余额，再对新伙伴入账
-	partnerChanged := oldPartnerIs != newPartnerIs || oldPartnerID != newPartnerID
 	if partnerChanged {
 		if err = removeReceiptLedgerInSession(l.ctx, l.svcCtx, receipt); err != nil {
 			if msg, ok := customerfinance.IsBusinessError(err); ok {
@@ -269,9 +288,12 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 			"type_code":            nextReceipt.TypeCode,
 			"supplier_id":          nextReceipt.SupplierId,
 			"supplier_name":        nextReceipt.SupplierName,
-			"customer_id":          nextReceipt.CustomerId,
-			"customer_name":        nextReceipt.CustomerName,
-			"carrier_id":           nextReceipt.CarrierId,
+			"customer_id":                 nextReceipt.CustomerId,
+			"customer_name":               nextReceipt.CustomerName,
+			"operating_entity_id":         nextReceipt.OperatingEntityId,
+			"operating_entity_name":       nextReceipt.OperatingEntityName,
+			"operating_entity_short_name": nextReceipt.OperatingEntityShortName,
+			"carrier_id":                  nextReceipt.CarrierId,
 			"carrier_name":         nextReceipt.CarrierName,
 			"carrier_cost":         nextReceipt.CarrierCost,
 			"other_cost":           nextReceipt.OtherCost,
@@ -307,7 +329,7 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 		RevisionNo:   nextRev,
 		Reason:       reason,
 		Before:       beforeSnapshot,
-		After:        bson.M{"type": nextReceipt.Type, "supplier_id": nextReceipt.SupplierId, "customer_id": nextReceipt.CustomerId, "receiving_date": nextReceipt.ReceivingDate, "total_amount": nextReceipt.TotalAmount, "ledger_status": nextReceipt.LedgerStatus},
+		After:        bson.M{"type": nextReceipt.Type, "supplier_id": nextReceipt.SupplierId, "customer_id": nextReceipt.CustomerId, "operating_entity_id": nextReceipt.OperatingEntityId, "operating_entity_name": nextReceipt.OperatingEntityName, "receiving_date": nextReceipt.ReceivingDate, "total_amount": nextReceipt.TotalAmount, "ledger_status": nextReceipt.LedgerStatus},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

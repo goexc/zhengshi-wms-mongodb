@@ -194,11 +194,12 @@ func validateAnnexSlice(raw []string) ([]string, error) {
 }
 
 type resolvedPartner struct {
-	SupplierId     string
-	SupplierName   string
-	CustomerId     string
-	CustomerName   string
-	DefaultTaxMode string
+	SupplierId        string
+	SupplierName      string
+	CustomerId        string
+	CustomerName      string
+	DefaultTaxMode    string
+	OperatingEntityId string
 }
 
 func resolveInboundPartner(ctx context.Context, svcCtx *svc.ServiceContext, receiptType, supplierIDRaw, customerIDRaw string) (resolvedPartner, int, string, error) {
@@ -224,6 +225,7 @@ func resolveInboundPartner(ctx context.Context, svcCtx *svc.ServiceContext, rece
 		out.SupplierId = supplier.Id.Hex()
 		out.SupplierName = supplier.Name
 		out.DefaultTaxMode = code.EffectiveTaxMode(supplier.DefaultTaxMode)
+		out.OperatingEntityId = strings.TrimSpace(supplier.OperatingEntityId)
 		return out, http.StatusOK, "", nil
 	case code.InboundTypeCodeReturn:
 		cid := strings.TrimSpace(customerIDRaw)
@@ -249,6 +251,7 @@ func resolveInboundPartner(ctx context.Context, svcCtx *svc.ServiceContext, rece
 		out.CustomerId = customer.Id.Hex()
 		out.CustomerName = customer.Name
 		out.DefaultTaxMode = code.EffectiveTaxMode(customer.DefaultTaxMode)
+		out.OperatingEntityId = strings.TrimSpace(customer.OperatingEntityId)
 		return out, http.StatusOK, "", nil
 	default:
 		return out, http.StatusBadRequest, "入库类型仅支持采购入库、外协入库、退货入库", nil

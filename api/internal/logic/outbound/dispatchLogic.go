@@ -148,6 +148,21 @@ func (l *DispatchLogic) dispatch(req *types.OutboundDispatchRequest) (*types.Out
 		return dispatchBadRequest("部分物料不存在"), nil
 	}
 
+	// 3.5 校验并固化我方交易主体快照
+	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
+		l.ctx,
+		l.svcCtx,
+		req.OperatingEntityId,
+		customer.OperatingEntityId,
+		"",
+		"",
+		"",
+		false,
+	)
+	if entityStatus != http.StatusOK {
+		return &types.OutboundDispatchResponse{Code: entityStatus, Msg: entityMsg}, nil
+	}
+
 	// 4. 构造无价明细与开单快照
 	headerTaxMode := financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
 	materialDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
@@ -185,10 +200,13 @@ func (l *DispatchLogic) dispatch(req *types.OutboundDispatchRequest) (*types.Out
 		Status:             financeCode.OutboundStatusDispatched,
 		Type:               orderType,
 		TypeCode:           orderTypeCode,
-		Code:               orderCode,
-		CustomerId:         customer.Id.Hex(),
-		CustomerName:       customer.Name,
-		TotalAmount:        0,
+		Code:                     orderCode,
+		CustomerId:               customer.Id.Hex(),
+		CustomerName:             customer.Name,
+		OperatingEntityId:        entitySnap.Id,
+		OperatingEntityName:      entitySnap.Name,
+		OperatingEntityShortName: entitySnap.ShortName,
+		TotalAmount:              0,
 		TaxMode:            headerTaxMode,
 		TaxableAmountMinor: 0,
 		UnpricedLineCount:  len(materialDocs),
@@ -220,7 +238,7 @@ func (l *DispatchLogic) dispatch(req *types.OutboundDispatchRequest) (*types.Out
 		Action:       financeCode.RevisionActionDispatch,
 		RevisionNo:   order.RevisionNo,
 		Reason:       "仓库极速开单",
-		After:        bson.M{"customer_id": order.CustomerId, "customer_name": order.CustomerName, "type": order.Type, "materials": snapshots},
+		After:        bson.M{"customer_id": order.CustomerId, "customer_name": order.CustomerName, "operating_entity_id": order.OperatingEntityId, "operating_entity_name": order.OperatingEntityName, "type": order.Type, "materials": snapshots},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    now,

@@ -34,6 +34,7 @@ type CarriersRequest {
     Manager string `form:"manager,optional" validate:"omitempty" comment:"承运商编号"`        //负责人
     Contact string `form:"contact,optional" validate:"omitempty,mobile" comment:"承运商编号"`   //联系方式
     Email string `form:"email,optional" validate:"omitempty,email" comment:"承运商编号"`      //Email
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 type Carrier {
@@ -52,6 +53,9 @@ type Carrier {
     Status string `json:"status"`                                                     //状态
     PayableBalance float64 `json:"payable_balance"`                                   //应付运费余额
     PrepaidBalance float64 `json:"prepaid_balance"`                                   //预付余额
+    OperatingEntityId string `json:"operating_entity_id,optional"`                    //默认我方交易主体ID
+    OperatingEntityName string `json:"operating_entity_name,optional"`                //默认我方交易主体全称
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`     //默认我方交易主体简称
     CreateBy string `json:"create_by,optional"`                                       //创建人
     CreatedAt int64 `json:"created_at,optional"`
     UpdatedAt int64 `json:"updated_at,optional"`
@@ -83,6 +87,7 @@ type CarrierRequest {
     Manager string `json:"manager,optional" validate:"required" comment:"负责人"`                                                                              //负责人
     Email string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                                                                            //Email
     Remark string `json:"remark,optional"`
+    OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
 

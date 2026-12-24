@@ -56,16 +56,16 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 		"_id":    id,
 		"status": bson.M{"$ne": "删除"},
 	}
-	count, err := l.svcCtx.CarrierModel.CountDocuments(l.ctx, filter)
-	if err != nil {
+	var existing model.Carrier
+	if err = l.svcCtx.CarrierModel.FindOne(l.ctx, filter).Decode(&existing); err != nil {
+		if err == mongo.ErrNoDocuments {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "承运商不存在"
+			return resp, nil
+		}
 		l.Errorf("[Error]查询承运商[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	if count == 0 {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "承运商不存在"
 		return resp, nil
 	}
 
@@ -110,6 +110,13 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 		return resp, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolvePartnerOperatingEntity(l.ctx, l.svcCtx, req.OperatingEntityId, existing.OperatingEntityId)
+	if entityStatus != http.StatusOK {
+		resp.Code = entityStatus
+		resp.Msg = entityMsg
+		return resp, nil
+	}
+
 	//3.更新承运商信息
 	var update = bson.M{
 		"$set": bson.M{
@@ -123,6 +130,9 @@ func (l *UpdateLogic) Update(req *types.CarrierRequest) (resp *types.BaseRespons
 			"contact":                          req.Contact,
 			"email":                            req.Email,
 			"address":                          req.Address,
+			"operating_entity_id":              entitySnap.Id,
+			"operating_entity_name":            entitySnap.Name,
+			"operating_entity_short_name":      entitySnap.ShortName,
 			"remark":                           req.Remark,
 			"updated_at":                       time.Now().Unix(),
 		},

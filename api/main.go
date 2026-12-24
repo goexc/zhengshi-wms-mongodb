@@ -162,6 +162,9 @@ func isSelfServiceAuthenticatedRoute(method, cleanPath string) bool {
 	if method == http.MethodGet && cleanPath == "/account/profile" {
 		return true
 	}
+	if method == http.MethodGet && cleanPath == "/operating-entity/options" {
+		return true
+	}
 	if (method == http.MethodPatch || method == http.MethodPost) && cleanPath == "/account/password" {
 		return true
 	}

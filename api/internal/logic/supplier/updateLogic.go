@@ -57,16 +57,16 @@ func (l *UpdateLogic) Update(req *types.SupplierRequest) (resp *types.BaseRespon
 		"_id":    id,
 		"status": bson.M{"$ne": "删除"},
 	}
-	count, err := l.svcCtx.SupplierModel.CountDocuments(l.ctx, filter)
-	if err != nil {
+	var existing model.Supplier
+	if err = l.svcCtx.SupplierModel.FindOne(l.ctx, filter).Decode(&existing); err != nil {
+		if err == mongo.ErrNoDocuments {
+			resp.Code = http.StatusBadRequest
+			resp.Msg = "供应商不存在"
+			return resp, nil
+		}
 		l.Errorf("[Error]查询供应商[%s]是否存在:%s", req.Id, err.Error())
 		resp.Code = http.StatusInternalServerError
 		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-	if count == 0 {
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "供应商不存在"
 		return resp, nil
 	}
 
@@ -111,6 +111,13 @@ func (l *UpdateLogic) Update(req *types.SupplierRequest) (resp *types.BaseRespon
 		return resp, nil
 	}
 
+	entitySnap, entityStatus, entityMsg := svc.ResolvePartnerOperatingEntity(l.ctx, l.svcCtx, req.OperatingEntityId, existing.OperatingEntityId)
+	if entityStatus != http.StatusOK {
+		resp.Code = entityStatus
+		resp.Msg = entityMsg
+		return resp, nil
+	}
+
 	//3.更新供应商信息
 	var update = bson.M{
 		"$set": bson.M{
@@ -127,6 +134,9 @@ func (l *UpdateLogic) Update(req *types.SupplierRequest) (resp *types.BaseRespon
 			"address":                          req.Address,
 			"remark":                           req.Remark,
 			"default_tax_mode":                 financeCode.EffectiveTaxMode(req.DefaultTaxMode),
+			"operating_entity_id":              entitySnap.Id,
+			"operating_entity_name":            entitySnap.Name,
+			"operating_entity_short_name":      entitySnap.ShortName,
 			"updated_at":                       time.Now().Unix(),
 		},
 	}

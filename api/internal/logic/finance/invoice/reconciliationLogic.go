@@ -27,19 +27,23 @@ func NewReconciliationLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Re
 }
 
 type partnerBucket struct {
-	id                  string
-	name                string
-	defaultTaxMode      string
-	reconciledUntilDate int64
-	openingAsOfDate     int64
-	openingMinor        int64
-	openingVersion      int64
-	preRangeBizMinor    int64
-	preRangeInvMinor    int64
-	periodBizMinor      int64
-	periodInvMinor      int64
-	unpricedCount       int
-	months              map[string]*monthBucket
+	id                       string
+	name                     string
+	operatingEntityId        string
+	operatingEntityName      string
+	operatingEntityShortName string
+	hasMatchedDocs           bool
+	defaultTaxMode           string
+	reconciledUntilDate      int64
+	openingAsOfDate          int64
+	openingMinor             int64
+	openingVersion           int64
+	preRangeBizMinor         int64
+	preRangeInvMinor         int64
+	periodBizMinor           int64
+	periodInvMinor           int64
+	unpricedCount            int
+	months                   map[string]*monthBucket
 }
 
 type monthBucket struct {
@@ -107,6 +111,12 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 	}
 
 	partnerIDFilter := strings.TrimSpace(req.PartnerId)
+	entityFilter := strings.TrimSpace(req.OperatingEntityId)
+	if entityFilter != "" {
+		if _, e := primitive.ObjectIDFromHex(entityFilter); e != nil {
+			return &types.InvoiceReconciliationResponse{Code: http.StatusBadRequest, Msg: "我方交易主体ID格式错误"}, nil
+		}
+	}
 	keyword := strings.ToLower(strings.TrimSpace(req.Keyword))
 	rangeStartDay := code.BeijingDayKey(req.DateStart)
 	rangeEndDay := code.BeijingDayKey(req.DateEnd)
@@ -152,6 +162,9 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 			b := ensureBucket(r.Id.Hex(), r.Name)
 			b.defaultTaxMode = code.EffectiveTaxMode(r.DefaultTaxMode)
 			b.reconciledUntilDate = r.ReconciledUntilDate
+			b.operatingEntityId = strings.TrimSpace(r.OperatingEntityId)
+			b.operatingEntityName = strings.TrimSpace(r.OperatingEntityName)
+			b.operatingEntityShortName = strings.TrimSpace(r.OperatingEntityShortName)
 		}
 	} else {
 		filter := bson.M{"is_deleted": bson.M{"$ne": true}, "status": bson.M{"$ne": "删除"}}
@@ -178,6 +191,9 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 			b := ensureBucket(r.Id.Hex(), r.Name)
 			b.defaultTaxMode = code.EffectiveTaxMode(r.DefaultTaxMode)
 			b.reconciledUntilDate = r.ReconciledUntilDate
+			b.operatingEntityId = strings.TrimSpace(r.OperatingEntityId)
+			b.operatingEntityName = strings.TrimSpace(r.OperatingEntityName)
+			b.operatingEntityShortName = strings.TrimSpace(r.OperatingEntityShortName)
 		}
 	}
 
@@ -185,6 +201,23 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 		resp.Code = http.StatusOK
 		resp.Msg = "成功"
 		return resp, nil
+	}
+
+	entityIDs := make([]string, 0, len(buckets))
+	for _, b := range buckets {
+		if b.operatingEntityId != "" {
+			entityIDs = append(entityIDs, b.operatingEntityId)
+		}
+	}
+	if entityMap, mapErr := svc.ResolveOperatingEntityMap(l.ctx, l.svcCtx, entityIDs); mapErr == nil {
+		for _, b := range buckets {
+			if snap, ok := entityMap[b.operatingEntityId]; ok {
+				if snap.Name != "" {
+					b.operatingEntityName = snap.Name
+				}
+				b.operatingEntityShortName = snap.ShortName
+			}
+		}
 	}
 
 	partnerIDs := make([]string, 0, len(buckets))
@@ -207,6 +240,9 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 	}
 	for _, op := range openings {
 		if b, ok := buckets[op.PartnerId]; ok {
+			if entityFilter != "" && b.operatingEntityId != entityFilter {
+				continue
+			}
 			b.openingAsOfDate = op.AsOfDate
 			b.openingMinor = op.AmountMinor
 			b.openingVersion = op.Version
@@ -215,12 +251,12 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 
 	// 3. 聚合业务发生额 + 发票金额
 	if side == code.ReconcileSideSupplier {
-		if err = l.aggregateSupplierSide(buckets, partnerIDs, rangeStartDay, rangeEndDay); err != nil {
+		if err = l.aggregateSupplierSide(buckets, partnerIDs, entityFilter, rangeStartDay, rangeEndDay); err != nil {
 			l.Errorf("聚合供应商发票差额: %v", err)
 			return &types.InvoiceReconciliationResponse{Code: http.StatusInternalServerError, Msg: "服务器内部错误"}, nil
 		}
 	} else {
-		if err = l.aggregateCustomerSide(buckets, partnerIDs, rangeStartDay, rangeEndDay); err != nil {
+		if err = l.aggregateCustomerSide(buckets, partnerIDs, entityFilter, rangeStartDay, rangeEndDay); err != nil {
 			l.Errorf("聚合客户发票差额: %v", err)
 			return &types.InvoiceReconciliationResponse{Code: http.StatusInternalServerError, Msg: "服务器内部错误"}, nil
 		}
@@ -230,6 +266,9 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 	var summary types.InvoiceReconciliationSummary
 	var totalOpening, totalBiz, totalInv, totalClosing int64
 	for _, b := range buckets {
+		if entityFilter != "" && b.operatingEntityId != entityFilter && !b.hasMatchedDocs {
+			continue
+		}
 		rangeStartMinor := b.openingMinor + b.preRangeBizMinor - b.preRangeInvMinor
 		closingMinor := rangeStartMinor + b.periodBizMinor - b.periodInvMinor
 		if req.OnlyNonzero && closingMinor == 0 && b.unpricedCount == 0 {
@@ -264,9 +303,12 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 		summary.TotalUnpricedCount += b.unpricedCount
 
 		resp.Data.List = append(resp.Data.List, types.InvoiceReconciliationPartner{
-			PartnerId:            b.id,
-			PartnerName:          b.name,
-			DefaultTaxMode:       b.defaultTaxMode,
+			PartnerId:                b.id,
+			PartnerName:              b.name,
+			OperatingEntityId:        b.operatingEntityId,
+			OperatingEntityName:      b.operatingEntityName,
+			OperatingEntityShortName: b.operatingEntityShortName,
+			DefaultTaxMode:           b.defaultTaxMode,
 			ReconciledUntilDate:  b.reconciledUntilDate,
 			OpeningAsOfDate:      b.openingAsOfDate,
 			OpeningBalance:       code.MinorToMoney(b.openingMinor),
@@ -297,7 +339,17 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 	return resp, nil
 }
 
-func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerBucket, supplierIDs []string, rangeStartDay, rangeEndDay int) error {
+func docMatchesOperatingEntity(docEntityID, partnerEntityID, filterEntityID string) bool {
+	if filterEntityID == "" {
+		return true
+	}
+	if d := strings.TrimSpace(docEntityID); d != "" {
+		return d == filterEntityID
+	}
+	return strings.TrimSpace(partnerEntityID) == filterEntityID
+}
+
+func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerBucket, supplierIDs []string, entityFilter string, rangeStartDay, rangeEndDay int) error {
 	// 采购入库 + 外协入库（非作废、已财务核验、排除历史 AUTO_IN_）
 	rcCur, err := l.svcCtx.InboundReceiptModel.Find(l.ctx, bson.M{
 		"supplier_id": bson.M{"$in": supplierIDs},
@@ -353,6 +405,10 @@ func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerB
 				if !ok {
 					continue
 				}
+				if !docMatchesOperatingEntity(r.OperatingEntityId, b.operatingEntityId, entityFilter) {
+					continue
+				}
+				b.hasMatchedDocs = true
 				billableMinor, unpriced := inboundBatchBillable(r, rec)
 				bizDate := rec.ReceivingDate
 				if bizDate == 0 {
@@ -375,6 +431,10 @@ func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerB
 			if !ok {
 				continue
 			}
+			if !docMatchesOperatingEntity(r.OperatingEntityId, b.operatingEntityId, entityFilter) {
+				continue
+			}
+			b.hasMatchedDocs = true
 			billableMinor, unpriced := inboundReceiptBillable(r)
 			bizDate := r.ReceivingDate
 			if bizDate == 0 {
@@ -399,13 +459,17 @@ func (l *ReconciliationLogic) aggregateSupplierSide(buckets map[string]*partnerB
 	}
 	for _, inv := range invoices {
 		if b, ok := buckets[inv.SupplierId]; ok {
+			if !docMatchesOperatingEntity(inv.OperatingEntityId, b.operatingEntityId, entityFilter) {
+				continue
+			}
+			b.hasMatchedDocs = true
 			b.addEvent(inv.InvoiceDate, true, inv.TotalAmountMinor, 0, rangeStartDay, rangeEndDay)
 		}
 	}
 	return nil
 }
 
-func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerBucket, customerIDs []string, rangeStartDay, rangeEndDay int) error {
+func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerBucket, customerIDs []string, entityFilter string, rangeStartDay, rangeEndDay int) error {
 	// 已签收的销售/样品出库（排除赠品）
 	outCur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, bson.M{
 		"customer_id": bson.M{"$in": customerIDs},
@@ -431,6 +495,10 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 		if !ok {
 			continue
 		}
+		if !docMatchesOperatingEntity(o.OperatingEntityId, b.operatingEntityId, entityFilter) {
+			continue
+		}
+		b.hasMatchedDocs = true
 		billableMinor, unpriced := outboundOrderBillable(o)
 		bizDate := o.ReceiptTime
 		if bizDate == 0 {
@@ -489,6 +557,10 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 				if !ok {
 					continue
 				}
+				if !docMatchesOperatingEntity(r.OperatingEntityId, b.operatingEntityId, entityFilter) {
+					continue
+				}
+				b.hasMatchedDocs = true
 				billableMinor, unpriced := inboundBatchBillable(r, rec)
 				// 退货入库金额为负（已在新逻辑中存负值），老数据可能存正值，统一确保为负值以扣减销售开票池
 				if billableMinor > 0 {
@@ -514,6 +586,10 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 			if !ok {
 				continue
 			}
+			if !docMatchesOperatingEntity(r.OperatingEntityId, b.operatingEntityId, entityFilter) {
+				continue
+			}
+			b.hasMatchedDocs = true
 			billableMinor, unpriced := inboundReceiptBillable(r)
 			if billableMinor > 0 {
 				billableMinor = -billableMinor
@@ -541,6 +617,10 @@ func (l *ReconciliationLogic) aggregateCustomerSide(buckets map[string]*partnerB
 	}
 	for _, inv := range invoices {
 		if b, ok := buckets[inv.CustomerId]; ok {
+			if !docMatchesOperatingEntity(inv.OperatingEntityId, b.operatingEntityId, entityFilter) {
+				continue
+			}
+			b.hasMatchedDocs = true
 			b.addEvent(inv.InvoiceDate, true, inv.TotalAmountMinor, 0, rangeStartDay, rangeEndDay)
 		}
 	}

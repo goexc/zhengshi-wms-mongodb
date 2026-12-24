@@ -31,6 +31,7 @@ type ServiceContext struct {
 	SystemInitModel                  *mongo.Collection
 	ImageModel                       *mongo.Collection
 	CompanyModel                     *mongo.Collection
+	OperatingEntityModel             *mongo.Collection //经营主体
 	UserModel                        *mongo.Collection
 	ApiModel                         *mongo.Collection
 	MenuModel                        *mongo.Collection
@@ -81,6 +82,7 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 		SystemInitModel:                  db.Collection("system_init"),
 		ImageModel:                       db.Collection("image"),
 		CompanyModel:                     db.Collection("company"),
+		OperatingEntityModel:             db.Collection("operating_entity"),
 		UserModel:                        db.Collection("user"),
 		ApiModel:                         db.Collection("api"),
 		MenuModel:                        db.Collection("menu"),
@@ -411,6 +413,15 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 	}
 	if err = EnsureAppVersionCatalog(ctx); err != nil {
 		panic(fmt.Sprintf("[Error]初始化移动端版本菜单与接口目录:%s", err.Error()))
+	}
+	if err = EnsureOperatingEntityIndexes(context.Background(), ctx); err != nil {
+		panic(fmt.Sprintf("[Error]创建经营主体索引:%s", err.Error()))
+	}
+	if err = EnsureDefaultOperatingEntity(context.Background(), ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化默认经营主体:%s", err.Error()))
+	}
+	if err = EnsureOperatingEntityCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化经营主体菜单与接口目录:%s", err.Error()))
 	}
 	if err = EnsurePartnerAndPlanCatalog(ctx); err != nil {
 		panic(fmt.Sprintf("[Error]初始化计划管理与伙伴财务目录:%s", err.Error()))

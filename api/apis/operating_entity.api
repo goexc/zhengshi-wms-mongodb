@@ -1,0 +1,106 @@
+syntax = "v1"
+
+info (
+	title:   "经营主体数据结构"
+	desc:    "企业多经营主体管理与下拉选项数据结构"
+	version: "v1.0.0"
+)
+
+type OperatingEntity {
+	Id                            string `json:"id"`
+	Code                          string `json:"code"`
+	Name                          string `json:"name"`
+	ShortName                     string `json:"short_name"`
+	TaxpayerType                  string `json:"taxpayer_type"`
+	TaxpayerTypeLabel             string `json:"taxpayer_type_label"`
+	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier"`
+	LegalRepresentative           string `json:"legal_representative"`
+	Address                       string `json:"address"`
+	Contact                       string `json:"contact"`
+	BankName                      string `json:"bank_name"`
+	BankAccount                   string `json:"bank_account"`
+	IsDefault                     bool   `json:"is_default"`
+	Status                        string `json:"status"`
+	StatusLabel                   string `json:"status_label"`
+	SortId                        int64  `json:"sort_id"`
+	Remark                        string `json:"remark"`
+	CreatorName                   string `json:"creator_name,optional"`
+	CreatedAt                     int64  `json:"created_at,optional"`
+	UpdatedAt                     int64  `json:"updated_at,optional"`
+}
+
+type OperatingEntityOption {
+	Id           string `json:"id"`
+	Code         string `json:"code"`
+	Name         string `json:"name"`
+	ShortName    string `json:"short_name"`
+	TaxpayerType string `json:"taxpayer_type"`
+	IsDefault    bool   `json:"is_default"`
+	Status       string `json:"status"`
+	SortId       int64  `json:"sort_id"`
+}
+
+type OperatingEntityPageRequest {
+	Page         int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
+	Size         int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
+	Keyword      string `form:"keyword,optional" validate:"omitempty,lte=64" comment:"关键词"`
+	Status       string `form:"status,optional" validate:"omitempty,oneof=active disabled" comment:"状态"`
+	TaxpayerType string `form:"taxpayer_type,optional" validate:"omitempty,oneof=general_taxpayer small_scale individual other" comment:"纳税人类型"`
+}
+
+type OperatingEntityPaginate {
+	Total int64             `json:"total"`
+	List  []OperatingEntity `json:"list"`
+}
+
+type OperatingEntityPageResponse {
+	Code int                     `json:"code"`
+	Msg  string                  `json:"msg"`
+	Data OperatingEntityPaginate `json:"data"`
+}
+
+type OperatingEntityOptionsRequest {
+	Status string `form:"status,optional" validate:"omitempty,oneof=active disabled all" comment:"状态筛选"`
+}
+
+type OperatingEntityOptionsResponse {
+	Code int                     `json:"code"`
+	Msg  string                  `json:"msg"`
+	Data []OperatingEntityOption `json:"data"`
+}
+
+type OperatingEntitySaveRequest {
+	Id                            string `json:"id,optional" validate:"omitempty,mongodb" comment:"经营主体ID"`
+	Code                          string `json:"code,optional" validate:"omitempty,lte=32" comment:"主体编码"`
+	Name                          string `json:"name,optional" validate:"required,lte=100" comment:"经营主体全称"`
+	ShortName                     string `json:"short_name,optional" validate:"omitempty,lte=40" comment:"主体简称"`
+	TaxpayerType                  string `json:"taxpayer_type,optional" validate:"omitempty,oneof=general_taxpayer small_scale individual other" comment:"纳税人类型"`
+	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier,optional" validate:"omitempty,lte=32" comment:"统一社会信用代码"`
+	LegalRepresentative           string `json:"legal_representative,optional" validate:"omitempty,lte=50" comment:"法定代表人"`
+	Address                       string `json:"address,optional" validate:"omitempty,lte=200" comment:"注册地址"`
+	Contact                       string `json:"contact,optional" validate:"omitempty,lte=50" comment:"联系电话"`
+	BankName                      string `json:"bank_name,optional" validate:"omitempty,lte=100" comment:"开户行"`
+	BankAccount                   string `json:"bank_account,optional" validate:"omitempty,lte=64" comment:"银行账号"`
+	IsDefault                     bool   `json:"is_default,optional" comment:"是否默认主体"`
+	SortId                        int64  `json:"sort_id,optional" validate:"omitempty,gte=0,lte=99999" comment:"排序号"`
+	Remark                        string `json:"remark,optional" validate:"omitempty,lte=500" comment:"备注"`
+}
+
+type OperatingEntitySaveResponse {
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Data OperatingEntity `json:"data,optional"`
+}
+
+type OperatingEntityStatusRequest {
+	Id     string `json:"id,optional" validate:"required,mongodb" comment:"经营主体ID"`
+	Status string `json:"status,optional" validate:"required,oneof=active disabled" comment:"状态"`
+}
+
+type OperatingEntityDefaultRequest {
+	Id string `json:"id,optional" validate:"required,mongodb" comment:"经营主体ID"`
+}
+
+type OperatingEntityRemoveRequest {
+	Id string `form:"id,optional" validate:"required,mongodb" comment:"经营主体ID"`
+}

@@ -82,6 +82,9 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 	if cid := strings.TrimSpace(req.CustomerId); cid != "" {
 		andClauses = append(andClauses, bson.M{"customer_id": cid})
 	}
+	if eid := strings.TrimSpace(req.OperatingEntityId); eid != "" {
+		andClauses = append(andClauses, bson.M{"operating_entity_id": eid})
+	}
 	if modelKw := strings.TrimSpace(req.Model); modelKw != "" {
 		andClauses = append(andClauses, bson.M{
 			"materials.model": bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(modelKw), Options: "i"}},
@@ -181,9 +184,12 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 			TypeCode:          typeCode,
 			SupplierId:        one.SupplierId,
 			SupplierName:      one.SupplierName,
-			CustomerId:        one.CustomerId,
-			CustomerName:      one.CustomerName,
-			CarrierId:         one.CarrierId,
+			CustomerId:               one.CustomerId,
+			CustomerName:             one.CustomerName,
+			OperatingEntityId:        one.OperatingEntityId,
+			OperatingEntityName:      one.OperatingEntityName,
+			OperatingEntityShortName: one.OperatingEntityShortName,
+			CarrierId:                one.CarrierId,
 			CarrierName:       one.CarrierName,
 			CarrierCost:       one.CarrierCost,
 			OtherCost:         one.OtherCost,

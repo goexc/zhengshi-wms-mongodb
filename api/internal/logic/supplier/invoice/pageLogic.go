@@ -52,6 +52,14 @@ func (l *PageLogic) Page(req *types.SupplierInvoicePageRequest) (*types.Supplier
 		}
 		filter["supplier_id"] = id.Hex()
 	}
+	if strings.TrimSpace(req.OperatingEntityId) != "" {
+		eid, err := parseOID(req.OperatingEntityId)
+		if err != nil {
+			resp.Code, resp.Msg = responseStatus(l.ctx, invalid("我方交易主体 ID 格式错误"))
+			return resp, nil
+		}
+		filter["operating_entity_id"] = eid.Hex()
+	}
 	if st := strings.TrimSpace(req.Status); st != "" {
 		if st != "active" && st != "voided" {
 			resp.Code, resp.Msg = responseStatus(l.ctx, invalid("状态筛选不合法"))

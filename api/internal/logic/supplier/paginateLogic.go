@@ -63,6 +63,9 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 	if req.Level > 0 {
 		filter["level"] = req.Level
 	}
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		filter["operating_entity_id"] = entityID
+	}
 	var matchStage = bson.D{{"$match", filter}}
 
 	//$lookup 阶段进行关联查询，
@@ -100,6 +103,9 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			{"payable_balance", 1},
 			{"prepaid_balance", 1},
 			{"default_tax_mode", 1},
+			{"operating_entity_id", 1},
+			{"operating_entity_name", 1},
+			{"operating_entity_short_name", 1},
 			{"reconciled_until_date", 1},
 			{"creator_name", bson.D{
 				//在投影中，使用 $ifNull 操作符检查 user.name 字段，
@@ -158,9 +164,25 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 		return resp, nil
 	}
 
-	resp.Data.Total = total
-	resp.Data.List = make([]types.Supplier, 0)
+	entityIDs := make([]string, 0, len(suppliers))
 	for _, supplier := range suppliers {
+		if id := strings.TrimSpace(supplier.OperatingEntityId); id != "" {
+			entityIDs = append(entityIDs, id)
+		}
+	}
+	entityMap, _ := svc.ResolveOperatingEntityMap(l.ctx, l.svcCtx, entityIDs)
+
+	resp.Data.Total = total
+	resp.Data.List = make([]types.Supplier, 0, len(suppliers))
+	for _, supplier := range suppliers {
+		entityName := strings.TrimSpace(supplier.OperatingEntityName)
+		entityShortName := strings.TrimSpace(supplier.OperatingEntityShortName)
+		if snap, ok := entityMap[strings.TrimSpace(supplier.OperatingEntityId)]; ok {
+			if snap.Name != "" {
+				entityName = snap.Name
+			}
+			entityShortName = snap.ShortName
+		}
 		resp.Data.List = append(resp.Data.List, types.Supplier{
 			Id:                            supplier.Id.Hex(),
 			Type:                          supplier.Type,
@@ -179,6 +201,9 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			PayableBalance:                supplier.PayableBalance,
 			PrepaidBalance:                supplier.PrepaidBalance,
 			DefaultTaxMode:                financeCode.EffectiveTaxMode(supplier.DefaultTaxMode),
+			OperatingEntityId:             strings.TrimSpace(supplier.OperatingEntityId),
+			OperatingEntityName:           entityName,
+			OperatingEntityShortName:      entityShortName,
 			ReconciledUntilDate:           supplier.ReconciledUntilDate,
 			CreateBy:                      supplier.CreatorName,
 			CreatedAt:                     supplier.CreatedAt,

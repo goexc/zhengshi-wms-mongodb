@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -74,7 +75,14 @@ func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.O
 	}
 
 	//3.查询出库单
-	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, bson.M{"customer_id": req.CustomerId, "receipt_time": bson.M{"$gte": startDate, "$lte": endDate}})
+	orderFilter := bson.M{
+		"customer_id":  req.CustomerId,
+		"receipt_time": bson.M{"$gte": startDate, "$lte": endDate},
+	}
+	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
+		orderFilter["operating_entity_id"] = entityID
+	}
+	cur, err := l.svcCtx.OutboundOrderModel.Find(l.ctx, orderFilter)
 	if err != nil {
 		l.Errorf("查询客户[%s]出库单列表失败: %v", customer.Name, err)
 		resp.Code = http.StatusInternalServerError
@@ -122,10 +130,14 @@ func (l *SummaryLogic) Summary(req *types.OutboundSummaryRequest) (resp *types.O
 	}
 
 	for _, material := range materials {
+		ord := orderMap[material.OrderCode]
 		resp.Data = append(resp.Data, types.OutboundOrderRecord{
-			Code:          material.OrderCode,
-			ReceiptDate:   orderMap[material.OrderCode].ReceiptTime,
-			DepartureDate: orderMap[material.OrderCode].DepartureTime,
+			Code:                     material.OrderCode,
+			OperatingEntityId:        ord.OperatingEntityId,
+			OperatingEntityName:      ord.OperatingEntityName,
+			OperatingEntityShortName: ord.OperatingEntityShortName,
+			ReceiptDate:              ord.ReceiptTime,
+			DepartureDate:            ord.DepartureTime,
 			OutboundOrderMaterial: types.OutboundOrderMaterial{
 				Id:            material.Id.Hex(),
 				OrderCode:     material.OrderCode,
