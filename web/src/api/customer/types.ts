@@ -7,6 +7,7 @@ export interface CustomersRequest {
   contact: string; //联系方式
   email: string; //邮箱
   level: number; //客户等级
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 export interface CustomersResponse {
@@ -38,6 +39,9 @@ export interface Customer {
   receivable_balance: number; //应收账款余额
   credit_balance: number; //贷项余额
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  operating_entity_id?: string; //我方交易主体ID
+  operating_entity_name?: string; //我方交易主体全称
+  operating_entity_short_name?: string; //我方交易主体简称
   reconciled_until_date?: number; //已对账截至日期
   create_by?: string; //新增客户没有create_by，创建人
   created_at?: number; //
@@ -59,6 +63,7 @@ export interface CustomerRequest {
   remark: string; //备注
   receivable_balance: number; //应收账款余额
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 //修改客户状态[包括删除]

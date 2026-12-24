@@ -170,6 +170,7 @@ const submit = async () => {
       address: form.value.address,
       remark: form.value.remark,
       default_tax_mode: form.value.default_tax_mode || 'tax_included',
+      operating_entity_id: form.value.operating_entity_id || '',
     })
 
     if (res.code === 200) {
@@ -191,7 +192,7 @@ const submit = async () => {
 <template>
   <el-form
       label-width="130px"
-      style="width:360px"
+      style="width:460px"
       :model="form"
       ref="formRef"
       :rules="rules"
@@ -260,6 +261,14 @@ const submit = async () => {
     </el-form-item>
     <el-form-item label="地址" prop="address">
       <el-input v-model.trim="form.address" clearable/>
+    </el-form-item>
+    <el-form-item label="我方交易主体" prop="operating_entity_id">
+      <OperatingEntitySelect
+        v-model="form.operating_entity_id"
+        :auto-select-default="!form.id"
+        :fallback-name="form.operating_entity_name || form.operating_entity_short_name"
+        placeholder="请选择与该供应商交易时的默认我方主体"
+      />
     </el-form-item>
     <el-form-item label="默认计价方式" prop="default_tax_mode">
       <el-radio-group v-model="form.default_tax_mode">

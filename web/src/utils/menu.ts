@@ -11,6 +11,7 @@ const pageTitles: Record<string, string> = {
   "/acl/department": "部门管理",
   "/acl/role": "角色管理",
   "/acl/user": "用户管理",
+  "/acl/operating_entity": "经营主体",
   "/acl/app_version": "移动端版本管理",
   "/business_partner": "合作伙伴",
   "/business_partner/customer": "客户管理",

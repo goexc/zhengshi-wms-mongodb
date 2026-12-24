@@ -7,6 +7,7 @@ export interface CarriersRequest {
   contact: string; //联系方式
   email: string; //邮箱
   level: number; //承运商等级
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 export interface CarriersResponse {
@@ -37,6 +38,9 @@ export interface Carrier {
   remark: string; //备注
   payable_balance?: number; //应付余额
   prepaid_balance?: number; //预付/抵扣余额
+  operating_entity_id?: string; //我方交易主体ID
+  operating_entity_name?: string; //我方交易主体全称
+  operating_entity_short_name?: string; //我方交易主体简称
   create_by?: string; //新增承运商没有create_by，创建人
   created_at?: number; //
   updated_at?: number; //
@@ -55,6 +59,7 @@ export interface CarrierRequest {
   manager: string; //负责人
   contact: string; //联系方式
   remark: string; //备注
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 //修改承运商状态[包括删除]

@@ -26,6 +26,7 @@ const initCustomersForm = () => {
     manager: '',
     contact: '',
     email: '',
+    operating_entity_id: '',
   }
 }
 
@@ -152,6 +153,9 @@ const initCustomer = () => {
     contact: '',
     status: '',
     remark: '',
+    operating_entity_id: '',
+    operating_entity_name: '',
+    operating_entity_short_name: '',
     receivable_balance: 0,
     credit_balance: 0,
   }
@@ -233,6 +237,9 @@ onMounted(() => {
         <el-form-item prop="email" label="Email">
           <el-input v-model.trim="customersForm.email" placeholder="请填写Email" clearable/>
         </el-form-item>
+        <el-form-item prop="operating_entity_id" label="我方主体">
+          <OperatingEntitySelect v-model="customersForm.operating_entity_id" status="all" placeholder="全部经营主体" width="200px" />
+        </el-form-item>
         <el-form-item label=" ">
           <perms-button
               perms="business_partner:customer:list"
@@ -283,6 +290,16 @@ onMounted(() => {
         <el-table-column label="客户名称" prop="name" fixed width="250px">
           <template #default="{row}">
             <el-text type="primary" size="default" tag="b" truncated>{{ row.name }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column label="我方交易主体" width="170px">
+          <template #default="{row}">
+            <el-tooltip v-if="row.operating_entity_name || row.operating_entity_short_name" :content="row.operating_entity_name || row.operating_entity_short_name" placement="top">
+              <el-tag type="info" effect="plain" size="small">
+                {{ row.operating_entity_short_name || row.operating_entity_name }}
+              </el-tag>
+            </el-tooltip>
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column label="客户类型" prop="type" width="120px"></el-table-column>

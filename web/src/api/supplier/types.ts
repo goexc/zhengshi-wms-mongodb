@@ -7,6 +7,7 @@ export interface SuppliersRequest {
   contact: string; //联系方式
   email: string; //邮箱
   level: number; //供应商等级
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 export interface SuppliersResponse {
@@ -38,6 +39,9 @@ export interface Supplier {
   payable_balance?: number; //应付余额
   prepaid_balance?: number; //预付/抵扣余额
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  operating_entity_id?: string; //我方交易主体ID
+  operating_entity_name?: string; //我方交易主体全称
+  operating_entity_short_name?: string; //我方交易主体简称
   reconciled_until_date?: number; //已对账截至日期
   create_by?: string; //新增供应商没有create_by，创建人
   created_at?: number; //
@@ -58,6 +62,7 @@ export interface SupplierRequest {
   contact: string; //联系方式
   remark: string; //备注
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  operating_entity_id?: string; //我方交易主体ID
 }
 
 //修改供应商状态[包括删除]
