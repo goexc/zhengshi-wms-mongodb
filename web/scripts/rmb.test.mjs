@@ -60,6 +60,27 @@ test("outbound receipt index preserves yellow-paper voucher layout, wrapping sea
   assert.equal((source.match(/<el-date-picker[\s\S]*?type="date"/g) || []).length, 2, "outbound search form should have two date pickers");
 });
 
+test("inbound receipt voucher and edit wizard display order code QR aligned with outbound style", () => {
+  const inboundIndexPath = path.join(webRoot, "src/views/inbound/receipt/index.vue");
+  const inboundSource = fs.readFileSync(inboundIndexPath, "utf8");
+  assert.match(inboundSource, /OrderQrCode/, "inbound receipt page should reuse OrderQrCode component");
+  assert.match(inboundSource, /class="voucher-qr-btn"/, "inbound voucher masthead should display inline clickable QR button");
+  assert.match(inboundSource, /openQrCode/, "inbound receipt page should support enlarging receipt QR code");
+  assert.match(inboundSource, /放大二维码/, "inbound voucher toolbar should include enlarge QR action");
+  assert.match(inboundSource, /action === 'qrcode'/, "inbound receipt dialog should render enlarged QR code view");
+
+  const quickInboundPath = path.join(webRoot, "src/views/inbound/receipt/components/QuickInbound.vue");
+  const quickInboundSource = fs.readFileSync(quickInboundPath, "utf8");
+  assert.match(quickInboundSource, /OrderQrCode/, "QuickInbound should display receipt QR code when editing");
+  assert.match(quickInboundSource, /class="summary-qr"/, "QuickInbound step 3 summary card should align QR layout with Dispatch");
+
+  const qrCompPath = path.join(webRoot, "src/views/outbound/receipt/components/OrderQrCode.vue");
+  const qrCompSource = fs.readFileSync(qrCompPath, "utf8");
+  assert.match(qrCompSource, /altPrefix\?:/, "OrderQrCode should accept custom altPrefix for inbound/outbound");
+  assert.match(qrCompSource, /hint\?:/, "OrderQrCode should accept custom hint text");
+  assert.match(qrCompSource, /subtitle\?:/, "OrderQrCode should accept custom subtitle");
+});
+
 test("material quote page splits first delivery filter into two date pickers (not datetimerange)", () => {
   const quotePath = path.join(webRoot, "src/views/material/quote/index.vue");
   const source = fs.readFileSync(quotePath, "utf8");

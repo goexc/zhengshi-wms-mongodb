@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import QRCode from "qrcode";
 
 defineOptions({ name: "OutboundOrderQrCode" });
@@ -8,19 +8,26 @@ const props = withDefaults(
   defineProps<{
     code: string;
     customerName?: string;
+    subtitle?: string;
     status?: string;
     size?: number;
     showCaption?: boolean;
+    altPrefix?: string;
+    hint?: string;
   }>(),
   {
     customerName: "",
+    subtitle: "",
     status: "",
     size: 160,
     showCaption: true,
+    altPrefix: "出库单二维码",
+    hint: "App 扫码查询 / 办理签收",
   },
 );
 
 const qrDataUrl = ref("");
+const displaySub = computed(() => props.subtitle || props.customerName);
 
 async function generate(value: string) {
   const clean = String(value || "").trim();
@@ -41,8 +48,8 @@ async function generate(value: string) {
 }
 
 watch(
-  () => props.code,
-  (val) => {
+  () => [props.code, props.size] as const,
+  ([val]) => {
     void generate(val);
   },
   { immediate: true },
@@ -58,15 +65,15 @@ watch(
       <img
         v-if="qrDataUrl"
         :src="qrDataUrl"
-        :alt="`出库单二维码 ${code}`"
+        :alt="`${altPrefix} ${code}`"
         class="order-qr-img"
       />
       <span v-else class="order-qr-empty">无单号</span>
     </div>
     <template v-if="showCaption">
       <div class="order-qr-code">{{ code }}</div>
-      <div v-if="customerName" class="order-qr-sub">{{ customerName }}</div>
-      <div class="order-qr-hint">App 扫码查询 / 办理签收</div>
+      <div v-if="displaySub" class="order-qr-sub">{{ displaySub }}</div>
+      <div v-if="hint" class="order-qr-hint">{{ hint }}</div>
     </template>
   </div>
 </template>
@@ -106,14 +113,14 @@ watch(
   margin-top: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: #303133;
+  color: var(--el-text-color-primary, #303133);
   word-break: break-all;
 }
 
 .order-qr-sub {
   margin-top: 2px;
   font-size: 12px;
-  color: #606266;
+  color: var(--el-text-color-regular, #606266);
 }
 
 .order-qr-hint {

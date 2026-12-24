@@ -18,6 +18,7 @@ import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import RecentFrequentSuppliersCard from "@/components/Supplier/RecentFrequentSuppliersCard.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
+import OrderQrCode from "@/views/outbound/receipt/components/OrderQrCode.vue";
 import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
 
 defineOptions({ name: "QuickInbound" });
@@ -563,7 +564,7 @@ onMounted(() => {
         <!-- 把低频的单号和备注折叠起来，减轻视觉负担 -->
         <el-collapse v-model="showMoreSettings" class="more-collapse">
           <el-collapse-item name="more" :title="moreCollapseTitle">
-            <el-form-item label="入库单号（留空自动生成 I-YYYYMMDD-001）">
+            <el-form-item label="入库单号（留空自动生成 I-YYMM-001）">
               <el-input
                 v-model.trim="form.code"
                 :disabled="isEdit"
@@ -687,6 +688,15 @@ onMounted(() => {
             <el-button link type="primary" size="large" @click="activeStep = 0">修改往来单位/日期</el-button>
             <el-button link type="primary" size="large" @click="activeStep = 1">继续加货/减货</el-button>
           </div>
+        </div>
+        <div v-if="isEdit && form.code" class="summary-qr">
+          <OrderQrCode
+            :code="form.code"
+            :size="76"
+            :show-caption="false"
+            alt-prefix="入库单二维码"
+          />
+          <span>单号二维码</span>
         </div>
       </div>
 
@@ -1037,6 +1047,15 @@ onMounted(() => {
   display: flex;
   gap: 12px;
   margin-top: 4px;
+}
+
+.summary-qr {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--zs-ink-secondary);
 }
 
 .elder-table {

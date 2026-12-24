@@ -19,6 +19,7 @@ import { amountToChineseUppercase } from "@/utils/rmb.ts";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import CustomerPageItem from "@/components/Customer/CustomerPageItem.vue";
 import DocumentLockDialog from "@/components/Finance/DocumentLockDialog.vue";
+import OrderQrCode from "@/views/outbound/receipt/components/OrderQrCode.vue";
 import QuickInbound from "./components/QuickInbound.vue";
 import FastInbound from "./components/FastInbound.vue";
 import FinanceApprove from "./components/FinanceApprove.vue";
@@ -196,6 +197,7 @@ type DialogAction =
   | "add"
   | "edit"
   | "fast"
+  | "qrcode"
   | "approve"
   | "revise"
   | "correct"
@@ -215,6 +217,8 @@ const dialogWidth = computed(() => {
     case "edit":
     case "fast":
       return "min(1380px, calc(100vw - 32px))";
+    case "qrcode":
+      return "380px";
     case "correct":
     case "record":
       return "960px";
@@ -290,6 +294,41 @@ const openRecord = (row: InboundReceipt) => {
   action.value = "record";
   title.value = `历史分批入库记录：${row.code}`;
   visible.value = true;
+};
+
+const openQrCode = (row: InboundReceipt) => {
+  currentReceipt.value = row;
+  action.value = "qrcode";
+  title.value = `单号二维码：${row.code}`;
+  visible.value = true;
+};
+
+const copyReceiptCode = async (code?: string) => {
+  const clean = String(code || "").trim();
+  if (!clean) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(clean);
+      ElMessage.success(`已复制单号 ${clean}`);
+      return;
+    }
+  } catch {
+    // fallback below
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = clean;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand("copy");
+    ElMessage.success(`已复制单号 ${clean}`);
+  } catch {
+    ElMessage.error("复制失败，请手动选中单号复制");
+  } finally {
+    document.body.removeChild(textarea);
+  }
 };
 
 const handleSuccess = async () => {
@@ -647,6 +686,15 @@ onMounted(async () => {
             </div>
 
             <div class="voucher-toolbar-actions">
+              <el-button
+                v-if="item.code"
+                size="small"
+                plain
+                @click="openQrCode(item)"
+              >
+                放大二维码
+              </el-button>
+
               <!-- 待财务核价阶段操作 -->
               <el-button
                 v-if="isPendingFinance(item) && canEdit && !isLocked(item)"
@@ -807,6 +855,21 @@ onMounted(async () => {
                     <div class="serial-label">单据编号</div>
                     <div class="serial-code">No. {{ item.code }}</div>
                   </div>
+                  <button
+                    v-if="item.code"
+                    type="button"
+                    class="voucher-qr-btn"
+                    title="点击放大单号二维码"
+                    @click="openQrCode(item)"
+                  >
+                    <OrderQrCode
+                      :code="item.code"
+                      :size="64"
+                      :show-caption="false"
+                      alt-prefix="入库单二维码"
+                    />
+                    <span class="voucher-qr-cap">单号二维码</span>
+                  </button>
                 </div>
               </header>
 
@@ -1160,6 +1223,28 @@ onMounted(async () => {
         @cancel="visible = false"
         @success="handleSuccess"
       />
+      <div
+        v-if="visible && action === 'qrcode' && currentReceipt"
+        class="qr-dialog-body"
+      >
+        <OrderQrCode
+          :code="currentReceipt.code"
+          :subtitle="partnerName(currentReceipt)"
+          :size="220"
+          alt-prefix="入库单二维码"
+          hint="扫码识别入库单据编号"
+        />
+        <div class="qr-dialog-actions">
+          <el-button @click="visible = false">关闭</el-button>
+          <el-button
+            type="primary"
+            plain
+            @click="copyReceiptCode(currentReceipt.code)"
+          >
+            复制单号
+          </el-button>
+        </div>
+      </div>
       <FinanceApprove
         v-if="visible && action === 'approve' && currentReceipt"
         :receipt="currentReceipt"
@@ -1231,6 +1316,50 @@ onMounted(async () => {
 .voucher-table-wrap {
   width: 100%;
   overflow-x: auto;
+}
+
+.voucher-qr-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 4px 2px;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid var(--voucher-blue-line);
+  border-radius: 3px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    box-shadow: 0 4px 10px rgb(27 86 168 / 20%);
+    transform: translateY(-1px);
+  }
+
+  :deep(.order-qr-frame) {
+    padding: 0;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+.voucher-qr-cap {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #144080;
+}
+
+.qr-dialog-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0 4px;
+}
+
+.qr-dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .voucher-ledger {

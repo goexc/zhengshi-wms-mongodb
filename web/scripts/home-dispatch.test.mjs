@@ -391,6 +391,16 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
     "QuickInbound should not separate frequent partner materials from all materials",
   );
+  assert.match(
+    quickInboundSource,
+    /I-YYMM-001/,
+    "QuickInbound should hint simplified monthly inbound code format I-YYMM-001",
+  );
+  assert.doesNotMatch(
+    quickInboundSource,
+    /I-YYYYMMDD-001/,
+    "QuickInbound should no longer hint legacy daily code format I-YYYYMMDD-001",
+  );
 
   const fastInboundSource = fs.readFileSync(
     path.join(webRoot, "src/views/inbound/receipt/components/FastInbound.vue"),
@@ -410,6 +420,16 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     fastInboundSource,
     /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
     "FastInbound should not separate frequent partner materials from all materials",
+  );
+  assert.match(
+    fastInboundSource,
+    /I-YYMM-001/,
+    "FastInbound should hint simplified monthly inbound code format I-YYMM-001",
+  );
+  assert.doesNotMatch(
+    fastInboundSource,
+    /I-YYYYMMDD-001/,
+    "FastInbound should no longer hint legacy daily code format I-YYYYMMDD-001",
   );
 
   const selectStepSource = fs.readFileSync(

@@ -592,7 +592,7 @@ const submit = async () => {
               <el-input
                 v-model.trim="form.code"
                 size="large"
-                placeholder="留空自动生成 I-YYYYMMDD-001"
+                placeholder="留空自动生成 I-YYMM-001"
                 clearable
               />
             </el-form-item>
