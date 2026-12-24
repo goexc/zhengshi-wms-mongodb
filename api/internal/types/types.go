@@ -1974,6 +1974,29 @@ type OutboundOrdersResponse struct {
 	Data OutboundOrderPaginate `json:"data"`
 }
 
+type OutboundRecentCustomerItem struct {
+	CustomerId               string `json:"customer_id"`
+	CustomerName             string `json:"customer_name"`
+	CustomerCode             string `json:"customer_code,optional"`
+	DefaultTaxMode           string `json:"default_tax_mode,optional"`
+	OperatingEntityId        string `json:"operating_entity_id,optional"`
+	OperatingEntityName      string `json:"operating_entity_name,optional"`
+	OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
+	OrderCount               int64  `json:"order_count"`
+	LastCreatedAt            int64  `json:"last_created_at"`
+}
+
+type OutboundRecentCustomersRequest struct {
+	Days  int64 `form:"days,optional" validate:"omitempty,gte=1,lte=90" comment:"统计天数"`
+	Limit int64 `form:"limit,optional" validate:"omitempty,gte=1,lte=20" comment:"返回条数"`
+}
+
+type OutboundRecentCustomersResponse struct {
+	Code int                          `json:"code"`
+	Msg  string                       `json:"msg"`
+	Data []OutboundRecentCustomerItem `json:"data"`
+}
+
 type OutboundRemoveInventory struct {
 	InventoryId              string  `json:"inventory_id"`
 	MaterialId               string  `json:"material_id"`

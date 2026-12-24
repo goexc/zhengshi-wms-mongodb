@@ -184,6 +184,30 @@ type OutboundCustomerMaterialsResponse {
     Data []OutboundCustomerMaterialItem `json:"data"`
 }
 
+// 近 N 天高频录入客户查询（全公司口径，供极速开单 / 极速签收第一步快捷选客户）
+type OutboundRecentCustomersRequest {
+    Days int64 `form:"days,optional" validate:"omitempty,gte=1,lte=90" comment:"统计天数"`
+    Limit int64 `form:"limit,optional" validate:"omitempty,gte=1,lte=20" comment:"返回条数"`
+}
+
+type OutboundRecentCustomerItem {
+    CustomerId string `json:"customer_id"`
+    CustomerName string `json:"customer_name"`
+    CustomerCode string `json:"customer_code,optional"`
+    DefaultTaxMode string `json:"default_tax_mode,optional"`
+    OperatingEntityId string `json:"operating_entity_id,optional"`
+    OperatingEntityName string `json:"operating_entity_name,optional"`
+    OperatingEntityShortName string `json:"operating_entity_short_name,optional"`
+    OrderCount int64 `json:"order_count"`
+    LastCreatedAt int64 `json:"last_created_at"`
+}
+
+type OutboundRecentCustomersResponse {
+    Code int `json:"code"`
+    Msg string `json:"msg"`
+    Data []OutboundRecentCustomerItem `json:"data"`
+}
+
 // 签收（Web / WindowsApp / App 三端通用：已出库 -> 已签收，可含现场实交变更与回单附件）
 type OutboundOrderReceiptRequest {
     Code string `json:"code,optional" validate:"required" comment:"出库单号"`

@@ -951,6 +951,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: outbound.ReceiptHandler(serverCtx),
 			},
 			{
+				// 近N天高频录入客户列表
+				Method:  http.MethodGet,
+				Path:    "/recent-customers",
+				Handler: outbound.RecentCustomersHandler(serverCtx),
+			},
+			{
 				// 出库单删除预览
 				Method:  http.MethodGet,
 				Path:    "/remove-preview",

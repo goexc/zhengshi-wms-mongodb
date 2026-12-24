@@ -46,6 +46,7 @@ func TestDeletePreviewUsesDeletePermissionOnly(t *testing.T) {
 	for _, tt := range []struct{ path, method, wantPath, wantMethod string }{
 		{"/outbound/remove-preview", http.MethodGet, "/outbound", http.MethodDelete},
 		{"/outbound/remove-preview", http.MethodPost, "/outbound/remove-preview", http.MethodPost},
+		{"/outbound/recent-customers", http.MethodGet, "/customer/list", http.MethodGet},
 		{"/outbound/page", http.MethodGet, "/outbound/page", http.MethodGet},
 		{"/outbound", http.MethodDelete, "/outbound", http.MethodDelete},
 	} {

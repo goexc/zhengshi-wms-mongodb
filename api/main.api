@@ -614,6 +614,10 @@ service main {
 	@handler customerMaterials
 	get /customer-materials (OutboundCustomerMaterialsRequest) returns (OutboundCustomerMaterialsResponse)
 
+	@doc "近N天高频录入客户列表"
+	@handler recentCustomers
+	get /recent-customers (OutboundRecentCustomersRequest) returns (OutboundRecentCustomersResponse)
+
 	@doc "仓库极速开单（直达已出库）"
 	@handler dispatch
 	post /dispatch (OutboundDispatchRequest) returns (OutboundDispatchResponse)
