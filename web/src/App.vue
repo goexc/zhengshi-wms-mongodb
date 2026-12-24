@@ -6,17 +6,15 @@ import useSettingStore from "@/store/modules/setting.ts";
 const settingStore = useSettingStore();
 
 onMounted(() => {
-  //设置主题、颜色
+  // 初始化日间案台 / 护眼夜间主题
   settingStore.initSetting();
 });
 </script>
 
 <template>
-  <el-config-provider :locale="zhCn" size="large">
-    <router-view></router-view>
+  <el-config-provider :locale="zhCn" size="default">
+    <router-view />
   </el-config-provider>
 </template>
 
-<style scoped lang="scss">
-
-</style>
+<style scoped lang="scss"></style>

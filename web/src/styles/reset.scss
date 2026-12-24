@@ -1,108 +1,11 @@
 /**
- * ENGINE
- * v0.2 | 20150615
- * License: none (public domain)
+ * 基础样式重置（保留键盘焦点可访问性，修复历史 inhert 拼写与紧凑行高）
  */
-
 *,
-*:after,
-*:before {
+*::after,
+*::before {
   box-sizing: border-box;
-
-  outline: none;
 }
-/*
-html,
-body,
-div,
-span,
-applet,
-object,
-iframe,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-p,
-blockquote,
-pre,
-a,
-abbr,
-acronym,
-address,
-big,
-cite,
-code,
-del,
-dfn,
-em,
-img,
-ins,
-kbd,
-q,
-s,
-samp,
-small,
-strike,
-strong,
-sub,
-sup,
-tt,
-var,
-b,
-u,
-i,
-center,
-dl,
-dt,
-dd,
-ol,
-ul,
-li,
-fieldset,
-form,
-label,
-legend,
-table,
-caption,
-tbody,
-tfoot,
-thead,
-tr,
-th,
-td,
-article,
-aside,
-canvas,
-details,
-embed,
-figure,
-figcaption,
-footer,
-header,
-hgroup,
-menu,
-nav,
-output,
-ruby,
-section,
-summary,
-time,
-mark,
-audio,
-video {
-  font: inherit;
-  font-size: 100%;
-
-  margin: 0;
-  padding: 0;
-
-  vertical-align: baseline;
-
-  border: 0;
-}*/
 
 article,
 aside,
@@ -118,9 +21,16 @@ section {
   display: block;
 }
 
+html,
 body {
-  line-height: 1;
-  margin: 0;  //防止页面滚动
+  height: 100%;
+  margin: 0;
+  font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.5;
+  color: var(--zs-ink, #14202e);
+  background-color: var(--zs-canvas, #f3f5f4);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 ol,
@@ -131,27 +41,28 @@ ul {
 blockquote,
 q {
   quotes: none;
-  &:before,
-  &:after {
-    content: '';
+
+  &::before,
+  &::after {
+    content: "";
     content: none;
   }
 }
 
 sub,
 sup {
+  position: relative;
   font-size: 75%;
   line-height: 0;
-
-  position: relative;
-
   vertical-align: baseline;
 }
+
 sup {
-  top: -.5em;
+  top: -0.5em;
 }
+
 sub {
-  bottom: -.25em;
+  bottom: -0.25em;
 }
 
 table {
@@ -162,33 +73,18 @@ table {
 input,
 textarea,
 button {
-  font-family: inhert;
+  font-family: inherit;
   font-size: inherit;
-
   color: inherit;
-}
-
-select {
-  text-indent: .01px;
-  text-overflow: '';
-
-  border: 0;
-  border-radius: 0;
-
-  -webkit-appearance: none;
-  -moz-appearance: none;
-}
-select::-ms-expand {
-  display: none;
 }
 
 code,
 pre {
-  font-family: monospace, monospace;
+  font-family: Consolas, ui-monospace, SFMono-Regular, monospace;
   font-size: 1em;
 }
 
-//重置tab标签页
-//.el-tabs__item {
-//  padding: 0;
-//}
+:focus-visible {
+  outline: 2px solid var(--zs-brand, #1b56a8);
+  outline-offset: 2px;
+}

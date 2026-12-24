@@ -443,7 +443,7 @@ const submit = async () => {
 .field-hint {
   margin-left: 12px;
   font-size: 12px;
-  color: #606266;
+  color: var(--zs-ink-muted);
 }
 
 .apk-upload-box {
@@ -451,25 +451,25 @@ const submit = async () => {
 }
 
 .apk-meta-card {
-  margin-top: 10px;
   padding: 10px 12px;
-  background-color: #f5f7fa;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  margin-top: 10px;
   font-size: 12px;
   line-height: 1.8;
-  color: #303133;
+  color: var(--zs-ink);
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
 }
 
 .sha-line {
+  font-family: var(--zs-font-num);
   word-break: break-all;
-  font-family: Consolas, Menlo, monospace;
 }
 
 .dialog-footer {
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
+  justify-content: flex-end;
   margin-top: 16px;
 }
 </style>

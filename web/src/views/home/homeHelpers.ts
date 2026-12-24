@@ -122,6 +122,162 @@ export function findOutboundReceiptPath(menus: Menu[]): string {
   return "";
 }
 
+export interface QuickLedgerEntry {
+  path: string;
+  title: string;
+  desc: string;
+  badge: string;
+  tone: "voucher" | "finance" | "partner" | "ops";
+}
+
+interface QuickEntryTemplate {
+  matchPaths: string[];
+  matchComponents: string[];
+  fallbackTitle: string;
+  desc: string;
+  badge: string;
+  tone: QuickLedgerEntry["tone"];
+}
+
+const QUICK_ENTRY_TEMPLATES: QuickEntryTemplate[] = [
+  {
+    matchPaths: ["/outbound/receipt"],
+    matchComponents: ["/outbound/receipt/index", "/outbound/receipt/index2"],
+    fallbackTitle: "出库单管理",
+    desc: "黄联纸单 · 签收与财务核价",
+    badge: "黄联凭证",
+    tone: "voucher",
+  },
+  {
+    matchPaths: ["/inbound/receipt"],
+    matchComponents: ["/inbound/receipt/index"],
+    fallbackTitle: "入库单管理",
+    desc: "一步录单 · 入库核价归档",
+    badge: "黄联凭证",
+    tone: "voucher",
+  },
+  {
+    matchPaths: ["/outbound/report"],
+    matchComponents: ["/outbound/report/index"],
+    fallbackTitle: "出库报表",
+    desc: "客户对账汇总 · A4 横向打印",
+    badge: "对账报表",
+    tone: "voucher",
+  },
+  {
+    matchPaths: ["/inbound/report"],
+    matchComponents: ["/inbound/report/index"],
+    fallbackTitle: "入库报表",
+    desc: "供货对账汇总 · 进项票池",
+    badge: "对账报表",
+    tone: "voucher",
+  },
+  {
+    matchPaths: ["/finance/invoice-reconciliation"],
+    matchComponents: ["/finance/invoice-reconciliation/index"],
+    fallbackTitle: "发票差额对账",
+    desc: "进销项实时差额与月度流水",
+    badge: "财务核算",
+    tone: "finance",
+  },
+  {
+    matchPaths: ["/finance/invoice"],
+    matchComponents: ["/finance/invoice/index"],
+    fallbackTitle: "销售开票记录",
+    desc: "客户销项发票凭证留档",
+    badge: "财务台账",
+    tone: "finance",
+  },
+  {
+    matchPaths: ["/finance/supplier-invoice"],
+    matchComponents: ["/finance/supplier-invoice/index"],
+    fallbackTitle: "进项发票记录",
+    desc: "采购进项发票登记与核查",
+    badge: "财务台账",
+    tone: "finance",
+  },
+  {
+    matchPaths: ["/finance/acceptance"],
+    matchComponents: ["/finance/acceptance/index"],
+    fallbackTitle: "客户承兑",
+    desc: "承兑汇票到期提醒与到账核销",
+    badge: "财务台账",
+    tone: "finance",
+  },
+  {
+    matchPaths: ["/material/quote"],
+    matchComponents: ["/material/quote/index"],
+    fallbackTitle: "客户新增物料报价",
+    desc: "首次交付成本核算与报价导出",
+    badge: "报价核算",
+    tone: "ops",
+  },
+  {
+    matchPaths: ["/business_partner/customer"],
+    matchComponents: ["/business_partner/customer/index"],
+    fallbackTitle: "客户管理",
+    desc: "客户档案、应收账款与流水",
+    badge: "往来档案",
+    tone: "partner",
+  },
+  {
+    matchPaths: ["/business_partner/supplier"],
+    matchComponents: ["/business_partner/supplier/index"],
+    fallbackTitle: "供应商管理",
+    desc: "供应商档案、应付余额与结款",
+    badge: "往来档案",
+    tone: "partner",
+  },
+  {
+    matchPaths: ["/plan"],
+    matchComponents: ["/plan/index"],
+    fallbackTitle: "计划管理",
+    desc: "采购与生产执行计划跟踪",
+    badge: "业务计划",
+    tone: "ops",
+  },
+];
+
+export function collectQuickEntries(menus: Menu[], limit = 6): QuickLedgerEntry[] {
+  const flat: Menu[] = [];
+  const stack: Menu[] = [...menus];
+  while (stack.length > 0) {
+    const current = stack.shift();
+    if (!current || current.meta?.hidden) continue;
+    if (current.children && current.children.length > 0) {
+      stack.unshift(...current.children);
+    } else if ((current.path || "").trim()) {
+      flat.push(current);
+    }
+  }
+
+  const results: QuickLedgerEntry[] = [];
+  const usedPaths = new Set<string>();
+  for (const tpl of QUICK_ENTRY_TEMPLATES) {
+    if (results.length >= limit) break;
+    const matched = flat.find((m) => {
+      const p = (m.path || "").trim();
+      const c = normalizeComponent(m.component);
+      return tpl.matchPaths.includes(p) || tpl.matchComponents.includes(c);
+    });
+    if (!matched) continue;
+    const resolvedPath = (matched.path || "").trim();
+    if (!resolvedPath || usedPaths.has(resolvedPath)) continue;
+    usedPaths.add(resolvedPath);
+    const title =
+      (typeof matched.meta?.title === "string" && matched.meta.title.trim()) ||
+      tpl.fallbackTitle;
+    results.push({
+      path: resolvedPath,
+      title,
+      desc: tpl.desc,
+      badge: tpl.badge,
+      tone: tpl.tone,
+    });
+  }
+  return results;
+}
+
 export function buildFallbackDispatchedOrder(
   payload: DispatchSuccessInput,
 ): OutboundOrder {

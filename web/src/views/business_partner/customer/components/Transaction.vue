@@ -66,19 +66,19 @@ const handleCurrentChange = () => {
 }
 
 //交易类型样式
-const transactionType = (type: string) => {
+const transactionType = (type: string): 'primary' | 'success' | 'danger' | 'info' => {
   switch (type) {
     case 'outbound_ar':
     case 'opening_ar':
     case 'manual_adjustment':
-      return ''
+      return 'primary'
     case 'payment':
       return 'success'
     case 'return_credit':
     case 'ar_adjustment':
       return 'danger'
     default:
-      return ''
+      return 'info'
   }
 }
 
@@ -211,216 +211,309 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration })
 </script>
 
 <template>
-  <el-form
-  >
-    <el-form-item>
-      <el-button type="success" plain size="default" icon="CirclePlus" :loading="loading" @click="handleRecord">
-        添加交易记录
-      </el-button>
-      <el-button type="primary" plain size="default" icon="Refresh" :loading="loading" @click="getTransactions">刷新
-      </el-button>
-    </el-form-item>
-  </el-form>
-  <!--   分页   -->
-  <el-pagination
-      class="m-y-2"
-      v-model:current-page="form.page"
-      v-model:page-size="form.size"
-      @size-change="handleSizeChange"
-      @current-change="handleCurrentChange"
-      :page-sizes="[20, 30, 40]"
-      background
-      layout="total, sizes, prev, pager, next, ->,jumper"
-      :pager-count="9"
-      :disabled="loading"
-      :hide-on-single-page="false"
-      :total="total"
-  ></el-pagination>
-  <el-table
-      :data="list"
-      size="default"
-      border
-  >
-    <template #empty>
-      <el-empty/>
-    </template>
-    <el-table-column label="序号" type="index" prop="index" width="60px" align="center"/>
-    <el-table-column label="交易类型" prop="type" align="center">
-      <template #default="{row}">
-        <el-tag :type="transactionType(row.transaction_type)">{{ transactionLabel(row) }}</el-tag>
-      </template>
+  <div class="customer-tx">
+    <div class="tx-summary-bar">
+      <div class="tx-summary-metrics">
+        <div class="tx-metric-item">
+          <span class="tx-metric-label">客户名称</span>
+          <strong class="tx-metric-name">{{ props.customer.name }}</strong>
+        </div>
+        <div class="tx-metric-item">
+          <span class="tx-metric-label">当前应收余额</span>
+          <MoneyText :value="props.customer.receivable_balance" :precision="4" tone="danger" bold class="tx-metric-num" />
+        </div>
+        <div class="tx-metric-item">
+          <span class="tx-metric-label">贷项余额</span>
+          <MoneyText
+            :value="props.customer.credit_balance"
+            :precision="4"
+            :tone="Number(props.customer.credit_balance ?? 0) > 0 ? 'success' : 'muted'"
+            bold
+            class="tx-metric-num"
+          />
+        </div>
+      </div>
+      <div class="tx-summary-actions">
+        <el-button type="primary" icon="CirclePlus" :disabled="loading" @click="handleRecord">
+          新增交易记录
+        </el-button>
+        <el-button plain icon="Refresh" :loading="loading" @click="getTransactions">
+          刷新
+        </el-button>
+      </div>
+    </div>
 
-    </el-table-column>
-    <el-table-column label="来源" min-width="120">
-      <template #default="{row}">
-        <div>{{ CustomerTransactionSourceLabels[row.source_type] || '其他来源' }}</div>
-        <el-text v-if="row.source_code" type="info" size="small">{{ row.source_code }}</el-text>
+    <el-table v-loading="loading" :data="list" border stripe class="tx-table">
+      <template #empty>
+        <el-empty description="暂无往来交易流水" :image-size="68" />
       </template>
-    </el-table-column>
-    <el-table-column label="状态" width="90" align="center">
-      <template #default="{row}">{{ CustomerTransactionStatusLabels[row.status] || '—' }}</template>
-    </el-table-column>
-    <el-table-column label="交易时间" prop="time" align="center">
-      <template #default="{row}">
-        {{ DateFormat(row.time) }}
-      </template>
-    </el-table-column>
-    <el-table-column label="交易金额" prop="amount" align="right">
-      <template #default="{row}">
-        <el-text size="default" tag="b">￥{{ Number(row.amount ?? 0).toFixed(4) }}</el-text>
-      </template>
-    </el-table-column>
-    <el-table-column label="备注" prop="remark"/>
-    <el-table-column label="附件">
-      <template #default="{row}">
-        <DocumentAttachments v-if="row.source_type === 'customer_acceptance'" :model-value="transactionAnnex(row.annex)" />
-        <template v-else-if="transactionAnnex(row.annex).length > 0">
-        <el-image
-            class="m-t-1 m-x-1"
-            v-for="($annex,$idx) in transactionAnnex(row.annex)"
-            :key="$idx"
-            :src="`${ oss_domain }${$annex}_296x148`"
-            :infinite="false"
-            :hide-on-click-modal="true"
-            :preview-teleported="true"
-            :preview-src-list="transactionAnnex(row.annex).map((one:string)=>oss_domain+one+'_1024x1024')"
-            style="width: 296px;height: 148px;"
-        ></el-image>
+      <el-table-column label="#" type="index" width="56" align="center" />
+      <el-table-column label="交易类型" width="130" align="center">
+        <template #default="{ row }">
+          <el-tag :type="transactionType(row.transaction_type)" size="small">
+            {{ transactionLabel(row) }}
+          </el-tag>
         </template>
-      </template>
-    </el-table-column>
-  </el-table>
-  <!--   分页   -->
-  <el-pagination
-      class="m-y-2"
-      v-model:current-page="form.page"
-      v-model:page-size="form.size"
+      </el-table-column>
+      <el-table-column label="来源 / 单号" min-width="175" show-overflow-tooltip>
+        <template #default="{ row }">
+          <div class="source-title">{{ CustomerTransactionSourceLabels[row.source_type] || "其他来源" }}</div>
+          <div v-if="row.source_code" class="source-code zs-num">{{ row.source_code }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="90" align="center">
+        <template #default="{ row }">
+          {{ CustomerTransactionStatusLabels[row.status] || "—" }}
+        </template>
+      </el-table-column>
+      <el-table-column label="交易日期" width="118" align="center">
+        <template #default="{ row }">
+          <span class="zs-num">{{ DateFormat(row.time) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="交易金额" width="150" align="right">
+        <template #default="{ row }">
+          <MoneyText
+            :value="row.amount"
+            :precision="4"
+            :tone="row.transaction_type === 'payment' ? 'success' : 'default'"
+            bold
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="备注" prop="remark" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.remark || "—" }}</template>
+      </el-table-column>
+      <el-table-column label="附件" width="150" align="center">
+        <template #default="{ row }">
+          <DocumentAttachments
+            v-if="row.source_type === 'customer_acceptance'"
+            :model-value="transactionAnnex(row.annex)"
+          />
+          <div v-else-if="transactionAnnex(row.annex).length > 0" class="annex-list">
+            <el-image
+              v-for="($annex, $idx) in transactionAnnex(row.annex)"
+              :key="$idx"
+              class="annex-thumb"
+              fit="cover"
+              :src="`${oss_domain}${$annex}_148x148`"
+              :infinite="false"
+              :hide-on-click-modal="true"
+              :preview-teleported="true"
+              :preview-src-list="transactionAnnex(row.annex).map((one: string) => oss_domain + one + '_1024x1024')"
+            />
+          </div>
+          <span v-else class="text-gray-500">—</span>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <Pagination
+      v-model:page="form.page"
+      v-model:size="form.size"
+      :total="total"
+      :page-sizes="[20, 30, 50]"
+      :disabled="loading"
       @size-change="handleSizeChange"
       @current-change="handleCurrentChange"
-      :page-sizes="[20, 30, 40]"
-      background
-      layout="total, sizes, prev, pager, next, ->,jumper"
-      :pager-count="9"
-      :disabled="loading"
-      :hide-on-single-page="false"
-      :total="total"
-  ></el-pagination>
-  <el-dialog
+    />
+
+    <el-dialog
       v-model.trim="visible"
-      title="添加交易记录"
+      title="新增交易记录"
       draggable
-      width="800"
+      append-to-body
+      width="680px"
       :close-on-click-modal="false"
       :close-on-press-escape="!submitting && !uploading && !pendingRecord"
       :show-close="!submitting && !uploading && !pendingRecord"
-  >
-    <el-form
-        label-width="80"
-        size="default"
-        :model="recordForm"
+    >
+      <el-form
         ref="recordFormRef"
+        label-width="92px"
+        :model="recordForm"
         :rules="rules"
         :disabled="submitting || !!pendingRecord"
-    >
-      <el-form-item
-          label="客户"
       >
-        <el-text size="default" tag="b">{{ props.customer.name }}</el-text>
-      </el-form-item>
-      <el-form-item
-          label="交易时间"
-          prop="time"
-      >
-        <el-date-picker
+        <el-form-item label="客户">
+          <strong>{{ props.customer.name }}</strong>
+        </el-form-item>
+        <el-form-item label="交易日期" prop="time">
+          <el-date-picker
             v-model.number="recordForm.time"
             type="date"
-            placeholder="请选择交易时间"
-            size="default"
+            placeholder="请选择交易日期"
             value-format="X"
-        />
-      </el-form-item>
-      <el-form-item
-          label="交易类型"
-          prop="transaction_type"
-      >
-        <el-radio-group v-model.trim="recordForm.transaction_type" size="default">
-          <el-radio-button
-              v-for="($type,$idx) in CustomerTransactionTypes"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="交易类型" prop="transaction_type">
+          <el-radio-group v-model.trim="recordForm.transaction_type">
+            <el-radio-button
+              v-for="($type, $idx) in CustomerTransactionTypes"
               :key="$idx"
               :label="$type.value"
-          >{{ $type.label }}</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item
-          label="交易金额"
-          prop="amount"
-      >
-        <el-input size="default" v-model.number="recordForm.amount" placeholder="请填写交易金额" clearable/>
-      </el-form-item>
-      <el-form-item
-          label="备注"
-          prop="remark"
-      >
-        <el-input size="default" v-model.trim="recordForm.remark" placeholder="请填写备注" clearable/>
-      </el-form-item>
-      <el-form-item
-          label="附件"
-      >
-      <ImageUpload
-          @select="handleSelect"
-          @remove="handleRemove"
-          :multiple="true"
-          :limit="10"
-          :urls="recordForm.annex"
-          :disabled="submitting || !!pendingRecord"
-          @uploading="uploading = $event"
-      />
-      </el-form-item>
-      <el-form-item>
-        <div
-            v-for="($image, $index) in recordForm.annex"
-            :key="$index"
-        >
-          <el-image
-              :key="$index"
-              :src="`${ oss_domain }${$image}_148x148`"
-              :infinite="true"
-              :preview-teleported="true"
-              :preview-src-list="[`${ oss_domain }${$image}`]"
-              style="width: 148px;height: 148px;"
-          ></el-image>
-
-          <div class="image-action space-evenly color-white">
-            <el-button
+            >
+              {{ $type.label }}
+            </el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="交易金额" prop="amount">
+          <el-input v-model.number="recordForm.amount" placeholder="请填写交易金额" clearable />
+        </el-form-item>
+        <el-form-item label="备注" prop="remark">
+          <el-input v-model.trim="recordForm.remark" type="textarea" :rows="2" placeholder="请填写收款方式或调账说明" clearable />
+        </el-form-item>
+        <el-form-item label="附件凭证">
+          <ImageUpload
+            :multiple="true"
+            :limit="10"
+            :urls="recordForm.annex"
+            :disabled="submitting || !!pendingRecord"
+            @select="handleSelect"
+            @remove="handleRemove"
+            @uploading="uploading = $event"
+          />
+        </el-form-item>
+        <el-form-item v-if="recordForm.annex.length > 0">
+          <div class="uploaded-preview">
+            <div v-for="($image, $index) in recordForm.annex" :key="$index" class="preview-item">
+              <el-image
+                class="preview-img"
+                fit="cover"
+                :src="`${oss_domain}${$image}_148x148`"
+                :infinite="true"
+                :preview-teleported="true"
+                :preview-src-list="[`${oss_domain}${$image}`]"
+              />
+              <el-button
+                class="preview-remove"
                 type="danger"
                 icon="Delete"
                 circle
-                @click="handleRemove($image)"
                 size="small"
-            ></el-button>
+                :disabled="submitting || !!pendingRecord"
+                @click="handleRemove($image)"
+              />
+            </div>
           </div>
-        </div>
-      </el-form-item>
-    </el-form>
-    <el-alert v-if="recordError" :title="recordError" type="error" :closable="false" show-icon />
-    <template #footer>
-        <el-button plain @click="visible=false" :disabled="submitting || uploading || !!pendingRecord">取消</el-button>
-        <el-button plain type="primary" @click="handleAdd" :loading="submitting" :disabled="uploading">{{ pendingRecord ? '重试确认' : '确定' }}</el-button>
-    </template>
-  </el-dialog>
+        </el-form-item>
+      </el-form>
+      <el-alert v-if="recordError" :title="recordError" type="error" :closable="false" show-icon />
+      <template #footer>
+        <el-button :disabled="submitting || uploading || !!pendingRecord" @click="visible = false">
+          取消
+        </el-button>
+        <el-button type="primary" :loading="submitting" :disabled="uploading" @click="handleAdd">
+          {{ pendingRecord ? "重试确认" : "确认记账" }}
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
 </template>
 
 <style scoped lang="scss">
+.customer-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
-.image-action {
-  //background-color: rgba(204, 204, 204, 0.5);
+.tx-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-left: 3px solid var(--zs-brand);
+  border-radius: var(--zs-radius-sm);
+}
+
+.tx-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+}
+
+.tx-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tx-metric-label {
+  font-size: 12px;
+  color: var(--zs-ink-muted);
+}
+
+.tx-metric-name {
+  font-size: 15px;
+  color: var(--zs-ink);
+}
+
+.tx-metric-num {
+  font-size: 17px;
+}
+
+.tx-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tx-table {
+  width: 100%;
+}
+
+.source-title {
+  color: var(--zs-ink);
+}
+
+.source-code {
+  font-size: 12px;
+  color: var(--zs-ink-muted);
+}
+
+.annex-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.annex-thumb {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--zs-border);
+  border-radius: 4px;
+}
+
+.uploaded-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.preview-item {
   position: relative;
-  bottom: 160px;
-  left: 100px;
-  font-size: 24px;
+  width: 96px;
+  height: 96px;
+}
 
-  vertical-align: middle;
-  margin: 10px;
+.preview-img {
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--zs-border);
+  border-radius: 4px;
+}
 
+.preview-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 </style>

@@ -176,13 +176,13 @@ onMounted(getList);
 </script>
 
 <template>
-  <div class="oe-page">
-    <el-card v-auth="'acl:operating_entity:list'">
+  <ListPage>
+    <template #filter>
       <el-form
+        v-auth="'acl:operating_entity:list'"
         :model="query"
         inline
-        label-width="90px"
-        style="display: flex; flex-wrap: wrap"
+        label-width="88px"
         @submit.prevent="search"
       >
         <el-form-item label="关键词" prop="keyword">
@@ -198,7 +198,7 @@ onMounted(getList);
             v-model="query.taxpayer_type"
             placeholder="全部类型"
             clearable
-            style="width: 160px"
+            style="width: 150px"
           >
             <el-option
               v-for="item in OPERATING_ENTITY_TAXPAYER_OPTIONS"
@@ -213,7 +213,7 @@ onMounted(getList);
             v-model="query.status"
             placeholder="全部状态"
             clearable
-            style="width: 130px"
+            style="width: 120px"
           >
             <el-option
               v-for="item in OPERATING_ENTITY_STATUS_OPTIONS"
@@ -223,12 +223,12 @@ onMounted(getList);
             />
           </el-select>
         </el-form-item>
-        <el-form-item label=" ">
+        <el-form-item>
           <perms-button
             perms="acl:operating_entity:list"
             :type="Types.primary"
             :size="Sizes.default"
-            :plain="true"
+            :plain="false"
             native-type="submit"
           />
           <perms-button
@@ -242,96 +242,118 @@ onMounted(getList);
           />
         </el-form-item>
       </el-form>
-    </el-card>
+    </template>
 
-    <el-card class="data">
-      <div class="toolbar">
-        <perms-button
-          perms="acl:operating_entity:add"
-          :type="Types.primary"
-          :size="Sizes.default"
-          :plain="true"
-          icon="Plus"
-          text="新增经营主体"
-          @click="openAdd"
-        />
-        <span class="toolbar-tip">
-          用于管理本企业旗下多个经营主体，供往来单位默认绑定、单据固化快照及送货单/对账单打印抬头使用。
-        </span>
-      </div>
+    <template #toolbar>
+      <perms-button
+        perms="acl:operating_entity:add"
+        :type="Types.primary"
+        :size="Sizes.default"
+        :plain="false"
+        icon="Plus"
+        text="新增经营主体"
+        @click="openAdd"
+      />
+    </template>
 
-      <el-table v-loading="loading" :data="list" border stripe class="table">
-        <el-table-column label="编码" prop="code" width="110" />
-        <el-table-column label="经营主体全称" prop="name" min-width="230" fixed>
-          <template #default="{ row }">
-            <div class="entity-name-cell">
-              <el-text type="primary" tag="b">{{ row.name }}</el-text>
-              <el-tag v-if="row.is_default" type="warning" size="small" effect="dark">
-                默认主体
-              </el-tag>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="主体简称" prop="short_name" width="150" />
-        <el-table-column label="纳税人类型" prop="taxpayer_type_label" width="120" align="center">
-          <template #default="{ row }">
-            <el-tag v-if="row.taxpayer_type_label" size="small" effect="plain">
-              {{ row.taxpayer_type_label }}
+    <template #toolbar-right>
+      <span class="toolbar-tip">
+        管理本企业旗下经营主体，供往来单位默认绑定、单据快照及打印抬头使用
+      </span>
+    </template>
+
+    <el-table v-loading="loading" :data="list" border stripe>
+      <el-table-column label="编码" prop="code" width="110">
+        <template #default="{ row }">
+          <span class="zs-num">{{ row.code || "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="经营主体全称" prop="name" min-width="230" fixed>
+        <template #default="{ row }">
+          <div class="entity-name-cell">
+            <span class="entity-name">{{ row.name }}</span>
+            <el-tag v-if="row.is_default" type="warning" size="small" effect="dark">
+              默认主体
             </el-tag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="统一社会信用代码/税号" prop="unified_social_credit_identifier" width="190" />
-        <el-table-column label="法定代表人" prop="legal_representative" width="110" />
-        <el-table-column label="联系电话" prop="contact" width="140" />
-        <el-table-column label="开户银行 / 账号" min-width="210">
-          <template #default="{ row }">
-            <div v-if="row.bank_name || row.bank_account" class="bank-cell">
-              <div>{{ row.bank_name || "-" }}</div>
-              <div class="bank-account">{{ row.bank_account || "" }}</div>
-            </div>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" prop="status" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag :type="getOperatingEntityStatusTagType(row.status)" size="small">
-              {{ row.status_label || (row.status === "disabled" ? "停用" : "启用") }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="排序" prop="sort_id" width="75" align="center" />
-        <el-table-column label="备注" prop="remark" min-width="150" show-overflow-tooltip />
-        <el-table-column label="更新时间" width="170">
-          <template #default="{ row }">
-            {{ TimeFormat(row.updated_at || row.created_at) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" fixed="right" width="290">
-          <template #default="{ row }">
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="主体简称" prop="short_name" width="140" />
+      <el-table-column label="纳税人类型" prop="taxpayer_type_label" width="115" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.taxpayer_type_label" size="small" effect="plain">
+            {{ row.taxpayer_type_label }}
+          </el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="统一社会信用代码/税号" prop="unified_social_credit_identifier" width="190">
+        <template #default="{ row }">
+          <span class="zs-num">{{ row.unified_social_credit_identifier || "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="法定代表人" prop="legal_representative" width="105" />
+      <el-table-column label="联系电话" prop="contact" width="135">
+        <template #default="{ row }">
+          <span class="zs-num">{{ row.contact || "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="开户银行 / 账号" min-width="210">
+        <template #default="{ row }">
+          <div v-if="row.bank_name || row.bank_account" class="bank-cell">
+            <div>{{ row.bank_name || "-" }}</div>
+            <div class="bank-account zs-num">{{ row.bank_account || "" }}</div>
+          </div>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" prop="status" width="84" align="center">
+        <template #default="{ row }">
+          <el-tag :type="getOperatingEntityStatusTagType(row.status)" size="small">
+            {{ row.status_label || (row.status === "disabled" ? "停用" : "启用") }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="排序" prop="sort_id" width="72" align="center">
+        <template #default="{ row }">
+          <span class="zs-num">{{ row.sort_id }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="备注" prop="remark" min-width="140" show-overflow-tooltip />
+      <el-table-column label="更新时间" width="166">
+        <template #default="{ row }">
+          <span class="zs-num">{{ TimeFormat(row.updated_at || row.created_at) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" fixed="right" width="215">
+        <template #default="{ row }">
+          <div class="table-ops">
             <perms-button
               v-if="!row.is_default && row.status === 'active'"
               perms="acl:operating_entity:default"
               :type="Types.success"
               :size="Sizes.small"
-              :plain="true"
+              :plain="false"
+              link
               :loading="Boolean(busyRowIds[row.id])"
               text="设为默认"
               @click="handleSetDefault(row)"
             />
             <perms-button
               perms="acl:operating_entity:edit"
-              :type="Types.warning"
+              :type="Types.primary"
               :size="Sizes.small"
-              :plain="true"
+              :plain="false"
+              link
               text="编辑"
               @click="openEdit(row)"
             />
             <perms-button
               perms="acl:operating_entity:status"
-              :type="row.status === 'active' ? Types.info : Types.primary"
+              :type="row.status === 'active' ? Types.warning : Types.success"
               :size="Sizes.small"
-              :plain="true"
+              :plain="false"
+              link
               :disabled="row.is_default && row.status === 'active'"
               :loading="Boolean(busyRowIds[row.id])"
               :text="row.status === 'active' ? '停用' : '启用'"
@@ -350,30 +372,28 @@ onMounted(getList);
                   perms="acl:operating_entity:delete"
                   :type="Types.danger"
                   :size="Sizes.small"
-                  :plain="true"
+                  :plain="false"
+                  link
                   :disabled="row.is_default"
                   :loading="Boolean(busyRowIds[row.id])"
                   text="删除"
                 />
               </template>
             </el-popconfirm>
-          </template>
-        </el-table-column>
-      </el-table>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
 
-      <el-pagination
-        v-model:current-page="query.page"
-        v-model:page-size="query.size"
-        class="m-t-2"
-        :page-sizes="[10, 20, 30, 50]"
-        background
-        layout="total, sizes, prev, pager, next, ->, jumper"
-        :disabled="loading"
+    <template #pagination>
+      <Pagination
+        v-model:page="query.page"
+        v-model:size="query.size"
         :total="total"
-        @size-change="getList"
-        @current-change="getList"
+        :disabled="loading"
+        @change="getList"
       />
-    </el-card>
+    </template>
 
     <el-dialog
       v-model="visible"
@@ -389,48 +409,40 @@ onMounted(getList);
         @cancel="visible = false"
       />
     </el-dialog>
-  </div>
+  </ListPage>
 </template>
 
 <style scoped lang="scss">
-.data {
-  margin-top: 12px;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
 .toolbar-tip {
   font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.table {
-  margin-top: 8px;
+  color: var(--zs-ink-muted);
 }
 
 .entity-name-cell {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.entity-name {
+  font-weight: 600;
+  color: var(--zs-brand);
 }
 
 .bank-cell {
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .bank-account {
-  color: var(--el-text-color-secondary);
+  color: var(--zs-ink-muted);
 }
 
-.m-t-2 {
-  margin-top: 12px;
+.table-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
 }
 </style>

@@ -365,94 +365,99 @@ onUnmounted(() => {
 
 <template>
   <div class="material-quote-page">
-    <el-form
-      @submit.prevent="() => { searchForm.page = 1; getDeliveries(); }"
-      :inline="true"
-      :model="searchForm"
-      class="filter-form"
-      label-width="104px"
-    >
-      <el-form-item label="客户">
-        <el-select
-          v-model="searchForm.customer_id"
-          filterable
-          clearable
-          placeholder="请选择客户"
-          class="filter-control"
+    <ListPage>
+      <template #filter>
+        <el-form
+          :inline="true"
+          :model="searchForm"
+          class="filter-form"
+          label-width="96px"
+          @submit.prevent="() => { searchForm.page = 1; getDeliveries(); }"
         >
-          <el-option
-            v-for="customer in customers"
-            :key="customer.id"
-            :label="customer.name"
-            :value="customer.id"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="首次交付开始">
-        <el-date-picker
-          v-model="startDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          placeholder="选择开始日期"
-          clearable
-          class="filter-control"
-        />
-      </el-form-item>
-      <el-form-item label="首次交付结束">
-        <el-date-picker
-          v-model="endDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          placeholder="选择结束日期"
-          clearable
-          class="filter-control"
-        />
-      </el-form-item>
-      <el-form-item label="报价状态">
-        <el-select
-          v-model="searchForm.quote_status"
-          clearable
-          placeholder="全部"
-          class="filter-control"
-        >
-          <el-option
-            v-for="item in quoteStatusOptions"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="物料名称">
-        <el-input
-          v-model.trim="searchForm.material_name"
-          clearable
-          placeholder="物料名称"
-          class="filter-control"
-        />
-      </el-form-item>
-      <el-form-item label="物料型号">
-        <el-input
-          v-model.trim="searchForm.material_model"
-          clearable
-          placeholder="物料型号"
-          class="filter-control"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" plain icon="Search" native-type="submit"
-          >查询</el-button
-        >
+          <el-form-item label="客户">
+            <el-select
+              v-model="searchForm.customer_id"
+              filterable
+              clearable
+              placeholder="请选择客户"
+              class="filter-control"
+            >
+              <el-option
+                v-for="customer in customers"
+                :key="customer.id"
+                :label="customer.name"
+                :value="customer.id"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="首次交付开始">
+            <el-date-picker
+              v-model="startDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择开始日期"
+              clearable
+              class="filter-control"
+            />
+          </el-form-item>
+          <el-form-item label="首次交付结束">
+            <el-date-picker
+              v-model="endDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择结束日期"
+              clearable
+              class="filter-control"
+            />
+          </el-form-item>
+          <el-form-item label="报价状态">
+            <el-select
+              v-model="searchForm.quote_status"
+              clearable
+              placeholder="全部"
+              class="filter-control"
+            >
+              <el-option
+                v-for="item in quoteStatusOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="物料名称">
+            <el-input
+              v-model.trim="searchForm.material_name"
+              clearable
+              placeholder="物料名称"
+              class="filter-control"
+            />
+          </el-form-item>
+          <el-form-item label="物料型号">
+            <el-input
+              v-model.trim="searchForm.material_model"
+              clearable
+              placeholder="物料型号"
+              class="filter-control"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="Search" native-type="submit">查询</el-button>
+            <el-button icon="RefreshRight" @click="resetSearch">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </template>
+
+      <template #toolbar>
         <el-button
+          type="primary"
           plain
           icon="Download"
           :loading="exportLoading"
           @click="exportNewDeliveryQuotes"
-          >导出报价</el-button
         >
-        <el-button plain icon="RefreshRight" @click="resetSearch"
-          >重置</el-button
-        >
+          导出报价
+        </el-button>
         <el-button
           plain
           icon="Refresh"
@@ -471,22 +476,8 @@ onUnmounted(() => {
         >
           {{ rebuildTaskButtonText }}
         </el-button>
-      </el-form-item>
-    </el-form>
+      </template>
 
-    <el-card class="data">
-      <el-pagination
-        v-model:current-page="searchForm.page"
-        v-model:page-size="searchForm.size"
-        class="pagination"
-        :page-sizes="[10, 20, 30, 50]"
-        :total="total"
-        :disabled="loading"
-        background
-        layout="total, sizes, prev, pager, next, ->, jumper"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
       <el-table
         v-loading="loading"
         border
@@ -494,9 +485,12 @@ onUnmounted(() => {
         :data="deliveryList"
         class="table"
       >
-        <el-table-column label="首次交付" width="116">
+        <template #empty>
+          <el-empty description="请选择客户与日期范围后点击查询" :image-size="68" />
+        </template>
+        <el-table-column label="首次交付" width="116" align="center">
           <template #default="{ row }">
-            {{ DateFormat(row.first_delivery_time) }}
+            <span class="zs-num">{{ DateFormat(row.first_delivery_time) }}</span>
           </template>
         </el-table-column>
         <el-table-column
@@ -508,57 +502,65 @@ onUnmounted(() => {
         <el-table-column
           label="物料名称"
           prop="material_name"
-          min-width="170"
+          min-width="160"
           show-overflow-tooltip
         />
         <el-table-column
           label="型号"
           prop="material_model"
-          min-width="160"
+          min-width="155"
           show-overflow-tooltip
-        />
+        >
+          <template #default="{ row }">
+            <span class="zs-num font-bold">{{ row.material_model }}</span>
+          </template>
+        </el-table-column>
         <el-table-column
           label="规格"
           prop="material_specification"
-          min-width="180"
+          min-width="170"
           show-overflow-tooltip
         />
-        <el-table-column label="单位" prop="material_unit" width="72" />
+        <el-table-column label="单位" prop="material_unit" width="68" align="center" />
         <el-table-column
           label="首次出库单"
           prop="first_delivery_order_code"
           min-width="150"
           show-overflow-tooltip
-        />
-        <el-table-column label="首次数量" width="100" align="right">
+        >
           <template #default="{ row }">
-            {{ row.first_delivery_quantity }}
+            <span class="zs-num">{{ row.first_delivery_order_code }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="首次数量" width="96" align="right">
+          <template #default="{ row }">
+            <span class="zs-num">{{ row.first_delivery_quantity }}</span>
           </template>
         </el-table-column>
         <el-table-column label="首次单价" width="110" align="right">
           <template #default="{ row }">
-            {{ priceText(row.first_delivery_price) }}
+            <span class="zs-num">{{ priceText(row.first_delivery_price) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="报价状态" width="96" align="center">
+        <el-table-column label="报价状态" width="94" align="center">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.quote_status)">
+            <el-tag :type="statusTagType(row.quote_status)" size="small">
               {{ statusLabel(row.quote_status) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="最新报价" min-width="150" show-overflow-tooltip>
+        <el-table-column label="最新报价" min-width="145" show-overflow-tooltip>
           <template #default="{ row }">
-            <span v-if="row.latest_quote_no">{{ row.latest_quote_no }}</span>
-            <span v-else>-</span>
+            <span v-if="row.latest_quote_no" class="zs-num">{{ row.latest_quote_no }}</span>
+            <span v-else class="text-gray-500">—</span>
           </template>
         </el-table-column>
         <el-table-column label="最新单价" width="110" align="right">
           <template #default="{ row }">
-            {{ priceText(row.latest_price) }}
+            <b class="zs-num text-blue-600">{{ priceText(row.latest_price) }}</b>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right" align="center">
+        <el-table-column label="操作" width="120" fixed="right" align="center">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -571,7 +573,19 @@ onUnmounted(() => {
           </template>
         </el-table-column>
       </el-table>
-    </el-card>
+
+      <template #pagination>
+        <Pagination
+          v-model:page="searchForm.page"
+          v-model:size="searchForm.size"
+          :page-sizes="[10, 20, 30, 50]"
+          :total="total"
+          :disabled="loading"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </template>
+    </ListPage>
 
     <MaterialQuoteDialog
       v-model="quoteVisible"
@@ -597,17 +611,9 @@ onUnmounted(() => {
   }
 
   .filter-control {
-    --el-date-editor-width: 180px;
+    --el-date-editor-width: 175px;
 
-    width: 180px;
-  }
-
-  .data {
-    margin-top: 12px;
-  }
-
-  .pagination {
-    margin-bottom: 12px;
+    width: 175px;
   }
 
   .table {

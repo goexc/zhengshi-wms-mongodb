@@ -125,179 +125,193 @@ const handleClose = () => {
 </script>
 
 <template>
-  <div class="container">
-    <div id="auth">
-      <el-button plain @click="switchExpand(true)" size="default" icon="ArrowDown">展开全部</el-button>
-      <el-button plain @click="switchExpand(false)" size="default" icon="ArrowUp">折叠全部</el-button>
-
-      <perms-button
+  <div class="acl-api-page">
+    <ListPage>
+      <template #toolbar>
+        <perms-button
           perms="privilege:api:add"
           :type="Types.primary"
           :size="Sizes.default"
-          :plain="true"
+          text="新增模块"
           @action="addApi(initApiForm())"
-      />
-      <!--   展示Api列表   -->
-      <el-table
-          v-if="tableVisible"
-          class="table"
-          stripe
-          border
-          :show-overflow-tooltip="true"
-          tooltip-effect="dark"
-          :data="apis"
-          row-key="id"
-          :default-expand-all="expand"
-          :tree-props="{ children: 'children', hasChildren: '!!children' }"
-      >
+        />
+        <el-button plain icon="ArrowDown" @click="switchExpand(true)">展开全部</el-button>
+        <el-button plain icon="ArrowUp" @click="switchExpand(false)">折叠全部</el-button>
+      </template>
 
+      <el-table
+        v-if="tableVisible"
+        stripe
+        border
+        :show-overflow-tooltip="true"
+        tooltip-effect="dark"
+        :data="apis"
+        row-key="id"
+        :default-expand-all="expand"
+        :tree-props="{ children: 'children', hasChildren: '!!children' }"
+      >
         <template #empty>
-          <el-empty/>
+          <el-empty description="暂无接口配置" :image-size="68" />
         </template>
-        <el-table-column prop="name" label="名称" min-width="220px" fixed>
-          <template #default="{row}">
-            <el-link :icon="row.icon">{{ row.name }}</el-link>
+        <el-table-column prop="name" label="名称" min-width="210" fixed>
+          <template #default="{ row }">
+            <span class="font-bold">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="类型" prop="type" width="90px" align="center">
-          <template #default="{row}">
-            <el-tag size="default" :type="row.type===1?'success':'warning'">{{row.type===1?'菜单':'API'}}</el-tag>
+        <el-table-column label="类型" prop="type" width="84" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.type === 1 ? 'success' : 'warning'">
+              {{ row.type === 1 ? "模块" : "API" }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="排序" prop="sort_id" width="80px" align="center"></el-table-column>
-        <el-table-column label="URI" prop="uri" width="220px"></el-table-column>
-        <el-table-column label="方法" prop="method" align="center" width="90px"></el-table-column>
-        <el-table-column label="必选" prop="required" width="220px"></el-table-column>
-        <el-table-column label="备注" prop="remark" min-width="120px"></el-table-column>
-        <el-table-column label="创建时间" prop="created_at" width="180px">
-          <template #default="{row}">
-            {{ TimeFormat(row.created_at) }}
+        <el-table-column label="排序" prop="sort_id" width="72" align="center">
+          <template #default="{ row }">
+            <span class="zs-num">{{ row.sort_id }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="修改时间" prop="updated_at" width="180px">
-          <template #default="{row}">
-            {{ TimeFormat(row.updated_at) }}
+        <el-table-column label="方法" prop="method" align="center" width="88">
+          <template #default="{ row }">
+            <el-tag v-if="row.method" size="small" type="info" effect="plain" class="zs-num">
+              {{ row.method }}
+            </el-tag>
+            <span v-else class="text-gray-500">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280px" fixed="right">
-          <template #default="{row}">
-            <perms-button
+        <el-table-column label="URI" prop="uri" min-width="220">
+          <template #default="{ row }">
+            <span class="zs-num">{{ row.uri || "—" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="必选" prop="required" width="72" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.required ? 'primary' : 'info'" effect="plain">
+              {{ row.required ? "是" : "否" }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="备注" prop="remark" min-width="140">
+          <template #default="{ row }">{{ row.remark || "—" }}</template>
+        </el-table-column>
+        <el-table-column label="更新时间" prop="updated_at" width="165">
+          <template #default="{ row }">
+            <span class="zs-num">{{ TimeFormat(row.updated_at || row.created_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <div class="ops-links">
+              <perms-button
                 v-if="row.type === 1"
                 perms="privilege:api:add"
                 :type="Types.primary"
                 :size="Sizes.small"
-                :plain="true"
+                link
+                text="子接口"
                 @action="addApi(row)"
-            />
-            <perms-button
+              />
+              <perms-button
                 perms="privilege:api:edit"
                 :type="Types.warning"
                 :size="Sizes.small"
-                :plain="true"
+                link
                 @action="editApi(row)"
-            />
-            <el-popconfirm
+              />
+              <el-popconfirm
                 :title="`确定删除Api[${row.name}]吗?`"
                 icon="InfoFilled"
-                icon-color="#F56C6C"
+                icon-color="#C62828"
                 cancel-button-text="取消"
                 confirm-button-text="确认删除"
                 cancel-button-type="info"
                 confirm-button-type="danger"
+                width="280"
                 @confirm="deleteApi(row.id)"
-                width="300"
-            >
-              <template #reference>
-                <perms-button
+              >
+                <template #reference>
+                  <perms-button
                     perms="privilege:api:delete"
                     :type="Types.danger"
                     :size="Sizes.small"
-                    :plain="true"/>
-              </template>
-            </el-popconfirm>
+                    link
+                  />
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
-      <el-dialog
-          v-model.trim="visible"
-          :title="title"
-          draggable
-          width="800"
-          :close-on-click-modal="false"
-          @close="handleClose"
-      >
-        <el-form ref="formRef" :model="apiForm" :rules="rules" label-width="100">
-          <el-row>
-            <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
-              <el-form-item label="Api类型" prop="type">
-                <el-radio-group v-model.number="apiForm.type" :disabled="action==='editApi'">
-                  <el-radio :label="1">模块</el-radio>
-                  <el-radio :label="2">API</el-radio>
-                </el-radio-group>
-              </el-form-item>
-              <el-form-item label="必选" prop="required">
-                <el-radio-group v-model="apiForm.required">
-                  <el-radio :label="true">是</el-radio>
-                  <el-radio :label="false">否</el-radio>
-                </el-radio-group>
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
-              <el-form-item label="Api名称" prop="name">
-                <el-input v-model.trim="apiForm.name" placeholder="例如：权限管理"/>
-              </el-form-item>
-              <el-form-item label="Api排序" prop="sort_id">
-                <el-input v-model.number="apiForm.sort_id"/>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-divider/>
-          <el-row>
-            <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
-              <el-form-item label="方法" prop="method" v-if="apiForm.type!==1">
-                <el-select filterable v-model.trim="apiForm.method" :disabled="apiForm.type===1">
-                  <el-option v-for="($item, $index) in Methods" :key="$index" :label="$item" :value="$item"></el-option>
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
-              <el-form-item label="URI" prop="uri" v-if="apiForm.type!==1">
-                <el-input v-model.trim="apiForm.uri" :disabled="apiForm.type===1"/>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item label="备注">
-            <el-input v-model.trim="apiForm.remark" type="textarea" rows="5" placeholder="请输入备注"></el-input>
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="handleClose">取消</el-button>
-          <el-button type="primary" plain @click="handleSubmit">提交</el-button>
-        </template>
+    </ListPage>
 
-      </el-dialog>
-
-    </div>
+    <el-dialog
+      v-model="visible"
+      :title="title"
+      draggable
+      width="760px"
+      :close-on-click-modal="false"
+      @close="handleClose"
+    >
+      <el-form ref="formRef" :model="apiForm" :rules="rules" label-width="96px">
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
+            <el-form-item label="Api 类型" prop="type">
+              <el-radio-group v-model.number="apiForm.type" :disabled="action === 'editApi'">
+                <el-radio :label="1">模块</el-radio>
+                <el-radio :label="2">API</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="必选" prop="required">
+              <el-radio-group v-model="apiForm.required">
+                <el-radio :label="true">是</el-radio>
+                <el-radio :label="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item label="Api 名称" prop="name">
+              <el-input v-model.trim="apiForm.name" placeholder="例如：权限管理" />
+            </el-form-item>
+            <el-form-item label="Api 排序" prop="sort_id">
+              <el-input v-model.number="apiForm.sort_id" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-divider v-if="apiForm.type !== 1" />
+        <el-row v-if="apiForm.type !== 1" :gutter="20">
+          <el-col :xs="24" :md="12">
+            <el-form-item label="方法" prop="method">
+              <el-select v-model="apiForm.method" filterable style="width: 100%">
+                <el-option v-for="($item, $index) in Methods" :key="$index" :label="$item" :value="$item" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <el-form-item label="URI" prop="uri">
+              <el-input v-model.trim="apiForm.uri" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="备注">
+          <el-input v-model.trim="apiForm.remark" type="textarea" :rows="3" placeholder="请输入备注" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleClose">取消</el-button>
+        <el-button type="primary" @click="handleSubmit">提交</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
-.form-card {
-  height: 80px;
-}
-
-.form {
+.ops-links {
   display: flex;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
-}
 
-.body-card {
-  margin: 10px 0;
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
-
-.table {
-  margin: 10px 0;
-}
-
 </style>

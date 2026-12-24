@@ -305,12 +305,12 @@ onMounted(() => {
     </el-card>
 
     <el-card shadow="never">
-      <div class="mb-3 flex flex-wrap gap-4 text-sm">
-        <span>记录数：<b>{{ summary.count }}</b></span>
-        <span>有效未税金额：<b>¥ {{ money(summary.amount_excluding_tax) }}</b></span>
-        <span>有效税额：<b>¥ {{ money(summary.tax_amount) }}</b></span>
-        <span>有效价税合计：<b class="text-blue-600">¥ {{ money(summary.total_amount) }}</b></span>
-        <span>已作废金额：<b class="text-gray-500">¥ {{ money(summary.voided_amount) }}</b></span>
+      <div class="ledger-summary-strip mb-3">
+        <span>记录数：<b class="zs-num">{{ summary.count }}</b> 条</span>
+        <span>有效未税金额：<b class="zs-num">¥ {{ money(summary.amount_excluding_tax) }}</b></span>
+        <span>有效税额：<b class="zs-num">¥ {{ money(summary.tax_amount) }}</b></span>
+        <span>有效价税合计：<b class="zs-num text-blue-600">¥ {{ money(summary.total_amount) }}</b></span>
+        <span>已作废金额：<b class="zs-num text-gray-500">¥ {{ money(summary.voided_amount) }}</b></span>
       </div>
       <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" class="mb-3" />
       <el-table v-loading="loading" :data="rows" border stripe row-key="id">
@@ -319,11 +319,11 @@ onMounted(() => {
           <template #default="{ row }">{{ row.operating_entity_short_name || row.operating_entity_name || '—' }}</template>
         </el-table-column>
         <el-table-column prop="invoice_number" label="发票号码" min-width="180" show-overflow-tooltip />
-        <el-table-column label="开票日期" width="115"><template #default="{ row }">{{ dateText(row.invoice_date) }}</template></el-table-column>
-        <el-table-column label="税率" width="80" align="right"><template #default="{ row }">{{ row.tax_rate }}%</template></el-table-column>
-        <el-table-column label="未税金额" width="135" align="right"><template #default="{ row }">¥ {{ money(row.amount_excluding_tax) }}</template></el-table-column>
-        <el-table-column label="税额" width="120" align="right"><template #default="{ row }">¥ {{ money(row.tax_amount) }}</template></el-table-column>
-        <el-table-column label="价税合计" width="140" align="right"><template #default="{ row }">¥ {{ money(row.total_amount) }}</template></el-table-column>
+        <el-table-column label="开票日期" width="115"><template #default="{ row }"><span class="zs-num">{{ dateText(row.invoice_date) }}</span></template></el-table-column>
+        <el-table-column label="税率" width="80" align="right"><template #default="{ row }"><span class="zs-num">{{ row.tax_rate }}%</span></template></el-table-column>
+        <el-table-column label="未税金额" width="135" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.amount_excluding_tax) }}</span></template></el-table-column>
+        <el-table-column label="税额" width="120" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.tax_amount) }}</span></template></el-table-column>
+        <el-table-column label="价税合计" width="140" align="right"><template #default="{ row }"><b class="zs-num">¥ {{ money(row.total_amount) }}</b></template></el-table-column>
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }"><el-tag :type="row.status === 'voided' ? 'info' : 'success'">{{ row.status === 'voided' ? '已作废' : '有效' }}</el-tag></template>
         </el-table-column>
@@ -339,7 +339,15 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-model:current-page="query.page" v-model:page-size="query.size" :total="total" :page-sizes="[10, 20, 50]" layout="total, sizes, prev, pager, next, jumper" background class="mt-3" @current-change="load" @size-change="search" />
+      <Pagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        :disabled="loading"
+        @current-change="load"
+        @size-change="search"
+      />
     </el-card>
     </template>
 
@@ -370,30 +378,91 @@ onMounted(() => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" title="进项发票详情" width="820px" destroy-on-close>
+    <el-dialog v-model="detailVisible" title="进项发票凭证详情" width="840px" destroy-on-close>
       <template v-if="detail">
-        <el-descriptions border :column="2">
-          <el-descriptions-item label="供应商">{{ detail.supplier_name }}</el-descriptions-item>
-          <el-descriptions-item label="状态"><el-tag :type="detail.status === 'voided' ? 'info' : 'success'">{{ detail.status === 'voided' ? '已作废' : '有效' }}</el-tag></el-descriptions-item>
-          <el-descriptions-item label="我方交易主体" :span="2">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="发票号码">{{ detail.invoice_number }}</el-descriptions-item>
-          <el-descriptions-item label="价税合计">¥ {{ money(detail.total_amount) }}</el-descriptions-item>
-          <el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item>
-          <el-descriptions-item label="税率">{{ detail.tax_rate }}%</el-descriptions-item>
-          <el-descriptions-item label="未税金额">¥ {{ money(detail.amount_excluding_tax) }}</el-descriptions-item>
-          <el-descriptions-item label="税额">¥ {{ money(detail.tax_amount) }}</el-descriptions-item>
-          <el-descriptions-item label="关联入库单号" :span="2">{{ (detail.related_codes || []).join('、') || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
-        </el-descriptions>
-        <el-divider content-position="left">发票附件</el-divider>
-        <DocumentAttachments :model-value="detail.annex || []" />
-        <el-divider content-position="left">操作记录</el-divider>
-        <el-table :data="detail.history || []" border>
-          <el-table-column label="时间" width="175"><template #default="{ row }">{{ dateText(row.time, true) }}</template></el-table-column>
-          <el-table-column label="操作" width="100"><template #default="{ row }">{{ historyLabel(row.action) }}</template></el-table-column>
-          <el-table-column prop="operator_name" label="操作人" width="100" />
-          <el-table-column prop="remark" label="说明" min-width="180" />
-        </el-table>
+        <div class="zs-fv-sheet">
+          <div class="zs-fv-strip">
+            <div class="zs-fv-strip-left">
+              <span class="zs-fv-chip">采购进项发票</span>
+            </div>
+            <span class="zs-num">开票日期：{{ dateText(detail.invoice_date) }}</span>
+          </div>
+
+          <div class="zs-fv-body">
+            <div class="zs-fv-masthead">
+              <div class="zs-fv-mast-left">
+                <VoucherStamp
+                  :label="detail.status === 'voided' ? '已作废' : '有效进项'"
+                  :tone="detail.status === 'voided' ? 'voided' : 'verified'"
+                />
+              </div>
+              <div class="zs-fv-mast-center">
+                <h3 class="zs-fv-title">进项发票凭证</h3>
+                <div class="zs-fv-subtitle">正时 WMS · 采购进项留档联</div>
+              </div>
+              <div class="zs-fv-mast-right">
+                <div class="zs-fv-serial-label">发票号码</div>
+                <div class="zs-fv-serial-code">{{ detail.invoice_number }}</div>
+              </div>
+            </div>
+
+            <div class="zs-fv-frame">
+              <div class="zs-fv-amount-band">
+                <div class="zs-fv-amount-cell">
+                  <span class="zs-fv-label">未税金额</span>
+                  <span class="zs-fv-amount-num">¥ {{ money(detail.amount_excluding_tax) }}</span>
+                </div>
+                <div class="zs-fv-amount-cell">
+                  <span class="zs-fv-label">税率 / 税额</span>
+                  <span class="zs-fv-amount-num">{{ detail.tax_rate }}% · ¥ {{ money(detail.tax_amount) }}</span>
+                </div>
+                <div class="zs-fv-amount-cell">
+                  <span class="zs-fv-label">价税合计</span>
+                  <span class="zs-fv-amount-num zs-fv-amount-total">¥ {{ money(detail.total_amount) }}</span>
+                </div>
+              </div>
+
+              <div class="zs-fv-grid">
+                <div class="zs-fv-cell">
+                  <span class="zs-fv-label">供 应 商：</span>
+                  <span class="zs-fv-val zs-fv-val-strong">{{ detail.supplier_name }}</span>
+                </div>
+                <div class="zs-fv-cell">
+                  <span class="zs-fv-label">我方主体：</span>
+                  <span class="zs-fv-val">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</span>
+                </div>
+                <div class="zs-fv-cell zs-fv-cell-full">
+                  <span class="zs-fv-label">关联入库单：</span>
+                  <div v-if="(detail.related_codes || []).length > 0" class="zs-fv-codes">
+                    <span v-for="code in detail.related_codes" :key="code" class="zs-fv-code-pill">{{ code }}</span>
+                  </div>
+                  <span v-else class="zs-fv-val">—</span>
+                </div>
+                <div class="zs-fv-cell zs-fv-cell-full">
+                  <span class="zs-fv-label">备 注：</span>
+                  <span class="zs-fv-val">{{ detail.remark || '—' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="zs-fv-section">
+          <div class="zs-fv-section-title">发票附件</div>
+          <div class="zs-fv-annex-box">
+            <DocumentAttachments :model-value="detail.annex || []" />
+          </div>
+        </div>
+
+        <div class="zs-fv-section">
+          <div class="zs-fv-section-title">操作记录</div>
+          <el-table :data="detail.history || []" size="small" border empty-text="暂无操作记录">
+            <el-table-column label="时间" width="175"><template #default="{ row }"><span class="zs-num">{{ dateText(row.time, true) }}</span></template></el-table-column>
+            <el-table-column label="操作" width="100"><template #default="{ row }">{{ historyLabel(row.action) }}</template></el-table-column>
+            <el-table-column prop="operator_name" label="操作人" width="100" />
+            <el-table-column prop="remark" label="说明" min-width="180" />
+          </el-table>
+        </div>
       </template>
     </el-dialog>
 
@@ -409,3 +478,28 @@ onMounted(() => {
     </el-dialog>
   </div>
 </template>
+
+<style scoped lang="scss">
+.ledger-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: center;
+  padding: 11px 16px;
+  font-size: 13.5px;
+  color: var(--zs-ink-secondary);
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-left: 3px solid var(--zs-brand);
+  border-radius: var(--zs-radius-sm);
+
+  b {
+    color: var(--zs-ink);
+  }
+}
+
+.ledger-pager {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

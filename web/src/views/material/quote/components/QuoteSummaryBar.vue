@@ -170,14 +170,10 @@ const finalPriceModel = computed({
   min-width: 0;
   padding: 10px;
   margin-top: 12px;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 96%),
-    var(--el-bg-color)
-  );
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  box-shadow: 0 -4px 14px rgb(0 0 0 / 5%);
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
+  box-shadow: 0 -4px 14px rgb(0 0 0 / 8%);
 
   &.is-simple {
     grid-template-columns:
@@ -261,10 +257,10 @@ const finalPriceModel = computed({
   strong {
     min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 16px;
     font-variant-numeric: tabular-nums;
     text-align: right;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

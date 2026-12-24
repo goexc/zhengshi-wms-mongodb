@@ -1,114 +1,125 @@
 <script setup lang="ts">
-import LayoutLogo from '@/layout/logo/index.vue'
-import LayoutMenu from '@/layout/menu/index.vue'
-import LayoutMain from '@/layout/main/index.vue'
-import LayoutTabBar from '@/layout/tabbar/index.vue'
-//获取用户相关的小仓库
-import {useRoute} from "vue-router";
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+import LayoutLogo from "@/layout/logo/index.vue";
+import LayoutMenu from "@/layout/menu/index.vue";
+import LayoutMain from "@/layout/main/index.vue";
+import LayoutTabBar from "@/layout/tabbar/index.vue";
 import useLayoutSettingStore from "@/store/modules/layout";
-import {useAuthStore} from "@/store/modules/auth.ts";
-import {ensureElementPlusIconsRegistered} from "@/plugins/element-plus";
-import {computed} from "vue";
+import { useAuthStore } from "@/store/modules/auth.ts";
+import { ensureElementPlusIconsRegistered } from "@/plugins/element-plus";
 
 defineOptions({
-  name:"Layout"
-})
+  name: "Layout",
+});
 
 void ensureElementPlusIconsRegistered();
 
-const authStore = useAuthStore()
-const route = useRoute()
-const layoutSettingStore = useLayoutSettingStore()
-// const menus = computed(() => authStore.showMenuListGet);
+const authStore = useAuthStore();
+const route = useRoute();
+const layoutSettingStore = useLayoutSettingStore();
 const menus = computed(() => authStore.authMenuListGet);
+const collapsed = computed(() => Boolean(layoutSettingStore.collapse));
 </script>
 
 <template>
   <div class="layout_container">
-    <!-- 左侧菜单栏 -->
-    <div class="layout_slider" :class="{ collapse: !!layoutSettingStore.collapse }">
-      <LayoutLogo></LayoutLogo>
-      <!-- 展示菜单 -->
-      <!--滚动组件-->
+    <!-- 左侧深松墨绿账房导航栏 -->
+    <aside class="layout_slider" :class="{ collapse: collapsed }">
+      <LayoutLogo />
       <el-scrollbar class="scrollbar">
-        <!--菜单组件-->
         <el-menu
-            mode="vertical"
-            :default-active="route.path"
-            :router="true"
-            :collapse="layoutSettingStore.collapse"
-            :collapse-transition="false"
+          class="rail-menu"
+          mode="vertical"
+          :default-active="route.path"
+          :router="true"
+          :collapse="collapsed"
+          :collapse-transition="false"
         >
-          <!--    动态生成菜单      -->
-<!--          <LayoutMenu :menus="userStore.menuRoutes"></LayoutMenu>-->
-          <LayoutMenu :menus="menus"></LayoutMenu>
+          <LayoutMenu :menus="menus" />
         </el-menu>
       </el-scrollbar>
-    </div>
-    <!-- 顶部导航 -->
-    <div class="layout_tabbar" :class="{ collapse: !!layoutSettingStore.collapse }">
-      <LayoutTabBar></LayoutTabBar>
-    </div>
-    <!-- 内容展示区域 -->
-    <div class="layout_main" :class="{ collapse: !!layoutSettingStore.collapse }">
-      <LayoutMain></LayoutMain>
+    </aside>
+
+    <!-- 右侧工作台区：纯净顶栏 + 案台主画布 -->
+    <div class="layout_body">
+      <header class="layout_tabbar">
+        <LayoutTabBar />
+      </header>
+      <main class="layout_main">
+        <LayoutMain />
+      </main>
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
 .layout_container {
+  display: flex;
   width: 100%;
   height: 100vh;
-  white-space: nowrap; //文字不换行
+  overflow: hidden;
+  color: var(--zs-ink);
+  background-color: var(--zs-canvas);
 
   .layout_slider {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
     width: $base-menu-width;
     height: 100vh;
-    background: $base-menu-background;
-    color: white;
-    //transition: all 0.3s;
-    border-right: 1px solid #e4e7ed;
+    color: var(--zs-rail-text);
+    background-color: var(--zs-rail-bg);
+    border-right: 1px solid var(--zs-rail-border);
+    transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
     &.collapse {
       width: $base-menu-min-width;
     }
 
     .scrollbar {
+      flex: 1;
       width: 100%;
-      height: calc(100vh - $base-menu-logo-height);
-      .el-menu{
-        border-right: 0;
-      }
+      min-height: 0;
+      padding: 8px 0;
     }
+
+    .rail-menu {
+      --el-menu-bg-color: transparent;
+      --el-menu-text-color: var(--zs-rail-text);
+      --el-menu-hover-bg-color: var(--zs-rail-hover);
+      --el-menu-hover-text-color: var(--zs-rail-text-active);
+      --el-menu-active-color: var(--zs-rail-text-active);
+      --el-menu-item-height: 44px;
+      --el-menu-sub-item-height: 40px;
+      --el-menu-base-level-padding: 16px;
+      --el-menu-level-padding: 16px;
+
+      border-right: 0;
+    }
+  }
+
+  .layout_body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--zs-canvas);
   }
 
   .layout_tabbar {
-    position: fixed; //固定定位
-    top: 0;
-    left: $base-menu-width;
-    width: calc(100% - $base-menu-width);
+    z-index: 10;
+    flex-shrink: 0;
     height: $base-tabbar-height;
-
-    &.collapse {
-      width: calc(100vw - $base-menu-min-width );
-      left: $base-menu-min-width;
-    }
   }
 
   .layout_main {
-    position: absolute;
-    top: $base-tabbar-height;
-    left: $base-menu-width;
-    width: calc(100% - $base-menu-width);
-    height: calc(100vh - $base-tabbar-height);
-    padding: 20px;
+    flex: 1;
+    min-height: 0;
+    padding: 18px 20px;
     overflow: auto;
-
-    &.collapse {
-      width: calc(100vw - $base-menu-min-width );
-      left: $base-menu-min-width;
-    }
   }
 }
 </style>

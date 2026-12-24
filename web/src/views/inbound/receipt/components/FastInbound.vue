@@ -448,57 +448,65 @@ const submit = async () => {
   .filter-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 10px;
+    align-items: center;
     padding: 10px 12px;
     margin-bottom: 10px;
-    background: #f8fafc;
-    border: 1px solid #e4e7ed;
-    border-radius: 6px;
+    background-color: var(--zs-surface-subtle);
+    border: 1px solid var(--zs-border);
+    border-radius: var(--zs-radius-sm);
   }
+
   .filter-field {
     display: inline-flex;
-    align-items: center;
     gap: 6px;
+    align-items: center;
   }
+
   .filter-label {
     font-size: 13px;
-    color: #606266;
+    color: var(--zs-ink-secondary);
     white-space: nowrap;
   }
+
   .count-text {
     margin-left: auto;
   }
+
   .thumb-grid {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 8px;
   }
+
   .thumb-card {
     position: relative;
     width: 78px;
     height: 78px;
-    border: 1px solid #ebeef5;
-    border-radius: 6px;
     overflow: hidden;
+    border: 1px solid var(--zs-border);
+    border-radius: var(--zs-radius-sm);
   }
+
   .thumb-img {
     width: 100%;
     height: 100%;
   }
+
   .thumb-del {
     position: absolute;
     top: 2px;
     right: 2px;
   }
+
   .footer-actions {
     display: flex;
-    justify-content: flex-end;
     gap: 10px;
-    margin-top: 12px;
+    justify-content: flex-end;
     padding-top: 12px;
-    border-top: 1px solid #ebeef5;
+    margin-top: 12px;
+    border-top: 1px solid var(--zs-border);
   }
 }
 </style>

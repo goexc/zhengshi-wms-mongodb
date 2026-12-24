@@ -1,0 +1,152 @@
+// Element Plus 全局精致化覆写（统一案台卡片、表格、弹窗与暗黑模式细节）
+
+// 1. 卡片：用细腻边界取代厚重阴影，全站视觉瞬间沉稳一致
+.el-card {
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
+  box-shadow: var(--zs-shadow-card);
+
+  &.is-always-shadow {
+    box-shadow: var(--zs-shadow-card);
+  }
+
+  .el-card__header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--zs-border);
+  }
+
+  .el-card__body {
+    padding: 16px 18px;
+  }
+}
+
+// 2. 表格：账簿浅灰表头 + 精细分割线 + 等宽数字
+.el-table {
+  --el-table-header-bg-color: var(--zs-surface-subtle);
+  --el-table-header-text-color: var(--zs-ink);
+  --el-table-row-hover-bg-color: var(--zs-surface-hover);
+  --el-table-border-color: var(--zs-border);
+  --el-table-bg-color: var(--zs-surface);
+  --el-table-tr-bg-color: var(--zs-surface);
+
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--zs-radius-sm);
+
+  th.el-table__cell {
+    font-weight: 600;
+    color: var(--zs-ink);
+    background-color: var(--zs-surface-subtle);
+  }
+}
+
+// 3. 弹窗与抽屉：清晰头尾分隔 + 防止中小屏横向溢出
+.el-dialog {
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border: 1px solid var(--zs-border);
+  border-radius: 10px;
+  box-shadow: var(--zs-shadow-pop);
+
+  .el-dialog__header {
+    padding: 16px 20px 14px;
+    margin-right: 0;
+    border-bottom: 1px solid var(--zs-border);
+  }
+
+  .el-dialog__title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--zs-ink);
+  }
+
+  .el-dialog__body {
+    padding: 18px 20px;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 20px;
+    background-color: var(--zs-surface-subtle);
+    border-top: 1px solid var(--zs-border);
+  }
+}
+
+.el-drawer {
+  border-left: 1px solid var(--zs-border);
+
+  .el-drawer__header {
+    padding: 16px 20px 14px;
+    margin-bottom: 0;
+    font-weight: 700;
+    color: var(--zs-ink);
+    border-bottom: 1px solid var(--zs-border);
+  }
+
+  .el-drawer__footer {
+    padding: 12px 20px;
+    background-color: var(--zs-surface-subtle);
+    border-top: 1px solid var(--zs-border);
+  }
+}
+
+// 4. 轻量纸签风标签与分页器数字对齐
+.el-tag {
+  font-weight: 500;
+  border-radius: var(--zs-radius-sm);
+}
+
+.el-pagination {
+  font-variant-numeric: tabular-nums;
+}
+
+// 5. 折叠侧栏悬浮弹出菜单同步深松墨绿主题
+.el-menu--popup {
+  padding: 6px;
+  background-color: var(--zs-rail-bg) !important;
+  border: 1px solid var(--zs-rail-border);
+  border-radius: var(--zs-radius-md);
+  box-shadow: var(--zs-shadow-pop);
+
+  .el-menu-item,
+  .el-sub-menu__title {
+    height: 40px;
+    line-height: 40px;
+    color: var(--zs-rail-text);
+    border-radius: 6px;
+
+    &:hover {
+      color: var(--zs-rail-text-active);
+      background-color: var(--zs-rail-hover);
+    }
+
+    &.is-active {
+      font-weight: 600;
+      color: var(--zs-rail-text-active);
+      background-color: var(--zs-rail-active);
+    }
+  }
+}
+
+// 6. 表单行内筛选自动折行，防止溢出裁切
+.el-form--inline {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  align-items: center;
+
+  .el-form-item {
+    margin-bottom: 10px;
+  }
+}
+
+// 7. 尊重系统“减少动态效果”偏好
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

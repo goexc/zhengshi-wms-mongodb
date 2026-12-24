@@ -32,6 +32,21 @@ let customerGeneration = 0;
 const statusOptions = computed(() => isAcceptance.value ? [{ value: 'pending', label: '待到账' }, { value: 'redeemed', label: '已到账' }, { value: 'voided', label: '已作废' }] : [{ value: 'active', label: '有效' }, { value: 'voided', label: '已作废' }]);
 const statusLabel = (status: string) => statusOptions.value.find(item => item.value === status)?.label || status;
 const statusType = (status: string) => status === 'voided' ? 'info' : status === 'pending' ? 'warning' : 'success';
+const stampTone = (status: string): 'verified' | 'pending' | 'voided' =>
+  status === 'voided' ? 'voided' : status === 'pending' ? 'pending' : 'verified';
+const showMoreFilters = ref(false);
+const extraFilterCount = computed(() => {
+  let count = 0;
+  if (dates.value?.length === 2) count += 1;
+  if (isAcceptance.value) {
+    if (dueDates.value?.length === 2) count += 1;
+    if (redemptionDates.value?.length === 2) count += 1;
+    if (query.value.due_state) count += 1;
+  } else if (query.value.tax_rate) {
+    count += 1;
+  }
+  return count;
+});
 const money = (value?: number) => (value ?? 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateText = (value?: number, withTime = false) => value ? new Date(value * 1000).toLocaleString('zh-CN', withTime ? { hour12: false, timeZone: 'Asia/Shanghai' } : { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai' }) : '—';
 const dueNotice = (row: CustomerDocument) => {
@@ -316,19 +331,40 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
   <div class="customer-document-ledger">
     <el-result v-if="!can('list')" icon="warning" title="暂无查看权限" sub-title="请联系管理员开通对应台账权限" />
     <el-card v-else shadow="never">
-      <template #header><div class="document-heading"><strong>{{ title }}</strong><el-button v-if="can('add')" type="primary" icon="Plus" @click="edit()">{{ isAcceptance ? '登记承兑' : '登记发票' }}</el-button></div></template>
-      <el-alert :title="isAcceptance ? '登记承兑时不改变客户应收；确认到账时生成回款，或关联已有等额回款。' : '发票记录用于查询与留档，不改变客户应收余额。'" type="info" :closable="false" show-icon class="mb-3" />
-      <el-form inline @submit.prevent="search">
-        <el-form-item label="客户"><el-select v-model="query.customer_id" filterable remote clearable :remote-method="loadCustomers" :loading="customersLoading" placeholder="全部客户 / 输入名称" style="width: 220px"><el-option v-for="customer in customerOptions" :key="customer.id" :label="customer.name" :value="customer.id" /></el-select></el-form-item>
-        <el-form-item label="我方主体"><OperatingEntitySelect v-model="query.operating_entity_id" status="all" placeholder="全部经营主体" width="180px" /></el-form-item>
-        <el-form-item :label="isAcceptance ? '票号' : '发票号码'"><el-input v-model="query.keyword" clearable placeholder="输入号码查询" /></el-form-item>
-        <el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width: 130px"><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
-        <el-form-item :label="isAcceptance ? '收票日期' : '开票日期'"><el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 260px" /></el-form-item>
-        <el-form-item v-if="isAcceptance" label="到期日期"><el-date-picker v-model="dueDates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 260px" /></el-form-item>
-        <el-form-item v-if="isAcceptance" label="到账日期"><el-date-picker v-model="redemptionDates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 260px" /></el-form-item>
-        <el-form-item v-if="isAcceptance" label="到期提醒"><el-select v-model="query.due_state" clearable placeholder="全部" style="width: 145px"><el-option label="已逾期未到账" value="overdue" /><el-option label="7 日内到期" value="soon" /></el-select></el-form-item>
-        <el-form-item v-else label="税率"><el-select v-model="query.tax_rate" filterable allow-create clearable placeholder="全部 / 输入税率" style="width: 160px"><el-option v-for="rate in ['0', '1', '3', '6', '9', '13']" :key="rate" :label="`${rate}%`" :value="rate" /></el-select></el-form-item>
-        <el-form-item><el-button native-type="submit" type="primary" icon="Search" :loading="loading">查询</el-button><el-button icon="RefreshRight" @click="reset">重置</el-button></el-form-item>
+      <template #header>
+        <div class="document-heading">
+          <div class="document-title-group">
+            <strong>{{ title }}</strong>
+            <span class="document-tip">
+              {{ isAcceptance ? '登记承兑不改变应收，确认到账后生成或关联回款' : '用于查询与凭证留档，不直接改变客户应收余额' }}
+            </span>
+          </div>
+          <el-button v-if="can('add')" type="primary" icon="Plus" @click="edit()">
+            {{ isAcceptance ? '登记承兑' : '登记发票' }}
+          </el-button>
+        </div>
+      </template>
+
+      <el-form inline class="ledger-filter-form" @submit.prevent="search">
+        <el-form-item label="客户"><el-select v-model="query.customer_id" filterable remote clearable :remote-method="loadCustomers" :loading="customersLoading" placeholder="全部客户 / 输入名称" style="width: 210px"><el-option v-for="customer in customerOptions" :key="customer.id" :label="customer.name" :value="customer.id" /></el-select></el-form-item>
+        <el-form-item label="我方主体"><OperatingEntitySelect v-model="query.operating_entity_id" status="all" placeholder="全部经营主体" width="175px" /></el-form-item>
+        <el-form-item :label="isAcceptance ? '票号' : '发票号码'"><el-input v-model="query.keyword" clearable placeholder="输入号码查询" style="width: 175px" /></el-form-item>
+        <el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width: 120px"><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
+        <el-form-item>
+          <el-button native-type="submit" type="primary" icon="Search" :loading="loading">查询</el-button>
+          <el-button icon="RefreshRight" @click="reset">重置</el-button>
+          <el-button link type="primary" @click="showMoreFilters = !showMoreFilters">
+            {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+            <span v-if="!showMoreFilters && extraFilterCount > 0" class="filter-count-dot">{{ extraFilterCount }}</span>
+          </el-button>
+        </el-form-item>
+        <div v-show="showMoreFilters" class="more-filters-row">
+          <el-form-item :label="isAcceptance ? '收票日期' : '开票日期'"><el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 250px" /></el-form-item>
+          <el-form-item v-if="isAcceptance" label="到期日期"><el-date-picker v-model="dueDates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 250px" /></el-form-item>
+          <el-form-item v-if="isAcceptance" label="到账日期"><el-date-picker v-model="redemptionDates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 250px" /></el-form-item>
+          <el-form-item v-if="isAcceptance" label="到期提醒"><el-select v-model="query.due_state" clearable placeholder="全部" style="width: 145px"><el-option label="已逾期未到账" value="overdue" /><el-option label="7 日内到期" value="soon" /></el-select></el-form-item>
+          <el-form-item v-else label="税率"><el-select v-model="query.tax_rate" filterable allow-create clearable placeholder="全部 / 输入税率" style="width: 155px"><el-option v-for="rate in ['0', '1', '3', '6', '9', '13']" :key="rate" :label="`${rate}%`" :value="rate" /></el-select></el-form-item>
+        </div>
       </el-form>
       <div class="document-summary">
         <span>筛选结果：<b>{{ summary.count }}</b> 条</span>
@@ -346,10 +382,10 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
         <el-table-column v-if="isAcceptance" label="到期日期" width="115"><template #default="{ row }">{{ dateText(row.due_date) }}</template></el-table-column>
         <el-table-column v-if="isAcceptance" label="到账日期" width="115"><template #default="{ row }">{{ dateText(row.redemption_date) }}</template></el-table-column>
         <el-table-column v-if="isAcceptance" label="到期提醒" width="115"><template #default="{ row }"><el-tag v-if="dueNotice(row)" :type="dueNotice(row) === '已逾期' ? 'danger' : 'warning'">{{ dueNotice(row) }}</el-tag><span v-else>—</span></template></el-table-column>
-        <el-table-column v-if="!isAcceptance" label="税率" width="80" align="right"><template #default="{ row }">{{ row.tax_rate }}%</template></el-table-column>
-        <el-table-column v-if="!isAcceptance" label="未税金额" width="140" align="right"><template #default="{ row }">¥ {{ money(row.amount_excluding_tax) }}</template></el-table-column>
-        <el-table-column v-if="!isAcceptance" label="税额" width="130" align="right"><template #default="{ row }">¥ {{ money(row.tax_amount) }}</template></el-table-column>
-        <el-table-column :label="isAcceptance ? '票面金额' : '价税合计'" width="150" align="right"><template #default="{ row }">¥ {{ money(isAcceptance ? row.amount : row.total_amount) }}</template></el-table-column>
+        <el-table-column v-if="!isAcceptance" label="税率" width="80" align="right"><template #default="{ row }"><span class="zs-num">{{ row.tax_rate }}%</span></template></el-table-column>
+        <el-table-column v-if="!isAcceptance" label="未税金额" width="140" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.amount_excluding_tax) }}</span></template></el-table-column>
+        <el-table-column v-if="!isAcceptance" label="税额" width="130" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.tax_amount) }}</span></template></el-table-column>
+        <el-table-column :label="isAcceptance ? '票面金额' : '价税合计'" width="150" align="right"><template #default="{ row }"><b class="zs-num">¥ {{ money(isAcceptance ? row.amount : row.total_amount) }}</b></template></el-table-column>
         <el-table-column label="状态" width="100" align="center"><template #default="{ row }"><el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
         <el-table-column label="附件" width="80" align="center"><template #default="{ row }">{{ (row.annex || []).length }}</template></el-table-column>
         <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
@@ -361,7 +397,15 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
           <el-button v-if="can('void') && row.status === (isAcceptance ? 'pending' : 'active')" link type="danger" @click="openVoid(row)">作废</el-button>
         </template></el-table-column>
       </el-table>
-      <el-pagination v-model:current-page="query.page" v-model:page-size="query.size" :total="total" :page-sizes="[10, 20, 50]" layout="total, sizes, prev, pager, next, jumper" background class="mt-3" @current-change="load" @size-change="search" />
+      <Pagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        :disabled="loading"
+        @current-change="load"
+        @size-change="search"
+      />
     </el-card>
 
     <el-dialog v-model="editVisible" :title="`${form.id ? '编辑' : '登记'}${title}`" width="760px" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!saving && !uploading && !pendingSave" :show-close="!saving && !uploading && !pendingSave">
@@ -391,21 +435,141 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
       <template #footer><el-button :disabled="saving || uploading || !!pendingSave" @click="editVisible = false">取消</el-button><el-button type="primary" :loading="saving" :disabled="uploading" @click="save">{{ uploading ? '附件上传中' : pendingSave ? '重试确认' : '保存' }}</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" :title="`${title}详情`" width="850px" destroy-on-close>
+    <el-dialog v-model="detailVisible" :title="`${title}凭证详情`" width="860px" destroy-on-close>
       <div v-loading="detailLoading">
         <template v-if="detail">
-          <el-descriptions border :column="2">
-            <el-descriptions-item label="客户">{{ detail.customer_name }}</el-descriptions-item><el-descriptions-item label="状态"><el-tag :type="statusType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></el-descriptions-item>
-            <el-descriptions-item label="我方交易主体" :span="2">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</el-descriptions-item>
-            <el-descriptions-item :label="isAcceptance ? '票号' : '发票号码'">{{ isAcceptance ? detail.bill_number : detail.invoice_number }}</el-descriptions-item><el-descriptions-item :label="isAcceptance ? '票面金额' : '价税合计'">¥ {{ money(isAcceptance ? detail.amount : detail.total_amount) }}</el-descriptions-item>
-            <template v-if="isAcceptance"><el-descriptions-item label="收票日期">{{ dateText(detail.received_date) }}</el-descriptions-item><el-descriptions-item label="出票日期">{{ dateText(detail.issue_date) }}</el-descriptions-item><el-descriptions-item label="到期日期">{{ dateText(detail.due_date) }}</el-descriptions-item><el-descriptions-item label="到账日期">{{ dateText(detail.redemption_date) }}</el-descriptions-item><el-descriptions-item v-if="detail.transaction_id" label="关联回款" :span="2">{{ detail.transaction_id }}</el-descriptions-item></template>
-            <template v-else><el-descriptions-item label="开票日期">{{ dateText(detail.invoice_date) }}</el-descriptions-item><el-descriptions-item label="税率">{{ detail.tax_rate }}%</el-descriptions-item><el-descriptions-item label="未税金额">¥ {{ money(detail.amount_excluding_tax) }}</el-descriptions-item><el-descriptions-item label="税额">¥ {{ money(detail.tax_amount) }}</el-descriptions-item><el-descriptions-item label="关联出库单号" :span="2">{{ (detail.related_codes || []).join('、') || '—' }}</el-descriptions-item></template>
-            <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item><el-descriptions-item label="登记人">{{ detail.creator_name || '—' }}</el-descriptions-item><el-descriptions-item label="登记时间">{{ dateText(detail.created_at, true) }}</el-descriptions-item>
-          </el-descriptions>
-          <el-divider content-position="left">{{ isAcceptance ? '承兑附件' : '发票附件' }}</el-divider><DocumentAttachments :model-value="detail.annex || []" />
-          <template v-if="isAcceptance && detail.status === 'redeemed'"><el-divider content-position="left">到账凭证</el-divider><DocumentAttachments :model-value="detail.redemption_annex || []" /></template>
-          <el-divider content-position="left">操作记录</el-divider>
-          <el-table :data="detail.history || []" border empty-text="暂无操作记录"><el-table-column label="时间" width="175"><template #default="{ row }">{{ dateText(row.time, true) }}</template></el-table-column><el-table-column label="操作" width="125"><template #default="{ row }">{{ historyLabel(row.action) }}</template></el-table-column><el-table-column prop="operator_name" label="操作人" width="100" /><el-table-column prop="remark" label="说明" min-width="180" /></el-table>
+          <div class="zs-fv-sheet">
+            <div class="zs-fv-strip">
+              <div class="zs-fv-strip-left">
+                <span class="zs-fv-chip">{{ isAcceptance ? '客户承兑汇票' : '销售销项发票' }}</span>
+                <span
+                  v-if="isAcceptance && dueNotice(detail)"
+                  class="zs-fv-chip"
+                  :class="dueNotice(detail) === '已逾期' ? 'zs-fv-chip-danger' : 'zs-fv-chip-warn'"
+                >
+                  {{ dueNotice(detail) }}
+                </span>
+              </div>
+              <span class="zs-num">
+                登记人：{{ detail.creator_name || '—' }} · {{ dateText(detail.created_at, true) }}
+              </span>
+            </div>
+
+            <div class="zs-fv-body">
+              <div class="zs-fv-masthead">
+                <div class="zs-fv-mast-left">
+                  <VoucherStamp :label="statusLabel(detail.status)" :tone="stampTone(detail.status)" />
+                </div>
+                <div class="zs-fv-mast-center">
+                  <h3 class="zs-fv-title">{{ isAcceptance ? '客户承兑凭证' : '销售开票凭证' }}</h3>
+                  <div class="zs-fv-subtitle">正时 WMS · 财务留档联</div>
+                </div>
+                <div class="zs-fv-mast-right">
+                  <div class="zs-fv-serial-label">{{ isAcceptance ? '承兑票号' : '发票号码' }}</div>
+                  <div class="zs-fv-serial-code">{{ isAcceptance ? detail.bill_number : detail.invoice_number }}</div>
+                </div>
+              </div>
+
+              <div class="zs-fv-frame">
+                <div class="zs-fv-amount-band">
+                  <template v-if="isAcceptance">
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">票面金额（元）</span>
+                      <span class="zs-fv-amount-num zs-fv-amount-total">¥ {{ money(detail.amount) }}</span>
+                    </div>
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">收票日期</span>
+                      <span class="zs-fv-amount-num">{{ dateText(detail.received_date) }}</span>
+                    </div>
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">到期日期</span>
+                      <span class="zs-fv-amount-num">{{ dateText(detail.due_date) }}</span>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">未税金额</span>
+                      <span class="zs-fv-amount-num">¥ {{ money(detail.amount_excluding_tax) }}</span>
+                    </div>
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">税率 / 税额</span>
+                      <span class="zs-fv-amount-num">{{ detail.tax_rate }}% · ¥ {{ money(detail.tax_amount) }}</span>
+                    </div>
+                    <div class="zs-fv-amount-cell">
+                      <span class="zs-fv-label">价税合计</span>
+                      <span class="zs-fv-amount-num zs-fv-amount-total">¥ {{ money(detail.total_amount) }}</span>
+                    </div>
+                  </template>
+                </div>
+
+                <div class="zs-fv-grid">
+                  <div class="zs-fv-cell">
+                    <span class="zs-fv-label">往来客户：</span>
+                    <span class="zs-fv-val zs-fv-val-strong">{{ detail.customer_name }}</span>
+                  </div>
+                  <div class="zs-fv-cell">
+                    <span class="zs-fv-label">我方主体：</span>
+                    <span class="zs-fv-val">{{ detail.operating_entity_name || detail.operating_entity_short_name || '—' }}</span>
+                  </div>
+                  <template v-if="isAcceptance">
+                    <div class="zs-fv-cell">
+                      <span class="zs-fv-label">出票日期：</span>
+                      <span class="zs-fv-val zs-num">{{ dateText(detail.issue_date) }}</span>
+                    </div>
+                    <div class="zs-fv-cell">
+                      <span class="zs-fv-label">到账日期：</span>
+                      <span class="zs-fv-val zs-num">{{ dateText(detail.redemption_date) }}</span>
+                    </div>
+                    <div v-if="detail.transaction_id" class="zs-fv-cell zs-fv-cell-full">
+                      <span class="zs-fv-label">关联回款：</span>
+                      <span class="zs-fv-val zs-num">{{ detail.transaction_id }}</span>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="zs-fv-cell">
+                      <span class="zs-fv-label">开票日期：</span>
+                      <span class="zs-fv-val zs-num">{{ dateText(detail.invoice_date) }}</span>
+                    </div>
+                    <div class="zs-fv-cell">
+                      <span class="zs-fv-label">关联出库单：</span>
+                      <div v-if="(detail.related_codes || []).length > 0" class="zs-fv-codes">
+                        <span v-for="code in detail.related_codes" :key="code" class="zs-fv-code-pill">{{ code }}</span>
+                      </div>
+                      <span v-else class="zs-fv-val">—</span>
+                    </div>
+                  </template>
+                  <div class="zs-fv-cell zs-fv-cell-full">
+                    <span class="zs-fv-label">备 注：</span>
+                    <span class="zs-fv-val">{{ detail.remark || '—' }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="zs-fv-section">
+            <div class="zs-fv-section-title">{{ isAcceptance ? '承兑附件' : '发票附件' }}</div>
+            <div class="zs-fv-annex-box">
+              <DocumentAttachments :model-value="detail.annex || []" />
+            </div>
+          </div>
+
+          <div v-if="isAcceptance && detail.status === 'redeemed'" class="zs-fv-section">
+            <div class="zs-fv-section-title">到账凭证</div>
+            <div class="zs-fv-annex-box">
+              <DocumentAttachments :model-value="detail.redemption_annex || []" />
+            </div>
+          </div>
+
+          <div class="zs-fv-section">
+            <div class="zs-fv-section-title">操作记录</div>
+            <el-table :data="detail.history || []" size="small" border empty-text="暂无操作记录">
+              <el-table-column label="时间" width="175"><template #default="{ row }"><span class="zs-num">{{ dateText(row.time, true) }}</span></template></el-table-column>
+              <el-table-column label="操作" width="125"><template #default="{ row }">{{ historyLabel(row.action) }}</template></el-table-column>
+              <el-table-column prop="operator_name" label="操作人" width="100" />
+              <el-table-column prop="remark" label="说明" min-width="180" />
+            </el-table>
+          </div>
         </template>
       </div>
     </el-dialog>
@@ -438,8 +602,91 @@ onBeforeUnmount(() => { disposed = true; ++loadGeneration; ++customerGeneration;
   </div>
 </template>
 
-<style scoped>
-.document-heading { display: flex; align-items: center; justify-content: space-between; }
-.document-summary { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px; margin-bottom: 16px; background: var(--el-fill-color-light); border-radius: 4px; font-size: 14px; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+<style scoped lang="scss">
+.document-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.document-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+
+.document-tip {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--zs-ink-muted);
+}
+
+.ledger-filter-form {
+  margin-bottom: 6px;
+}
+
+.more-filters-row {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--zs-border);
+}
+
+.filter-count-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  font-family: var(--zs-font-num);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background-color: var(--zs-brand);
+  border-radius: 999px;
+}
+
+.document-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: center;
+  padding: 11px 16px;
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  color: var(--zs-ink-secondary);
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-left: 3px solid var(--zs-brand);
+  border-radius: var(--zs-radius-sm);
+
+  b {
+    font-family: var(--zs-font-num);
+    font-variant-numeric: tabular-nums;
+    color: var(--zs-ink);
+  }
+}
+
+.document-pager {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
 </style>

@@ -774,11 +774,12 @@ const submit = async () => {
 <style scoped lang="scss">
 .elder-fast {
   font-size: 16px;
-  color: #1f2937;
+  color: var(--zs-ink);
 }
 
 .top-warn {
   margin-bottom: 12px;
+
   :deep(.el-alert__title) {
     font-size: 15px;
     font-weight: 600;
@@ -788,7 +789,8 @@ const submit = async () => {
 .steps-shell {
   padding: 12px 16px 8px;
   margin-bottom: 18px;
-  background: #f5f7fa;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
   border-radius: 10px;
 }
 
@@ -796,50 +798,53 @@ const submit = async () => {
   :deep(.el-step) {
     cursor: pointer;
   }
+
   :deep(.el-step__title) {
     font-size: 17px;
     font-weight: 700;
   }
+
   :deep(.el-step__description) {
     font-size: 14px;
   }
 }
 
 .step-panel {
-  min-height: 440px;
   display: flex;
   flex-direction: column;
+  min-height: 440px;
 }
 
 /* 第一步 */
 .step-basic {
-  max-width: 780px;
-  margin: 0 auto;
   width: 100%;
+  max-width: 780px;
   padding-top: 6px;
+  margin: 0 auto;
 }
 
 .step-heading {
+  margin-bottom: 6px;
   font-size: 24px;
   font-weight: 700;
-  color: #111827;
+  color: var(--zs-ink);
   text-align: center;
-  margin-bottom: 6px;
 }
 
 .step-subheading {
-  font-size: 15px;
-  color: #6b7280;
-  text-align: center;
   margin-bottom: 20px;
+  font-size: 15px;
+  color: var(--zs-ink-muted);
+  text-align: center;
 }
 
 .basic-form {
   :deep(.el-form-item__label) {
     font-size: 16px;
     font-weight: 600;
-    color: #374151;
+    color: var(--zs-ink);
   }
+
   :deep(.el-input__inner) {
     font-size: 17px;
   }
@@ -847,29 +852,29 @@ const submit = async () => {
 
 .selected-customer-card {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  align-items: center;
   padding: 14px 18px;
   margin-bottom: 18px;
+  background-color: var(--zs-success-soft);
+  border: 2px solid var(--zs-success);
   border-radius: 10px;
-  background: #f0f9eb;
-  border: 2px solid #67c23a;
 }
 
 .selected-customer-badge {
+  padding: 4px 10px;
   font-size: 14px;
   font-weight: 700;
   color: #fff;
-  background: #67c23a;
-  padding: 4px 10px;
+  background-color: var(--zs-success);
   border-radius: 6px;
 }
 
 .selected-customer-name {
   font-size: 20px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--zs-ink);
 }
 
 .tax-tag {
@@ -880,23 +885,24 @@ const submit = async () => {
 
 .elder-radio-group {
   :deep(.el-radio-button__inner) {
-    font-size: 16px;
     padding: 12px 24px;
+    font-size: 16px;
   }
 }
 
 .more-collapse {
   margin-top: 10px;
-  border-radius: 8px;
   overflow: hidden;
+  border-radius: 8px;
 
   :deep(.el-collapse-item__header) {
+    padding-left: 12px;
     font-size: 15px;
     font-weight: 600;
-    color: #4b5563;
-    padding-left: 12px;
-    background: #f9fafb;
+    color: var(--zs-ink-secondary);
+    background-color: var(--zs-surface-subtle);
   }
+
   :deep(.el-collapse-item__content) {
     padding: 16px 12px 6px;
   }
@@ -905,25 +911,26 @@ const submit = async () => {
 /* 第二步 */
 .step-context-bar {
   display: flex;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
   padding: 12px 16px;
   margin-bottom: 12px;
-  background: #ecf5ff;
-  border: 1px solid #b3d8ff;
+  background-color: var(--zs-brand-soft);
+  border: 1px solid var(--zs-brand-border);
   border-radius: 10px;
 }
 
 .context-left {
   display: flex;
-  align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
 }
 
 .context-customer {
   font-size: 18px;
+  color: var(--zs-ink);
 }
 
 .context-count {
@@ -934,13 +941,13 @@ const submit = async () => {
 /* 第三步 */
 .confirm-summary-card {
   display: flex;
+  gap: 18px;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
   padding: 14px 18px;
   margin-bottom: 12px;
-  background: #f5f9ff;
-  border: 1px solid #b3d8ff;
+  background-color: var(--zs-brand-soft);
+  border: 1px solid var(--zs-brand-border);
   border-radius: 10px;
 }
 
@@ -950,72 +957,76 @@ const submit = async () => {
 
 .summary-line {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
   margin-bottom: 6px;
 }
 
 .summary-customer {
   font-size: 20px;
   font-weight: 700;
-  color: #111827;
+  color: var(--zs-ink);
 }
 
 .summary-sub {
   font-size: 14px;
-  color: #4b5563;
+  color: var(--zs-ink-secondary);
 }
 
 .summary-remark {
   margin-left: 10px;
-  color: #b45309;
   font-weight: 600;
+  color: var(--zs-warning);
 }
 
 .summary-quick-links {
-  margin-top: 4px;
   display: flex;
   gap: 12px;
+  margin-top: 4px;
 }
 
 .summary-amount-box {
-  text-align: right;
   flex-shrink: 0;
   padding: 8px 16px;
-  background: #fff;
+  text-align: right;
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-brand-border);
   border-radius: 8px;
-  border: 1px solid #dbeafe;
 }
 
 .amount-label {
   font-size: 13px;
-  color: #6b7280;
+  color: var(--zs-ink-muted);
 }
 
 .amount-value {
+  font-family: var(--zs-font-num);
   font-size: 26px;
   font-weight: 800;
-  color: #dc2626;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  color: var(--zs-danger);
 }
 
 .amount-sub {
+  font-family: var(--zs-font-num);
   font-size: 13px;
-  color: #2563eb;
+  font-variant-numeric: tabular-nums;
+  color: var(--zs-brand);
 }
 
 .step3-toolbar {
   display: flex;
-  align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
   margin-bottom: 12px;
 }
 
 .toolbar-hint {
   font-size: 14px;
-  color: #6b7280;
+  color: var(--zs-ink-muted);
 }
 
 .elder-table {
@@ -1029,20 +1040,20 @@ const submit = async () => {
 .table-model {
   font-size: 17px;
   font-weight: 700;
-  color: #111827;
+  color: var(--zs-ink);
 }
 
 .table-sub {
-  font-size: 14px;
-  color: #4b5563;
   margin-top: 2px;
+  font-size: 14px;
+  color: var(--zs-ink-secondary);
 }
 
 .qty-cell {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
 }
 
 .qty-input {
@@ -1066,35 +1077,37 @@ const submit = async () => {
 .unit-text {
   font-size: 16px;
   font-weight: 700;
-  color: #374151;
+  color: var(--zs-ink-secondary);
 }
 
 .row-amount {
+  font-family: var(--zs-font-num);
   font-size: 17px;
   font-weight: 700;
-  color: #111827;
+  font-variant-numeric: tabular-nums;
+  color: var(--zs-ink);
 }
 
 .price-tag {
-  cursor: pointer;
   margin: 2px;
+  cursor: pointer;
 }
 
 /* 底部大号按钮栏 */
 .elder-footer {
-  margin-top: auto;
-  padding-top: 20px;
   display: flex;
-  justify-content: flex-end;
-  gap: 14px;
   flex-wrap: wrap;
+  gap: 14px;
+  justify-content: flex-end;
+  padding-top: 20px;
+  margin-top: auto;
 }
 
 .elder-btn {
-  font-size: 16px;
-  font-weight: 600;
   min-height: 46px;
   padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .elder-btn-primary {

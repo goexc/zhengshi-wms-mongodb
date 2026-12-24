@@ -199,8 +199,8 @@ const saveQrImage = () => {
 .qr-dialog-body {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 14px;
+  align-items: center;
 }
 
 .qr-box {
@@ -210,14 +210,14 @@ const saveQrImage = () => {
   width: 256px;
   height: 256px;
   background-color: #fff;
-  border: 1px solid #e4e7ed;
-  border-radius: 10px;
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
 }
 
 .qr-image {
+  display: block;
   width: 240px;
   height: 240px;
-  display: block;
 }
 
 .qr-tip {
@@ -225,22 +225,22 @@ const saveQrImage = () => {
 }
 
 .qr-meta {
-  width: 100%;
-  padding: 10px 12px;
-  background-color: #f5f7fa;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #303133;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--zs-ink);
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
 }
 
 .qr-meta-row {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 
 .url-row {
@@ -250,25 +250,25 @@ const saveQrImage = () => {
 .qr-meta-label {
   flex-shrink: 0;
   width: 58px;
-  color: #909399;
+  color: var(--zs-ink-muted);
 }
 
 .mono-text {
-  font-family: Consolas, Menlo, monospace;
-  color: #606266;
+  font-family: var(--zs-font-num);
+  color: var(--zs-ink-secondary);
 }
 
 .url-text {
   flex: 1;
+  font-family: var(--zs-font-num);
+  color: var(--zs-ink-secondary);
   word-break: break-all;
-  font-family: Consolas, Menlo, monospace;
-  color: #606266;
 }
 
 .qr-actions {
-  width: 100%;
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
+  justify-content: flex-end;
+  width: 100%;
 }
 </style>

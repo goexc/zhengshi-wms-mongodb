@@ -244,12 +244,13 @@ onMounted(getList);
 </script>
 
 <template>
-  <div class="app-version-page">
-    <el-card v-auth="'acl:app_version:list'">
+  <ListPage>
+    <template #filter>
       <el-form
+        v-auth="'acl:app_version:list'"
         :model="query"
         inline
-        label-width="72px"
+        label-width="64px"
         @submit.prevent="search"
       >
         <el-form-item label="平台">
@@ -272,7 +273,7 @@ onMounted(getList);
             v-model="query.status"
             placeholder="全部状态"
             clearable
-            style="width: 150px"
+            style="width: 145px"
           >
             <el-option
               v-for="opt in APP_VERSION_STATUS_OPTIONS"
@@ -295,9 +296,9 @@ onMounted(getList);
             perms="acl:app_version:list"
             :type="Types.primary"
             :size="Sizes.default"
-            :plain="true"
+            :plain="false"
+            native-type="submit"
             text="查询"
-            @click="search"
           />
           <perms-button
             perms="acl:app_version:list"
@@ -310,215 +311,214 @@ onMounted(getList);
           />
         </el-form-item>
       </el-form>
-    </el-card>
+    </template>
 
-    <el-card class="data-card">
-      <div class="toolbar">
-        <perms-button
-          perms="acl:app_version:add"
-          :type="Types.primary"
-          :size="Sizes.default"
-          :plain="true"
-          text="新增版本"
-          @click="openAdd"
-        />
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          class="retention-tip"
-          :title="`生产服务器按平台分别保留最近 ${keepLatestFiles} 个版本的安装包（自动保护当前线上最高已发布版本），更早版本的磁盘文件将自动清理并保留历史记录。`"
-        />
-      </div>
+    <template #toolbar>
+      <perms-button
+        perms="acl:app_version:add"
+        :type="Types.primary"
+        :size="Sizes.default"
+        :plain="false"
+        icon="Plus"
+        text="新增版本"
+        @click="openAdd"
+      />
+    </template>
 
-      <el-table
-        v-loading="loading"
-        :data="list"
-        border
-        stripe
-        class="version-table"
-      >
-        <el-table-column label="平台" width="100" align="center" fixed>
-          <template #default="{ row }">
-            <el-tag :type="getAppVersionPlatformTagType(row.platform)" effect="light">
-              {{ getAppVersionPlatformLabel(row.platform) }}
+    <template #notice>
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="`生产服务器按平台分别保留最近 ${keepLatestFiles} 个版本的安装包（自动保护当前线上最高已发布版本），更早版本的磁盘文件将自动清理并保留历史记录。`"
+      />
+    </template>
+
+    <el-table v-loading="loading" :data="list" border stripe class="version-table">
+      <el-table-column label="平台" width="100" align="center" fixed>
+        <template #default="{ row }">
+          <el-tag :type="getAppVersionPlatformTagType(row.platform)" effect="light">
+            {{ getAppVersionPlatformLabel(row.platform) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="版本" width="160" fixed>
+        <template #default="{ row }">
+          <div class="version-cell">
+            <strong class="zs-num">v{{ row.version_name }}</strong>
+            <el-tag size="small" effect="plain" type="info" class="zs-num">
+              code: {{ row.version_code }}
             </el-tag>
-          </template>
-        </el-table-column>
+          </div>
+        </template>
+      </el-table-column>
 
-        <el-table-column label="版本" width="160" fixed>
-          <template #default="{ row }">
-            <div class="version-cell">
-              <strong>v{{ row.version_name }}</strong>
-              <el-tag size="small" effect="plain" type="info">
-                code: {{ row.version_code }}
-              </el-tag>
-            </div>
-          </template>
-        </el-table-column>
+      <el-table-column label="状态" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag :type="getAppVersionStatusTagType(row.status)" size="small">
+            {{ row.status_label }}
+          </el-tag>
+        </template>
+      </el-table-column>
 
-        <el-table-column label="状态" width="105" align="center">
-          <template #default="{ row }">
-            <el-tag :type="getAppVersionStatusTagType(row.status)">
-              {{ row.status_label }}
+      <el-table-column label="升级策略" width="160" align="center">
+        <template #default="{ row }">
+          <div class="strategy-cell">
+            <el-tag :type="row.force_update ? 'danger' : 'primary'" size="small" effect="light">
+              {{ row.force_update ? "强制更新" : "可选更新" }}
             </el-tag>
-          </template>
-        </el-table-column>
+            <span v-if="row.min_supported_version_code > 0" class="sub-text zs-num">
+              最低兼容: {{ row.min_supported_version_code }}
+            </span>
+          </div>
+        </template>
+      </el-table-column>
 
-        <el-table-column label="升级策略" width="165" align="center">
-          <template #default="{ row }">
-            <div class="strategy-cell">
-              <el-tag :type="row.force_update ? 'danger' : 'primary'" effect="light">
-                {{ row.force_update ? "强制更新" : "可选更新" }}
+      <el-table-column label="更新标题与说明" min-width="260">
+        <template #default="{ row }">
+          <div class="notes-title">{{ row.title }}</div>
+          <div class="notes-body">{{ row.release_notes }}</div>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="安装包与校验" width="248">
+        <template #default="{ row }">
+          <div class="pkg-cell">
+            <div class="pkg-row">
+              <el-tag v-if="row.file_pruned" type="info" size="small">
+                安装包已清理
               </el-tag>
-              <span v-if="row.min_supported_version_code > 0" class="sub-text">
-                最低兼容: {{ row.min_supported_version_code }}
-              </span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="更新标题与说明" min-width="260">
-          <template #default="{ row }">
-            <div class="notes-title">{{ row.title }}</div>
-            <div class="notes-body">{{ row.release_notes }}</div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="安装包与校验" width="250">
-          <template #default="{ row }">
-            <div class="pkg-cell">
-              <div class="pkg-row">
-                <el-tag v-if="row.file_pruned" type="info" size="small">
-                  安装包已清理
-                </el-tag>
-                <el-tag v-else type="success" size="small" effect="plain">
-                  {{ formatApkFileSize(row.file_size) }}
-                </el-tag>
-                <el-button
-                  v-if="!row.file_pruned && row.status === 'published' && row.download_url"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="openDownload(row)"
-                >
-                  下载校验
-                </el-button>
-                <el-button
-                  v-if="
-                    row.platform === 'android' &&
-                    !row.file_pruned &&
-                    row.status === 'published' &&
-                    row.download_url
-                  "
-                  link
-                  type="success"
-                  size="small"
-                  @click="openQrDownload(row)"
-                >
-                  扫码下载
-                </el-button>
-              </div>
-              <div v-if="row.sha256" class="sha-row">
-                <span class="mono-text">{{ formatShortSha256(row.sha256) }}</span>
-                <el-button
-                  link
-                  type="primary"
-                  size="small"
-                  @click="copyText(row.sha256, 'SHA-256')"
-                >
-                  复制
-                </el-button>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="下载次数" width="95" align="center">
-          <template #default="{ row }">
-            <span class="download-count-text">{{ row.download_count ?? 0 }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="发布 / 更新时间" width="180">
-          <template #default="{ row }">
-            <div class="time-cell">
-              <div>发布：{{ TimeFormat(row.published_at) }}</div>
-              <div class="sub-text">更新：{{ TimeFormat(row.updated_at) }}</div>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作人" width="110" prop="updater_name" />
-
-        <el-table-column label="操作" width="260" fixed="right">
-          <template #default="{ row }">
-            <div class="ops-cell">
-              <perms-button
-                perms="acl:app_version:edit"
-                :type="Types.primary"
-                :size="Sizes.small"
-                :plain="true"
-                text="编辑"
-                @click="openEdit(row)"
-              />
-              <perms-button
-                v-if="row.status !== 'published'"
-                perms="acl:app_version:status"
-                :type="Types.success"
-                :size="Sizes.small"
-                :plain="true"
-                :disabled="row.file_pruned || !!busyRowIds[row.id]"
-                text="发布上线"
-                @click="changeStatus(row, 'published')"
-              />
-              <perms-button
-                v-if="row.status === 'published'"
-                perms="acl:app_version:status"
-                :type="Types.warning"
-                :size="Sizes.small"
-                :plain="true"
-                :disabled="!!busyRowIds[row.id]"
-                text="紧急下架"
-                @click="changeStatus(row, 'disabled')"
-              />
-              <el-popconfirm
-                v-if="row.status !== 'published'"
-                title="确认删除该版本记录及其关联安装包？"
-                confirm-button-text="确认删除"
-                cancel-button-text="取消"
-                @confirm="removeRow(row)"
+              <el-tag v-else type="success" size="small" effect="plain" class="zs-num">
+                {{ formatApkFileSize(row.file_size) }}
+              </el-tag>
+              <el-button
+                v-if="!row.file_pruned && row.status === 'published' && row.download_url"
+                link
+                type="primary"
+                size="small"
+                @click="openDownload(row)"
               >
-                <template #reference>
-                  <span>
-                    <perms-button
-                      perms="acl:app_version:delete"
-                      :type="Types.danger"
-                      :size="Sizes.small"
-                      :plain="true"
-                      :disabled="!!busyRowIds[row.id]"
-                      text="删除"
-                    />
-                  </span>
-                </template>
-              </el-popconfirm>
+                下载校验
+              </el-button>
+              <el-button
+                v-if="
+                  row.platform === 'android' &&
+                  !row.file_pruned &&
+                  row.status === 'published' &&
+                  row.download_url
+                "
+                link
+                type="success"
+                size="small"
+                @click="openQrDownload(row)"
+              >
+                扫码下载
+              </el-button>
             </div>
-          </template>
-        </el-table-column>
-      </el-table>
+            <div v-if="row.sha256" class="sha-row">
+              <span class="mono-text">{{ formatShortSha256(row.sha256) }}</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="copyText(row.sha256, 'SHA-256')"
+              >
+                复制
+              </el-button>
+            </div>
+          </div>
+        </template>
+      </el-table-column>
 
-      <div class="pager-wrap">
-        <el-pagination
-          v-model:current-page="query.page"
-          v-model:page-size="query.size"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next, jumper"
-          :total="total"
-          @size-change="handleSizeChange"
-          @current-change="getList"
-        />
-      </div>
-    </el-card>
+      <el-table-column label="下载次数" width="90" align="center">
+        <template #default="{ row }">
+          <span class="download-count-text zs-num">{{ row.download_count ?? 0 }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="发布 / 更新时间" width="184">
+        <template #default="{ row }">
+          <div class="time-cell zs-num">
+            <div>发布：{{ TimeFormat(row.published_at) }}</div>
+            <div class="sub-text">更新：{{ TimeFormat(row.updated_at) }}</div>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="操作人" width="105" prop="updater_name" />
+
+      <el-table-column label="操作" width="190" fixed="right">
+        <template #default="{ row }">
+          <div class="ops-cell">
+            <perms-button
+              perms="acl:app_version:edit"
+              :type="Types.primary"
+              :size="Sizes.small"
+              :plain="false"
+              link
+              text="编辑"
+              @click="openEdit(row)"
+            />
+            <perms-button
+              v-if="row.status !== 'published'"
+              perms="acl:app_version:status"
+              :type="Types.success"
+              :size="Sizes.small"
+              :plain="false"
+              link
+              :disabled="row.file_pruned || !!busyRowIds[row.id]"
+              text="发布上线"
+              @click="changeStatus(row, 'published')"
+            />
+            <perms-button
+              v-if="row.status === 'published'"
+              perms="acl:app_version:status"
+              :type="Types.warning"
+              :size="Sizes.small"
+              :plain="false"
+              link
+              :disabled="!!busyRowIds[row.id]"
+              text="紧急下架"
+              @click="changeStatus(row, 'disabled')"
+            />
+            <el-popconfirm
+              v-if="row.status !== 'published'"
+              title="确认删除该版本记录及其关联安装包？"
+              confirm-button-text="确认删除"
+              cancel-button-text="取消"
+              @confirm="removeRow(row)"
+            >
+              <template #reference>
+                <span>
+                  <perms-button
+                    perms="acl:app_version:delete"
+                    :type="Types.danger"
+                    :size="Sizes.small"
+                    :plain="false"
+                    link
+                    :disabled="!!busyRowIds[row.id]"
+                    text="删除"
+                  />
+                </span>
+              </template>
+            </el-popconfirm>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <template #pagination>
+      <Pagination
+        v-model:page="query.page"
+        v-model:size="query.size"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        :disabled="loading"
+        @size-change="handleSizeChange"
+        @current-change="getList"
+      />
+    </template>
 
     <el-dialog
       v-model="visible"
@@ -537,27 +537,10 @@ onMounted(getList);
     </el-dialog>
 
     <QrDownloadDialog v-model="qrVisible" :item="qrItem" />
-  </div>
+  </ListPage>
 </template>
 
 <style scoped lang="scss">
-.data-card {
-  margin-top: 14px;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.retention-tip {
-  flex: 1;
-  min-width: 280px;
-}
-
 .version-table {
   width: 100%;
 }
@@ -572,50 +555,49 @@ onMounted(getList);
 }
 
 .pkg-row,
-.sha-row,
+.sha-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .ops-cell {
   display: flex;
   flex-wrap: wrap;
+  gap: 4px 10px;
   align-items: center;
-  gap: 6px;
 }
 
 .notes-title {
   font-weight: 600;
-  color: #303133;
+  color: var(--zs-ink);
 }
 
 .notes-body {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #606266;
-  white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  margin-top: 4px;
   overflow: hidden;
+  -webkit-line-clamp: 3;
+  font-size: 12px;
+  color: var(--zs-ink-secondary);
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
 }
 
 .sub-text {
   font-size: 12px;
-  color: #909399;
+  color: var(--zs-ink-muted);
 }
 
 .mono-text {
+  font-family: var(--zs-font-num);
   font-size: 12px;
-  font-family: Consolas, Menlo, monospace;
-  color: #606266;
+  color: var(--zs-ink-secondary);
 }
 
 .download-count-text {
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: #303133;
-}
-
-.pager-wrap {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+  color: var(--zs-ink);
 }
 </style>

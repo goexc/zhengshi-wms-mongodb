@@ -407,91 +407,106 @@ const apisConfirm = async () => {
 </script>
 
 <template>
-
-  <div>
-    <el-card class="form-card" v-auth="'privilege:role:list'">
-      <el-form inline class="form" @submit.prevent="() => { page = 1; getRoles() }">
-        <el-form-item label="角色名称">
-          <el-input v-model.trim="searchName" clearable placeholder="请输入角色名称"></el-input>
-        </el-form-item>
-        <el-form-item>
-          <perms-button
+  <div class="acl-role-page">
+    <ListPage>
+      <template #filter>
+        <el-form
+          v-auth="'privilege:role:list'"
+          inline
+          @submit.prevent="() => { page = 1; getRoles(); }"
+        >
+          <el-form-item label="角色名称">
+            <el-input v-model.trim="searchName" clearable placeholder="输入角色名称" style="width: 190px" />
+          </el-form-item>
+          <el-form-item>
+            <perms-button
               native-type="submit"
               perms="privilege:role:list"
               :type="Types.primary"
               :size="Sizes.default"
-              :plain="true"/>
-          <perms-button
-              @click="resetMenus"
+            />
+            <perms-button
               perms="privilege:role:list"
-              type=""
+              :type="Types.empty"
               :size="Sizes.default"
-              :plain="true"
               icon="RefreshRight"
               text="重置"
-          />
-        </el-form-item>
-      </el-form>
-    </el-card>
+              @click="resetMenus"
+            />
+          </el-form-item>
+        </el-form>
+      </template>
 
-    <el-card class="body-card">
-      <el-button type="primary" plain @click="addRole">添加角色</el-button>
-      <el-popconfirm
-          :title="`确认批量删除这些角色吗？`"
+      <template #toolbar>
+        <el-button type="primary" icon="CirclePlus" @click="addRole">添加角色</el-button>
+        <el-popconfirm
+          title="确认批量删除这些角色吗？"
+          confirm-button-type="danger"
+          width="280"
           @confirm="batchRemoveRole"
-          width="360px"
-      >
-        <template #reference>
-          <el-button type="danger" plain>批量删除</el-button>
-        </template>
-      </el-popconfirm>
-      <!--   展示角色分页   -->
+        >
+          <template #reference>
+            <el-button type="danger" plain icon="Delete">批量删除</el-button>
+          </template>
+        </el-popconfirm>
+      </template>
+
       <el-table
-          class="table"
-          stripe
-          border
-          :show-overflow-tooltip="true"
-          tooltip-effect="dark"
-          @selection-change="handleSelectRole"
-          :data="roles"
+        stripe
+        border
+        :show-overflow-tooltip="true"
+        tooltip-effect="dark"
+        :data="roles"
+        @selection-change="handleSelectRole"
       >
-        <el-table-column type="selection" align="center" fixed></el-table-column>
-        <el-table-column type="index" label="#" align="center" width="70px" fixed></el-table-column>
-        <el-table-column label="角色名称" prop="name" width="120px" fixed></el-table-column>
-        <el-table-column label="状态" prop="status">
-          <template #default="{row}">
-            <el-tag size="small" :type="statusType(row.status)">{{ row.status }}</el-tag>
+        <template #empty>
+          <el-empty description="暂无角色数据" :image-size="68" />
+        </template>
+        <el-table-column type="selection" align="center" width="48" fixed />
+        <el-table-column type="index" label="#" align="center" width="56" fixed />
+        <el-table-column label="角色名称" prop="name" min-width="140" fixed>
+          <template #default="{ row }">
+            <span class="font-bold">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="备注" prop="remark" min-width="120px"></el-table-column>
-        <el-table-column label="创建时间" prop="created_at" width="180px">
-          <template #default="{row}">
-            {{ TimeFormat(row.created_at) }}
+        <el-table-column label="状态" prop="status" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="statusType(row.status) || 'info'">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="修改时间" prop="updated_at" width="180px">
-          <template #default="{row}">
-            {{ TimeFormat(row.updated_at) }}
+        <el-table-column label="备注" prop="remark" min-width="160">
+          <template #default="{ row }">{{ row.remark || "—" }}</template>
+        </el-table-column>
+        <el-table-column label="创建时间" prop="created_at" width="168">
+          <template #default="{ row }">
+            <span class="zs-num">{{ TimeFormat(row.created_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="370px" fixed="right">
-          <template #default="{row}">
-            <div v-if="row.status !== '删除'">
-              <el-button type="primary" plain size="small" icon="Menu" @click="setMenus(row)">分配菜单</el-button>
-              <el-button type="primary" plain size="small" icon="Menu" @click="setApis(row)">分配API</el-button>
-              <el-button type="primary" plain size="small" icon="Edit" @click="editRole(row)">编辑</el-button>
+        <el-table-column label="修改时间" prop="updated_at" width="168">
+          <template #default="{ row }">
+            <span class="zs-num">{{ TimeFormat(row.updated_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="245" fixed="right">
+          <template #default="{ row }">
+            <div v-if="row.status !== '删除'" class="ops-links">
+              <el-button type="primary" link size="small" @click="setMenus(row)">分配菜单</el-button>
+              <el-button type="primary" link size="small" @click="setApis(row)">分配API</el-button>
+              <el-button type="warning" link size="small" @click="editRole(row)">编辑</el-button>
               <el-popconfirm
-                  v-if="row.status==='启用'"
-                  :title="`确认删除角色 [${row.name}] 吗？`"
-                  @confirm="removeRole(row)"
-                  width="360px"
+                v-if="row.status === '启用'"
+                :title="`确认删除角色 [${row.name}] 吗？`"
+                confirm-button-type="danger"
+                width="280"
+                @confirm="removeRole(row)"
               >
                 <template #reference>
                   <perms-button
-                      perms="privilege:role:delete"
-                      :type="Types.danger"
-                      :size="Sizes.small"
-                      :plain="true"/>
+                    perms="privilege:role:delete"
+                    :type="Types.danger"
+                    :size="Sizes.small"
+                    link
+                  />
                 </template>
               </el-popconfirm>
             </div>
@@ -499,132 +514,111 @@ const apisConfirm = async () => {
         </el-table-column>
       </el-table>
 
-      <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
+      <template #pagination>
+        <Pagination
+          v-model:page="page"
+          v-model:size="size"
           :page-sizes="[10, 20, 30, 50]"
-          :background="true"
-          layout="total, sizes, prev, pager, next, ->,jumper"
           :total="total"
-          :pager-count="9"
           @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
-      />
+        />
+      </template>
+    </ListPage>
 
-    </el-card>
-    <!--  添加、修改角色信息  -->
-    <el-drawer
-        direction="rtl"
-        v-model.trim="visible"
-        :title="title"
-        :before-close="close"
-    >
+    <!-- 添加、修改角色信息 -->
+    <el-drawer v-model="visible" direction="rtl" size="440px" :title="title" :before-close="close">
       <template #default>
-        <el-form
-            label-width="80px"
-            :model="roleForm"
-            ref="roleRef"
-            :rules="roleRules"
-        >
-          <el-form-item
-              label="角色名称"
-              prop="name"
-          >
+        <el-form ref="roleRef" label-width="84px" :model="roleForm" :rules="roleRules">
+          <el-form-item label="角色名称" prop="name">
             <el-input
-                v-model.trim="roleForm.name"
-                minlength="2"
-                maxlength="21"
-                :show-word-limit="true"
-                placeholder="请填写角色名称，例如：运营、财务、运维"/>
+              v-model.trim="roleForm.name"
+              minlength="2"
+              maxlength="21"
+              :show-word-limit="true"
+              placeholder="例如：仓库发运、财务会计、管理员"
+            />
           </el-form-item>
           <el-form-item label="状态" prop="status">
-            <el-select filterable v-model.trim="roleForm.status" clearable placeholder="请选择状态">
-              <el-option label="启用" value="启用"></el-option>
-              <el-option label="禁用" value="禁用"></el-option>
+            <el-select v-model="roleForm.status" filterable clearable placeholder="请选择状态" style="width: 100%">
+              <el-option label="启用" value="启用" />
+              <el-option label="禁用" value="禁用" />
             </el-select>
           </el-form-item>
           <el-form-item label="备注" prop="remark">
-            <el-input v-model.trim="roleForm.remark" type="textarea" rows="3" maxlength="125" :show-word-limit="true"
-                      placeholder="请填写备注"/>
+            <el-input
+              v-model.trim="roleForm.remark"
+              type="textarea"
+              :rows="3"
+              maxlength="125"
+              :show-word-limit="true"
+              placeholder="请填写备注"
+            />
           </el-form-item>
         </el-form>
-
       </template>
       <template #footer>
-        <div>
-          <el-button plain @click="close">取消</el-button>
-          <el-button type="primary" plain @click="confirm">保存</el-button>
+        <div class="drawer-footer">
+          <el-button @click="close">取消</el-button>
+          <el-button type="primary" @click="confirm">保存</el-button>
         </div>
       </template>
     </el-drawer>
-    <!--  分配菜单  -->
-    <el-drawer
-        direction="rtl"
-        v-model.trim="menusVisible"
-        title="分配菜单"
-        :before-close="menusClose"
-    >
+
+    <!-- 分配菜单 -->
+    <el-drawer v-model="menusVisible" direction="rtl" size="460px" title="分配菜单" :before-close="menusClose">
       <template #default>
-        <el-form label-width="80px">
+        <el-form label-width="84px">
           <el-form-item label="角色名称">
-            {{ rolesForm.name }}
+            <strong>{{ rolesForm.name }}</strong>
           </el-form-item>
           <el-form-item label="菜单列表">
             <el-tree
-                ref="menuTreeRef"
-                :data="menus"
-                show-checkbox
-                node-key="id"
-                default-expand-all
-                :default-checked-keys="menusId"
-                :props="{children:'children', label:'name'}"
-                :check-strictly="false"
-            >
-
-            </el-tree>
+              ref="menuTreeRef"
+              :data="menus"
+              show-checkbox
+              node-key="id"
+              default-expand-all
+              :default-checked-keys="menusId"
+              :props="{ children: 'children', label: 'name' }"
+              :check-strictly="false"
+            />
           </el-form-item>
         </el-form>
       </template>
       <template #footer>
-        <div>
-          <el-button plain @click="menusClose">取消</el-button>
-          <el-button type="primary" plain @click="menusConfirm">保存</el-button>
+        <div class="drawer-footer">
+          <el-button @click="menusClose">取消</el-button>
+          <el-button type="primary" @click="menusConfirm">保存</el-button>
         </div>
       </template>
     </el-drawer>
 
-    <!--  分配API  -->
-    <el-drawer
-        direction="rtl"
-        v-model.trim="apisVisible"
-        title="分配API"
-        :before-close="apisClose"
-    >
+    <!-- 分配 API -->
+    <el-drawer v-model="apisVisible" direction="rtl" size="460px" title="分配 API" :before-close="apisClose">
       <template #default>
-        <el-form label-width="80px">
+        <el-form label-width="84px">
           <el-form-item label="角色名称">
-            {{ rolesForm.name }}
+            <strong>{{ rolesForm.name }}</strong>
           </el-form-item>
-          <el-form-item label="API列表">
+          <el-form-item label="API 列表">
             <el-tree
-                ref="apiTreeRef"
-                :data="apis"
-                show-checkbox
-                node-key="id"
-                default-expand-all
-                :default-checked-keys="apisId"
-                :props="{children:'children', label:'name'}"
-                :check-strictly="false"
-            >
-
-            </el-tree>
+              ref="apiTreeRef"
+              :data="apis"
+              show-checkbox
+              node-key="id"
+              default-expand-all
+              :default-checked-keys="apisId"
+              :props="{ children: 'children', label: 'name' }"
+              :check-strictly="false"
+            />
           </el-form-item>
         </el-form>
       </template>
       <template #footer>
-        <div>
-          <el-button plain @click="apisClose">取消</el-button>
-          <el-button type="primary" plain @click="apisConfirm">保存</el-button>
+        <div class="drawer-footer">
+          <el-button @click="apisClose">取消</el-button>
+          <el-button type="primary" @click="apisConfirm">保存</el-button>
         </div>
       </template>
     </el-drawer>
@@ -632,21 +626,20 @@ const apisConfirm = async () => {
 </template>
 
 <style scoped lang="scss">
-.form-card {
-  height: 80px;
-}
-
-.form {
+.ops-links {
   display: flex;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
-.body-card {
-  margin: 10px 0;
-}
-
-.table {
-  margin: 10px 0;
+.drawer-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }
 </style>

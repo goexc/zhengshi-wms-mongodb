@@ -1,42 +1,40 @@
-//系统设置
+// 系统设置（日间案台 / 护眼夜间双模式）
 import { defineStore } from "pinia";
 import piniaPersistConfig from "@/config/piniaPersist";
+
+const applyThemeClass = (theme: string) => {
+  if (typeof document === "undefined") return;
+  const html = document.documentElement;
+  html.classList.toggle("dark", theme === "dark");
+  // 移除历史自由调色盘残留的行内覆盖，保持全站账簿靛蓝主色统一
+  html.style.removeProperty("--el-color-primary");
+};
 
 const useSettingStore = defineStore("Setting", {
   state: () => {
     return {
-      theme: "", //默认为空。dark:夜间模式
-      color: "", //自定义主题颜色
+      theme: "", // 默认为空（日间案台），"dark" 为护眼夜间模式
+      color: "", // 保留持久化字段兼容旧存储与单测，不再覆盖全局品牌主色
     };
   },
   actions: {
-    //切换主题
+    // 切换日间 / 护眼夜间模式
     changeTheme(night: boolean) {
-      //获取html根节点
-      const html = document.documentElement;
-
       this.theme = night ? "dark" : "";
-      html.className = this.theme;
+      applyThemeClass(this.theme);
     },
-    //更改主题颜色
+    // 保留旧方法签名兼容外部调用
     changeColor(color: string) {
-      //获取html根节点
-      const html = document.documentElement;
-
-      //通知js修改根节点的样式
       this.color = color;
-      html.style.setProperty("--el-color-primary", color);
     },
-    //初始化设置
+    // 启动初始化主题
     initSetting() {
-      console.log("初始化设置");
-      //获取html根节点
-      const html = document.documentElement;
-      html.className = this.theme;
-      html.style.setProperty("--el-color-primary", this.color);
+      applyThemeClass(this.theme);
     },
   },
-  getters: {},
+  getters: {
+    isDark: (state) => state.theme === "dark",
+  },
   persist: piniaPersistConfig("p_setting"),
 });
 

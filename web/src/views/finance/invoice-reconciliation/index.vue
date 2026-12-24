@@ -181,13 +181,30 @@ onMounted(() => {
       </el-form>
     </el-card>
 
-    <el-row :gutter="12" class="mb-3">
-      <el-col :span="4"><el-card shadow="never"><div class="text-xs text-gray-500">伙伴数</div><div class="text-lg font-bold">{{ data.summary.partner_count }}</div></el-card></el-col>
-      <el-col :span="5"><el-card shadow="never"><div class="text-xs text-gray-500">期初差额合计</div><div class="text-lg font-bold">¥ {{ money(data.summary.total_opening_balance) }}</div></el-card></el-col>
-      <el-col :span="5"><el-card shadow="never"><div class="text-xs text-gray-500">本期{{ bizLabel() }}</div><div class="text-lg font-bold">¥ {{ money(data.summary.total_business_amount) }}</div></el-card></el-col>
-      <el-col :span="5"><el-card shadow="never"><div class="text-xs text-gray-500">本期{{ invLabel() }}</div><div class="text-lg font-bold">¥ {{ money(data.summary.total_invoice_amount) }}</div></el-card></el-col>
-      <el-col :span="5"><el-card shadow="never"><div class="text-xs text-gray-500">期末{{ gapLabel() }}</div><div class="text-lg font-bold text-red-600">¥ {{ money(data.summary.total_closing_gap) }}</div></el-card></el-col>
-    </el-row>
+    <div class="recon-kpi-grid mb-3">
+      <div class="recon-kpi-cell">
+        <div class="recon-kpi-label">往来伙伴数</div>
+        <div class="recon-kpi-value zs-num">
+          {{ data.summary.partner_count }}<small>家</small>
+        </div>
+      </div>
+      <div class="recon-kpi-cell">
+        <div class="recon-kpi-label">期初差额合计</div>
+        <div class="recon-kpi-value zs-num">¥ {{ money(data.summary.total_opening_balance) }}</div>
+      </div>
+      <div class="recon-kpi-cell recon-kpi-brand">
+        <div class="recon-kpi-label">本期{{ bizLabel() }}</div>
+        <div class="recon-kpi-value zs-num">¥ {{ money(data.summary.total_business_amount) }}</div>
+      </div>
+      <div class="recon-kpi-cell recon-kpi-success">
+        <div class="recon-kpi-label">本期{{ invLabel() }}</div>
+        <div class="recon-kpi-value zs-num">¥ {{ money(data.summary.total_invoice_amount) }}</div>
+      </div>
+      <div class="recon-kpi-cell recon-kpi-danger">
+        <div class="recon-kpi-label">期末{{ gapLabel() }}</div>
+        <div class="recon-kpi-value recon-kpi-value-danger zs-num">¥ {{ money(data.summary.total_closing_gap) }}</div>
+      </div>
+    </div>
 
     <el-card shadow="never">
       <el-alert
@@ -201,21 +218,23 @@ onMounted(() => {
       <el-table v-loading="loading" :data="data.list" border stripe row-key="partner_id">
         <el-table-column type="expand">
           <template #default="{ row }">
-            <div class="p-3">
-              <div class="mb-2 text-xs text-gray-500">按月时间轴（展开仅展示截点日期后的月份明细，差额实时累计）</div>
+            <div class="recon-monthly-panel">
+              <div class="recon-monthly-head">按月时间轴（展开仅展示截点日期后的月份明细，差额实时累计）</div>
               <el-table :data="row.monthly || []" size="small" border empty-text="该范围内无发生额">
-                <el-table-column prop="month" label="月份" width="110" />
+                <el-table-column prop="month" label="月份" width="110">
+                  <template #default="scope"><span class="zs-num">{{ scope.row.month }}</span></template>
+                </el-table-column>
                 <el-table-column :label="bizLabel()" align="right">
-                  <template #default="scope">¥ {{ money(scope.row.business_amount) }}</template>
+                  <template #default="scope"><span class="zs-num">¥ {{ money(scope.row.business_amount) }}</span></template>
                 </el-table-column>
                 <el-table-column :label="invLabel()" align="right">
-                  <template #default="scope">¥ {{ money(scope.row.invoice_amount) }}</template>
+                  <template #default="scope"><span class="zs-num">¥ {{ money(scope.row.invoice_amount) }}</span></template>
                 </el-table-column>
                 <el-table-column label="当月变动" align="right">
-                  <template #default="scope">¥ {{ money(scope.row.delta_amount) }}</template>
+                  <template #default="scope"><span class="zs-num">¥ {{ money(scope.row.delta_amount) }}</span></template>
                 </el-table-column>
                 <el-table-column :label="`期末累计${gapLabel()}`" align="right">
-                  <template #default="scope"><b :class="scope.row.cumulative_gap > 0 ? 'text-red-600' : 'text-green-600'">¥ {{ money(scope.row.cumulative_gap) }}</b></template>
+                  <template #default="scope"><b class="zs-num" :class="scope.row.cumulative_gap > 0 ? 'text-red-600' : 'text-green-600'">¥ {{ money(scope.row.cumulative_gap) }}</b></template>
                 </el-table-column>
                 <el-table-column label="未定价" width="90" align="center">
                   <template #default="scope">
@@ -238,12 +257,12 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="期初截点" width="110" align="center"><template #default="{ row }">{{ dateText(row.opening_as_of_date) }}</template></el-table-column>
-        <el-table-column label="期初差额" width="130" align="right"><template #default="{ row }">¥ {{ money(row.opening_balance) }}</template></el-table-column>
-        <el-table-column label="本期业务额" width="135" align="right"><template #default="{ row }">¥ {{ money(row.period_business_amount) }}</template></el-table-column>
-        <el-table-column label="本期发票额" width="135" align="right"><template #default="{ row }">¥ {{ money(row.period_invoice_amount) }}</template></el-table-column>
+        <el-table-column label="期初截点" width="110" align="center"><template #default="{ row }"><span class="zs-num">{{ dateText(row.opening_as_of_date) }}</span></template></el-table-column>
+        <el-table-column label="期初差额" width="130" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.opening_balance) }}</span></template></el-table-column>
+        <el-table-column label="本期业务额" width="135" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.period_business_amount) }}</span></template></el-table-column>
+        <el-table-column label="本期发票额" width="135" align="right"><template #default="{ row }"><span class="zs-num">¥ {{ money(row.period_invoice_amount) }}</span></template></el-table-column>
         <el-table-column :label="`期末${gapLabel()}`" width="145" align="right">
-          <template #default="{ row }"><b :class="row.closing_gap > 0 ? 'text-red-600' : row.closing_gap < 0 ? 'text-green-600' : ''">¥ {{ money(row.closing_gap) }}</b></template>
+          <template #default="{ row }"><b class="zs-num" :class="row.closing_gap > 0 ? 'text-red-600' : row.closing_gap < 0 ? 'text-green-600' : ''">¥ {{ money(row.closing_gap) }}</b></template>
         </el-table-column>
         <el-table-column label="未定价" width="80" align="center">
           <template #default="{ row }">
@@ -289,3 +308,106 @@ onMounted(() => {
     </el-dialog>
   </div>
 </template>
+
+<style scoped lang="scss">
+.recon-kpi-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.72fr) repeat(4, minmax(170px, 1fr));
+  overflow: hidden;
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
+  box-shadow: var(--zs-shadow-card);
+}
+
+.recon-kpi-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border-right: 1px solid var(--zs-border);
+
+  &:last-child {
+    border-right: none;
+  }
+
+  &::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 3px;
+    content: "";
+    background-color: var(--zs-border-strong);
+  }
+}
+
+.recon-kpi-brand::before {
+  background-color: var(--zs-brand);
+}
+
+.recon-kpi-success::before {
+  background-color: var(--zs-success);
+}
+
+.recon-kpi-danger {
+  background-color: var(--zs-danger-soft);
+
+  &::before {
+    background-color: var(--zs-danger);
+  }
+}
+
+.recon-kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--zs-ink-secondary);
+}
+
+.recon-kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--zs-ink);
+  white-space: nowrap;
+
+  small {
+    margin-left: 3px;
+    font-family: var(--zs-font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--zs-ink-muted);
+  }
+}
+
+.recon-kpi-value-danger {
+  color: var(--zs-danger);
+}
+
+.recon-monthly-panel {
+  padding: 12px 16px;
+  background-color: var(--zs-surface-subtle);
+}
+
+.recon-monthly-head {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zs-ink-secondary);
+}
+
+@media (width <= 1120px) {
+  .recon-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recon-kpi-cell {
+    border-bottom: 1px solid var(--zs-border);
+
+    &:nth-child(2n) {
+      border-right: none;
+    }
+  }
+}
+</style>

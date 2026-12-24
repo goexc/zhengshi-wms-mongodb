@@ -1,53 +1,54 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
 import useLayoutSettingStore from "@/store/modules/layout";
-import {nextTick, ref, watch} from "vue";
 
 defineOptions({
-  name:"LayoutMain"
-})
-const layoutSettingStore = useLayoutSettingStore()
+  name: "LayoutMain",
+});
 
-//控制当前组件是否销毁、重建
-const flag = ref<boolean>(true)
+const layoutSettingStore = useLayoutSettingStore();
+const flag = ref<boolean>(true);
 
-//监听刷新属性是否变化
-watch(()=>layoutSettingStore.refresh, ()=>{
-  flag.value = false
-  //组件销毁和重建
-  nextTick(()=>{
-    flag.value = true
-  })
-})
-
+watch(
+  () => layoutSettingStore.refresh,
+  () => {
+    flag.value = false;
+    nextTick(() => {
+      flag.value = true;
+    });
+  },
+);
 </script>
 
 <template>
-  <div class="main">
-    <!-- 路由组件出口位置 -->
+  <div class="main-stage">
     <router-view v-slot="{ Component }">
-      <transition name="fade">
-        <!--   渲染layout一级路由组件的子路由   -->
-        <component :is="Component" v-if="flag"/>
+      <transition name="page-fade" mode="out-in">
+        <component :is="Component" v-if="flag" />
       </transition>
     </router-view>
   </div>
-
 </template>
 
 <style scoped lang="scss">
-.main{
-//  margin-bottom: 60px;
-//  min-width: 1000px;
+.main-stage {
+  min-height: 100%;
 }
-.fade-enter-from{
+
+.page-fade-enter-active {
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page-fade-leave-active {
+  transition: opacity 0.12s ease;
+}
+
+.page-fade-enter-from {
   opacity: 0;
-  transform: scale(0);
+  transform: translateY(4px);
 }
-.fade-enter-active{
-transition: all 0.3s;
-}
-.fade-enter-to{
-  opacity: 1;
-  transform: scale(1);
+
+.page-fade-leave-to {
+  opacity: 0;
 }
 </style>

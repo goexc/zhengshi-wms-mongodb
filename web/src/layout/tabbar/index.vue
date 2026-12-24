@@ -1,162 +1,161 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
 import useLayoutSettingStore from "@/store/modules/layout";
-import {useRoute, useRouter} from "vue-router";
-import {useUserStore} from "@/store/modules/user.ts";
-import {ref} from "vue";
+import { useUserStore } from "@/store/modules/user.ts";
 import useSettingStore from "@/store/modules/setting.ts";
-import {reqLogout} from "@/api/user";
-import {ElMessage} from "element-plus";
-import {getNavigationTitle} from "@/utils/menu.ts";
-import {clearLocalSession} from "@/utils/authSession.ts";
+import { reqLogout } from "@/api/user";
+import { getNavigationTitle } from "@/utils/menu.ts";
+import { clearLocalSession } from "@/utils/authSession.ts";
 import ChangePasswordDialog from "./components/ChangePasswordDialog.vue";
 
 defineOptions({
-  name: "LayoutTabBar"
-})
+  name: "LayoutTabBar",
+});
 
-const userStore = useUserStore()
-const layoutSettingStore = useLayoutSettingStore()
+const userStore = useUserStore();
+const layoutSettingStore = useLayoutSettingStore();
+const settingStore = useSettingStore();
 
-const route = useRoute()
-const router = useRouter()
+const route = useRoute();
+const router = useRouter();
 
-//切换折叠、展开状态
-const change = () => {
-  layoutSettingStore.collapse = !layoutSettingStore.collapse
-}
+const isDark = computed(() => settingStore.theme === "dark");
+const displayName = computed(() => userStore.account.name?.trim() || "同事");
+const avatarMonogram = computed(() => {
+  const name = userStore.account.name?.trim() || "";
+  return name ? name.slice(0, 1).toUpperCase() : "仓";
+});
 
-//刷新页面
+const breadcrumbRoutes = computed(() =>
+  route.matched.filter((r) => r.name !== "layout" && getNavigationTitle(r)),
+);
+
+const toggleCollapse = () => {
+  layoutSettingStore.collapse = !layoutSettingStore.collapse;
+};
+
 const refresh = () => {
-  layoutSettingStore.refresh = !layoutSettingStore.refresh
-}
+  layoutSettingStore.refresh = !layoutSettingStore.refresh;
+};
 
-//切换全屏
-const fullscreen = () => {
-  //DOM对象的一个属性，用来判断是不是全屏模式。全屏：true，不是全屏：false
-  const full = document.fullscreenElement
-  if (!full) {
-    //requestFullscreen:实现全屏模式
-    document.documentElement.requestFullscreen()
+const toggleFullscreen = () => {
+  if (!document.fullscreenElement) {
+    void document.documentElement.requestFullscreen();
   } else {
-    document.exitFullscreen()
+    void document.exitFullscreen();
   }
+};
 
-}
+const toggleTheme = () => {
+  settingStore.changeTheme(!isDark.value);
+};
 
-const loggingOut = ref(false)
-const passwordDialogVisible = ref(false)
+const loggingOut = ref(false);
+const passwordDialogVisible = ref(false);
+const avatarFailed = ref(false);
 
 const openPasswordDialog = () => {
-  passwordDialogVisible.value = true
-}
+  passwordDialogVisible.value = true;
+};
 
-//退出登录（无论接口成功、401 或网络失败，都确保清理本地会话并退出）
+// 退出登录（无论接口成功、401 或网络失败，都确保清理本地会话并退出）
 const logout = async () => {
-  if (loggingOut.value) return
-  loggingOut.value = true
+  if (loggingOut.value) return;
+  loggingOut.value = true;
   try {
-    const res = await reqLogout()
+    const res = await reqLogout();
     if (res.code !== 200 && res.code !== 401) {
-      ElMessage.warning(res.msg || '退出请求未确认，已清理本地登录态')
+      ElMessage.warning(res.msg || "退出请求未确认，已清理本地登录态");
     }
   } catch {
     // 令牌过期或断网时仍允许用户可靠退出
   } finally {
-    loggingOut.value = false
-    clearLocalSession()
-    await router.replace({ path: '/login' })
+    loggingOut.value = false;
+    clearLocalSession();
+    await router.replace({ path: "/login" });
   }
-}
-
-//预定义主题颜色
-const settingStore = useSettingStore()
-
-// const color = ref<string>('rgba(255, 69, 0, 0.68)')
-const color = ref<string>(settingStore.color)
-const predefineColors = ref<string[]>([
-  '#ff4500',
-  '#ff8c00',
-  '#ffd700',
-  '#90ee90',
-  '#00ced1',
-  '#1e90ff',
-  '#c71585',
-  'rgba(255, 69, 0, 0.68)',
-  'rgb(255, 120, 0)',
-  'hsv(51, 100, 98)',
-  'hsva(120, 40, 94, 0.5)',
-  'hsl(181, 100%, 37%)',
-  'hsla(209, 100%, 56%, 0.73)',
-  '#c7158577',
-])
-
-//夜间模式
-const night = ref<boolean>(settingStore.theme === 'dark')
-
-//切换主题
-const changeTheme = () => {
-  settingStore.changeTheme(night.value)
-}
-
-//更改主题颜色
-const changeColor = () => {
-  settingStore.changeColor(color.value)
-}
-
+};
 </script>
 
 <template>
   <div class="tabbar">
     <div class="tabbar_left">
-      <el-icon @click="change" size="22">
-        <component :is="layoutSettingStore.collapse?'Expand':'Fold'"/>
-      </el-icon>
-      <el-breadcrumb separator="/" separator-icon="ArrowRight">
-        <el-breadcrumb-item v-for="(r, index) in route.matched" v-show="r.name!='layout'" :to="r.path" :key="index">
-          {{ getNavigationTitle(r) }}
+      <el-tooltip
+        :content="layoutSettingStore.collapse ? '展开导航栏' : '收起导航栏'"
+        placement="bottom"
+      >
+        <button
+          type="button"
+          class="icon-btn"
+          :aria-label="layoutSettingStore.collapse ? '展开导航栏' : '收起导航栏'"
+          @click="toggleCollapse"
+        >
+          <el-icon size="18">
+            <component :is="layoutSettingStore.collapse ? 'Expand' : 'Fold'" />
+          </el-icon>
+        </button>
+      </el-tooltip>
+
+      <el-breadcrumb class="tabbar_breadcrumb" separator-icon="ArrowRight">
+        <el-breadcrumb-item
+          v-for="(r, index) in breadcrumbRoutes"
+          :key="r.path || index"
+          :to="index < breadcrumbRoutes.length - 1 ? r.path : undefined"
+        >
+          <span :class="{ 'crumb-current': index === breadcrumbRoutes.length - 1 }">
+            {{ getNavigationTitle(r) }}
+          </span>
         </el-breadcrumb-item>
       </el-breadcrumb>
     </div>
+
     <div class="tabbar_right">
-      <el-button size="default" circle icon="Refresh" plain @click="refresh"></el-button>
-      <el-button size="default" circle icon="FullScreen" plain @click="fullscreen"></el-button>
-      <el-popover
-          placement="bottom"
-          title="主题设置"
-          :width="300"
-          trigger="hover"
+      <el-tooltip content="刷新当前页面" placement="bottom">
+        <button type="button" class="icon-btn" aria-label="刷新当前页面" @click="refresh">
+          <el-icon size="16"><Refresh /></el-icon>
+        </button>
+      </el-tooltip>
+
+      <el-tooltip content="全屏切换" placement="bottom">
+        <button type="button" class="icon-btn" aria-label="全屏切换" @click="toggleFullscreen">
+          <el-icon size="16"><FullScreen /></el-icon>
+        </button>
+      </el-tooltip>
+
+      <el-tooltip
+        :content="isDark ? '切换为日间案台' : '切换为护眼夜间模式'"
+        placement="bottom"
       >
-        <template #reference>
-          <el-button size="default" circle icon="Setting" plain></el-button>
-        </template>
-        <el-form>
-          <el-form-item label="主题颜色">
-            <el-color-picker
-                v-model.trim="color"
-                show-alpha
-                :predefine="predefineColors"
-                @change="changeColor"
-            />
-          </el-form-item>
-          <el-form-item label="夜间模式">
-            <el-switch
-                v-model.trim="night"
-                active-icon="MoonNight"
-                inactive-icon="Sunny"
-                inline-prompt
-                @change="changeTheme"
-            />
-          </el-form-item>
-        </el-form>
-      </el-popover>
-      <el-dropdown>
-    <span class="el-dropdown-link">
-      <img :src="userStore.account.avatar" alt="" style="width: 32px;height: 32px;border-radius: 32px">
-      {{ userStore.account.name }}
-      <el-icon class="el-icon--right">
-        <arrow-down/>
-      </el-icon>
-    </span>
+        <button
+          type="button"
+          class="theme-pill"
+          :aria-label="isDark ? '切换为日间案台' : '切换为护眼夜间模式'"
+          @click="toggleTheme"
+        >
+          <el-icon size="15">
+            <component :is="isDark ? 'MoonNight' : 'Sunny'" />
+          </el-icon>
+          <span class="theme-pill-label">{{ isDark ? "护眼夜间" : "日间案台" }}</span>
+        </button>
+      </el-tooltip>
+
+      <span class="tabbar_divider" aria-hidden="true"></span>
+
+      <el-dropdown trigger="click">
+        <button type="button" class="user-trigger">
+          <img
+            v-if="userStore.account.avatar && !avatarFailed"
+            :src="userStore.account.avatar"
+            alt=""
+            class="user-avatar"
+            @error="avatarFailed = true"
+          />
+          <span v-else class="user-avatar-fallback">{{ avatarMonogram }}</span>
+          <span class="user-name">{{ displayName }}</span>
+          <el-icon class="user-caret" size="13"><ArrowDown /></el-icon>
+        </button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item @click="openPasswordDialog">修改密码</el-dropdown-item>
@@ -165,42 +164,163 @@ const changeColor = () => {
         </template>
       </el-dropdown>
     </div>
+
     <ChangePasswordDialog v-model="passwordDialogVisible" />
   </div>
 </template>
 
 <style scoped lang="scss">
 .tabbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
   height: 100%;
+  padding: 0 18px 0 12px;
+  color: var(--zs-ink);
+  background-color: var(--zs-surface);
+  border-bottom: 1px solid var(--zs-border);
+}
+
+.tabbar_left {
   display: flex;
-  justify-content: space-between;
-  background: url("@/assets/images/tabbar-bg.avif") no-repeat top center;
-  //线性渐变
-  //background-image: linear-gradient(to right, white, rgb(242,242,242));
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
 
-  .tabbar_left {
-    display: flex;
-    align-items: center;
+.tabbar_breadcrumb {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
 
-    .el-icon {
-      margin: 0 14px;
-    }
+  :deep(.el-breadcrumb__inner) {
+    color: var(--zs-ink-secondary);
   }
 
-  .tabbar_right {
-    display: flex;
-    align-items: center;
+  .crumb-current {
+    font-weight: 600;
+    color: var(--zs-ink);
+  }
+}
 
-    .el-dropdown-link {
-      display: flex;
-      align-items: center;
-      margin-right: 10px;
+.tabbar_right {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+}
 
-      img {
-        margin: 0 10px;
-      }
-    }
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--zs-ink-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    color: var(--zs-ink);
+    background-color: var(--zs-surface-subtle);
+    border-color: var(--zs-border);
+  }
+}
+
+.theme-pill {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--zs-ink-secondary);
+  cursor: pointer;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: 999px;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    color: var(--zs-brand);
+    border-color: var(--zs-brand-border);
+  }
+}
+
+.theme-pill-label {
+  white-space: nowrap;
+}
+
+.tabbar_divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background-color: var(--zs-border);
+}
+
+.user-trigger {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 36px;
+  padding: 2px 10px 2px 4px;
+  color: var(--zs-ink);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    background-color: var(--zs-surface-subtle);
+    border-color: var(--zs-border);
+  }
+}
+
+.user-avatar {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border: 1px solid var(--zs-border);
+  border-radius: 50%;
+}
+
+.user-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--zs-rail-accent);
+  background-color: var(--zs-rail-bg);
+  border-radius: 50%;
+}
+
+.user-name {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.user-caret {
+  color: var(--zs-ink-muted);
+}
+
+@media (width <= 640px) {
+  .theme-pill-label,
+  .user-name {
+    display: none;
   }
 }
 </style>

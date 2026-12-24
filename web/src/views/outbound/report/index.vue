@@ -1229,19 +1229,11 @@ const handleSearch = async () => {
 </template>
 
 <style scoped lang="scss">
+// 黄联纸单公共样式由全局 src/styles/voucher.scss 提供，此处仅保留出库对账报表专属规则
 .outbound-report-page {
   --voucher-paper: #fdf6d3;
-  --voucher-paper-top: #fffceb;
-  --voucher-paper-head: #f6e8a6;
-  --voucher-paper-stripe: #f9efc0;
-  --voucher-paper-hover: #fffbe6;
   --voucher-blue: #1b56a8;
-  --voucher-blue-deep: #144080;
-  --voucher-blue-line: #467bc2;
   --voucher-ink: #111827;
-  --voucher-ink-muted: #3f4b5c;
-  --voucher-stamp-red: #c62828;
-  --voucher-stamp-green: #1e7e45;
 }
 
 .query-card {
@@ -1254,301 +1246,16 @@ const handleSearch = async () => {
   align-items: center;
 }
 
-/* 黄底蓝线黑字对账报表主纸张 */
-.report-sheet {
-  position: relative;
-  overflow: hidden;
-  color: var(--voucher-ink);
-  background: linear-gradient(
-    180deg,
-    #fef9de 0%,
-    var(--voucher-paper) 54%,
-    #fbf0bd 100%
-  );
-  border: 1.5px solid var(--voucher-blue);
-  border-radius: 3px;
-  box-shadow:
-    0 6px 18px rgb(27 86 168 / 10%),
-    0 1px 3px rgb(17 24 39 / 8%);
-}
-
-.voucher-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 18px;
-  background-color: var(--voucher-paper-top);
-  border-bottom: 1.5px dashed var(--voucher-blue-line);
-}
-
-.toolbar-left {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.toolbar-note {
-  font-size: 12px;
-  color: var(--voucher-ink-muted);
-}
-
-.toolbar-right {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-left: auto;
-}
-
-.voucher-body {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-  padding: 16px 12px 18px 20px;
-}
-
-.voucher-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.voucher-stub {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  padding-left: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--voucher-blue);
-  letter-spacing: 3px;
-  user-select: none;
-  border-left: 1px dotted rgb(27 86 168 / 35%);
-  opacity: 0.78;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-}
-
-/* 对账单三列抬头 */
-.voucher-masthead {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 14px;
-}
-
-.masthead-left {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.masthead-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.paper-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
-  border-radius: 2px;
-}
-
-.paper-chip-blue {
-  color: var(--voucher-blue-deep);
-  background-color: rgb(27 86 168 / 8%);
-  border: 1px solid rgb(27 86 168 / 42%);
-}
-
-.voucher-stamp {
-  display: inline-flex;
-  padding: 2px;
-  user-select: none;
-  border: 2px solid currentcolor;
-  border-radius: 4px;
-  opacity: 0.9;
-  transform: rotate(-3deg);
-
-  .stamp-inner {
-    display: inline-block;
-    padding: 2px 9px;
-    font-family: "Songti SC", SimSun, STSong, "Microsoft YaHei", serif;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: 1.5px;
-    border: 1px dashed currentcolor;
-    border-radius: 2px;
-  }
-
-  &.stamp-verified {
-    color: var(--voucher-stamp-green);
-  }
-
-  &.stamp-review {
-    color: var(--voucher-stamp-red);
-  }
-}
-
-.masthead-center {
-  text-align: center;
-}
-
-.voucher-title {
-  display: inline-block;
-  padding: 0 0 5px 0.25em;
-  margin: 0;
-  font-family: "Songti SC", SimSun, STSong, "Noto Serif SC", "Microsoft YaHei", serif;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--voucher-blue-deep);
-  letter-spacing: 0.25em;
-  border-bottom: 3px double var(--voucher-blue);
-}
-
-.voucher-subtitle {
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--voucher-blue);
-  letter-spacing: 1px;
-}
-
-/* 右上角纸面核算小表 */
-.masthead-right {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.kpi-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(112px, auto));
-  background-color: rgb(255 252 235 / 82%);
-  border: 1.5px solid var(--voucher-blue);
-}
-
-.kpi-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px 10px;
-  text-align: right;
-  border-right: 1px solid var(--voucher-blue-line);
-  border-bottom: 1px solid var(--voucher-blue-line);
-
-  &:nth-child(2n) {
-    border-right: none;
-  }
-
-  &:nth-child(n + 3) {
-    border-bottom: none;
-  }
-}
-
-.kpi-cell-amount {
-  background-color: rgb(246 232 166 / 58%);
-}
-
-.kpi-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--voucher-blue-deep);
-}
-
-.kpi-val {
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-  color: var(--voucher-ink);
-  white-space: nowrap;
-
-  small {
-    margin-left: 2px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--voucher-ink-muted);
-  }
-}
-
-.kpi-val-red {
-  color: var(--voucher-stamp-red);
-}
-
-/* 蓝线主票据框 */
-.voucher-frame {
-  background-color: rgb(255 253 238 / 45%);
-  border: 2px solid var(--voucher-blue);
-}
-
 .voucher-meta-grid {
-  display: grid;
   grid-template-columns: minmax(260px, 1.8fr) minmax(220px, 1.2fr) minmax(180px, 1fr);
 }
 
-.meta-cell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 4px;
-  align-items: baseline;
-  padding: 8px 11px;
-  font-size: 14px;
-  line-height: 1.45;
-  border-right: 1px solid var(--voucher-blue-line);
-  border-bottom: 1px solid var(--voucher-blue-line);
-
-  &:nth-child(3n) {
-    border-right: none;
-  }
-}
-
-.meta-label {
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--voucher-blue-deep);
-}
-
-.meta-value {
-  color: var(--voucher-ink);
-  overflow-wrap: anywhere;
-}
-
-.meta-value-strong {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.meta-num {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.report-empty-panel {
-  padding: 36px 16px;
-  background-color: rgb(255 252 235 / 60%);
-}
-
-/* 统一蓝线黑字对账明细表 */
 .voucher-table-wrap {
   width: 100%;
   max-height: 68vh;
   overflow: auto;
 
-  /* 全局样式定义了 10px 透明滚动条，隐藏纵向滚动条占位避免最右列与外框脱节，保留窄屏横向滚动条 */
+  /* 隐藏纵向滚动条占位避免最右列与外框脱节，保留窄屏横向滚动条 */
   &::-webkit-scrollbar {
     width: 0;
     height: 8px;
@@ -1589,8 +1296,6 @@ const handleSearch = async () => {
     border-bottom: 1px solid var(--voucher-blue-line);
   }
 
-  /* 仅去掉视觉最右列（第 12 列）右边框，由外层 .voucher-frame 封口；
-     多行合并分组的后续行 DOM :last-child 为第 11 列（金额），需保留其右边框 */
   thead tr th:last-child,
   tbody td.cell-subtotal-amount,
   tfoot tr.summary-row td:last-child {
@@ -1673,87 +1378,6 @@ const handleSearch = async () => {
     min-width: 108px;
   }
 
-  .cell-center {
-    text-align: center;
-  }
-
-  .cell-right {
-    text-align: right;
-  }
-
-  .cell-num {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .cell-model {
-    font-family: Consolas, "Microsoft YaHei", monospace;
-    font-weight: 700;
-    color: var(--voucher-ink);
-  }
-
-  .cell-name {
-    font-weight: 600;
-    color: var(--voucher-ink);
-  }
-
-  .cell-spec {
-    color: #1f2937;
-  }
-
-  .cell-code {
-    font-family: Consolas, SFMono-Regular, monospace;
-    font-size: 13px;
-    color: var(--voucher-ink);
-    white-space: nowrap;
-  }
-
-  .cell-code-strong {
-    font-weight: 700;
-    color: var(--voucher-stamp-red);
-  }
-
-  .unit-mini {
-    margin-left: 2px;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--voucher-ink-muted);
-  }
-
-  .cell-subtotal-qty {
-    font-size: 14.5px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--voucher-blue-deep);
-    white-space: nowrap;
-  }
-
-  .cell-subtotal-amount {
-    font-size: 14.5px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--voucher-ink);
-    white-space: nowrap;
-  }
-
-  .cell-unpriced {
-    font-weight: 700;
-    color: var(--voucher-stamp-red);
-    background-color: rgb(198 40 40 / 8%);
-  }
-
-  .unpriced-pill {
-    display: inline-block;
-    padding: 0 4px;
-    margin-left: 4px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--voucher-stamp-red);
-    background-color: #fff5f5;
-    border: 1px solid rgb(198 40 40 / 55%);
-    border-radius: 2px;
-  }
-
   tfoot tr.summary-row td {
     position: sticky;
     bottom: 0;
@@ -1762,112 +1386,13 @@ const handleSearch = async () => {
     background-color: var(--voucher-paper-head);
     border-top: 2px solid var(--voucher-blue);
     border-bottom: none;
-
-    /* 向下延展 2px 同色阴影封堵高分屏/小数 vh 高度下 sticky 底部的亚像素漏缝，由 .voucher-table-wrap 裁剪 */
     box-shadow: 0 2px 0 var(--voucher-paper-head);
-  }
-
-  .summary-label {
-    font-weight: 700;
-    color: var(--voucher-blue-deep);
-    letter-spacing: 2px;
-  }
-
-  .summary-words {
-    font-size: 14px;
-    color: var(--voucher-ink);
-  }
-
-  .summary-count {
-    font-weight: 700;
-    color: var(--voucher-blue-deep);
-  }
-
-  .summary-divider {
-    margin: 0 6px;
-    color: var(--voucher-blue-line);
-  }
-
-  .summary-upper-label {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--voucher-blue-deep);
-  }
-
-  .summary-upper-value {
-    font-family: "Songti SC", SimSun, STSong, "Microsoft YaHei", serif;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--voucher-ink);
-    letter-spacing: 0.5px;
-  }
-
-  .summary-qty {
-    font-size: 14.5px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--voucher-ink);
-    white-space: nowrap;
-  }
-
-  .summary-total {
-    font-size: 16px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--voucher-stamp-red);
-    white-space: nowrap;
   }
 }
 
 .voucher-sign-strip {
   position: relative;
   z-index: 4;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(160px, 1fr));
-  padding: 8px 11px;
-  font-size: 13px;
-  background-color: rgb(246 232 166 / 38%);
   border-top: 1.5px solid var(--voucher-blue);
-}
-
-.sign-item {
-  display: flex;
-  gap: 4px;
-  align-items: baseline;
-}
-
-.sign-blank {
-  color: var(--voucher-blue-line);
-  letter-spacing: 1px;
-}
-
-@media (width <= 1120px) {
-  .voucher-masthead {
-    grid-template-columns: 1fr;
-    text-align: center;
-  }
-
-  .masthead-left,
-  .masthead-right {
-    align-items: center;
-    justify-content: center;
-  }
-
-  .voucher-meta-grid,
-  .voucher-sign-strip {
-    grid-template-columns: 1fr;
-  }
-
-  .meta-cell {
-    border-right: none;
-  }
-
-  .voucher-stub {
-    display: none;
-  }
-
-  .voucher-body {
-    padding: 14px;
-  }
 }
 </style>

@@ -643,7 +643,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin-bottom: 10px;
   font-size: 13px;
-  color: #374151;
+  color: var(--zs-ink-secondary);
 }
 
 .pager-summary {
@@ -671,8 +671,9 @@ onBeforeUnmount(() => {
   max-height: 62vh;
   padding: 16px;
   overflow: auto;
-  background: #f2f3f5;
-  border-radius: 6px;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
 }
 
 .paper-sheet {

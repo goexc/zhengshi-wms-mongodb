@@ -1,392 +1,609 @@
 <script setup lang="ts">
-
-import {onMounted, ref} from "vue";
-import {Material, MaterialIdRequest, MaterialsRequest} from "@/api/material/types.ts";
-import {ElMessage, ElMessageBox} from "element-plus";
-import {reqMaterials, reqRemoveMaterial, reqRemoveMaterialPrice} from "@/api/material";
-import {Sizes, Types} from "@/utils/enum.ts";
-import {DateFormat, TimeFormat} from "@/utils/time.ts";
+import { computed, onMounted, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  type Material,
+  type MaterialIdRequest,
+  type MaterialsRequest,
+} from "@/api/material/types.ts";
+import {
+  reqMaterials,
+  reqRemoveMaterial,
+  reqRemoveMaterialPrice,
+} from "@/api/material";
+import { Sizes, Types } from "@/utils/enum.ts";
+import { DateFormat, TimeFormat } from "@/utils/time.ts";
+import { nameEncrypt } from "@/utils/name_encrypt.ts";
 import Item from "./components/Item.vue";
-import {nameEncrypt} from "../../../utils/name_encrypt.ts";
 
-//图片域名
-const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string)
+const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string);
 
-//物料列表
 const initMaterialsForm = () => {
   return <MaterialsRequest>{
     page: 1,
     size: 10,
-    name: '',//物料名称
-    category_id: '', //物料分类id
-    image: '', //物料图片
-    model: '',//型号：用于唯一标识和区分不同种类的钢材，例如：RGV4102030035。
-    material: '',//材质：碳钢、不锈钢、合金钢等。
-    specification: '',//规格：包括长度、宽度、厚度等尺寸信息。
-    surface_treatment: '',//表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
-    strength_grade: '',//强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
-  }
-}
+    name: "",
+    category_id: "",
+    image: "",
+    model: "",
+    material: "",
+    specification: "",
+    surface_treatment: "",
+    strength_grade: "",
+  };
+};
 
-const form = ref<MaterialsRequest>(initMaterialsForm())
-const materials = ref<Material[]>([])
-const total = ref<number>(0)
-const loading = ref<boolean>(false)
+const form = ref<MaterialsRequest>(initMaterialsForm());
+const materials = ref<Material[]>([]);
+const total = ref<number>(0);
+const loading = ref<boolean>(false);
+const showMoreFilters = ref<boolean>(false);
+
+const moreFilterCount = computed(() => {
+  let count = 0;
+  if (form.value.material) count += 1;
+  if (form.value.surface_treatment) count += 1;
+  if (form.value.strength_grade) count += 1;
+  return count;
+});
+
 const getMaterials = async () => {
-  loading.value = true
+  loading.value = true;
   try {
-    const res = await reqMaterials(form.value)
+    const res = await reqMaterials(form.value);
     if (res.code === 200) {
-      materials.value = res.data.list
-      total.value = res.data.total
+      materials.value = res.data.list ?? [];
+      total.value = res.data.total;
     } else {
-      if (res.code !== 401) ElMessage.error(res.msg)
-      materials.value = []
-      total.value = 0
+      if (res.code !== 401) ElMessage.error(res.msg);
+      materials.value = [];
+      total.value = 0;
     }
   } finally {
-    loading.value = false
+    loading.value = false;
   }
-}
+};
 
 const handleSearch = async () => {
-  form.value.page = 1
-  await getMaterials()
-}
+  form.value.page = 1;
+  await getMaterials();
+};
+
 const reset = async () => {
-  form.value = initMaterialsForm()
-  await getMaterials()
-}
+  form.value = initMaterialsForm();
+  await getMaterials();
+};
 
-const handleSizeChange = () => {
-  getMaterials()
-}
-const handleCurrentChange = () => {
-  getMaterials()
-}
+const title = ref<string>("");
+const visible = ref<boolean>(false);
+const action = ref<string>("");
 
-const title = ref<string>('')
-const visible = ref<boolean>(false)
-const action = ref<string>('')
-//物料数据
 const initMaterial = () => {
   return <Material>{
-    id: '',
-    name: '',
-    category_id: '', //物料分类id
-    category_name: '', //物料分类名称
-    image: '',
-    model: '',//型号：用于唯一标识和区分不同种类的钢材。
-    material: '',//材质：碳钢、不锈钢、合金钢等。
-    specification: '',//规格：包括长度、宽度、厚度等尺寸信息。
-    surface_treatment: '',//表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
-    strength_grade: '',//强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
-    quantity: 0,//安全库存
-    unit: '',//计量单位，如个、箱、千克等
-    remark: '',//
-    prices: [],//
-    creator: '',
-    creator_name: '',
+    id: "",
+    name: "",
+    category_id: "",
+    category_name: "",
+    image: "",
+    model: "",
+    material: "",
+    specification: "",
+    surface_treatment: "",
+    strength_grade: "",
+    quantity: 0,
+    unit: "",
+    remark: "",
+    prices: [],
+    creator: "",
+    creator_name: "",
     created_at: 0,
     updated_at: 0,
-  }
-}
+  };
+};
 
-const material = ref<Material>(initMaterial())
+const material = ref<Material>(initMaterial());
 
-//添加物料
 const add = () => {
-  action.value = 'add'
-  material.value = initMaterial()
-  title.value = '添加物料'
-  visible.value = true
-}
+  action.value = "add";
+  material.value = initMaterial();
+  title.value = "添加物料";
+  visible.value = true;
+};
 
-//修改物料
 const edit = (item: Material) => {
-  action.value = 'edit'
-  material.value = item
-  title.value = `修改物料[${item.name}]`
-  visible.value = true
-}
+  action.value = "edit";
+  material.value = item;
+  title.value = `修改物料[${item.name}]`;
+  visible.value = true;
+};
 
-//删除物料
 const remove = async (id: string) => {
-  const req = <MaterialIdRequest>{id: id}
-  const res = await reqRemoveMaterial(req)
+  const req = <MaterialIdRequest>{ id };
+  const res = await reqRemoveMaterial(req);
   if (res.code === 200) {
-    ElMessage.success(res.msg)
-    await getMaterials()
+    ElMessage.success(res.msg);
+    await getMaterials();
   } else {
-    ElMessage.error(res.msg)
+    ElMessage.error(res.msg);
   }
-}
+};
 
-//删除物料价格
-const removeMaterialPrice= async (item:Material, customer_id:string, price:number) =>{
+const sortedPrices = (row: Material) => {
+  const list = Array.isArray(row.prices) ? [...row.prices] : [];
+  return list.sort((a, b) => (b.since || 0) - (a.since || 0));
+};
+
+const removeMaterialPrice = async (
+  item: Material,
+  customer_id: string,
+  price: number,
+) => {
   const result = await ElMessageBox.confirm(
-      `确认删除 [${item.model}] 单价：${price}？`,
-      '提示',
-      {
-        confirmButtonText: '确认',
-        cancelButtonText: '取消',
-        type: 'warning',
-      }
-  ).catch((reason) => {
-    return reason
-  })
+    `确认删除 [${item.model}] 单价：¥ ${price}？`,
+    "删除客户单价",
+    {
+      confirmButtonText: "确认删除",
+      cancelButtonText: "取消",
+      type: "warning",
+    },
+  ).catch((reason) => reason);
 
-  if (result !== 'confirm') {
-    ElMessage.info('取消操作')
-    return
+  if (result !== "confirm") {
+    return;
   }
 
-  const res = await reqRemoveMaterialPrice(item.id,customer_id, price)
-  if (res.code === 200){
-    ElMessage.success(res.msg)
-    item.prices = item.prices.filter(p => !(p.customer_id === customer_id && p.price === price))
-  }else{
-    ElMessage.error(res.msg)
+  const res = await reqRemoveMaterialPrice(item.id, customer_id, price);
+  if (res.code === 200) {
+    ElMessage.success(res.msg);
+    item.prices = item.prices.filter(
+      (p) => !(p.customer_id === customer_id && p.price === price),
+    );
+  } else {
+    ElMessage.error(res.msg);
   }
-}
+};
 
-//表单提交成功
 const handleSuccess = () => {
-  getMaterials()
-  visible.value = false
-}
+  void getMaterials();
+  visible.value = false;
+};
 
-onMounted(async () => {
-  await getMaterials()
-})
+onMounted(() => {
+  void getMaterials();
+});
 </script>
 
 <template>
-  <div>
+  <div class="material-list-page">
+    <ListPage>
+      <template #filter>
+        <el-form inline :model="form" @submit.prevent="handleSearch">
+          <MaterialCategoryListItem :form="form" />
+          <el-form-item label="名称" prop="name">
+            <el-input v-model.trim="form.name" clearable placeholder="输入物料名称" style="width: 170px" />
+          </el-form-item>
+          <el-form-item label="型号" prop="model">
+            <el-input v-model.trim="form.model" clearable placeholder="输入型号" style="width: 165px" />
+          </el-form-item>
+          <el-form-item label="规格" prop="specification">
+            <el-input v-model.trim="form.specification" clearable placeholder="输入规格" style="width: 165px" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" native-type="submit" icon="Search">查询</el-button>
+            <el-button icon="RefreshRight" @click="reset">重置</el-button>
+            <el-button link type="primary" @click="showMoreFilters = !showMoreFilters">
+              {{ showMoreFilters ? "收起筛选" : "更多筛选" }}
+              <span v-if="!showMoreFilters && moreFilterCount > 0" class="filter-count-dot">
+                {{ moreFilterCount }}
+              </span>
+            </el-button>
+          </el-form-item>
 
-<!--    <el-card-->
-<!--    >-->
-      <!--  三级组件  -->
-      <el-form
-          @submit.prevent="handleSearch"
-          :inline="true"
-          style="display: flex; flex-wrap: wrap;"
-          :model="form"
-          label-width="70px"
-          size="default"
-      >
-        <MaterialCategoryListItem
-          :form="form"
-          />
-        <el-form-item label="名称" prop="name">
-          <el-input v-model.trim="form.name" clearable placeholder="请填写名称"/>
-        </el-form-item>
-        <el-form-item label="型号" prop="model">
-          <el-input v-model.trim="form.model" clearable placeholder="请填写型号"/>
-        </el-form-item>
-        <el-form-item label="规格" prop="specification">
-          <el-input v-model.trim="form.specification" clearable placeholder="请填写规格"/>
-        </el-form-item>
-        <el-form-item label="材质" prop="material">
-          <el-input v-model.trim="form.material" clearable placeholder="请填写材质"/>
-        </el-form-item>
-        <el-form-item label="表面处理" prop="surface_treatment">
-          <el-input v-model.trim="form.surface_treatment" clearable placeholder="请选择表面处理"/>
-        </el-form-item>
-        <el-form-item label="强度等级" prop="strength_grade">
-          <el-input v-model.trim="form.strength_grade" clearable placeholder="请选择强度等级"/>
-        </el-form-item>
-<!--        <el-form-item label="物料状态" prop="status">
-          <el-select filterable v-model.trim="form.status" clearable placeholder="请选择物料状态">
-            <el-option v-for="(item,idx) in ['启用', '停用']" :key="idx" :label="`${idx+1}.${item}`"
-                       :value="item"></el-option>
-          </el-select>
-        </el-form-item>-->
-        <el-form-item label="">
-          <el-button type="primary" plain native-type="submit" icon="Search">查询</el-button>
-          <el-button plain @click="reset" icon="RefreshRight">重置</el-button>
-        </el-form-item>
-      </el-form>
-<!--    </el-card>-->
-    <!-- 物料列表 -->
-    <el-card
-        class="data"
-    >
-      <el-button type="primary" plain icon="CirclePlus" @click="add">添加物料</el-button>
-      <!--   分页   -->
-      <el-pagination
-          class="m-t-2"
-          v-model:current-page="form.page"
-          v-model:page-size="form.size"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-          :page-sizes="[10, 20, 30, 40]"
-          background
-          layout="total, sizes, prev, pager, next, ->,jumper"
-          :pager-count="9"
-          :disabled="loading"
-          :hide-on-single-page="false"
-          :total="total"
-      ></el-pagination>
-      <el-table
-          class="table"
-          border
-          stripe
-          :data="materials"
-      >
-        <el-table-column label="型号" prop="model" min-width="180px">
-          <template #default="{row}">
-            <el-text size="default" tag="b" truncated>{{row.model}}</el-text>
+          <div v-show="showMoreFilters" class="more-filters-row">
+            <el-form-item label="材质" prop="material">
+              <el-input v-model.trim="form.material" clearable placeholder="如 304 / 碳钢" style="width: 155px" />
+            </el-form-item>
+            <el-form-item label="表面处理" prop="surface_treatment">
+              <el-input v-model.trim="form.surface_treatment" clearable placeholder="如 热镀锌" style="width: 155px" />
+            </el-form-item>
+            <el-form-item label="强度等级" prop="strength_grade">
+              <el-input v-model.trim="form.strength_grade" clearable placeholder="如 8.8 / Q235" style="width: 155px" />
+            </el-form-item>
+          </div>
+        </el-form>
+      </template>
+
+      <template #toolbar>
+        <el-button type="primary" icon="CirclePlus" @click="add">添加物料</el-button>
+      </template>
+
+      <template #toolbar-right>
+        <span class="toolbar-meta">展开行可查看材质、表面处理、强度等级与大图</span>
+      </template>
+
+      <el-table v-loading="loading" border stripe :data="materials" row-key="id">
+        <template #empty>
+          <el-empty description="暂无符合条件的物料" :image-size="68" />
+        </template>
+
+        <el-table-column type="expand" width="44">
+          <template #default="{ row }">
+            <div class="material-expand">
+              <div v-if="row.image" class="expand-thumb-box">
+                <el-image
+                  class="expand-thumb"
+                  fit="contain"
+                  :src="row.image.endsWith('.svg') ? `${oss_domain}${row.image}` : `${oss_domain}${row.image}_148x148`"
+                  :preview-src-list="[`${oss_domain}${row.image}`]"
+                  hide-on-click-modal
+                  preview-teleported
+                />
+              </div>
+              <el-descriptions :column="3" size="small" border class="expand-desc">
+                <el-descriptions-item label="材质">{{ row.material || "—" }}</el-descriptions-item>
+                <el-descriptions-item label="表面处理">{{ row.surface_treatment || "—" }}</el-descriptions-item>
+                <el-descriptions-item label="强度等级">{{ row.strength_grade || "—" }}</el-descriptions-item>
+                <el-descriptions-item label="安全库存">
+                  <span class="zs-num">{{ row.quantity ?? 0 }} {{ row.unit }}</span>
+                </el-descriptions-item>
+                <el-descriptions-item label="创建人">{{ row.creator_name || "—" }}</el-descriptions-item>
+                <el-descriptions-item label="备注">{{ row.remark || "—" }}</el-descriptions-item>
+                <el-descriptions-item label="创建时间">
+                  <span class="zs-num">{{ TimeFormat(row.created_at) }}</span>
+                </el-descriptions-item>
+                <el-descriptions-item label="修改时间" :span="2">
+                  <span class="zs-num">{{ TimeFormat(row.updated_at) }}</span>
+                </el-descriptions-item>
+              </el-descriptions>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="物料名称" prop="name" min-width="180px">
-          <template #default="{row}">
-            <el-text type="primary" size="default" truncated>{{row.name}}</el-text>
-          </template>
-        </el-table-column>
-        <el-table-column label="规格" prop="specification" width="260px"></el-table-column>
-        <el-table-column label="物料图片" width="150px" align="center">
-          <template #default="{row}">
+
+        <el-table-column label="图片" width="76" align="center">
+          <template #default="{ row }">
             <el-image
-                v-if="row.image && row.image.endsWith('.svg')"
-                class="image"
-                fit="contain"
-                :src="`${oss_domain}${row.image}`"
-                :preview-src-list="[`${oss_domain}${row.image}`]"
-                hide-on-click-modal
-                preview-teleported
+              v-if="row.image"
+              class="row-thumb"
+              fit="contain"
+              :src="row.image.endsWith('.svg') ? `${oss_domain}${row.image}` : `${oss_domain}${row.image}_148x148`"
+              :preview-src-list="[`${oss_domain}${row.image}`]"
+              hide-on-click-modal
+              preview-teleported
             />
-            <el-image
-                v-else-if="row.image"
-                class="image"
-                fit="contain"
-                :src="`${oss_domain}${row.image}_148x148`"
-                :preview-src-list="[`${oss_domain}${row.image}`]"
-                hide-on-click-modal
-                preview-teleported
-            />
+            <span v-else class="text-gray-500">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="单价" prop="price" width="350px">
-          <template #default="{row}">
-            <el-popover placement="left" width="220" v-for="(one, idx) in row.prices" :key="idx">
-              <template #reference>
-                <el-tag type="danger" closable
-                        @close="removeMaterialPrice(row, one.customer_id, one.price)"
-                >￥{{ one.price }} ({{nameEncrypt(one.customer_name)}}) {{DateFormat(one.since)}}</el-tag>
-              </template>
-              定价时间：{{DateFormat(one.since)}}
-            </el-popover>
+
+        <el-table-column label="型号 / 物料名称" min-width="220" fixed>
+          <template #default="{ row }">
+            <div class="mat-main-cell">
+              <div class="mat-model zs-num" :title="row.model">{{ row.model || "—" }}</div>
+              <div class="mat-name" :title="row.name">{{ row.name || "—" }}</div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="分类" prop="category_name" width="100px" align="center"></el-table-column>
-        <el-table-column label="材质" prop="material" min-width="100px"></el-table-column>
-        <el-table-column label="表面处理" prop="surface_treatment" min-width="100px"></el-table-column>
-        <el-table-column label="强度等级" prop="strength_grade" min-width="100px"></el-table-column>
-        <el-table-column label="安全库存" prop="quantity" min-width="100px"></el-table-column>
-        <el-table-column label="计量单位" prop="unit" min-width="100px"></el-table-column>
-        <el-table-column label="备注" prop="remark" min-width="100px"></el-table-column>
-        <el-table-column label="创建人" prop="creator_name" width="120px">
-          <template #default="{row}">
-            {{ row.creator_name }}
+
+        <el-table-column label="规格" prop="specification" min-width="190" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.specification || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="分类" prop="category_name" width="110" align="center" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tag v-if="row.category_name" type="info" effect="plain" size="small">
+              {{ row.category_name }}
+            </el-tag>
+            <span v-else class="text-gray-500">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" prop="created_at" width="180px" align="center">
-          <template #default="{row}">
-            {{ TimeFormat(row.created_at) }}
+
+        <el-table-column label="单位" prop="unit" width="72" align="center" />
+
+        <el-table-column label="客户定价" min-width="230">
+          <template #default="{ row }">
+            <div v-if="sortedPrices(row).length > 0" class="price-cell">
+              <div class="price-latest">
+                <MoneyText :value="sortedPrices(row)[0].price" :precision="3" tone="primary" bold />
+                <span class="price-customer">
+                  {{ nameEncrypt(sortedPrices(row)[0].customer_name) }}
+                </span>
+              </div>
+              <el-popover placement="left" :width="380" trigger="click">
+                <template #reference>
+                  <button type="button" class="price-count-btn">
+                    共 {{ sortedPrices(row).length }} 条客户价 · 管理
+                  </button>
+                </template>
+                <div class="price-popover">
+                  <div class="price-popover-head">
+                    <strong>{{ row.model }}</strong>
+                    <span>历史客户定价（最新优先）</span>
+                  </div>
+                  <div class="price-popover-list">
+                    <div
+                      v-for="(one, idx) in sortedPrices(row)"
+                      :key="`${one.customer_id}-${one.price}-${idx}`"
+                      class="price-popover-item"
+                    >
+                      <div class="price-item-info">
+                        <MoneyText :value="one.price" :precision="3" tone="primary" bold />
+                        <span class="price-item-customer">{{ nameEncrypt(one.customer_name) }}</span>
+                        <span class="price-item-date zs-num">{{ DateFormat(one.since) }}</span>
+                      </div>
+                      <el-button
+                        link
+                        type="danger"
+                        size="small"
+                        @click="removeMaterialPrice(row, one.customer_id, one.price)"
+                      >
+                        删除
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+              </el-popover>
+            </div>
+            <span v-else class="text-gray-500">暂无定价</span>
           </template>
         </el-table-column>
-        <el-table-column label="修改时间" prop="updated_at" width="180px" align="center">
-          <template #default="{row}">
-            {{ TimeFormat(row.updated_at) }}
-          </template>
+
+        <el-table-column label="备注" prop="remark" min-width="130" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.remark || "—" }}</template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="200px">
-          <template #default="{row}">
-            <perms-button
+
+        <el-table-column label="操作" fixed="right" width="130">
+          <template #default="{ row }">
+            <div class="ops-links">
+              <perms-button
                 perms="material:material:edit"
                 :type="Types.warning"
                 :size="Sizes.small"
-                :plain="true"
+                link
                 @click="edit(row)"
-            />
-            <el-popconfirm
+              />
+              <el-popconfirm
                 :title="`确定删除物料[${row.name}]吗?`"
                 icon="InfoFilled"
-                icon-color="#F56C6C"
+                icon-color="#C62828"
                 cancel-button-text="取消"
                 confirm-button-text="确认删除"
                 cancel-button-type="info"
                 confirm-button-type="danger"
+                width="280"
                 @confirm="remove(row.id)"
-                width="300"
-            >
-              <template #reference>
-                <perms-button
+              >
+                <template #reference>
+                  <perms-button
                     perms="material:material:delete"
                     :type="Types.danger"
                     :size="Sizes.small"
-                    :plain="true"/>
-              </template>
-            </el-popconfirm>
+                    link
+                  />
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
-      <!--   分页   -->
-      <el-pagination
-          v-model:current-page="form.page"
-          v-model:page-size="form.size"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-          :page-sizes="[10, 20, 30, 40]"
-          background
-          layout="total, sizes, prev, pager, next, ->,jumper"
-          :pager-count="9"
-          :disabled="loading"
-          :hide-on-single-page="false"
+
+      <template #pagination>
+        <Pagination
+          v-model:page="form.page"
+          v-model:size="form.size"
           :total="total"
-      ></el-pagination>
-    </el-card>
+          :page-sizes="[10, 20, 30, 50]"
+          :disabled="loading"
+          @change="getMaterials"
+        />
+      </template>
+    </ListPage>
+
     <el-dialog
-        v-model.trim="visible"
-        :title="title"
-        draggable
-        width="800"
-        :close-on-click-modal="false"
+      v-model="visible"
+      :title="title"
+      draggable
+      destroy-on-close
+      width="800px"
+      :close-on-click-modal="false"
     >
       <Item
-          v-if="visible"
-          :material="material"
-          @success="handleSuccess"
-          @cancel="visible=false"
+        v-if="visible"
+        :material="material"
+        @success="handleSuccess"
+        @cancel="visible = false"
       />
     </el-dialog>
-
   </div>
 </template>
 
 <style scoped lang="scss">
-.data {
-  margin: 20px 0;
+.more-filters-row {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--zs-border);
 }
 
-.table {
-  margin: 20px 0;
+.filter-count-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  font-family: var(--zs-font-num);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background-color: var(--zs-brand);
+  border-radius: 999px;
 }
 
-.image {
-  width: 100px;
-  height: 100px;
+.toolbar-meta {
+  font-size: 12px;
+  color: var(--zs-ink-muted);
 }
 
-// vue3 + element-plus 使用Image 图片组件，点击图片预览功能。
-// 发现在table中，会出现预览的图片被遮罩。
-// 审查元素后，感觉应该是定位fixed导致的，
-// 因为如果父元素的 transform, perspective 或 filter 属性不为 none 时，fixed 元素就会相对于父元素来进行定位 的。
-// 解决办法
-// vue3的新特性中有一项 Teleport 标签，它可以将我们的模板移动到 DOM中的其他位置。
-// element-plus基于vue3的plus版本中，新增了一项新属性：preview-teleported
-// preview-teleported:
-// image-viewer 是否插入至 body 元素上。 嵌套的父元素属性会发生修改时应该将此属性设置为 true
+.material-expand {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  background-color: var(--zs-surface-subtle);
+}
 
+.expand-thumb-box {
+  flex-shrink: 0;
+  padding: 6px;
+  background-color: var(--zs-surface);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
+}
+
+.expand-thumb {
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+
+.expand-desc {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-thumb {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: 4px;
+}
+
+.mat-main-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mat-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--zs-ink);
+  white-space: nowrap;
+}
+
+.mat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--zs-brand-deep);
+  white-space: nowrap;
+}
+
+.price-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.price-latest {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.price-customer {
+  font-size: 12px;
+  color: var(--zs-ink-secondary);
+}
+
+.price-count-btn {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--zs-brand);
+  cursor: pointer;
+  background-color: var(--zs-brand-soft);
+  border: 1px solid var(--zs-brand-border);
+  border-radius: var(--zs-radius-sm);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+
+  &:hover {
+    border-color: var(--zs-brand);
+  }
+}
+
+.price-popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--zs-ink-muted);
+  border-bottom: 1px solid var(--zs-border);
+
+  strong {
+    font-family: var(--zs-font-num);
+    font-size: 13.5px;
+    color: var(--zs-ink);
+  }
+}
+
+.price-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.price-popover-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-sm);
+}
+
+.price-item-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+
+.price-item-customer {
+  color: var(--zs-ink);
+}
+
+.price-item-date {
+  font-size: 11.5px;
+  color: var(--zs-ink-muted);
+}
+
+.ops-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
 </style>

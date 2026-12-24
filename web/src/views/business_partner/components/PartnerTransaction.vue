@@ -376,13 +376,17 @@ onBeforeUnmount(() => {
         </div>
         <div class="metric-item">
           <span class="metric-label">当前应付余额</span>
-          <el-text type="danger" tag="b" size="large">￥{{ payableBalance.toFixed(4) }}</el-text>
+          <MoneyText :value="payableBalance" :precision="4" tone="danger" bold class="metric-num" />
         </div>
         <div class="metric-item">
           <span class="metric-label">预付 / 抵扣余额</span>
-          <el-text :type="prepaidBalance > 0 ? 'success' : 'info'" tag="b" size="large">
-            ￥{{ prepaidBalance.toFixed(4) }}
-          </el-text>
+          <MoneyText
+            :value="prepaidBalance"
+            :precision="4"
+            :tone="prepaidBalance > 0 ? 'success' : 'muted'"
+            bold
+            class="metric-num"
+          />
         </div>
       </div>
       <div class="summary-actions">
@@ -433,14 +437,18 @@ onBeforeUnmount(() => {
       </el-table-column>
       <el-table-column label="交易日期" width="120" align="center">
         <template #default="{row}">
-          {{ DateFormat(row.time) }}
+          <span class="zs-num">{{ DateFormat(row.time) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="交易金额" width="150" align="right">
+      <el-table-column label="交易金额" width="155" align="right">
         <template #default="{row}">
-          <el-text :type="row.direction === 'payable_decrease' ? 'success' : 'danger'" tag="b">
-            {{ row.direction === 'payable_decrease' ? '-' : '+' }}￥{{ Number(row.amount || 0).toFixed(4) }}
-          </el-text>
+          <MoneyText
+            :value="row.direction === 'payable_decrease' ? -Math.abs(Number(row.amount || 0)) : Math.abs(Number(row.amount || 0))"
+            :precision="4"
+            :tone="row.direction === 'payable_decrease' ? 'success' : 'danger'"
+            bold
+            signed
+          />
         </template>
       </el-table-column>
       <el-table-column label="关联单号" width="180" show-overflow-tooltip>
@@ -486,16 +494,13 @@ onBeforeUnmount(() => {
       </el-table-column>
     </el-table>
 
-    <el-pagination
-      v-model:current-page="page"
-      v-model:page-size="size"
-      @size-change="getTransactions"
-      @current-change="getTransactions"
-      :page-sizes="[20, 30, 50]"
-      background
-      layout="total, sizes, prev, pager, next, ->, jumper"
-      :disabled="loading"
+    <Pagination
+      v-model:page="page"
+      v-model:size="size"
       :total="total"
+      :page-sizes="[20, 30, 50]"
+      :disabled="loading"
+      @change="getTransactions"
     />
 
     <el-dialog
@@ -630,29 +635,36 @@ onBeforeUnmount(() => {
 .summary-bar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
   gap: 12px;
+  align-items: center;
+  justify-content: space-between;
   padding: 12px 16px;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-left: 3px solid var(--zs-brand);
+  border-radius: var(--zs-radius-sm);
 }
 
 .summary-metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
+  gap: 12px 28px;
+  align-items: center;
 }
 
 .metric-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .metric-label {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--zs-ink-muted);
+}
+
+.metric-num {
+  font-size: 17px;
 }
 
 .summary-actions {
@@ -668,8 +680,8 @@ onBeforeUnmount(() => {
 .annex-list {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 6px;
+  justify-content: center;
 }
 
 .annex-thumb {

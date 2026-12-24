@@ -511,97 +511,115 @@ onMounted(async () => {
   .left-pane {
     display: flex;
     flex-direction: column;
-    border: 1px solid #ebeef5;
-    border-radius: 8px;
     padding: 12px;
-    background: #f8fafc;
+    background-color: var(--zs-surface-subtle);
+    border: 1px solid var(--zs-border);
+    border-radius: var(--zs-radius-md);
   }
+
   .pane-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 10px;
   }
+
   .pane-title {
     font-weight: 600;
-    color: #303133;
+    color: var(--zs-ink);
   }
+
   .img-stage {
+    display: flex;
     flex: 1;
+    align-items: center;
+    justify-content: center;
     min-height: 360px;
     max-height: 520px;
     overflow: auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #1f2937;
+    background-color: #161d1b;
     border-radius: 6px;
   }
+
   .stage-img {
     max-width: 100%;
     max-height: 100%;
-    transition: transform 0.15s ease;
     object-fit: contain;
+    transition: transform 0.15s ease;
   }
+
   .thumb-bar {
     display: flex;
     gap: 8px;
     margin-top: 8px;
     overflow-x: auto;
   }
+
   .thumb-item {
+    flex-shrink: 0;
     width: 56px;
     height: 56px;
-    border: 2px solid transparent;
-    border-radius: 4px;
     overflow: hidden;
     cursor: pointer;
-    flex-shrink: 0;
+    border: 2px solid transparent;
+    border-radius: 4px;
+
     &.active {
-      border-color: #409eff;
+      border-color: var(--zs-brand);
     }
+
     img {
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
   }
+
   .right-pane {
     display: flex;
     flex-direction: column;
   }
+
   .table-bar {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 8px;
-    flex-wrap: wrap;
-    gap: 8px;
   }
+
   .totals {
+    font-family: var(--zs-font-num);
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
   }
+
   .money-main {
-    color: #e11d48;
     font-size: 15px;
+    color: var(--zs-danger);
   }
+
   .money-tax {
-    color: #2563eb;
+    color: var(--zs-brand);
   }
+
   .ref-hint {
-    font-size: 11px;
-    color: #909399;
-    line-height: 1.3;
     margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--zs-ink-muted);
   }
+
   .right-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: auto;
     padding-top: 14px;
-    border-top: 1px solid #ebeef5;
+    margin-top: auto;
+    border-top: 1px solid var(--zs-border);
   }
+
   .right-footer-main {
     display: flex;
     gap: 10px;

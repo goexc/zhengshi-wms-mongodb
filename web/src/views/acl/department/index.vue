@@ -160,19 +160,22 @@ onMounted(() => {
 </script>
 
 <template>
-  <div>
-    <perms-button
-        perms="privilege:department:add"
-        :type="Types.primary"
-        :size="Sizes.default"
-        :plain="true"
-        @action="addDepartment(initDepartmentForm())"/>
-    <el-button plain icon="Bottom" @click="switchExpand(true)" size="default">展开全部</el-button>
-    <el-button plain icon="Top" @click="switchExpand(false)" size="default">折叠全部</el-button>
-    <!--   展示部门列表   -->
-    <el-table
+  <div class="acl-dept-page">
+    <ListPage>
+      <template #toolbar>
+        <perms-button
+          perms="privilege:department:add"
+          :type="Types.primary"
+          :size="Sizes.default"
+          text="新增部门"
+          @action="addDepartment(initDepartmentForm())"
+        />
+        <el-button plain icon="Bottom" @click="switchExpand(true)">展开全部</el-button>
+        <el-button plain icon="Top" @click="switchExpand(false)">折叠全部</el-button>
+      </template>
+
+      <el-table
         v-if="tableVisible"
-        class="table"
         stripe
         border
         :show-overflow-tooltip="true"
@@ -181,96 +184,120 @@ onMounted(() => {
         row-key="id"
         :default-expand-all="expand"
         :tree-props="{ children: 'children', hasChildren: '!!children' }"
-    >
-
-      <template #empty>
-        <el-empty/>
-      </template>
-      <el-table-column prop="name" label="名称" min-width="220px" fixed/>
-      <el-table-column prop="sort_id" label="排序" width="80px" align="center"/>
-      <el-table-column prop="code" label="编码" min-width="220px" fixed/>
-      <el-table-column label="操作" width="300px" fixed="right">
-        <template #default="{row}">
-          <perms-button
-              perms="privilege:department:add"
-              :type="Types.primary"
-              :size="Sizes.small"
-              :plain="true"
-              @action="addDepartment(row)"/>
-<!--          <el-button type="primary" plain size="small" icon="CirclePlus" @click="addDepartment(row)">添加子部门</el-button>-->
-          <perms-button
-              perms="privilege:department:edit"
-              :type="Types.warning"
-              :size="Sizes.small"
-              :plain="true"
-              @action="editDepartment(row)"/>
-<!--          <el-button type="warning" plain size="small" icon="Edit" @click="editDepartment(row)">编辑</el-button>-->
-          <el-popconfirm
-              :title="`确定删除部门[${row.name}]吗?`"
-              icon="InfoFilled"
-              icon-color="#F56C6C"
-              cancel-button-text="取消"
-              confirm-button-text="确认删除"
-              cancel-button-type="info"
-              confirm-button-type="danger"
-              @confirm="deleteDepartment(row.id)"
-              width="300"
-          >
-            <template #reference>
-              <perms-button
-                  perms="privilege:department:delete"
-                  :type="Types.danger"
-                  :size="Sizes.small"
-                  :plain="true"/>
-            </template>
-          </el-popconfirm>
+      >
+        <template #empty>
+          <el-empty description="暂无部门数据" :image-size="68" />
         </template>
-      </el-table-column>
+        <el-table-column prop="name" label="部门名称" min-width="220" fixed>
+          <template #default="{ row }">
+            <span class="font-bold">{{ row.name }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sort_id" label="排序" width="80" align="center">
+          <template #default="{ row }">
+            <span class="zs-num">{{ row.sort_id }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="code" label="编码" min-width="200">
+          <template #default="{ row }">
+            <span class="zs-num">{{ row.code || "—" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="remark" label="备注" min-width="160">
+          <template #default="{ row }">{{ row.remark || "—" }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="195" fixed="right">
+          <template #default="{ row }">
+            <div class="ops-links">
+              <perms-button
+                perms="privilege:department:add"
+                :type="Types.primary"
+                :size="Sizes.small"
+                link
+                text="子部门"
+                @action="addDepartment(row)"
+              />
+              <perms-button
+                perms="privilege:department:edit"
+                :type="Types.warning"
+                :size="Sizes.small"
+                link
+                @action="editDepartment(row)"
+              />
+              <el-popconfirm
+                :title="`确定删除部门[${row.name}]吗?`"
+                icon="InfoFilled"
+                icon-color="#C62828"
+                cancel-button-text="取消"
+                confirm-button-text="确认删除"
+                cancel-button-type="info"
+                confirm-button-type="danger"
+                width="280"
+                @confirm="deleteDepartment(row.id)"
+              >
+                <template #reference>
+                  <perms-button
+                    perms="privilege:department:delete"
+                    :type="Types.danger"
+                    :size="Sizes.small"
+                    link
+                  />
+                </template>
+              </el-popconfirm>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </ListPage>
 
-    </el-table>
     <el-dialog
-        v-model.trim="visible"
-        :title="title"
-        draggable
-        width="800"
-        :close-on-click-modal="false"
-        @close="handleClose"
+      v-model="visible"
+      :title="title"
+      draggable
+      width="720px"
+      :close-on-click-modal="false"
+      @close="handleClose"
     >
-      <el-form ref="formRef" :model="departmentForm" :rules="rules" label-width="100">
-        <el-row>
-          <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
+      <el-form ref="formRef" :model="departmentForm" :rules="rules" label-width="96px">
+        <el-row :gutter="20">
+          <el-col :xs="24" :md="12">
             <el-form-item label="上级部门">
-              {{ parentDepartment }}
+              <span>{{ parentDepartment || "顶级部门" }}</span>
             </el-form-item>
             <el-form-item label="部门编码" prop="code">
-              <el-input v-model.trim="departmentForm.code"/>
+              <el-input v-model.trim="departmentForm.code" />
             </el-form-item>
           </el-col>
-          <el-col :xs="24" :sm="24" :md="12" :lg="12" :xl="12">
+          <el-col :xs="24" :md="12">
             <el-form-item label="部门名称" prop="name">
-              <el-input v-model.trim="departmentForm.name"/>
+              <el-input v-model.trim="departmentForm.name" />
             </el-form-item>
             <el-form-item label="部门排序" prop="sort_id">
-              <el-input v-model.number="departmentForm.sort_id"/>
+              <el-input v-model.number="departmentForm.sort_id" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-form-item label="备注">
-          <el-input v-model.trim="departmentForm.remark" type="textarea" rows="5" placeholder="请输入备注"></el-input>
+          <el-input v-model.trim="departmentForm.remark" type="textarea" :rows="3" placeholder="请输入备注" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="handleClose">取消</el-button>
-        <el-button type="primary" plain @click="handleSubmit">提交</el-button>
+        <el-button type="primary" @click="handleSubmit">提交</el-button>
       </template>
-
     </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
+.ops-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
 
-.table {
-  margin: 10px 0;
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 </style>

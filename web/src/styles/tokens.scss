@@ -1,0 +1,203 @@
+// 正时 WMS 全局 Design Tokens（《正时账簿 · 现代凭证美学》）
+// 日间案台（默认）：深松墨绿账房侧栏 + 淡灰白案台 + 账簿靛蓝主色 + 印章语义色
+
+:root {
+  // 1. 品牌与主交互色（账簿靛蓝）
+  --zs-brand: #1b56a8;
+  --zs-brand-deep: #144080;
+  --zs-brand-line: #467bc2;
+  --zs-brand-soft: #ebf2fc;
+  --zs-brand-border: #bdd2f0;
+
+  // 2. 深松墨绿账房侧栏（实体账房绿呢台面）
+  --zs-rail-bg: #18342b;
+  --zs-rail-bg-deep: #132922;
+  --zs-rail-hover: #214539;
+  --zs-rail-active: #255042;
+  --zs-rail-border: #132922;
+  --zs-rail-text: #cfe0d8;
+  --zs-rail-text-active: #fff;
+  --zs-rail-muted: #8ea99d;
+  --zs-rail-accent: #e9c46a;
+  --zs-rail-accent-ink: #18342b;
+  --zs-rail-divider: rgb(207 224 216 / 15%);
+
+  // 3. 案台表层与边框
+  --zs-canvas: #f3f5f4;
+  --zs-surface: #fff;
+  --zs-surface-subtle: #f5f8f7;
+  --zs-surface-hover: #edf3f0;
+  --zs-border: #dce3e0;
+  --zs-border-strong: #c3cfca;
+
+  // 4. 炭墨文字层级（WCAG AA/AAA）
+  --zs-ink: #14202e;
+  --zs-ink-secondary: #4a5a6e;
+  --zs-ink-muted: #6b7b8c;
+
+  // 5. 印章语义色（与黄联单据印章同源）
+  --zs-success: #168053;
+  --zs-success-hover: #116944;
+  --zs-success-soft: #ebf7f1;
+  --zs-success-border: #b4dfca;
+  --zs-danger: #c62828;
+  --zs-danger-soft: #fdf0f0;
+  --zs-danger-border: #f3c2c2;
+  --zs-warning: #b45309;
+  --zs-warning-soft: #fef6eb;
+  --zs-warning-border: #f3d3a3;
+  --zs-info: #526275;
+  --zs-info-soft: #f1f4f8;
+  --zs-info-border: #d5dce6;
+
+  // 6. 凭证黄联纸面（供凭证与财务轻凭证详情复用）
+  --zs-voucher-paper: #fdf6d3;
+  --zs-voucher-paper-top: #fffceb;
+  --zs-voucher-paper-head: #f6e8a6;
+  --zs-voucher-paper-stripe: #faf0c1;
+  --zs-voucher-paper-hover: #fffbe6;
+  --zs-voucher-blue: #1b56a8;
+  --zs-voucher-blue-deep: #144080;
+  --zs-voucher-blue-line: #467bc2;
+  --zs-voucher-ink: #111827;
+  --zs-voucher-ink-muted: #3f4b5c;
+
+  // 7. 排印、圆角与阴影
+  --zs-font-sans: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+  --zs-font-serif: "Songti SC", "Noto Serif SC", SimSun, STSong, serif;
+  --zs-font-num: DIN, Consolas, ui-monospace, SFMono-Regular, monospace;
+  --zs-radius-sm: 4px;
+  --zs-radius-md: 8px;
+  --zs-radius-lg: 12px;
+  --zs-shadow-card: 0 1px 2px rgb(20 32 46 / 4%);
+  --zs-shadow-pop: 0 10px 28px rgb(20 32 46 / 10%);
+  --zs-scrollbar-track: transparent;
+  --zs-scrollbar-thumb: rgb(24 52 43 / 20%);
+  --zs-scrollbar-thumb-hover: rgb(24 52 43 / 36%);
+
+  // 8. 同步覆写 Element Plus 主题色阶
+  --el-color-primary: #1b56a8;
+  --el-color-primary-light-3: #4e7ec1;
+  --el-color-primary-light-5: #7ca0d3;
+  --el-color-primary-light-7: #aac2e5;
+  --el-color-primary-light-8: #c6d7ef;
+  --el-color-primary-light-9: #ebf2fc;
+  --el-color-primary-dark-2: #144080;
+  --el-color-success: #168053;
+  --el-color-success-light-3: #4aa37d;
+  --el-color-success-light-5: #7bbfa2;
+  --el-color-success-light-7: #add9c6;
+  --el-color-success-light-8: #c9e7da;
+  --el-color-success-light-9: #ebf7f1;
+  --el-color-success-dark-2: #0f6340;
+  --el-color-warning: #b45309;
+  --el-color-warning-light-3: #cc8046;
+  --el-color-warning-light-5: #dda57a;
+  --el-color-warning-light-7: #eccaae;
+  --el-color-warning-light-8: #f3ddc9;
+  --el-color-warning-light-9: #fef6eb;
+  --el-color-warning-dark-2: #92400e;
+  --el-color-danger: #c62828;
+  --el-color-danger-light-3: #d76363;
+  --el-color-danger-light-5: #e48e8e;
+  --el-color-danger-light-7: #f0baba;
+  --el-color-danger-light-8: #f6d1d1;
+  --el-color-danger-light-9: #fdf0f0;
+  --el-color-danger-dark-2: #991b1b;
+  --el-color-info: #526275;
+  --el-color-info-light-9: #f1f4f8;
+  --el-bg-color: #fff;
+  --el-bg-color-page: #f3f5f4;
+  --el-bg-color-overlay: #fff;
+  --el-text-color-primary: #14202e;
+  --el-text-color-regular: #334155;
+  --el-text-color-secondary: #64748b;
+  --el-text-color-placeholder: #8a99ad;
+  --el-border-color: #dce3e0;
+  --el-border-color-light: #e5ebe8;
+  --el-border-color-lighter: #edf2f0;
+  --el-fill-color-light: #f5f8f7;
+  --el-fill-color-lighter: #f8faf9;
+  --el-border-radius-base: 6px;
+}
+
+// 护眼夜间案台（深松夜幕 + 低眩光暗纸面）
+html.dark {
+  --zs-brand: #4d8ce0;
+  --zs-brand-deep: #8fb8ee;
+  --zs-brand-line: #4b7ec4;
+  --zs-brand-soft: rgb(77 140 224 / 16%);
+  --zs-brand-border: rgb(77 140 224 / 36%);
+  --zs-rail-bg: #10211b;
+  --zs-rail-bg-deep: #0b1814;
+  --zs-rail-hover: #18322a;
+  --zs-rail-active: #1e4236;
+  --zs-rail-border: #1e362e;
+  --zs-rail-text: #b6cfc4;
+  --zs-rail-text-active: #f2fbf7;
+  --zs-rail-muted: #78988a;
+  --zs-rail-accent: #e9c46a;
+  --zs-rail-accent-ink: #10211b;
+  --zs-rail-divider: rgb(182 207 196 / 14%);
+  --zs-canvas: #111716;
+  --zs-surface: #18201f;
+  --zs-surface-subtle: #1f2a28;
+  --zs-surface-hover: #253330;
+  --zs-border: #2a3835;
+  --zs-border-strong: #394b47;
+  --zs-ink: #e8f0ec;
+  --zs-ink-secondary: #a8b9b2;
+  --zs-ink-muted: #7b8f87;
+  --zs-success: #27b57a;
+  --zs-success-hover: #209e69;
+  --zs-success-soft: rgb(39 181 122 / 15%);
+  --zs-success-border: rgb(39 181 122 / 35%);
+  --zs-danger: #ef5350;
+  --zs-danger-soft: rgb(239 83 80 / 15%);
+  --zs-danger-border: rgb(239 83 80 / 35%);
+  --zs-warning: #f59e0b;
+  --zs-warning-soft: rgb(245 158 11 / 15%);
+  --zs-warning-border: rgb(245 158 11 / 35%);
+  --zs-info: #93a3b5;
+  --zs-info-soft: rgb(147 163 181 / 14%);
+  --zs-info-border: rgb(147 163 181 / 30%);
+  --zs-voucher-paper: #272318;
+  --zs-voucher-paper-top: #302b1e;
+  --zs-voucher-paper-head: #373121;
+  --zs-voucher-paper-stripe: #2d281c;
+  --zs-voucher-paper-hover: #3c3625;
+  --zs-voucher-blue: #5c91d9;
+  --zs-voucher-blue-deep: #9fc2f2;
+  --zs-voucher-blue-line: #4974b0;
+  --zs-voucher-ink: #efe8d5;
+  --zs-voucher-ink-muted: #b8b09c;
+  --zs-shadow-card: 0 1px 3px rgb(0 0 0 / 28%);
+  --zs-shadow-pop: 0 12px 32px rgb(0 0 0 / 45%);
+  --zs-scrollbar-thumb: rgb(182 207 196 / 22%);
+  --zs-scrollbar-thumb-hover: rgb(182 207 196 / 38%);
+  --el-color-primary: #4d8ce0;
+  --el-color-primary-light-3: #3b6fb5;
+  --el-color-primary-light-5: #2c5286;
+  --el-color-primary-light-7: #1f395e;
+  --el-color-primary-light-8: #192d4a;
+  --el-color-primary-light-9: #142238;
+  --el-color-primary-dark-2: #6ba2ec;
+  --el-color-success: #27b57a;
+  --el-color-success-light-9: rgb(39 181 122 / 14%);
+  --el-color-warning: #f59e0b;
+  --el-color-warning-light-9: rgb(245 158 11 / 14%);
+  --el-color-danger: #ef5350;
+  --el-color-danger-light-9: rgb(239 83 80 / 14%);
+  --el-bg-color: #18201f;
+  --el-bg-color-page: #111716;
+  --el-bg-color-overlay: #1d2725;
+  --el-text-color-primary: #e8f0ec;
+  --el-text-color-regular: #c5d4cd;
+  --el-text-color-secondary: #8ea199;
+  --el-text-color-placeholder: #687b73;
+  --el-border-color: #2a3835;
+  --el-border-color-light: #24312e;
+  --el-border-color-lighter: #1f2b28;
+  --el-fill-color-light: #1f2a28;
+  --el-fill-color-lighter: #1b2523;
+}

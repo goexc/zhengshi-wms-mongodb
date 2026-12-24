@@ -272,7 +272,7 @@ async function handleApprove() {
 
 async function handleReject() {
   if (rejecting.value) return;
-  let reason = "";
+  let reason: string;
   try {
     const promptRes = await ElMessageBox.prompt("请输入退回重签原因（将展示给发货人员）：", "退回重签", {
       confirmButtonText: "确认退回",
@@ -640,27 +640,28 @@ onMounted(async () => {
 }
 
 .left-pane {
-  width: 42%;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  padding: 10px;
-  background: #fafafa;
+  width: 42%;
+  padding: 12px;
+  background-color: var(--zs-surface-subtle);
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
 }
 
 .right-pane {
-  width: 58%;
   display: flex;
   flex-direction: column;
+  width: 58%;
 }
 
 .pane-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-weight: 600;
+  justify-content: space-between;
   margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--zs-ink);
 }
 
 .viewer-tools {
@@ -669,15 +670,15 @@ onMounted(async () => {
 }
 
 .image-stage {
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: center;
   min-height: 400px;
   max-height: 520px;
   overflow: auto;
-  background: #1f2329;
+  background-color: #161d1b;
   border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .stage-img {
@@ -695,16 +696,18 @@ onMounted(async () => {
 }
 
 .strip-item {
+  flex-shrink: 0;
   width: 56px;
   height: 56px;
-  border: 2px solid transparent;
-  border-radius: 4px;
   overflow: hidden;
   cursor: pointer;
-  flex-shrink: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+
   &.active {
-    border-color: #409eff;
+    border-color: var(--zs-brand);
   }
+
   img {
     width: 100%;
     height: 100%;
@@ -717,19 +720,19 @@ onMounted(async () => {
 }
 
 .status-banners {
-  margin-bottom: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-bottom: 10px;
 }
 
 .delivery-remark-box {
-  background: #fdf6ec;
-  border: 1px solid #f3d19e;
-  color: #b88230;
   padding: 6px 10px;
-  border-radius: 4px;
   font-size: 12px;
+  color: var(--zs-warning);
+  background-color: var(--zs-warning-soft);
+  border: 1px solid var(--zs-warning-border);
+  border-radius: var(--zs-radius-sm);
 }
 
 .meta-form {
@@ -740,89 +743,92 @@ onMounted(async () => {
 
 .line-tools {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   margin: 6px 0;
 }
 
 .tools-label {
   font-weight: 600;
-  color: #303133;
+  color: var(--zs-ink);
 }
 
 .mat-title {
-  color: #303133;
+  font-weight: 600;
+  color: var(--zs-ink);
 }
 
 .mat-sub {
   font-size: 12px;
-  color: #909399;
+  color: var(--zs-ink-muted);
 }
 
 .diff-pill {
-  font-size: 11px;
-  color: #e6a23c;
-  font-weight: 600;
   margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--zs-warning);
 }
 
 .warn-pill {
   display: inline-block;
-  font-size: 11px;
-  color: #f56c6c;
-  font-weight: 600;
   margin-left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--zs-danger);
 }
 
 .ref-hint {
-  font-size: 11px;
-  color: #67c23a;
   margin-top: 2px;
+  font-size: 11px;
+  color: var(--zs-success);
 }
 
 .new-mat-hint {
-  font-size: 11px;
-  color: #e6a23c;
   margin-top: 2px;
+  font-size: 11px;
+  color: var(--zs-warning);
 }
 
 .unpriced-input :deep(.el-input__wrapper) {
-  background-color: #fdf6ec;
-  box-shadow: 0 0 0 1px #e6a23c inset;
+  background-color: var(--zs-warning-soft);
+  box-shadow: 0 0 0 1px var(--zs-warning) inset;
 }
 
 .removed-box {
-  margin-top: 8px;
   padding: 8px 10px;
-  background: #fef0f0;
-  border: 1px solid #fbc4c4;
-  border-radius: 4px;
+  margin-top: 8px;
   font-size: 12px;
-  color: #c45656;
+  color: var(--zs-danger);
+  background-color: var(--zs-danger-soft);
+  border: 1px solid var(--zs-danger-border);
+  border-radius: var(--zs-radius-sm);
 }
 
 .removed-title {
-  font-weight: 600;
   margin-bottom: 4px;
+  font-weight: 600;
 }
 
 .summary-bar {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid #ebeef5;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  margin-top: auto;
+  border-top: 1px solid var(--zs-border);
 }
 
 .totals {
   display: flex;
-  align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-family: var(--zs-font-num);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .actions {

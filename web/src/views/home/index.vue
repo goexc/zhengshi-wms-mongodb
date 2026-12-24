@@ -19,6 +19,7 @@ import DeliveryPrint from "@/views/outbound/receipt/components/DeliveryPrint.vue
 import OrderQrCode from "@/views/outbound/receipt/components/OrderQrCode.vue";
 import {
   buildFallbackDispatchedOrder,
+  collectQuickEntries,
   findOutboundReceiptPath,
   getAvatarMonogram,
   getBeijingGreeting,
@@ -61,6 +62,15 @@ const canDispatch = computed(() => hasDispatchPermission(permSet.value));
 const outboundReceiptPath = computed(() =>
   findOutboundReceiptPath(authStore.authMenuListGet || []),
 );
+const quickEntries = computed(() =>
+  collectQuickEntries(authStore.authMenuListGet || [], canDispatch.value ? 6 : 8),
+);
+
+const navigateTo = (path: string) => {
+  if (path) {
+    void router.push(path);
+  }
+};
 
 const dispatchSteps = [
   { num: "01", title: "选客户", desc: "选收货客户" },
@@ -370,6 +380,35 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
       </el-button>
     </section>
 
+    <!-- 按当前账号授权菜单动态呈现的常用账簿直达区 -->
+    <section
+      v-if="quickEntries.length > 0"
+      class="quick-ledgers"
+      aria-label="常用账簿直达"
+    >
+      <div class="quick-head">
+        <h3 class="quick-title">常用账簿直达</h3>
+        <span class="quick-sub">按您当前账号权限动态呈现</span>
+      </div>
+      <div class="quick-grid">
+        <button
+          v-for="entry in quickEntries"
+          :key="entry.path"
+          type="button"
+          class="quick-card"
+          :class="`tone-${entry.tone}`"
+          @click="navigateTo(entry.path)"
+        >
+          <div class="quick-card-top">
+            <span class="quick-badge">{{ entry.badge }}</span>
+            <el-icon class="quick-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+          </div>
+          <div class="quick-card-title">{{ entry.title }}</div>
+          <div class="quick-card-desc">{{ entry.desc }}</div>
+        </button>
+      </div>
+    </section>
+
     <!-- 极速开单三步向导弹窗 -->
     <el-dialog
       v-model="dispatchDialogVisible"
@@ -434,15 +473,15 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
 
 <style scoped lang="scss">
 .home-page {
-  --home-surface: #fff;
-  --home-subtle-surface: #f7f9fb;
-  --home-border: #dce3ec;
-  --home-ink: #14202e;
-  --home-muted: #526275;
-  --home-accent: #0e8a5f;
-  --home-accent-hover: #0a724e;
-  --home-accent-soft: #ecf8f3;
-  --home-accent-border: #b6e3d1;
+  --home-surface: var(--zs-surface, #fff);
+  --home-subtle-surface: var(--zs-surface-subtle, #f5f8f7);
+  --home-border: var(--zs-border, #dce3e0);
+  --home-ink: var(--zs-ink, #14202e);
+  --home-muted: var(--zs-ink-secondary, #4a5a6e);
+  --home-accent: var(--zs-success, #168053);
+  --home-accent-hover: var(--zs-success-hover, #116944);
+  --home-accent-soft: var(--zs-success-soft, #ebf7f1);
+  --home-accent-border: var(--zs-success-border, #b4dfca);
   --home-slip-bg: #fdfaf2;
   --home-slip-border: #d8ccb4;
   --home-slip-ink: #1f2937;
@@ -454,26 +493,26 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
   max-width: 1080px;
   padding: 12px 4px 32px;
   margin: 0 auto;
-  font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+  font-family: var(--zs-font-sans, "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif);
   line-height: 1.5;
   color: var(--home-ink);
   white-space: normal;
 }
 
 :global(html.dark) .home-page {
-  --home-surface: #1c2026;
-  --home-subtle-surface: #232830;
-  --home-border: #303845;
-  --home-ink: #f1f5f9;
-  --home-muted: #9aa7b8;
-  --home-accent: #22b07d;
-  --home-accent-hover: #1c966a;
-  --home-accent-soft: rgb(34 176 125 / 14%);
-  --home-accent-border: rgb(34 176 125 / 35%);
-  --home-slip-bg: #26292f;
-  --home-slip-border: #3c4350;
-  --home-slip-ink: #e5ecf4;
-  --home-slip-line: #3a4250;
+  --home-surface: var(--zs-surface, #18201f);
+  --home-subtle-surface: var(--zs-surface-subtle, #1f2a28);
+  --home-border: var(--zs-border, #2a3835);
+  --home-ink: var(--zs-ink, #e8f0ec);
+  --home-muted: var(--zs-ink-secondary, #a8b9b2);
+  --home-accent: var(--zs-success, #27b57a);
+  --home-accent-hover: var(--zs-success-hover, #209e69);
+  --home-accent-soft: var(--zs-success-soft, rgb(39 181 122 / 15%));
+  --home-accent-border: var(--zs-success-border, rgb(39 181 122 / 35%));
+  --home-slip-bg: #26231a;
+  --home-slip-border: #433c2a;
+  --home-slip-ink: #efe8d5;
+  --home-slip-line: #3c3627;
 }
 
 /* 顶部问候栏 */
@@ -984,6 +1023,118 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
   border-radius: 10px;
 }
 
+/* 常用账簿快捷直达区 */
+.quick-ledgers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quick-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.quick-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--home-ink);
+}
+
+.quick-sub {
+  font-size: 12.5px;
+  color: var(--home-muted);
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.quick-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  text-align: left;
+  cursor: pointer;
+  background-color: var(--home-surface);
+  border: 1px solid var(--home-border);
+  border-left: 3px solid var(--zs-brand);
+  border-radius: 10px;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    border-color: var(--zs-brand-border);
+    border-left-color: var(--zs-brand);
+    box-shadow: 0 8px 20px rgb(20 32 46 / 6%);
+    transform: translateY(-1px);
+
+    .quick-arrow {
+      color: var(--zs-brand);
+      transform: translateX(2px);
+    }
+  }
+
+  &.tone-voucher {
+    border-left-color: #d4a438;
+  }
+
+  &.tone-finance {
+    border-left-color: var(--zs-brand);
+  }
+
+  &.tone-partner {
+    border-left-color: var(--zs-success);
+  }
+
+  &.tone-ops {
+    border-left-color: var(--zs-info);
+  }
+}
+
+.quick-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quick-badge {
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--home-muted);
+  background-color: var(--home-subtle-surface);
+  border: 1px solid var(--home-border);
+  border-radius: 3px;
+}
+
+.quick-arrow {
+  font-size: 14px;
+  color: var(--home-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.quick-card-title {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--home-ink);
+}
+
+.quick-card-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--home-muted);
+}
+
 .qr-dialog-body {
   display: flex;
   flex-direction: column;
@@ -1003,6 +1154,10 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
     padding: 28px 24px;
   }
 
+  .quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .hero-visual {
     justify-content: flex-start;
   }
@@ -1019,6 +1174,10 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
 @media (width <= 640px) {
   .greeting-bar {
     padding: 16px 18px;
+  }
+
+  .quick-grid {
+    grid-template-columns: 1fr;
   }
 
   .hero-title {

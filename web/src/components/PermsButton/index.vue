@@ -1,82 +1,91 @@
 <script setup lang="ts">
-import {computed, PropType} from "vue";
-import {Sizes, Types} from "@/utils/enum";
-import {useAuthStore} from "@/store/modules/auth.ts";
+import { computed, type PropType } from "vue";
+import { Sizes, Types } from "@/utils/enum";
+import { useAuthStore } from "@/store/modules/auth.ts";
 
-const authStore = useAuthStore()
+const authStore = useAuthStore();
 
 const props = defineProps({
-  type: {//按钮类型
+  type: {
     type: String as PropType<Types>,
     default: Types.primary,
   },
-  size: {//按钮尺寸
+  size: {
     type: String as PropType<Sizes>,
-    default: 'default',
+    default: "default",
   },
-  plain: {  // 是否为朴素按钮
+  plain: {
     type: Boolean,
-    default: false
+    default: false,
   },
-  circle: {  // 是否为圆形按钮
+  link: {
     type: Boolean,
-    default: false
+    default: false,
   },
-  loading: {  // 按钮加载标识
+  circle: {
     type: Boolean,
-    default: false
+    default: false,
   },
-  disabled: {  // 按钮是否禁用
+  loading: {
     type: Boolean,
-    default: false
+    default: false,
   },
-  icon: {//按钮图标
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
+  icon: {
     type: String,
-    default: ''
+    default: "",
   },
-  perms: {  // 按钮权限标识，外部使用者传入
+  perms: {
     type: String,
-    default: null
+    default: null,
   },
-  text: {//按钮文本
+  text: {
     type: String,
-    default: ''
-  }
-})
+    default: "",
+  },
+});
 
-const emit = defineEmits(['action'])
+const emit = defineEmits(["action"]);
 const handleClick = () => {
-  emit('action')
-}
+  emit("action");
+};
 
 const matchedButton = computed(() => {
-  if (!props.perms) return null
-  const matches = authStore.authButtonListGet.filter((b) => b.perms === props.perms)
-  return matches.length > 0 ? matches[matches.length - 1] : null
-})
+  if (!props.perms) return null;
+  const matches = authStore.authButtonListGet.filter((b) => b.perms === props.perms);
+  return matches.length > 0 ? matches[matches.length - 1] : null;
+});
 
-const hasPerms = computed(() => matchedButton.value !== null)
-const resolvedIcon = computed(() => (props.icon.length > 0 ? props.icon : matchedButton.value?.icon || ''))
-const resolvedLabel = computed(() => (props.text.length > 0 ? props.text : matchedButton.value?.name || ''))
+const hasPerms = computed(() => matchedButton.value !== null);
+const resolvedIcon = computed(() =>
+  props.icon.length > 0 ? props.icon : props.link ? "" : matchedButton.value?.icon || "",
+);
+const resolvedLabel = computed(() =>
+  props.text.length > 0 ? props.text : matchedButton.value?.name || "",
+);
 </script>
 
 <template>
-  <!-- 带权限按钮 -->
+  <!-- 带权限按钮（支持普通按钮、朴素按钮及表内轻量 link 模式） -->
   <el-button
-      v-if="hasPerms"
-      :size="size"
-      :type="type"
-      :plain="plain"
-      :circle="circle"
-      :loading="loading"
-      :disabled="disabled"
-      :icon="resolvedIcon"
-      @click="handleClick">
-    <template #default v-if="!circle">
+    v-if="hasPerms"
+    :size="size"
+    :type="type"
+    :plain="plain && !link"
+    :link="link"
+    :circle="circle"
+    :loading="loading"
+    :disabled="disabled"
+    :icon="resolvedIcon"
+    @click="handleClick"
+  >
+    <template v-if="!circle" #default>
       {{ resolvedLabel }}
     </template>
   </el-button>
 </template>
 
-<style scoped lang="scss">
-</style>
+<style scoped lang="scss"></style>
