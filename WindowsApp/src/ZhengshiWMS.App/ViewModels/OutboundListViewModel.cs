@@ -18,6 +18,7 @@ public sealed class OutboundOrderRowVm
     public string Type => Raw.Type;
     public string Status => Raw.Status;
     public string CustomerName => Raw.CustomerName;
+    public string OperatingEntityDisplayName => string.IsNullOrWhiteSpace(Raw.OperatingEntityDisplayName) ? "-" : Raw.OperatingEntityDisplayName;
     public string AmountText => Raw.TotalAmount.ToString("0.00");
     public string DepartureText => BeijingTime.FormatDateTime(Raw.DepartureTime);
     public string ReceiptText => BeijingTime.FormatDateTime(Raw.ReceiptTime);
@@ -60,6 +61,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     public ObservableCollection<OutboundOrderRowVm> Orders { get; } = [];
     public ObservableCollection<OutboundOrderMaterial> SelectedMaterials { get; } = [];
     public ObservableCollection<CustomerItem> CustomerFilterOptions { get; } = [];
+    public ObservableCollection<OperatingEntityOption> OperatingEntityFilterOptions { get; } = [];
 
     public IReadOnlyList<string> OrderTypeOptions { get; } = ["全部类型", OutboundTypes.Sale, OutboundTypes.Sample, OutboundTypes.Gift];
     public IReadOnlyList<int> PageSizeOptions { get; } = [10, 20, 50];
@@ -74,6 +76,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _filterModel = string.Empty;
     [ObservableProperty] private string _selectedType = "全部类型";
     [ObservableProperty] private CustomerItem? _selectedCustomer;
+    [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
     [ObservableProperty] private DateTime? _startDate;
     [ObservableProperty] private DateTime? _endDate;
 
@@ -141,6 +144,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     public async Task InitializeAsync()
     {
         _ = LoadCustomerOptionsAsync();
+        _ = LoadOperatingEntityOptionsAsync();
         await LoadOrdersAsync();
     }
 
@@ -205,6 +209,25 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         }
     }
 
+    private async Task LoadOperatingEntityOptionsAsync()
+    {
+        try
+        {
+            var entities = await _apiClient.GetOperatingEntityOptionsAsync("all");
+            OperatingEntityFilterOptions.Clear();
+            OperatingEntityFilterOptions.Add(new OperatingEntityOption { Id = string.Empty, Name = "全部经营主体", ShortName = "全部经营主体" });
+            foreach (var e in entities)
+            {
+                OperatingEntityFilterOptions.Add(e);
+            }
+            SelectedOperatingEntity = OperatingEntityFilterOptions[0];
+        }
+        catch
+        {
+            // 经营主体筛选项加载失败不阻塞列表主加载
+        }
+    }
+
     [RelayCommand]
     private async Task QueryAsync()
     {
@@ -219,6 +242,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         FilterModel = string.Empty;
         SelectedType = "全部类型";
         SelectedCustomer = CustomerFilterOptions.FirstOrDefault();
+        SelectedOperatingEntity = OperatingEntityFilterOptions.FirstOrDefault();
         StartDate = null;
         EndDate = null;
         ScanCode = string.Empty;
@@ -319,13 +343,13 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         try
         {
             var materials = await _apiClient.GetOutboundMaterialsAsync(order.Code);
-            var companyName = _session.CompanyName;
+            var companyName = DeliveryPrintTitleResolver.Resolve(order, _session.CompanyName);
             if (string.IsNullOrWhiteSpace(companyName))
             {
                 try
                 {
                     var profile = await _apiClient.GetProfileAsync();
-                    companyName = profile.CompanyName;
+                    companyName = DeliveryPrintTitleResolver.Resolve(order, profile.CompanyName);
                 }
                 catch { }
             }
@@ -389,6 +413,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
             Model = FilterModel?.Trim(),
             Type = SelectedType == "全部类型" ? null : SelectedType,
             CustomerId = string.IsNullOrWhiteSpace(SelectedCustomer?.Id) ? null : SelectedCustomer.Id,
+            OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
             StartTime = StartDate.HasValue ? BeijingTime.StartOfDayUnix(StartDate.Value) : null,
             EndTime = EndDate.HasValue ? BeijingTime.EndOfDayUnix(EndDate.Value) : null
         };

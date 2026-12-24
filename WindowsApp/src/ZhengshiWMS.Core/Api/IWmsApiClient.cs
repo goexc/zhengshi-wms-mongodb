@@ -16,6 +16,7 @@ public interface IWmsApiClient
     Task<AccountPermissions> GetPermissionsAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<CustomerItem>> GetCustomersAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<OperatingEntityOption>> GetOperatingEntityOptionsAsync(string status = "active", CancellationToken ct = default);
     Task<PaginateData<MaterialItem>> GetMaterialsAsync(int page, int size, MaterialQueryFilters? filters = null, CancellationToken ct = default);
     Task<IReadOnlyList<MaterialPriceItem>> GetMaterialPricesAsync(string materialId, string? customerId, CancellationToken ct = default);
     Task<IReadOnlyList<MaterialLatestPriceItem>> GetLatestMaterialPricesAsync(string customerId, IReadOnlyList<string> materialIds, CancellationToken ct = default);

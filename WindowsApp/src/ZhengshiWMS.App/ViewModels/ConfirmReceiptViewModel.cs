@@ -195,35 +195,38 @@ public sealed partial class ConfirmReceiptViewModel : ObservableObject
         if (!IsBusy) RequestClose?.Invoke(false);
     }
 
+    private void ShowValidationAlert(string title, string message)
+    {
+        HasError = true;
+        StatusMessage = message;
+        _dialogs.ShowWarning(title, message);
+    }
+
     [RelayCommand]
     private async Task SubmitAsync()
     {
         if (IsBusy) return;
         if (!DateTime.TryParseExact(ReceiptTimeText?.Trim(), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTime))
         {
-            HasError = true;
-            StatusMessage = "签收时间格式应为 YYYY-MM-DD HH:mm:ss。";
+            ShowValidationAlert("签收时间格式不正确", "请按「年-月-日 时:分:秒」填写签收时间，例如 2026-12-24 10:30:00。");
             return;
         }
         var receiptUnix = BeijingTime.LocalDateTimeToUnix(parsedTime);
         if (receiptUnix > BeijingTime.Now.ToUnixTimeSeconds())
         {
-            HasError = true;
-            StatusMessage = "签收时间不能晚于当前时间。";
+            ShowValidationAlert("签收时间不能晚于现在", "签收时间超过当前时间，请核对修改后再提交。");
             return;
         }
         if (Lines.Count == 0)
         {
-            HasError = true;
-            StatusMessage = "实交明细不能为空，请至少保留一项物料。";
+            ShowValidationAlert("实交货物不能为空", "请至少保留一项实交货物，不能提交空单。");
             return;
         }
         for (var i = 0; i < Lines.Count; i++)
         {
             if (Lines[i].ActualQuantity <= 0)
             {
-                HasError = true;
-                StatusMessage = $"第 {i + 1} 行「{Lines[i].Name}」的实交数量必须大于 0。";
+                ShowValidationAlert("实交数量不正确", $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的实交数量必须大于 0。");
                 return;
             }
         }

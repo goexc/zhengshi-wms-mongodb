@@ -107,6 +107,16 @@ public sealed class WmsApiClient : IWmsApiClient
         return page?.List ?? [];
     }
 
+    public async Task<IReadOnlyList<OperatingEntityOption>> GetOperatingEntityOptionsAsync(string status = "active", CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["status"] = string.IsNullOrWhiteSpace(status) ? "active" : status.Trim()
+        };
+        return await SendJsonAsync<List<OperatingEntityOption>>(HttpMethod.Get, ApiRoutes.OperatingEntityOptions, query, null, ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
     public async Task<PaginateData<MaterialItem>> GetMaterialsAsync(int page, int size, MaterialQueryFilters? filters = null, CancellationToken ct = default)
     {
         var query = new Dictionary<string, string?>
@@ -173,6 +183,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["pending_finance"] = query.PendingFinance is > 0 ? query.PendingFinance.Value.ToString() : null,
             ["model"] = query.Model,
             ["customer_id"] = query.CustomerId,
+            ["operating_entity_id"] = query.OperatingEntityId,
             ["start_time"] = query.StartTime is > 0 ? query.StartTime.Value.ToString() : null,
             ["end_time"] = query.EndTime is > 0 ? query.EndTime.Value.ToString() : null
         };

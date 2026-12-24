@@ -22,7 +22,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private NavSection _activeSection = NavSection.OutboundList;
     [ObservableProperty] private ObservableObject _currentViewModel;
-    [ObservableProperty] private string _statusBanner = "已就绪 · F5 刷新当前视图";
+    [ObservableProperty] private string _statusBanner = "已就绪 · 点右上角「×」将收起到右下角托盘常驻，右键托盘图标可彻底退出";
     [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private bool _isLoggingOut;
 

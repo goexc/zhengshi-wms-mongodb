@@ -148,4 +148,24 @@ public sealed class DeliveryPrintTests
         Assert.Equal(src.Height, rotated.Width);
         Assert.Equal(src.Width, rotated.Height);
     }
+
+    [Fact]
+    public void DeliveryPrintTitleResolverPrefersOrderOperatingEntitySnapshotOverFallback()
+    {
+        var orderWithFull = new OutboundOrderItem
+        {
+            OperatingEntityName = "正时金属制品有限公司",
+            OperatingEntityShortName = "正时金属"
+        };
+        Assert.Equal("正时金属制品有限公司", DeliveryPrintTitleResolver.Resolve(orderWithFull, "默认企业"));
+
+        var orderWithShortOnly = new OutboundOrderItem
+        {
+            OperatingEntityShortName = "正时五金"
+        };
+        Assert.Equal("正时五金", DeliveryPrintTitleResolver.Resolve(orderWithShortOnly, "默认企业"));
+
+        var legacyOrder = new OutboundOrderItem();
+        Assert.Equal("默认企业", DeliveryPrintTitleResolver.Resolve(legacyOrder, "默认企业"));
+    }
 }

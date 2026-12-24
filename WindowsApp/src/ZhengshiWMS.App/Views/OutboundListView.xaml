@@ -114,6 +114,10 @@
                     <ComboBox ItemsSource="{Binding CustomerFilterOptions}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel" Width="230" Height="40" FontSize="15" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
+                    <TextBlock Text="我方主体" Style="{StaticResource FieldLabelStyle}" />
+                    <ComboBox ItemsSource="{Binding OperatingEntityFilterOptions}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="200" Height="40" FontSize="15" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
                     <TextBlock Text="类型" Style="{StaticResource FieldLabelStyle}" />
                     <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" Width="130" Height="40" FontSize="15" />
                 </StackPanel>
@@ -161,7 +165,8 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="客户名称" Binding="{Binding CustomerName}" Width="230" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="客户名称" Binding="{Binding CustomerName}" Width="210" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="我方交易主体" Binding="{Binding OperatingEntityDisplayName}" Width="140" ElementStyle="{StaticResource GridCellTextStyle}" />
                     <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="100" ElementStyle="{StaticResource GridCellTextStyle}" />
                     <DataGridTextColumn x:Name="AmountColumn" Header="金额(元)" Binding="{Binding AmountText}" Width="115" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
                     <DataGridTextColumn Header="出库时间" Binding="{Binding DepartureText}" Width="155" ElementStyle="{StaticResource GridCellTextStyle}" />

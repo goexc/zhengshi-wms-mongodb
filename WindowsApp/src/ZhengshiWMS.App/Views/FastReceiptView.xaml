@@ -10,6 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -29,8 +30,8 @@
                     HorizontalAlignment="Right" VerticalAlignment="Top" />
         </Grid>
 
-        <!-- 大号三步引导条 -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,16">
+        <!-- 大号三步引导条（独立无裁切模板 + 充足上下留白） -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="18,14" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -40,95 +41,46 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Command="{Binding GoToStepCommand}" CommandParameter="0" Cursor="Hand" Height="54" BorderThickness="0" Background="Transparent">
-                    <Border CornerRadius="10" Padding="16,0" Height="50">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="#F3F7F6" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStep0}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AppPrimaryBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <TextBlock Text="① 第一步：填纸单抬头" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep0}" Value="True">
-                                            <Setter Property="Foreground" Value="#FFFFFF" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Border>
-                </Button>
+                <Button Grid.Column="0"
+                        Style="{StaticResource StepPillButtonStyle}"
+                        Tag="{Binding IsStep0}"
+                        Content="① 第一步：填纸单抬头"
+                        Command="{Binding GoToStepCommand}"
+                        CommandParameter="0" />
 
-                <TextBlock Grid.Column="1" Text="→" FontSize="20" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="10,0" />
+                <TextBlock Grid.Column="1" Text="→" FontSize="22" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,0" />
 
-                <Button Grid.Column="2" Command="{Binding GoToStepCommand}" CommandParameter="1" Cursor="Hand" Height="54" BorderThickness="0" Background="Transparent">
-                    <Border CornerRadius="10" Padding="16,0" Height="50">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="#F3F7F6" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStep1}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AppPrimaryBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <TextBlock Text="② 第二步：选货物" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep1}" Value="True">
-                                            <Setter Property="Foreground" Value="#FFFFFF" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Border>
-                </Button>
+                <Button Grid.Column="2"
+                        Style="{StaticResource StepPillButtonStyle}"
+                        Tag="{Binding IsStep1}"
+                        Content="② 第二步：选货物"
+                        Command="{Binding GoToStepCommand}"
+                        CommandParameter="1" />
 
-                <TextBlock Grid.Column="3" Text="→" FontSize="20" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="10,0" />
+                <TextBlock Grid.Column="3" Text="→" FontSize="22" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,0" />
 
-                <Button Grid.Column="4" Command="{Binding GoToStepCommand}" CommandParameter="2" Cursor="Hand" Height="54" BorderThickness="0" Background="Transparent">
-                    <Border CornerRadius="10" Padding="16,0" Height="50">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="#F3F7F6" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStep2}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource AppPrimaryBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <TextBlock Text="③ 第三步：核对金额并签收" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep2}" Value="True">
-                                            <Setter Property="Foreground" Value="#FFFFFF" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Border>
-                </Button>
+                <Button Grid.Column="4"
+                        Style="{StaticResource StepPillButtonStyle}"
+                        Tag="{Binding IsStep2}"
+                        Content="③ 第三步：核对金额并签收"
+                        Command="{Binding GoToStepCommand}"
+                        CommandParameter="2" />
             </Grid>
         </Border>
 
+        <!-- 醒目校验错误提示横幅（有错时自动弹出在表单正上方） -->
+        <Border Grid.Row="2"
+                Style="{StaticResource ValidationAlertBannerStyle}"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="⚠ 请注意：" FontSize="17" FontWeight="Bold" Foreground="#B91C1C" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="16.5" FontWeight="Bold" Foreground="#991B1B" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
         <!-- ==================== 第一步：填纸单抬头 ==================== -->
-        <ScrollViewer Grid.Row="2"
+        <ScrollViewer Grid.Row="3"
                       Visibility="{Binding CurrentStep, Converter={StaticResource StepVis}, ConverterParameter=0}"
                       VerticalScrollBarVisibility="Auto">
             <Border Style="{StaticResource CardBorderStyle}" MaxWidth="860" HorizontalAlignment="Center" Width="820" Padding="32,24" VerticalAlignment="Top">
@@ -163,6 +115,14 @@
                             </Border>
                         </Grid>
                     </Border>
+
+                    <!-- 我方交易主体（选客户后自动带出，可按需改选） -->
+                    <TextBlock Text="我方交易主体（选客户后自动带出，可按需切换）" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                    <ComboBox ItemsSource="{Binding OperatingEntityOptions}"
+                              SelectedItem="{Binding SelectedOperatingEntity}"
+                              DisplayMemberPath="DisplayLabel"
+                              IsEnabled="{Binding CanEditForm}"
+                              Height="44" FontSize="16" Margin="0,0,0,18" />
 
                     <!-- 单号 + 日期两列 -->
                     <Grid Margin="0,0,0,18">
@@ -277,7 +237,7 @@
         </ScrollViewer>
 
         <!-- ==================== 第二步：选货物 ==================== -->
-        <Grid Grid.Row="2"
+        <Grid Grid.Row="3"
               Visibility="{Binding CurrentStep, Converter={StaticResource StepVis}, ConverterParameter=1}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -407,7 +367,7 @@
         </Grid>
 
         <!-- ==================== 第三步：填数量单价并签收 ==================== -->
-        <Grid Grid.Row="2"
+        <Grid Grid.Row="3"
               Visibility="{Binding CurrentStep, Converter={StaticResource StepVis}, ConverterParameter=2}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -537,7 +497,7 @@
         </Grid>
 
         <!-- 底部步骤操作栏 -->
-        <Grid Grid.Row="3" Margin="0,16,0,0">
+        <Grid Grid.Row="4" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

@@ -94,6 +94,21 @@ public sealed class OutboundOrderItem
     [JsonPropertyName("customer_name")]
     public string CustomerName { get; set; } = string.Empty;
 
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string OperatingEntityDisplayName =>
+        !string.IsNullOrWhiteSpace(OperatingEntityShortName)
+            ? OperatingEntityShortName.Trim()
+            : OperatingEntityName.Trim();
+
     [JsonPropertyName("carrier_id")]
     public string CarrierId { get; set; } = string.Empty;
 
@@ -203,6 +218,7 @@ public sealed class OutboundOrdersQuery
     public int? PendingFinance { get; set; }
     public string? Model { get; set; }
     public string? CustomerId { get; set; }
+    public string? OperatingEntityId { get; set; }
     public long? StartTime { get; set; }
     public long? EndTime { get; set; }
 }
@@ -227,6 +243,10 @@ public sealed class OutboundDispatchRequest
 
     [JsonPropertyName("customer_id")]
     public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OperatingEntityId { get; set; }
 
     [JsonPropertyName("departure_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -253,6 +273,10 @@ public sealed class OutboundDispatchUpdateRequest
 
     [JsonPropertyName("customer_id")]
     public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OperatingEntityId { get; set; }
 
     [JsonPropertyName("departure_time")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -362,6 +386,10 @@ public sealed class FastOutboundRequest
 
     [JsonPropertyName("customer_id")]
     public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OperatingEntityId { get; set; }
 
     [JsonPropertyName("departure_time")]
     public long DepartureTime { get; set; }

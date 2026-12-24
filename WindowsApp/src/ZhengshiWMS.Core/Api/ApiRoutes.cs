@@ -13,6 +13,7 @@ public static class ApiRoutes
     public const string AccountMenu = "/account/menu";
 
     public const string CustomerList = "/customer/list";
+    public const string OperatingEntityOptions = "/operating-entity/options";
     public const string MaterialPage = "/material";
     public const string MaterialPrices = "/material/price";
     public const string MaterialLatestPrices = "/material/price/latest";
@@ -33,6 +34,7 @@ public static class ApiRoutes
         new("GET", AccountProfile),
         new("GET", AccountMenu),
         new("GET", CustomerList),
+        new("GET", OperatingEntityOptions),
         new("GET", MaterialPage),
         new("GET", MaterialPrices),
         new("POST", MaterialLatestPrices),

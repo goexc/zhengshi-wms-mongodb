@@ -48,14 +48,17 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     private readonly Action<string, bool> _onNotify;
 
     private List<CustomerItem> _allCustomers = [];
+    private List<OperatingEntityOption> _allOperatingEntities = [];
     private List<OutboundCustomerMaterialItem> _allFrequent = [];
     private CancellationTokenSource? _frequentCts;
     private CancellationTokenSource? _priceCts;
     private bool _customersLoaded;
+    private bool _entitiesLoaded;
     private bool _suppressDirty;
     private bool _syncingDates;
 
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
+    public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
     public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
     public ObservableCollection<FastReceiptLineItem> Lines { get; } = [];
     public ObservableCollection<LocalAttachmentItem> Attachments { get; } = [];
@@ -67,6 +70,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _orderType = OutboundTypes.Sale;
     [ObservableProperty] private string _customerSearchText = string.Empty;
     [ObservableProperty] private CustomerItem? _selectedCustomer;
+    [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
     [ObservableProperty] private bool _headerTaxIncluded = true;
     [ObservableProperty] private string _remark = string.Empty;
     [ObservableProperty] private string _frequentKeyword = string.Empty;
@@ -143,8 +147,68 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     public async Task EnsureCustomersLoadedAsync()
     {
+        if (!_entitiesLoaded) _ = ReloadOperatingEntitiesAsync();
         if (_customersLoaded) return;
         await ReloadCustomersAsync();
+    }
+
+    public async Task ReloadOperatingEntitiesAsync()
+    {
+        try
+        {
+            var prevId = SelectedOperatingEntity?.Id;
+            var list = await _apiClient.GetOperatingEntityOptionsAsync("active");
+            _allOperatingEntities = list.ToList();
+            _entitiesLoaded = true;
+            RebuildOperatingEntityOptions(prevId);
+        }
+        catch
+        {
+            // 经营主体选项加载失败不阻塞极速签收
+        }
+    }
+
+    private void RebuildOperatingEntityOptions(string? preferredId, string? fallbackName = null)
+    {
+        var prevSuppress = _suppressDirty;
+        _suppressDirty = true;
+        try
+        {
+            OperatingEntityOptions.Clear();
+            foreach (var item in _allOperatingEntities)
+            {
+                OperatingEntityOptions.Add(item);
+            }
+            if (!string.IsNullOrWhiteSpace(preferredId) &&
+                !OperatingEntityOptions.Any(x => string.Equals(x.Id, preferredId, StringComparison.Ordinal)))
+            {
+                var label = string.IsNullOrWhiteSpace(fallbackName) ? "历史主体（已停用）" : fallbackName.Trim();
+                OperatingEntityOptions.Add(new OperatingEntityOption
+                {
+                    Id = preferredId,
+                    Name = label,
+                    ShortName = label,
+                    Status = "disabled"
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(preferredId))
+            {
+                SelectedOperatingEntity = OperatingEntityOptions.FirstOrDefault(x => string.Equals(x.Id, preferredId, StringComparison.Ordinal));
+            }
+            else if (OperatingEntityOptions.Count > 0)
+            {
+                SelectedOperatingEntity = OperatingEntityOptions.FirstOrDefault(x => x.IsDefault) ?? OperatingEntityOptions[0];
+            }
+            else
+            {
+                SelectedOperatingEntity = null;
+            }
+        }
+        finally
+        {
+            _suppressDirty = prevSuppress;
+        }
     }
 
     public async Task ReloadCustomersAsync()
@@ -175,8 +239,15 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         {
             HeaderTaxIncluded = TaxModes.Normalize(value.DefaultTaxMode) == TaxModes.Included;
         }
+        if (!_suppressDirty && value is not null && !string.IsNullOrWhiteSpace(value.OperatingEntityId))
+        {
+            RebuildOperatingEntityOptions(
+                value.OperatingEntityId,
+                !string.IsNullOrWhiteSpace(value.OperatingEntityName) ? value.OperatingEntityName : value.OperatingEntityShortName);
+        }
         OnPropertyChanged(nameof(HasSelectedCustomer));
         OnPropertyChanged(nameof(SelectedCustomerName));
+        if (HasSelectedCustomer) HasError = false;
         MarkDirty();
         _ = LoadCustomerFrequentAsync(value?.Id);
         _ = RefreshBatchReferencePricesAsync();
@@ -222,6 +293,13 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         if (CanEditForm && OutboundTypes.IsValid(type)) OrderType = type;
     }
 
+    private void ShowValidationAlert(string title, string message)
+    {
+        HasError = true;
+        StatusMessage = message;
+        _dialogs.ShowWarning(title, message);
+    }
+
     [RelayCommand]
     private void GoToStep(string stepText)
     {
@@ -230,21 +308,28 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         {
             if (!HasSelectedCustomer)
             {
-                HasError = true;
-                StatusMessage = "请先选择客户，再进入下一步。";
+                CurrentStep = 0;
+                ShowValidationAlert("请先选择客户", "请先在第一步选好客户，再进入下一步选货物。");
                 return;
             }
             if (string.IsNullOrWhiteSpace(OrderCode))
             {
-                HasError = true;
-                StatusMessage = "请先填写纸质送货单号。";
+                CurrentStep = 0;
+                ShowValidationAlert("请填写送货单号", "请照纸质送货单填写单号（也可以点旁边的「自动号」生成）。");
+                return;
+            }
+            var checkDate = UseAdvancedDates ? DepartureDate : UnifiedDate;
+            if (BeijingTime.StartOfDayUnix(checkDate) > BeijingTime.Now.ToUnixTimeSeconds())
+            {
+                CurrentStep = 0;
+                ShowValidationAlert("日期不能晚于今天", "发货 / 签收日期不能超过今天，请修改后再继续。");
                 return;
             }
         }
         if (target == 2 && Lines.Count == 0)
         {
-            HasError = true;
-            StatusMessage = "请先选好至少一种货物。";
+            CurrentStep = 1;
+            ShowValidationAlert("请先选择货物", "请先挑选至少一种签收货物，再进入下一步核对金额。");
             return;
         }
 
@@ -597,8 +682,15 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         var issue = OutboundWorkflowService.ValidateFastDepartureRequest(request);
         if (issue is not null)
         {
-            HasError = true;
-            StatusMessage = $"请检查：{issue.Message}";
+            if (issue.Field is "code" or "type" or "customer" or "picking" or "packing" or "weighing" or "departure" or "receipt")
+            {
+                CurrentStep = 0;
+            }
+            else if (Lines.Count == 0)
+            {
+                CurrentStep = 1;
+            }
+            ShowValidationAlert("请检查签收单信息", issue.Message);
             return;
         }
 
@@ -606,6 +698,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
             $"请最后核对一遍单据信息：\r\n\r\n" +
             $"单号：{request.Code}\r\n" +
             $"客户：{SelectedCustomer!.Name}\r\n" +
+            (SelectedOperatingEntity is not null && !string.IsNullOrWhiteSpace(SelectedOperatingEntity.DisplayName) ? $"我方交易主体：{SelectedOperatingEntity.DisplayName}\r\n" : string.Empty) +
             $"类型：{request.Type}（{(HeaderTaxIncluded ? "含税" : "未税")}）\r\n" +
             $"货物：{Lines.Count} 种 / 合计 {TotalQuantity:0.###}\r\n" +
             $"总金额：¥ {TotalAmount:0.00}（开票池 ¥ {TaxableAmount:0.00}）\r\n" +
@@ -687,6 +780,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
             Code = OrderCode?.Trim() ?? string.Empty,
             Type = OrderType,
             CustomerId = SelectedCustomer?.Id ?? string.Empty,
+            OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
             DepartureTime = BeijingTime.StartOfDayUnix(depDate),
             PickingTime = BeijingTime.StartOfDayUnix(pickDate),
             PackingTime = UseAdvancedDates && PackingDate.HasValue ? BeijingTime.StartOfDayUnix(PackingDate.Value) : null,

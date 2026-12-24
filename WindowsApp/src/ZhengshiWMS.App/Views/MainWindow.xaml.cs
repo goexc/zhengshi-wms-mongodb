@@ -10,7 +10,10 @@ public partial class MainWindow : FluentWindow
 {
     private readonly MainViewModel _vm;
     private readonly SessionManager _sessionManager;
-    private bool _skipClosePrompt;
+    private bool _allowClose;
+    private bool _initialized;
+
+    public event Action? HiddenToTray;
 
     public MainWindow(MainViewModel vm, SessionManager sessionManager)
     {
@@ -20,31 +23,79 @@ public partial class MainWindow : FluentWindow
         DataContext = _vm;
 
         RestoreWindowBounds();
-        Loaded += async (_, _) => await _vm.InitializeAsync();
+        Loaded += async (_, _) =>
+        {
+            if (_initialized) return;
+            _initialized = true;
+            await _vm.InitializeAsync();
+        };
         Closing += OnMainWindowClosing;
+    }
+
+    public void HideToTray()
+    {
+        if (!IsVisible && !ShowInTaskbar)
+        {
+            return;
+        }
+        SaveBounds();
+        ShowInTaskbar = false;
+        Hide();
+        HiddenToTray?.Invoke();
+    }
+
+    public void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        if (!IsVisible)
+        {
+            Show();
+        }
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    public bool RequestRealExit(bool skipConfirm = false)
+    {
+        if (!skipConfirm && _vm.HasUnsavedWork)
+        {
+            RestoreFromTray();
+            var answer = System.Windows.MessageBox.Show(
+                this,
+                "当前有尚未提交的开单或签收草稿，确定要彻底退出正时 WMS 吗？",
+                "确认彻底退出",
+                System.Windows.MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (answer != System.Windows.MessageBoxResult.Yes)
+            {
+                return false;
+            }
+        }
+        CloseWithoutPrompt();
+        return true;
     }
 
     public void CloseWithoutPrompt()
     {
-        _skipClosePrompt = true;
+        _allowClose = true;
+        SaveBounds();
         Close();
     }
 
     private void OnMainWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (!_skipClosePrompt && _vm.HasUnsavedWork)
+        if (!_allowClose)
         {
-            var answer = System.Windows.MessageBox.Show(
-                this,
-                "当前有尚未提交的开单或签收草稿，确认关闭正时 WMS 客户端吗？",
-                "确认关闭",
-                System.Windows.MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (answer != System.Windows.MessageBoxResult.Yes)
-            {
-                e.Cancel = true;
-                return;
-            }
+            e.Cancel = true;
+            // 在 Closing 事件返回后再执行 Hide()，避免 WPF 在窗口关闭中拒绝修改 Visibility
+            Dispatcher.BeginInvoke(HideToTray);
+            return;
         }
         SaveBounds();
     }

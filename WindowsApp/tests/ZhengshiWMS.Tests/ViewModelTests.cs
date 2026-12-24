@@ -156,22 +156,26 @@ public sealed class ViewModelTests
             Profile = new UserProfile { Name = "王师傅", CompanyName = "双喜" },
             Permissions = new AccountPermissions()
         };
-        var vm = new FastDispatchViewModel(apiClient, session, new FakeDialogService(), _ => { }, () => { }, (_, _) => { });
+        var dialogs = new FakeDialogService();
+        var vm = new FastDispatchViewModel(apiClient, session, dialogs, _ => { }, () => { }, (_, _) => { });
 
-        // 未选客户不能进第 2 步
+        // 未选客户不能进第 2 步，且必须弹窗提醒中老年用户
         Assert.Equal(0, vm.CurrentStep);
         vm.NextFromStep0Command.Execute(null);
         Assert.Equal(0, vm.CurrentStep);
         Assert.True(vm.HasError);
+        Assert.Single(dialogs.ShownWarnings);
 
         await vm.EnsureCustomersLoadedAsync();
         vm.SelectedCustomer = vm.FilteredCustomers[0];
+        Assert.False(vm.HasError); // 修正后自动消除红横幅
         vm.NextFromStep0Command.Execute(null);
         Assert.Equal(1, vm.CurrentStep);
 
-        // 未选货不能进第 3 步
+        // 未选货不能进第 3 步，且必须弹窗提醒
         vm.NextFromStep1Command.Execute(null);
         Assert.Equal(1, vm.CurrentStep);
+        Assert.Equal(2, dialogs.ShownWarnings.Count);
 
         // 点选常购物料进入第 3 步并测试步进器
         var opt = new FrequentMaterialOptionVm(

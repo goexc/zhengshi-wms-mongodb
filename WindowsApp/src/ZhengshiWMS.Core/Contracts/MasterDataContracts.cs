@@ -46,11 +46,63 @@ public sealed class CustomerItem
     [JsonPropertyName("default_tax_mode")]
     public string DefaultTaxMode { get; set; } = string.Empty;
 
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
     [JsonPropertyName("reconciled_until_date")]
     public long ReconciledUntilDate { get; set; }
 
     [JsonIgnore]
     public string DisplayLabel => string.IsNullOrWhiteSpace(Code) ? Name : $"{Name}（{Code}）";
+}
+
+public sealed class OperatingEntityOption
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("short_name")]
+    public string ShortName { get; set; } = string.Empty;
+
+    [JsonPropertyName("taxpayer_type")]
+    public string TaxpayerType { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_default")]
+    public bool IsDefault { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("sort_id")]
+    public long SortId { get; set; }
+
+    [JsonIgnore]
+    public string DisplayName => !string.IsNullOrWhiteSpace(ShortName) ? ShortName : Name;
+
+    [JsonIgnore]
+    public string DisplayLabel
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Id)) return DisplayName;
+            var tags = new List<string>();
+            if (IsDefault) tags.Add("默认");
+            if (string.Equals(Status, "disabled", StringComparison.OrdinalIgnoreCase)) tags.Add("已停用");
+            return tags.Count > 0 ? $"{DisplayName}（{string.Join("/", tags)}）" : DisplayName;
+        }
+    }
 }
 
 public sealed class MaterialItem

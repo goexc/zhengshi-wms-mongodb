@@ -64,13 +64,16 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     private readonly Action<string, bool> _onNotify;
 
     private List<CustomerItem> _allCustomers = [];
+    private List<OperatingEntityOption> _allOperatingEntities = [];
     private List<OutboundCustomerMaterialItem> _allFrequentMaterials = [];
     private CancellationTokenSource? _frequentCts;
     private OutboundOrderItem? _editingOrder;
     private bool _customersLoaded;
+    private bool _entitiesLoaded;
     private bool _suppressDirty;
 
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
+    public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
     public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
     public ObservableCollection<OutboundOrderItem> HistoryOrders { get; } = [];
     public ObservableCollection<DispatchLineItem> Lines { get; } = [];
@@ -80,6 +83,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private int _currentStep; // 0: 选客户, 1: 选货物, 2: 核对数量并打印
     [ObservableProperty] private string _customerSearchText = string.Empty;
     [ObservableProperty] private CustomerItem? _selectedCustomer;
+    [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
     [ObservableProperty] private string _orderType = OutboundTypes.Sale;
     [ObservableProperty] private string _orderCode = string.Empty;
     [ObservableProperty] private DateTime _departureDate = BeijingTime.Today;
@@ -191,6 +195,71 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
     }
 
+    public async Task EnsureOperatingEntitiesLoadedAsync()
+    {
+        if (_entitiesLoaded) return;
+        await ReloadOperatingEntitiesAsync();
+    }
+
+    public async Task ReloadOperatingEntitiesAsync()
+    {
+        try
+        {
+            var prevId = SelectedOperatingEntity?.Id;
+            var list = await _apiClient.GetOperatingEntityOptionsAsync("active");
+            _allOperatingEntities = list.ToList();
+            _entitiesLoaded = true;
+            RebuildOperatingEntityOptions(prevId);
+        }
+        catch
+        {
+            // 经营主体选项加载失败不阻塞主开单流程，服务端仍按客户默认主体自动兜底
+        }
+    }
+
+    private void RebuildOperatingEntityOptions(string? preferredId, string? fallbackName = null)
+    {
+        var prevSuppress = _suppressDirty;
+        _suppressDirty = true;
+        try
+        {
+            OperatingEntityOptions.Clear();
+            foreach (var item in _allOperatingEntities)
+            {
+                OperatingEntityOptions.Add(item);
+            }
+            if (!string.IsNullOrWhiteSpace(preferredId) &&
+                !OperatingEntityOptions.Any(x => string.Equals(x.Id, preferredId, StringComparison.Ordinal)))
+            {
+                var label = string.IsNullOrWhiteSpace(fallbackName) ? "历史主体（已停用）" : fallbackName.Trim();
+                OperatingEntityOptions.Add(new OperatingEntityOption
+                {
+                    Id = preferredId,
+                    Name = label,
+                    ShortName = label,
+                    Status = "disabled"
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(preferredId))
+            {
+                SelectedOperatingEntity = OperatingEntityOptions.FirstOrDefault(x => string.Equals(x.Id, preferredId, StringComparison.Ordinal));
+            }
+            else if (OperatingEntityOptions.Count > 0)
+            {
+                SelectedOperatingEntity = OperatingEntityOptions.FirstOrDefault(x => x.IsDefault) ?? OperatingEntityOptions[0];
+            }
+            else
+            {
+                SelectedOperatingEntity = null;
+            }
+        }
+        finally
+        {
+            _suppressDirty = prevSuppress;
+        }
+    }
+
     public void StartCreate()
     {
         _suppressDirty = true;
@@ -209,11 +278,13 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         _allFrequentMaterials.Clear();
         SelectedCustomer = null;
         SelectedHistoryOrder = null;
+        RebuildOperatingEntityOptions(null);
         HasError = false;
         StatusMessage = "第一步：先选好要发货的客户。";
         IsDirty = false;
         _suppressDirty = false;
         _ = EnsureCustomersLoadedAsync();
+        _ = EnsureOperatingEntitiesLoadedAsync();
     }
 
     public async Task StartEditAsync(OutboundOrderItem order)
@@ -234,7 +305,9 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         try
         {
             await EnsureCustomersLoadedAsync();
+            await EnsureOperatingEntitiesLoadedAsync();
             ApplyCustomerFilter(order.CustomerId);
+            RebuildOperatingEntityOptions(order.OperatingEntityId, !string.IsNullOrWhiteSpace(order.OperatingEntityName) ? order.OperatingEntityName : order.OperatingEntityShortName);
             var mats = await _apiClient.GetOutboundMaterialsAsync(order.Code);
             foreach (var m in mats)
             {
@@ -262,11 +335,20 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
     partial void OnSelectedCustomerChanged(CustomerItem? value)
     {
+        if (!_suppressDirty && value is not null && !string.IsNullOrWhiteSpace(value.OperatingEntityId))
+        {
+            RebuildOperatingEntityOptions(
+                value.OperatingEntityId,
+                !string.IsNullOrWhiteSpace(value.OperatingEntityName) ? value.OperatingEntityName : value.OperatingEntityShortName);
+        }
         OnPropertyChanged(nameof(HasSelectedCustomer));
         OnPropertyChanged(nameof(SelectedCustomerName));
+        if (HasSelectedCustomer) HasError = false;
         MarkDirty();
         _ = LoadCustomerContextAsync(value?.Id);
     }
+
+    partial void OnSelectedOperatingEntityChanged(OperatingEntityOption? value) => MarkDirty();
 
     partial void OnOrderTypeChanged(string value)
     {
@@ -292,28 +374,34 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         if (OutboundTypes.IsValid(type)) OrderType = type;
     }
 
+    private void ShowValidationAlert(string title, string message)
+    {
+        HasError = true;
+        StatusMessage = message;
+        _dialogs.ShowWarning(title, message);
+    }
+
     [RelayCommand]
     private void GoToStep(string stepText)
     {
         if (!int.TryParse(stepText, out var target)) return;
         if (target == 1 && !HasSelectedCustomer)
         {
-            HasError = true;
-            StatusMessage = "请先选好客户，再进入下一步选货物。";
+            ShowValidationAlert("请先选择客户", "请先在上方挑选要发货的客户，再进入下一步选货物。");
             return;
         }
         if (target == 2)
         {
             if (!HasSelectedCustomer)
             {
-                HasError = true;
-                StatusMessage = "请先选好客户。";
+                CurrentStep = 0;
+                ShowValidationAlert("请先选择客户", "请先选好发货客户。");
                 return;
             }
             if (Lines.Count == 0)
             {
-                HasError = true;
-                StatusMessage = "请先选好至少一种货物。";
+                CurrentStep = 1;
+                ShowValidationAlert("请先选择货物", "请先选好至少一种要发的货物，再进入下一步核对数量。");
                 return;
             }
         }
@@ -566,38 +654,34 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         if (!HasSelectedCustomer)
         {
             CurrentStep = 0;
-            HasError = true;
-            StatusMessage = "请先选择客户。";
+            ShowValidationAlert("请先选择客户", "还没有选择发货客户，请先选好客户后再保存。");
             return;
         }
         if (!OutboundTypes.IsValid(OrderType))
         {
             CurrentStep = 0;
-            HasError = true;
-            StatusMessage = "请选择出库类型。";
+            ShowValidationAlert("请选择出库类型", "请在第一步选择销售出库、样品出库或赠品出库。");
             return;
         }
         var depUnix = BeijingTime.StartOfDayUnix(DepartureDate);
         if (depUnix > BeijingTime.Now.ToUnixTimeSeconds())
         {
             CurrentStep = 0;
-            HasError = true;
-            StatusMessage = "出库日期不能晚于今天。";
+            ShowValidationAlert("出库日期不正确", "出库日期不能晚于今天，请在「更多设置」里改成今天或之前的日期。");
             return;
         }
         if (Lines.Count == 0)
         {
             CurrentStep = 1;
-            HasError = true;
-            StatusMessage = "请至少选择一种货物。";
+            ShowValidationAlert("还没有选择货物", "请至少挑选一种要发的货物，再点击保存。");
             return;
         }
         for (var i = 0; i < Lines.Count; i++)
         {
             if (Lines[i].Quantity <= 0)
             {
-                HasError = true;
-                StatusMessage = $"第 {i + 1} 行「{Lines[i].Name}」的数量必须大于 0。";
+                CurrentStep = 2;
+                ShowValidationAlert("发货数量不正确", $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的发货数量必须大于 0，请核对后重新填写。");
                 return;
             }
         }
@@ -624,6 +708,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                     RevisionNo = _editingOrder.RevisionNo,
                     Type = OrderType,
                     CustomerId = SelectedCustomer!.Id,
+                    OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
                     DepartureTime = depUnix,
                     Remark = string.IsNullOrWhiteSpace(Remark) ? null : Remark.Trim(),
                     Materials = matsPayload
@@ -636,6 +721,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                     Code = string.IsNullOrWhiteSpace(OrderCode) ? null : OrderCode.Trim(),
                     Type = OrderType,
                     CustomerId = SelectedCustomer!.Id,
+                    OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
                     DepartureTime = depUnix,
                     Remark = string.IsNullOrWhiteSpace(Remark) ? null : Remark.Trim(),
                     Materials = matsPayload
@@ -653,10 +739,10 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                     var orderMats = await _apiClient.GetOutboundMaterialsAsync(savedCode);
                     if (order is not null)
                     {
-                        var companyName = _session.CompanyName;
+                        var companyName = DeliveryPrintTitleResolver.Resolve(order, _session.CompanyName);
                         if (string.IsNullOrWhiteSpace(companyName))
                         {
-                            try { companyName = (await _apiClient.GetProfileAsync()).CompanyName; } catch { }
+                            try { companyName = DeliveryPrintTitleResolver.Resolve(order, (await _apiClient.GetProfileAsync()).CompanyName); } catch { }
                         }
                         printDoc = new DeliveryPrintDocument(order, orderMats, companyName);
                     }

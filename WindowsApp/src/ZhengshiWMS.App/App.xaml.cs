@@ -1,6 +1,5 @@
 using System.Net.Http;
 using System.Windows;
-using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.App.ViewModels;
@@ -11,6 +10,7 @@ using ZhengshiWMS.Core.Storage;
 using ZhengshiWMS.Infrastructure.Diagnostics;
 using ZhengshiWMS.Infrastructure.Process;
 using ZhengshiWMS.Infrastructure.Storage;
+using ZhengshiWMS.Infrastructure.Tray;
 
 namespace ZhengshiWMS.App;
 
@@ -19,7 +19,9 @@ public partial class App : Application
     private SingleInstanceGuard? _singleInstance;
     private ServiceProvider? _services;
     private IRedactedLogger? _logger;
+    private ITrayIconService? _trayIcon;
     private Window? _activeWindow;
+    private MainViewModel? _activeMainVm;
     private bool _exiting;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -32,7 +34,7 @@ public partial class App : Application
             if (!_singleInstance.TrySignalPrimary())
             {
                 MessageBox.Show(
-                    "正时 WMS 客户端已经在当前 Windows 会话中运行，但未能自动前置窗口，请从任务栏切换。",
+                    "正时 WMS 客户端已经在后台运行，请点击任务栏右下角托盘图标打开窗口。",
                     "正时 WMS",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -48,7 +50,15 @@ public partial class App : Application
 
         _services = BuildServiceProvider();
         _logger = _services.GetRequiredService<IRedactedLogger>();
+        _trayIcon = _services.GetRequiredService<ITrayIconService>();
+        InitializeTrayIcon();
         WireGlobalExceptionHandlers();
+
+        SessionEnding += (_, _) =>
+        {
+            // Windows 关机或注销时直接放行关闭，不阻拦系统关机
+            Dispatcher.Invoke(() => RequestExitApplication(skipConfirm: true));
+        };
 
         try
         {
@@ -61,10 +71,62 @@ public partial class App : Application
         finally
         {
             _exiting = true;
+            _trayIcon?.Dispose();
             _services?.Dispose();
             _singleInstance?.Dispose();
             Shutdown(0);
         }
+    }
+
+    private void InitializeTrayIcon()
+    {
+        if (_trayIcon is null) return;
+        _trayIcon.Initialize();
+
+        _trayIcon.OpenWindowRequested += () =>
+            Dispatcher.BeginInvoke(() => ActivateCurrentWindow());
+
+        _trayIcon.OpenFastDispatchRequested += () =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                ActivateCurrentWindow();
+                _activeMainVm?.Navigate(NavSection.FastDispatch);
+            });
+
+        _trayIcon.OpenFastReceiptRequested += () =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                ActivateCurrentWindow();
+                _activeMainVm?.Navigate(NavSection.FastReceipt);
+            });
+
+        _trayIcon.LogoutRequested += () =>
+            Dispatcher.BeginInvoke(async () =>
+            {
+                ActivateCurrentWindow();
+                if (_activeMainVm is not null && _activeMainVm.LogoutCommand.CanExecute(null))
+                {
+                    await _activeMainVm.LogoutCommand.ExecuteAsync(null);
+                }
+            });
+
+        _trayIcon.ExitApplicationRequested += () =>
+            Dispatcher.BeginInvoke(() => RequestExitApplication(skipConfirm: false));
+    }
+
+    private void RequestExitApplication(bool skipConfirm)
+    {
+        if (_activeWindow is MainWindow mainWin)
+        {
+            if (mainWin.RequestRealExit(skipConfirm))
+            {
+                _exiting = true;
+            }
+            return;
+        }
+
+        _exiting = true;
+        _activeWindow?.Close();
     }
 
     private static ServiceProvider BuildServiceProvider()
@@ -73,6 +135,7 @@ public partial class App : Application
         sc.AddSingleton<IRedactedLogger>(_ => new RedactedFileLogger());
         sc.AddSingleton<IAppConfigStore>(_ => new JsonAppConfigStore());
         sc.AddSingleton<ISessionStore>(_ => new DpapiSessionStore());
+        sc.AddSingleton<ITrayIconService, TrayIconService>();
         sc.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
@@ -140,14 +203,16 @@ public partial class App : Application
 
             if (session is null)
             {
+                _trayIcon?.UpdateState(new TrayMenuState(false, string.Empty, string.Empty, false, false));
                 var loginVm = new LoginViewModel(sessionManager, loginNotice);
                 loginNotice = null;
                 var loginWindow = new LoginWindow(loginVm);
                 _activeWindow = loginWindow;
+                _activeMainVm = null;
                 MainWindow = loginWindow;
 
                 var ok = loginWindow.ShowDialog() == true;
-                if (!ok || loginWindow.AuthenticatedSession is null)
+                if (!ok || loginWindow.AuthenticatedSession is null || _exiting)
                 {
                     return;
                 }
@@ -158,13 +223,23 @@ public partial class App : Application
             var mainWindow = new MainWindow(mainVm, sessionManager);
             var loggedOutOrExpired = false;
 
+            _trayIcon?.UpdateState(new TrayMenuState(
+                IsLoggedIn: true,
+                UserDisplayName: mainVm.UserDisplayName,
+                EnvironmentLabel: mainVm.EnvironmentBadge,
+                CanDispatch: mainVm.CanDispatch,
+                CanFastReceipt: mainVm.CanFastOutbound));
+
+            mainWindow.HiddenToTray += () => _trayIcon?.ShowMinimizedNoticeOnce();
+
             void OnSessionExpired()
             {
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (loggedOutOrExpired) return;
+                    if (loggedOutOrExpired || _exiting) return;
                     loggedOutOrExpired = true;
                     loginNotice = "登录状态已过期或被注销，请重新登录。";
+                    mainWindow.RestoreFromTray();
                     MessageBox.Show(mainWindow, "当前登录凭证已失效，系统将安全返回登录窗口。", "登录已过期", MessageBoxButton.OK, MessageBoxImage.Warning);
                     mainWindow.CloseWithoutPrompt();
                 });
@@ -177,19 +252,26 @@ public partial class App : Application
                 mainWindow.CloseWithoutPrompt();
             };
 
+            var closedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            mainWindow.Closed += (_, _) => closedTcs.TrySetResult();
+
             sessionManager.SessionExpired += OnSessionExpired;
             try
             {
                 _activeWindow = mainWindow;
+                _activeMainVm = mainVm;
                 MainWindow = mainWindow;
-                mainWindow.ShowDialog();
+                // 必须使用非模态 Show() + 等待 Closed；若用 ShowDialog()，Hide() 收起到托盘时会立即结束 ShowDialog() 导致程序退出！
+                mainWindow.Show();
+                await closedTcs.Task;
             }
             finally
             {
                 sessionManager.SessionExpired -= OnSessionExpired;
+                _activeMainVm = null;
             }
 
-            if (!loggedOutOrExpired)
+            if (!loggedOutOrExpired || _exiting)
             {
                 return;
             }
@@ -198,13 +280,17 @@ public partial class App : Application
 
     private void ActivateCurrentWindow()
     {
+        if (_activeWindow is MainWindow mainWin)
+        {
+            mainWin.RestoreFromTray();
+            return;
+        }
+
         var w = _activeWindow ?? MainWindow;
         if (w is null) return;
-        if (w.WindowState == WindowState.Minimized)
-        {
-            w.WindowState = WindowState.Normal;
-        }
-        w.Show();
+        w.ShowInTaskbar = true;
+        if (!w.IsVisible) w.Show();
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
         w.Topmost = true;
         w.Topmost = false;
@@ -217,6 +303,7 @@ public partial class App : Application
         {
             HandleFatalException("UIThread", args.Exception);
             args.Handled = true;
+            _trayIcon?.Dispose();
             Shutdown(1);
         };
 
@@ -226,6 +313,7 @@ public partial class App : Application
             {
                 _logger?.RecordIncident("AppDomain", ex);
             }
+            _trayIcon?.Dispose();
         };
 
         TaskScheduler.UnobservedTaskException += (_, args) =>

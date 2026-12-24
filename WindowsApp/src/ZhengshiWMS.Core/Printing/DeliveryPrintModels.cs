@@ -129,6 +129,21 @@ public sealed record DeliveryPrintDocument(
     IReadOnlyList<OutboundOrderMaterial> Materials,
     string CompanyName);
 
+public static class DeliveryPrintTitleResolver
+{
+    /// <summary>
+    /// 解析送货单打印抬头：优先取单据固化的经营主体全称快照，缺省依次回退主体简称与系统默认企业名称。
+    /// </summary>
+    public static string Resolve(OutboundOrderItem? order, string? fallbackCompanyName)
+    {
+        if (!string.IsNullOrWhiteSpace(order?.OperatingEntityName))
+            return order.OperatingEntityName.Trim();
+        if (!string.IsNullOrWhiteSpace(order?.OperatingEntityShortName))
+            return order.OperatingEntityShortName.Trim();
+        return fallbackCompanyName?.Trim() ?? string.Empty;
+    }
+}
+
 public sealed record PrinterPaperForm(short Id, string Name, double WidthMm, double HeightMm);
 
 public sealed record MatchedPaperConfig(
