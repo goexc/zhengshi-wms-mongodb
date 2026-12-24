@@ -41,6 +41,19 @@
 					<text class="receipt-customer">{{
 						order!.customer_name != "" ? order!.customer_name : "未关联客户"
 					}}</text>
+					<text
+						v-if="
+							order!.operating_entity_name != '' ||
+							order!.operating_entity_short_name != ''
+						"
+						class="wms-muted"
+						style="margin-top: 4px"
+						>我方主体：{{
+							order!.operating_entity_name != ""
+								? order!.operating_entity_name
+								: order!.operating_entity_short_name
+						}}</text
+					>
 					<text class="wms-muted" style="margin-top: 4px"
 						>出库时间：{{
 							order!.departure_time > 0 ? formatDate(order!.departure_time) : "未记录"

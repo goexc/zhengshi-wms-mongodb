@@ -133,6 +133,18 @@
 					class="wms-muted order-sub-partner"
 					>供应商 · {{ companyName(order.supplier_name) }}</text
 				>
+				<text
+					v-if="
+						order.operating_entity_short_name != '' ||
+						order.operating_entity_name != ''
+					"
+					class="wms-muted order-sub-partner"
+					>我方主体 · {{
+						order.operating_entity_short_name != ""
+							? order.operating_entity_short_name
+							: order.operating_entity_name
+					}}</text
+				>
 
 				<view v-if="hasOrderFlags(order)" class="order-flag-row">
 					<text

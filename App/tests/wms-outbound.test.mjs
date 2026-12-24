@@ -14,17 +14,21 @@ function deferred() { let resolve, reject; const promise = new Promise((yes, no)
 
 test('outbound page uses two-state query contract and preserves nullable monetary data', async () => {
   let request;
-  const api = service(async (value) => { request = value; return { total: 1, list: [{ id: 'a', code: 'CK-1', status: '已出库', finance_status: 'pending_review', delivery_has_mark: true, annex: ['outbound/receipt/1.jpg'], total_amount: null }] }; });
+  const api = service(async (value) => { request = value; return { total: 1, list: [{ id: 'a', code: 'CK-1', status: '已出库', finance_status: 'pending_review', delivery_has_mark: true, annex: ['outbound/receipt/1.jpg'], total_amount: null, operating_entity_id: 'oe-1', operating_entity_name: '正时机械有限公司', operating_entity_short_name: '正时机械' }] }; });
   const query = api.outboundQuery();
-  query.customer_id = 'customer-1'; query.status = '已出库'; query.code = 'CK';
+  query.customer_id = 'customer-1'; query.operating_entity_id = 'oe-1'; query.status = '已出库'; query.code = 'CK';
   const result = await api.getOutboundPage(query);
   assert.equal(request.url, '/outbound/page');
   assert.equal('is_pack' in request.data, false); assert.equal('is_weigh' in request.data, false);
   assert.equal(request.data.pending_finance, 0);
   assert.equal(request.data.status, '已出库'); assert.equal(request.data.customer_id, 'customer-1');
+  assert.equal(request.data.operating_entity_id, 'oe-1');
   assert.equal(result.list[0].total_amount, null);
   assert.equal(result.list[0].finance_status, 'pending_review');
   assert.equal(result.list[0].delivery_has_mark, true);
+  assert.equal(result.list[0].operating_entity_id, 'oe-1');
+  assert.equal(result.list[0].operating_entity_name, '正时机械有限公司');
+  assert.equal(result.list[0].operating_entity_short_name, '正时机械');
   assert.deepEqual(result.list[0].annex, ['outbound/receipt/1.jpg']);
   assert.equal(api.normalizeOutboundOrder({ total_amount: 0 }).total_amount, 0);
   assert.deepEqual(await service(async () => ({ total: 0, list: null })).getOutboundPage(query), { total: 0, list: [] });
@@ -70,12 +74,14 @@ test('scan code extraction, customer materials, and receipt submission match bac
     revision_no: 2,
     type: '销售出库',
     customer_id: '507f1f77bcf86cd799439011',
+    operating_entity_id: '507f1f77bcf86cd799439022',
     departure_time: 1700000000,
     remark: '修正发货物料数量',
     materials: [{ material_id: 'm1', quantity: 8 }]
   });
   assert.equal(calls[2].url, '/outbound/dispatch');
   assert.equal(calls[2].method, 'PATCH');
+  assert.equal(calls[2].data.operating_entity_id, '507f1f77bcf86cd799439022');
   assert.equal(calls[2].data.remark, '修正发货物料数量');
   assert.deepEqual(calls[2].data.materials, [{ material_id: 'm1', quantity: 8 }]);
 });

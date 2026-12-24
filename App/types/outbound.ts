@@ -1,6 +1,6 @@
 export type OutboundQuery = {
 	page: number; size: number; code: string; customer_id: string; model: string;
-	status: string; type: string; pending_finance: number;
+	status: string; type: string; pending_finance: number; operating_entity_id?: string;
 };
 
 export type OutboundDispatchSnapshot = {
@@ -16,6 +16,7 @@ export type OutboundDispatchSnapshot = {
 export type OutboundOrder = {
 	id: string; code: string; status: string; type: string;
 	customer_id: string; customer_name: string; supplier_id: string; supplier_name: string;
+	operating_entity_id: string; operating_entity_name: string; operating_entity_short_name: string;
 	carrier_name: string; carrier_cost: number | null; other_cost: number | null;
 	total_amount: number | null; departure_time: number; receipt_time: number;
 	finance_status: string; price_status: string; ar_status: string;
@@ -68,6 +69,7 @@ export type OutboundDispatchUpdatePayload = {
 	revision_no: number;
 	type: string;
 	customer_id: string;
+	operating_entity_id?: string;
 	departure_time: number;
 	remark: string;
 	materials: OutboundReceiptMaterialItem[];
@@ -96,4 +98,11 @@ export type OutboundTotals = {
 	units: OutboundUnitTotal[]; hasMissingQuantity: boolean;
 };
 
-export type CustomerChoice = { id: string; name: string; code: string };
+export type CustomerChoice = {
+	id: string;
+	name: string;
+	code: string;
+	operating_entity_id?: string;
+	operating_entity_name?: string;
+	operating_entity_short_name?: string;
+};

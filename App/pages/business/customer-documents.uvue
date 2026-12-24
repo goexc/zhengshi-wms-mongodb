@@ -121,6 +121,19 @@
 					<text class="doc-number-text" selectable>{{
 						kind == "acceptance" ? item.bill_number : item.invoice_number
 					}}</text>
+					<text
+						v-if="
+							item.operating_entity_short_name != '' ||
+							item.operating_entity_name != ''
+						"
+						class="doc-date-line"
+						style="margin-top: 4px"
+						>我方主体：{{
+							item.operating_entity_short_name != ""
+								? item.operating_entity_short_name
+								: item.operating_entity_name
+						}}</text
+					>
 
 					<view class="doc-bottom-row">
 						<view class="doc-dates-col">

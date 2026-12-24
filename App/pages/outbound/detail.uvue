@@ -117,6 +117,20 @@
 							>
 						</view>
 					</view>
+					<view
+						v-if="
+							order!.operating_entity_name != '' ||
+							order!.operating_entity_short_name != ''
+						"
+						class="detail-meta-pair detail-carrier-row"
+					>
+						<text class="detail-meta-key">我方主体</text>
+						<text class="detail-meta-val detail-carrier-val">{{
+							order!.operating_entity_name != ""
+								? order!.operating_entity_name
+								: order!.operating_entity_short_name
+						}}</text>
+					</view>
 					<view v-if="order!.carrier_name != ''" class="detail-meta-pair detail-carrier-row">
 						<text class="detail-meta-key">承运</text>
 						<text class="detail-meta-val detail-carrier-val">{{

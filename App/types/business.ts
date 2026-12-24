@@ -15,6 +15,9 @@ export type Partner = {
 	receivable_balance?: number | null;
 	credit_balance?: number | null;
 	level?: number | null;
+	operating_entity_id?: string;
+	operating_entity_name?: string;
+	operating_entity_short_name?: string;
 	create_by?: string;
 	created_at?: number;
 	updated_at?: number;
@@ -31,6 +34,7 @@ export type PartnerQuery = {
 	contact: string;
 	email: string;
 	level?: number;
+	operating_entity_id?: string;
 };
 
 export type CustomerTransaction = {

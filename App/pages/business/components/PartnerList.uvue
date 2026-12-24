@@ -114,6 +114,23 @@
 								item.address != null && item.address != "" ? item.address! : "—"
 							}}</text>
 						</view>
+						<view
+							v-if="
+								(item.operating_entity_short_name != null &&
+									item.operating_entity_short_name != '') ||
+								(item.operating_entity_name != null &&
+									item.operating_entity_name != '')
+							"
+							class="wms-kv-row wms-kv-row-gap"
+						>
+							<text class="wms-kv-key wms-kv-key-wide">我方主体</text>
+							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
+								item.operating_entity_short_name != null &&
+								item.operating_entity_short_name != ""
+									? item.operating_entity_short_name!
+									: item.operating_entity_name!
+							}}</text>
+						</view>
 					</view>
 
 					<view v-if="kind == 'customer'" class="partner-balance-row">
@@ -141,6 +158,18 @@
 								mode="aspectFit"
 								@tap="previewFileImage(fileImageUrl(item.image))"
 							/>
+							<view class="partner-field"
+								><text class="wms-label">我方交易主体</text
+								><text class="wms-text" selectable>{{
+									item.operating_entity_name != null &&
+									item.operating_entity_name != ""
+										? item.operating_entity_name!
+										: item.operating_entity_short_name != null &&
+											  item.operating_entity_short_name != ""
+											? item.operating_entity_short_name!
+											: "—"
+								}}</text></view
+							>
 							<view class="partner-field"
 								><text class="wms-label">单位类型</text
 								><text class="wms-text">{{

@@ -11,7 +11,16 @@ export async function findCustomerChoices(name: string): Promise<CustomerChoice[
 	((list ?? ([] as any[])) as any[]).forEach((value: any) => {
 		const row = parseToObject(value);
 		const id = `${row["id"] ?? ""}`, name = `${row["name"] ?? ""}`;
-		if (id != "") result.push({ id, name, code: `${row["code"] ?? ""}` });
+		if (id != "") {
+			result.push({
+				id,
+				name,
+				code: `${row["code"] ?? ""}`,
+				operating_entity_id: `${row["operating_entity_id"] ?? ""}`,
+				operating_entity_name: `${row["operating_entity_name"] ?? ""}`,
+				operating_entity_short_name: `${row["operating_entity_short_name"] ?? ""}`
+			});
+		}
 	});
 	return result;
 }

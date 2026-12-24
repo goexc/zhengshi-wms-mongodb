@@ -51,6 +51,32 @@
 						/>
 					</view>
 
+					<view v-if="entityOptions.length > 0" class="edit-field">
+						<text class="wms-label" style="margin-bottom: 6px"
+							>我方交易主体（送货单抬头，选客户后自动带出）</text
+						>
+						<view class="edit-type-row" style="flex-wrap: wrap">
+							<view
+								v-for="item in entityOptions"
+								:key="item.id"
+								class="edit-type-pill"
+								style="margin-bottom: 8px"
+								:class="{ 'edit-type-pill-active': operatingEntityId == item.id }"
+								@tap="operatingEntityId = item.id"
+							>
+								<text
+									class="edit-type-text"
+									:class="{
+										'edit-type-text-active': operatingEntityId == item.id
+									}"
+									>{{
+										item.short_name != "" ? item.short_name : item.name
+									}}</text
+								>
+							</view>
+						</view>
+					</view>
+
 					<view class="edit-field">
 						<text class="wms-label" style="margin-bottom: 6px">出库类型 *</text>
 						<view class="edit-type-row">
@@ -201,8 +227,10 @@ import {
 	normalizeOutboundOrder,
 	updateOutboundDispatch
 } from "@/services/outbound";
+import { fetchOperatingEntityOptions } from "@/services/operating-entity";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import { formatQuantity } from "@/utils/wms-format";
+import type { OperatingEntityOption } from "@/types/operating-entity";
 import type {
 	CustomerChoice,
 	OutboundCustomerMaterial,
@@ -227,6 +255,8 @@ const error = ref("");
 const order = ref<OutboundOrder | null>(null);
 const customerId = ref("");
 const customerName = ref("");
+const operatingEntityId = ref("");
+const entityOptions = ref<OperatingEntityOption[]>([]);
 const orderType = ref("销售出库");
 const remark = ref("");
 const lines = ref<ReceiptEditLine[]>([]);
@@ -283,8 +313,12 @@ async function load(): Promise<void> {
 				return [] as OutboundMaterial[];
 			}
 		);
+		const entityTask = fetchOperatingEntityOptions("active").catch(
+			(_err: any | null): OperatingEntityOption[] => [] as OperatingEntityOption[]
+		);
 		const current = await orderTask;
 		const mats = await matTask;
+		const entities = await entityTask;
 		if (!alive || ticket != sequence) return;
 		if (orderFailed) {
 			error.value = errorMessage(orderErr, "出库单加载失败");
@@ -301,6 +335,35 @@ async function load(): Promise<void> {
 		order.value = current;
 		customerId.value = current.customer_id;
 		customerName.value = current.customer_name;
+		operatingEntityId.value = current.operating_entity_id;
+		const nextEntities: OperatingEntityOption[] = [...entities];
+		if (
+			current.operating_entity_id != "" &&
+			!nextEntities.some(
+				(e: OperatingEntityOption): boolean => e.id == current.operating_entity_id
+			)
+		) {
+			const fallbackName =
+				current.operating_entity_name != ""
+					? current.operating_entity_name
+					: current.operating_entity_short_name != ""
+						? current.operating_entity_short_name
+						: "历史主体（已停用）";
+			nextEntities.push({
+				id: current.operating_entity_id,
+				code: "",
+				name: fallbackName,
+				short_name:
+					current.operating_entity_short_name != ""
+						? current.operating_entity_short_name
+						: fallbackName,
+				taxpayer_type: "",
+				is_default: false,
+				status: "disabled",
+				sort_id: 999999
+			});
+		}
+		entityOptions.value = nextEntities;
 		orderType.value = orderTypes.includes(current.type) ? current.type : "销售出库";
 		remark.value = current.remark;
 		lines.value = buildEditLines(mats);
@@ -314,6 +377,9 @@ async function load(): Promise<void> {
 function selectCustomer(choice: CustomerChoice): void {
 	customerId.value = choice.id;
 	customerName.value = choice.name;
+	if (choice.operating_entity_id != null && choice.operating_entity_id != "") {
+		operatingEntityId.value = choice.operating_entity_id!;
+	}
 }
 
 function onQuantityInput(index: number, raw: any): void {
@@ -403,6 +469,7 @@ async function saveChanges(): Promise<void> {
 			revision_no: order.value!.revision_no,
 			type: orderType.value,
 			customer_id: customerId.value.trim(),
+			operating_entity_id: operatingEntityId.value.trim(),
 			departure_time: order.value!.departure_time,
 			remark: remark.value.trim(),
 			materials: items

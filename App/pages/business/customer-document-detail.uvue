@@ -36,6 +36,19 @@
 						<text class="doc-summary-no" selectable>{{
 							kind == "acceptance" ? record.bill_number : record.invoice_number
 						}}</text>
+						<text
+							v-if="
+								record.operating_entity_name != '' ||
+								record.operating_entity_short_name != ''
+							"
+							class="doc-kv-v doc-kv-v-muted"
+							style="margin-top: 6px"
+							>我方主体：{{
+								record.operating_entity_name != ""
+									? record.operating_entity_name
+									: record.operating_entity_short_name
+							}}</text
+						>
 
 						<view class="doc-amount-row">
 							<text class="doc-amount-prefix">{{
