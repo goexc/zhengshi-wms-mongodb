@@ -63,12 +63,9 @@ func (l *DispatchLogic) dispatch(req *types.OutboundDispatchRequest) (*types.Out
 		return dispatchBadRequest("客户参数错误"), nil
 	}
 
-	departureTime := req.DepartureTime
-	if departureTime <= 0 {
-		departureTime = now
-	}
-	if departureTime > now {
-		return dispatchBadRequest("出库时间不能超过当前时间"), nil
+	departureTime, timeErrMsg := resolveDispatchDepartureTime(req.DepartureTime, now)
+	if timeErrMsg != "" {
+		return dispatchBadRequest(timeErrMsg), nil
 	}
 
 	if len(req.Materials) == 0 {

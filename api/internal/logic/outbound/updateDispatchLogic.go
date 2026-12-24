@@ -62,6 +62,9 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 	if err != nil || customerOID.IsZero() {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "客户参数错误"}, nil
 	}
+	if req.DepartureTime < 0 {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库日期参数不合法"}, nil
+	}
 	if req.DepartureTime > now {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "出库时间不能超过当前时间"}, nil
 	}
@@ -84,6 +87,10 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 	}
 	if order.InventoryDeducted {
 		return &types.BaseResponse{Code: http.StatusConflict, Msg: "该历史出库单已关联旧库存扣减，不可直接修改"}, nil
+	}
+	departureTime, timeErrMsg := resolveUpdateDispatchDepartureTime(req.DepartureTime, order.DepartureTime, now)
+	if timeErrMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: timeErrMsg}, nil
 	}
 
 	oldCur, err := l.svcCtx.OutboundMaterialModel.Find(l.ctx, bson.M{"order_code": order.Code})
@@ -196,10 +203,6 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 		return nil, fmt.Errorf("写入更新后开单明细: %w", err)
 	}
 
-	departureTime := order.DepartureTime
-	if req.DepartureTime > 0 {
-		departureTime = req.DepartureTime
-	}
 	arStatus := financeCode.OutboundARStatusNotApplicable
 	if financeCode.ShouldCreateReceivable(orderTypeCode) {
 		arStatus = financeCode.OutboundARStatusPending

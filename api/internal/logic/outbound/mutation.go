@@ -28,6 +28,55 @@ var errOutboundMutationRejected = errors.New("outbound mutation rejected")
 
 var outboundBeijingZone = time.FixedZone("CST", 8*3600)
 
+// beijingStartOfDayUnix 返回给定 Unix 秒时间戳对应北京时间（UTC+8）当日 00:00:00 的 Unix 秒。
+func beijingStartOfDayUnix(ts int64) int64 {
+	t := time.Unix(ts, 0).In(outboundBeijingZone)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, outboundBeijingZone).Unix()
+}
+
+// isBeijingStartOfDay 判断给定 Unix 秒时间戳是否精确等于北京时间（UTC+8）当日 00:00:00。
+func isBeijingStartOfDay(ts int64) bool {
+	if ts <= 0 {
+		return false
+	}
+	return ts == beijingStartOfDayUnix(ts)
+}
+
+// resolveDispatchDepartureTime 校验并解析极速开单的出库日期（留空默认北京时间当日零时，非空必须为北京时间零时且不得晚于当前时间）。
+func resolveDispatchDepartureTime(reqDepartureTime, now int64) (int64, string) {
+	if reqDepartureTime < 0 {
+		return 0, "出库日期参数不合法"
+	}
+	if reqDepartureTime == 0 {
+		return beijingStartOfDayUnix(now), ""
+	}
+	if !isBeijingStartOfDay(reqDepartureTime) {
+		return 0, "出库日期必须为北京时间当日零时（00:00:00）时间戳"
+	}
+	if reqDepartureTime > now {
+		return 0, "出库时间不能超过当前时间"
+	}
+	return reqDepartureTime, ""
+}
+
+// resolveUpdateDispatchDepartureTime 校验极速开单修改时的出库日期：
+// 留空或与原单据一致时沿用原值（兼容历史存量单据仅修改物料/备注）；修改为新值时必须为北京时间当日零时且不得晚于当前时间。
+func resolveUpdateDispatchDepartureTime(reqDepartureTime, existingDepartureTime, now int64) (int64, string) {
+	if reqDepartureTime < 0 {
+		return 0, "出库日期参数不合法"
+	}
+	if reqDepartureTime == 0 {
+		return existingDepartureTime, ""
+	}
+	if reqDepartureTime > now {
+		return 0, "出库时间不能超过当前时间"
+	}
+	if reqDepartureTime != existingDepartureTime && !isBeijingStartOfDay(reqDepartureTime) {
+		return 0, "出库日期必须为北京时间当日零时（00:00:00）时间戳"
+	}
+	return reqDepartureTime, ""
+}
+
 // runOutboundMutation keeps the order and its inventory/material changes in one
 // transaction, including when a business validation rejects a partial mutation.
 func runOutboundMutation(ctx context.Context, svcCtx *svc.ServiceContext, apply func(context.Context) (*types.BaseResponse, error)) (*types.BaseResponse, error) {

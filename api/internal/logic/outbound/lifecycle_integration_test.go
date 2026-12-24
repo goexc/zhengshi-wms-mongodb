@@ -95,7 +95,7 @@ func TestLifecycleIntegrationDispatchReceiptRejectApproveFlow(t *testing.T) {
 	dispatchResp, err := NewDispatchLogic(ctx, svcCtx).Dispatch(&types.OutboundDispatchRequest{
 		Type:          "销售出库",
 		CustomerId:    f.Customer.Id.Hex(),
-		DepartureTime: now,
+		DepartureTime: beijingStartOfDayUnix(now),
 		Remark:        "测试极速开单",
 		Materials:     []types.OutboundDispatchMaterial{{MaterialId: f.Material.MaterialId, Quantity: 10}},
 	})

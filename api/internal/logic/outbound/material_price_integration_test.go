@@ -37,7 +37,7 @@ func TestMaterialPriceIntegrationCreatedAt(t *testing.T) {
 			run: func(ctx context.Context, s *svc.ServiceContext, f removalIntegrationFixture, price float64) (*types.BaseResponse, error) {
 				return NewFastDepartureLogic(ctx, s).FastDeparture(&types.FastOutboundRequest{
 					Code: "O-PRICE-FAST-" + primitive.NewObjectID().Hex(), Type: "销售出库", CustomerId: f.Customer.Id.Hex(),
-					DepartureTime: time.Now().Unix() - 1,
+					DepartureTime: beijingStartOfDayUnix(time.Now().Unix()),
 					Materials:     []types.FastOutboundMaterial{{MaterialId: f.Material.MaterialId, Price: price, Quantity: 2}},
 				})
 			},

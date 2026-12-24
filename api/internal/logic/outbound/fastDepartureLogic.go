@@ -145,17 +145,24 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 		value int64
 		label string
 	}{
-		{req.PickingTime, "拣货时间"}, {req.PackingTime, "打包时间"}, {req.WeighingTime, "称重时间"},
-		{req.DepartureTime, "出库时间"}, {req.ReceiptTime, "签收时间"},
+		{req.PickingTime, "拣货日期"}, {req.PackingTime, "打包日期"}, {req.WeighingTime, "称重日期"},
+		{req.DepartureTime, "出库日期"}, {req.ReceiptTime, "签收日期"},
 	} {
+		if point.value < 0 {
+			return input, fastBadRequest(fmt.Sprintf("%s参数不合法", point.label))
+		}
+		if point.value > 0 && !isBeijingStartOfDay(point.value) {
+			return input, fastBadRequest(fmt.Sprintf("%s必须为北京时间当日零时（00:00:00）时间戳", point.label))
+		}
 		if point.value > now {
 			return input, fastBadRequest(fmt.Sprintf("%s不能超过当前时间", point.label))
 		}
 	}
 
+	todayStart := beijingStartOfDayUnix(now)
 	input.DepartureTime = req.DepartureTime
 	if input.DepartureTime == 0 {
-		input.DepartureTime = now
+		input.DepartureTime = todayStart
 	}
 	input.PickingTime = req.PickingTime
 	if input.PickingTime == 0 {
@@ -163,7 +170,7 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 	}
 	input.ReceiptTime = req.ReceiptTime
 	if input.ReceiptTime == 0 {
-		input.ReceiptTime = now
+		input.ReceiptTime = todayStart
 	}
 
 	type timePoint struct {

@@ -7,6 +7,7 @@ import (
 	"api/pkg/permissionx"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestOutboundStatusRangeTwoStateOnly(t *testing.T) {
@@ -69,7 +70,57 @@ func TestOutboundReceiptAttachmentScopeAndPermissionTargets(t *testing.T) {
 	if path, method := permissionx.Target("/outbound/customer-materials", http.MethodGet); path != "/material" || method != http.MethodGet {
 		t.Fatalf("unexpected target for customer-materials: %s %s", method, path)
 	}
+	if path, method := permissionx.Target("/outbound/recent-customers", http.MethodGet); path != "/customer/list" || method != http.MethodGet {
+		t.Fatalf("unexpected target for recent-customers: %s %s", method, path)
+	}
 	if path, method := permissionx.Target("/material/price/latest", http.MethodPost); path != "/material/price" || method != http.MethodGet {
 		t.Fatalf("unexpected target for material/price/latest: %s %s", method, path)
+	}
+}
+
+func TestBeijingStartOfDayAndDispatchDepartureValidation(t *testing.T) {
+	bjMidnight := time.Date(2026, 12, 24, 0, 0, 0, 0, outboundBeijingZone).Unix()
+	bjNoon := time.Date(2026, 12, 24, 12, 30, 45, 0, outboundBeijingZone).Unix()
+	utcMidnight := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC).Unix() // 北京时间 08:00:00
+
+	if !isBeijingStartOfDay(bjMidnight) {
+		t.Fatalf("expected Beijing 00:00:00 (%d) to pass", bjMidnight)
+	}
+	for _, invalid := range []int64{0, -86400, bjMidnight + 1, bjNoon, utcMidnight} {
+		if isBeijingStartOfDay(invalid) {
+			t.Fatalf("expected timestamp %d to fail Beijing midnight check", invalid)
+		}
+	}
+
+	// 极速开单：留空默认北京时间当日零时
+	if got, msg := resolveDispatchDepartureTime(0, bjNoon); msg != "" || got != bjMidnight {
+		t.Fatalf("empty dispatch departure_time: got=(%d, %q), want=(%d, \"\")", got, msg, bjMidnight)
+	}
+	// 极速开单：合法北京时间零时放行
+	if got, msg := resolveDispatchDepartureTime(bjMidnight-86400, bjNoon); msg != "" || got != bjMidnight-86400 {
+		t.Fatalf("valid yesterday midnight: got=(%d, %q)", got, msg)
+	}
+	// 极速开单：非零时时间戳拒绝
+	if _, msg := resolveDispatchDepartureTime(bjNoon, bjNoon+10); msg == "" {
+		t.Fatal("expected non-midnight dispatch departure_time to be rejected")
+	}
+	// 极速开单：未来日期拒绝
+	if _, msg := resolveDispatchDepartureTime(bjMidnight+86400, bjNoon); msg == "" {
+		t.Fatal("expected future dispatch departure_time to be rejected")
+	}
+
+	// 极速开单修改：留空沿用原值，传未改动的老单非零时值兼容，改为新非零时值拒绝，改为合法零时值放行
+	legacyNonMidnight := bjMidnight - 86400 + 3600
+	if got, msg := resolveUpdateDispatchDepartureTime(0, legacyNonMidnight, bjNoon); msg != "" || got != legacyNonMidnight {
+		t.Fatalf("update empty departure_time should preserve existing: got=(%d, %q)", got, msg)
+	}
+	if got, msg := resolveUpdateDispatchDepartureTime(legacyNonMidnight, legacyNonMidnight, bjNoon); msg != "" || got != legacyNonMidnight {
+		t.Fatalf("update unchanged legacy departure_time should pass: got=(%d, %q)", got, msg)
+	}
+	if _, msg := resolveUpdateDispatchDepartureTime(bjMidnight+120, legacyNonMidnight, bjNoon); msg == "" {
+		t.Fatal("expected modified non-midnight departure_time to be rejected")
+	}
+	if got, msg := resolveUpdateDispatchDepartureTime(bjMidnight, legacyNonMidnight, bjNoon); msg != "" || got != bjMidnight {
+		t.Fatalf("update to valid Beijing midnight should pass: got=(%d, %q)", got, msg)
 	}
 }
