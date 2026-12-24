@@ -366,16 +366,28 @@ function assertWebDtoMatches(label, backendStructs, backendType, clientFields, r
 function auditWebDtosAndEnums(backendStructs) {
   const checks = [
     {
+      file: "web/src/api/operating_entity/types.ts",
+      tsType: "OperatingEntity",
+      backendType: "OperatingEntity",
+      fields: ["id", "code", "name", "short_name", "taxpayer_type", "taxpayer_type_label", "unified_social_credit_identifier", "legal_representative", "address", "contact", "bank_name", "bank_account", "is_default", "status", "status_label", "sort_id", "remark"],
+    },
+    {
+      file: "web/src/api/operating_entity/types.ts",
+      tsType: "OperatingEntityOption",
+      backendType: "OperatingEntityOption",
+      fields: ["id", "code", "name", "short_name", "taxpayer_type", "is_default", "status", "sort_id"],
+    },
+    {
       file: "web/src/api/customer/types.ts",
       tsType: "Customer",
       backendType: "Customer",
-      fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status"],
+      fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"],
     },
     {
       file: "web/src/api/supplier/types.ts",
       tsType: "Supplier",
       backendType: "Supplier",
-      fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status"],
+      fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"],
     },
     {
       file: "web/src/api/supplier/types.ts",
@@ -393,7 +405,19 @@ function auditWebDtosAndEnums(backendStructs) {
       file: "web/src/api/carrier/types.ts",
       tsType: "Carrier",
       backendType: "Carrier",
-      fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status"],
+      fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"],
+    },
+    {
+      file: "web/src/api/outbound/types.ts",
+      tsType: "OutboundOrder",
+      backendType: "OutboundOrderItem",
+      fields: ["id", "code", "type", "status", "customer_id", "customer_name", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"],
+    },
+    {
+      file: "web/src/api/inbound/types.ts",
+      tsType: "InboundReceipt",
+      backendType: "InboundReceipt",
+      fields: ["id", "code", "status", "type", "supplier_id", "customer_id", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"],
     },
     {
       file: "web/src/api/inbound/types.ts",
@@ -455,6 +479,8 @@ function auditWebDtosAndEnums(backendStructs) {
     { backendType: "CustomerStatusRequest", field: "status", webFile: "web/src/enums/customer.ts", ignore: ["删除"] },
     { backendType: "SupplierStatusRequest", field: "status", webFile: "web/src/enums/supplier.ts", ignore: ["删除"] },
     { backendType: "CarrierStatusRequest", field: "status", webFile: "web/src/enums/carrier.ts", ignore: ["删除"] },
+    { backendType: "OperatingEntityStatusRequest", field: "status", webFile: "web/src/enums/operating_entity.ts" },
+    { backendType: "OperatingEntitySaveRequest", field: "taxpayer_type", webFile: "web/src/enums/operating_entity.ts" },
   ];
 
   for (const check of enumChecks) {
@@ -525,6 +551,18 @@ function auditAppRoutesAndDtos(backendRoutes, backendStructs) {
     }
     if (!appAccountSvc.includes(field)) {
       fail(`[App DTO] App/services/account.ts 缺少字段 '${field}'`);
+    }
+  }
+
+  const appEntityTypes = readUtf8("App/types/operating-entity.ts");
+  const entityOptionBackend = backendStructs.get("OperatingEntityOption");
+  for (const field of ["id", "code", "name", "short_name", "taxpayer_type", "is_default", "status", "sort_id"]) {
+    stats.dtoChecks++;
+    if (!entityOptionBackend?.fields.has(field)) {
+      fail(`[DTO Check] 后端 OperatingEntityOption 缺少 '${field}'`);
+    }
+    if (!appEntityTypes.includes(field)) {
+      fail(`[App DTO] App/types/operating-entity.ts 缺少字段 '${field}'`);
     }
   }
 }
@@ -626,14 +664,15 @@ function auditWindowsRoutesAndDtos(backendRoutes, backendStructs) {
     { winType: "LoginRequest", backendType: "LoginRequest", fields: ["mobile", "password", "device_type"] },
     { winType: "LoginData", backendType: "LoginData", fields: ["name", "mobile", "department_name", "company_name", "token", "exp"] },
     { winType: "UserProfile", backendType: "Profile", fields: ["name", "department_id", "department_name", "company_name", "mobile", "avatar"] },
-    { winType: "CustomerItem", backendType: "Customer", fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status", "default_tax_mode"] },
+    { winType: "OperatingEntityOption", backendType: "OperatingEntityOption", fields: ["id", "code", "name", "short_name", "taxpayer_type", "is_default", "status", "sort_id"] },
+    { winType: "CustomerItem", backendType: "Customer", fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status", "default_tax_mode", "operating_entity_id", "operating_entity_name", "operating_entity_short_name"] },
     { winType: "MaterialItem", backendType: "Material", fields: ["id", "name", "model", "specification", "unit", "quantity"] },
     { winType: "MaterialLatestPriceItem", backendType: "MaterialLatestPriceItem", fields: ["material_id", "price", "since", "source_type", "has_price"] },
-    { winType: "OutboundOrderItem", backendType: "OutboundOrderItem", fields: ["id", "code", "status", "type", "customer_id", "customer_name", "total_amount", "tax_mode", "taxable_amount", "finance_status", "revision_no", "delivery_changed", "delivery_has_mark", "reject_reason", "annex"] },
-    { winType: "OutboundDispatchRequest", backendType: "OutboundDispatchRequest", fields: ["code", "type", "customer_id", "departure_time", "remark", "materials"] },
-    { winType: "OutboundDispatchUpdateRequest", backendType: "OutboundDispatchUpdateRequest", fields: ["code", "revision_no", "type", "customer_id", "departure_time", "remark", "materials"] },
+    { winType: "OutboundOrderItem", backendType: "OutboundOrderItem", fields: ["id", "code", "status", "type", "customer_id", "customer_name", "operating_entity_id", "operating_entity_name", "operating_entity_short_name", "total_amount", "tax_mode", "taxable_amount", "finance_status", "revision_no", "delivery_changed", "delivery_has_mark", "reject_reason", "annex"] },
+    { winType: "OutboundDispatchRequest", backendType: "OutboundDispatchRequest", fields: ["code", "type", "customer_id", "operating_entity_id", "departure_time", "remark", "materials"] },
+    { winType: "OutboundDispatchUpdateRequest", backendType: "OutboundDispatchUpdateRequest", fields: ["code", "revision_no", "type", "customer_id", "operating_entity_id", "departure_time", "remark", "materials"] },
     { winType: "OutboundOrderReceiptRequest", backendType: "OutboundOrderReceiptRequest", fields: ["code", "revision_no", "receipt_time", "annex", "materials", "delivery_has_mark", "delivery_remark"] },
-    { winType: "FastOutboundRequest", backendType: "FastOutboundRequest", fields: ["code", "type", "customer_id", "departure_time", "picking_time", "packing_time", "weighing_time", "receipt_time", "tax_mode", "annex", "remark", "materials"] },
+    { winType: "FastOutboundRequest", backendType: "FastOutboundRequest", fields: ["code", "type", "customer_id", "operating_entity_id", "departure_time", "picking_time", "packing_time", "weighing_time", "receipt_time", "tax_mode", "annex", "remark", "materials"] },
     { winType: "OutboundCustomerMaterialItem", backendType: "OutboundCustomerMaterialItem", fields: ["material_id", "name", "model", "specification", "unit", "delivery_count"] },
   ];
 
