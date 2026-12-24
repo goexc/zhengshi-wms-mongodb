@@ -16,6 +16,9 @@
 
 # WindowsApp build outputs
 WindowsApp/dist/
+WindowsApp/**/bin/
+WindowsApp/**/obj/
+WindowsApp/.vs/
 WindowsApp/cmd/windowsapp/*.syso
 WindowsApp/build/windowsapp.ico
 

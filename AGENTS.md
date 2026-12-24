@@ -24,7 +24,7 @@
 ### 版本号真源与整型 `versionCode` 约定
 
 - **Android 移动端（`App/`）**：以 `App/manifest.json` 的 `versionName` / `versionCode` 为唯一真源（构建期自动注入 `App/config/index.ts` 与 Android Gradle）；`versionCode` 必须严格递增，常规采用 `MAJOR*100 + MINOR*10 + PATCH`（如 `2.2.0 → 220`；若未来单段超过 `9`，统一升级至 `MAJOR*10000 + MINOR*100 + PATCH` 保持单调递增），并同步更新 `App/package.json` 的 `version`。
-- **Windows 桌面端（`WindowsApp/`）**：同步更新 `WindowsApp/build/versioninfo.json`、`WindowsApp/build/windowsapp.manifest`、`WindowsApp/build/installer.iss`、`WindowsApp/internal/ui/mainwindow.go`、`WindowsApp/internal/ui/updater.go` 及 `WindowsApp/scripts/{build,package,verify-release}.ps1` 默认版本；整型 `versionCode` 固定采用 `MAJOR*10000 + MINOR*100 + PATCH`（如 `2.0.0 → 20000`）。
+- **Windows 桌面端（`WindowsApp/`）**：同步更新 `WindowsApp/Directory.Build.props`、`WindowsApp/build/windowsapp.manifest`、`WindowsApp/build/installer.iss`、`WindowsApp/src/ZhengshiWMS.Core/Configuration/ClientConstants.cs` 及 `WindowsApp/scripts/{build,package,verify-release}.ps1` 默认版本；整型 `versionCode` 固定采用 `MAJOR*10000 + MINOR*100 + PATCH`（如 `3.0.0 → 30000`）。
 
 ## 部署
 

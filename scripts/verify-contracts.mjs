@@ -7,7 +7,7 @@
  *    防 validate:"omitempty" 缺 ,optional、防 handler 出现 fmt.Print*、校验 /healthz & /readyz）
  * 2. Web 管理后台（web/src/api/** 全部 .ts，含非 index.ts 与动态路由）路由、DTO 字段及原始类型、枚举对齐
  * 3. 移动端 App（App/services/**、App/types/**）路由与核心 DTO 对齐
- * 4. Windows 桌面端（WindowsApp/internal/api/**）路由调用、Go struct 归属字段及类型对齐
+ * 4. Windows 桌面端（WindowsApp/src/ZhengshiWMS.Core/**）C# 路由注册表与 DTO 字段及类型对齐
  *
  * 可选参数：
  *   --export-schema <filepath>  导出基于 .api 单一真相源的结构化 JSON 契约清单
@@ -530,123 +530,142 @@ function auditAppRoutesAndDtos(backendRoutes, backendStructs) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. 审计 WindowsApp 路由调用与 Go Struct 归属字段 + 类型对齐
+// 4. 审计 WindowsApp (.NET 10 WPF) 路由注册与 C# DTO 字段 + 类型对齐
 // ---------------------------------------------------------------------------
-function parseGoStructs(relFiles) {
-  const structs = new Map(); // structName -> Map<jsonKey, { fieldName, goType }>
+function csTypeCategory(csType) {
+  const clean = (csType || "").trim().replace(/\?$/, "");
+  if (!clean) return "object";
+  if (/^(?:List|IReadOnlyList|IList|IEnumerable)</.test(clean) || clean.endsWith("[]")) return "array";
+  if (clean === "string") return "string";
+  if (clean === "bool") return "boolean";
+  if (/^(?:s?byte|u?short|u?int|u?long|float|double|decimal)$/.test(clean)) return "number";
+  return "object";
+}
+
+function parseCsContracts(relFiles) {
+  const classes = new Map(); // className -> Map<jsonKey, { fieldName, csType }>
   for (const rel of relFiles) {
     const lines = readUtf8(rel).split("\n");
     let current = null;
+    let braceDepth = 0;
+    let pendingJsonKey = null;
+
     for (const rawLine of lines) {
       const line = rawLine.replace(/\/\/.*$/, "").trim();
       if (!line) continue;
-      const tm = line.match(/^type\s+([A-Za-z0-9_]+)\s+struct\s*\{/);
-      if (tm) {
-        current = new Map();
-        structs.set(tm[1], current);
-        continue;
-      }
-      if (current && line === "}") {
-        current = null;
-        continue;
-      }
-      if (current) {
-        const fm = line.match(/^([A-Za-z0-9_]+)\s+([^\s`]+)\s+`([^`]+)`/);
-        if (fm) {
-          const jsonMatch = fm[3].match(/json:"([^",]+)/);
-          if (jsonMatch && jsonMatch[1] !== "-") {
-            current.set(jsonMatch[1], { fieldName: fm[1], goType: fm[2] });
+
+      if (!current) {
+        const cm = line.match(/^public\s+(?:sealed\s+)?(?:class|record)\s+([A-Za-z0-9_]+)\b/);
+        if (cm) {
+          current = new Map();
+          classes.set(cm[1], current);
+          braceDepth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+          pendingJsonKey = null;
+          continue;
+        }
+      } else {
+        const jsonAttr = line.match(/^\[JsonPropertyName\("([^"]+)"\)\]/);
+        if (jsonAttr) {
+          pendingJsonKey = jsonAttr[1];
+          continue;
+        }
+        if (pendingJsonKey && line.startsWith("[")) {
+          continue;
+        }
+        if (pendingJsonKey) {
+          const pm = line.match(/^public\s+(?:required\s+)?([^\s]+)\s+([A-Za-z0-9_]+)\s*\{/);
+          if (pm) {
+            current.set(pendingJsonKey, { fieldName: pm[2], csType: pm[1] });
           }
+          pendingJsonKey = null;
+        }
+        braceDepth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+        if (braceDepth <= 0 && line.includes("}")) {
+          current = null;
+          pendingJsonKey = null;
         }
       }
     }
   }
-  return structs;
+  return classes;
 }
 
-const HTTP_METHOD_MAP = {
-  MethodGet: "GET",
-  MethodPost: "POST",
-  MethodPut: "PUT",
-  MethodPatch: "PATCH",
-  MethodDelete: "DELETE",
-};
-
 function auditWindowsRoutesAndDtos(backendRoutes, backendStructs) {
-  const goFiles = walkFiles(
-    "WindowsApp/internal/api",
-    (name) => name.endsWith(".go") && !name.endsWith("_test.go"),
-  );
-  const goStructs = parseGoStructs(goFiles);
+  const routesFile = "WindowsApp/src/ZhengshiWMS.Core/Api/ApiRoutes.cs";
+  if (!fs.existsSync(path.join(repoRoot, routesFile))) {
+    fail(`[Windows Routes] 缺少路由注册文件: ${routesFile}`);
+    return;
+  }
 
-  // 4.1 审计 WindowsApp 路由调用 c.do(ctx, http.MethodX, "/path", ...) 与 c.download(...)
-  for (const rel of goFiles) {
-    const content = readUtf8(rel);
-    const callRegex = /c\.(?:do|download)\s*\(\s*[^,]+,\s*http\.(Method(?:Get|Post|Put|Patch|Delete))\s*,\s*"(\/[^"]+)"/g;
-    let m;
-    while ((m = callRegex.exec(content)) !== null) {
-      const method = HTTP_METHOD_MAP[m[1]];
-      const normalized = m[2].split("?")[0].replace(/\/+$/, "") || "/";
-      const contract = `${method} ${normalized}`;
-      stats.winRoutesChecked++;
-      if (!backendRoutes.has(contract)) {
-        fail(`[Windows Route Drift] ${rel} 调用了后端未注册接口: ${contract}`);
-      }
+  const routesText = readUtf8(routesFile);
+  const constMap = new Map();
+  for (const m of routesText.matchAll(/public\s+const\s+string\s+([A-Za-z0-9_]+)\s*=\s*"(\/[^"]+)"/g)) {
+    constMap.set(m[1], m[2]);
+  }
+
+  for (const m of routesText.matchAll(/new\s*\(\s*"(GET|POST|PUT|PATCH|DELETE)"\s*,\s*([A-Za-z0-9_]+|"\/[^"]+")\s*\)/g)) {
+    const method = m[1].toUpperCase();
+    const rawTarget = m[2];
+    const routePath = rawTarget.startsWith('"') ? rawTarget.slice(1, -1) : constMap.get(rawTarget);
+    if (!routePath) {
+      fail(`[Windows Routes] ${routesFile} 无法解析路由常量: ${rawTarget}`);
+      continue;
+    }
+    const normalized = routePath.split("?")[0].replace(/\/+$/, "") || "/";
+    const contract = `${method} ${normalized}`;
+    stats.winRoutesChecked++;
+    if (!backendRoutes.has(contract)) {
+      fail(`[Windows Route Drift] ${routesFile} 注册了后端未定义接口: ${contract}`);
     }
   }
 
-  // 4.2 审计 WindowsApp Go Struct 精确归属字段与原始类型
-  const structChecks = [
-    { winType: "Customer", backendType: "Customer", fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status"] },
-    { winType: "Supplier", backendType: "Supplier", fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status"] },
-    { winType: "Carrier", backendType: "Carrier", fields: ["id", "name", "code", "payable_balance", "prepaid_balance", "status"] },
-    { winType: "CustomerTransaction", backendType: "CustomerTransaction", fields: ["id", "type", "transaction_type", "direction", "status", "source_type", "source_id", "source_code", "time", "amount", "remark", "annex"] },
-    { winType: "OutboundOrder", backendType: "OutboundOrderItem", fields: ["id", "code", "status", "total_amount", "annex"] },
-    { winType: "OutboundRemovePreview", backendType: "OutboundRemovePreview", fields: ["preview_token", "allowed", "block_reason", "receivable_reduction", "credit_after"] },
-    { winType: "AppVersionCheckData", backendType: "AppVersionCheckData", fields: ["has_update", "update_mode", "latest_version_name", "latest_version_code", "download_url", "file_size", "sha256"] },
+  const contractFiles = walkFiles("WindowsApp/src/ZhengshiWMS.Core/Contracts", (name) => name.endsWith(".cs"));
+  const csClasses = parseCsContracts(contractFiles);
+
+  const dtoChecks = [
+    { winType: "LoginRequest", backendType: "LoginRequest", fields: ["mobile", "password", "device_type"] },
+    { winType: "LoginData", backendType: "LoginData", fields: ["name", "mobile", "department_name", "company_name", "token", "exp"] },
+    { winType: "UserProfile", backendType: "Profile", fields: ["name", "department_id", "department_name", "company_name", "mobile", "avatar"] },
+    { winType: "CustomerItem", backendType: "Customer", fields: ["id", "name", "code", "receivable_balance", "credit_balance", "status", "default_tax_mode"] },
+    { winType: "MaterialItem", backendType: "Material", fields: ["id", "name", "model", "specification", "unit", "quantity"] },
+    { winType: "MaterialLatestPriceItem", backendType: "MaterialLatestPriceItem", fields: ["material_id", "price", "since", "source_type", "has_price"] },
+    { winType: "OutboundOrderItem", backendType: "OutboundOrderItem", fields: ["id", "code", "status", "type", "customer_id", "customer_name", "total_amount", "tax_mode", "taxable_amount", "finance_status", "revision_no", "delivery_changed", "delivery_has_mark", "reject_reason", "annex"] },
+    { winType: "OutboundDispatchRequest", backendType: "OutboundDispatchRequest", fields: ["code", "type", "customer_id", "departure_time", "remark", "materials"] },
+    { winType: "OutboundDispatchUpdateRequest", backendType: "OutboundDispatchUpdateRequest", fields: ["code", "revision_no", "type", "customer_id", "departure_time", "remark", "materials"] },
+    { winType: "OutboundOrderReceiptRequest", backendType: "OutboundOrderReceiptRequest", fields: ["code", "revision_no", "receipt_time", "annex", "materials", "delivery_has_mark", "delivery_remark"] },
+    { winType: "FastOutboundRequest", backendType: "FastOutboundRequest", fields: ["code", "type", "customer_id", "departure_time", "picking_time", "packing_time", "weighing_time", "receipt_time", "tax_mode", "annex", "remark", "materials"] },
+    { winType: "OutboundCustomerMaterialItem", backendType: "OutboundCustomerMaterialItem", fields: ["material_id", "name", "model", "specification", "unit", "delivery_count"] },
   ];
 
-  for (const group of structChecks) {
+  for (const group of dtoChecks) {
     const bStruct = backendStructs.get(group.backendType);
-    const wStruct = goStructs.get(group.winType);
+    const wClass = csClasses.get(group.winType);
     if (!bStruct) {
       fail(`[Windows DTO] 后端未找到类型 ${group.backendType}`);
       continue;
     }
-    if (!wStruct) {
-      fail(`[Windows DTO] WindowsApp/internal/api 未找到结构体 ${group.winType}`);
+    if (!wClass) {
+      fail(`[Windows DTO] WindowsApp Core Contracts 未找到类 ${group.winType}`);
       continue;
     }
     for (const field of group.fields) {
       stats.dtoChecks++;
       const bField = bStruct.fields.get(field);
-      const wField = wStruct.get(field);
+      const wField = wClass.get(field);
       if (!bField) {
         fail(`[Windows DTO] 后端 ${group.backendType} 缺少字段 '${field}'`);
         continue;
       }
       if (!wField) {
-        fail(`[Windows DTO] WindowsApp struct ${group.winType} 缺少 JSON 字段 '${field}' (对比 ${group.backendType})`);
+        fail(`[Windows DTO] WindowsApp class ${group.winType} 缺少 JSON 字段 '${field}' (对比 ${group.backendType})`);
         continue;
       }
       stats.typeChecks++;
       const bCat = goTypeCategory(bField.goType);
-      const wCat = goTypeCategory(wField.goType);
+      const wCat = csTypeCategory(wField.csType);
       if (bCat !== wCat) {
-        fail(`[Windows Type Drift] ${group.winType}.${wField.fieldName} ('${wField.goType}') 与后端 ${group.backendType}.${bField.fieldName} ('${bField.goType}') 类型不匹配`);
+        fail(`[Windows Type Drift] ${group.winType}.${wField.fieldName} ('${wField.csType}'/${wCat}) 与后端 ${group.backendType}.${bField.fieldName} ('${bField.goType}'/${bCat}) 类型不匹配`);
       }
-    }
-  }
-
-  // 校检 WindowsApp 个人改密请求体与 ProfilePasswordRequest 一致
-  const winMasterdata = readUtf8("WindowsApp/internal/api/masterdata.go");
-  for (const field of ["old_password", "password"]) {
-    stats.dtoChecks++;
-    if (!backendStructs.get("ProfilePasswordRequest")?.fields.has(field)) {
-      fail(`[Windows DTO] 后端 ProfilePasswordRequest 缺少字段 '${field}'`);
-    }
-    if (!winMasterdata.includes(`"${field}"`)) {
-      fail(`[Windows DTO] WindowsApp/internal/api/masterdata.go 缺少改密字段 '${field}'`);
     }
   }
 }
