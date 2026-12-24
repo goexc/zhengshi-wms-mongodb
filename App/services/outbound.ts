@@ -199,6 +199,40 @@ export async function getOutboundCustomerMaterials(
 	);
 }
 
+export async function queryMaterialsForReceipt(
+	model: string,
+	name: string,
+	specification: string
+): Promise<OutboundCustomerMaterial[]> {
+	const params: UTSJSONObject = { page: 1, size: 30 };
+	if (model.trim() != "") params["model"] = model.trim();
+	if (name.trim() != "") params["name"] = name.trim();
+	if (specification.trim() != "") params["specification"] = specification.trim();
+	const raw = await request({
+		url: "/material",
+		method: "GET",
+		data: params
+	});
+	const body = parseToObject(raw);
+	const list = body["list"];
+	if (!Array.isArray(list)) return [] as OutboundCustomerMaterial[];
+	return (list as any[]).map((item: any): OutboundCustomerMaterial => {
+		const row = parseToObject(item);
+		return {
+			material_id: stringField(row, "id"),
+			name: stringField(row, "name"),
+			model: stringField(row, "model"),
+			specification: stringField(row, "specification"),
+			unit: stringField(row, "unit"),
+			material: stringField(row, "material"),
+			surface_treatment: stringField(row, "surface_treatment"),
+			strength_grade: stringField(row, "strength_grade"),
+			last_delivery_time: 0,
+			delivery_count: 0
+		};
+	});
+}
+
 export async function searchMaterialsForReceipt(keyword: string): Promise<OutboundCustomerMaterial[]> {
 	const kw = keyword.trim();
 	const raw = await request({
