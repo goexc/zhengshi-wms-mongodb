@@ -12,7 +12,7 @@
 
 ## 出库单删除预览与提交
 
-Web 的“出库单”和“出库单2”共用删除预览弹窗。`GET /outbound/remove-preview?id=<出库单ID>`
+Web 的“出库单”使用删除预览弹窗。`GET /outbound/remove-preview?id=<出库单ID>`
 返回可删除状态、库存批次处理、关联应收流水数量和删除前后余额；预览复用 `DELETE /outbound`
 的后端权限，不需要额外授权一个查询权限。`DELETE /outbound?id=<ID>&preview_token=<摘要>`
 在事务内重新核对预览，数据变化返回业务码 `409`，需要重新预览。

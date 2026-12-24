@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,9 +15,13 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+const retiredOutboundButtonPermPattern = `^outbound:(?:receipt[-_]?2|order[-_]?2)(?::|$)`
+
+var retiredOutboundButtonPermRe = regexp.MustCompile(retiredOutboundButtonPermPattern)
+
 // EnsureOutboundCatalog 补齐首页与精简两态出库流程的菜单、按钮与 API 目录，
-// 并将旧版已删除的 /outbound/receipt/index 组件指向安全迁移至 /outbound/receipt/index2，
-// 同时清理已退役的 /outbound/fast、/outbound/order 死菜单与 6 条退役出库接口。
+// 统一出库单主菜单（/outbound/receipt）组件指向 /outbound/receipt/index，
+// 同时清理重复的“出库单2”（/outbound/receipt2）及已退役的 /outbound/fast、/outbound/order 死菜单与 6 条退役出库接口。
 // 严格遵循按确定性 _id 先查后补，不覆盖管理员已自定义的标题、排序或角色授权。
 func EnsureOutboundCatalog(s *ServiceContext) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -44,18 +49,13 @@ func EnsureOutboundCatalog(s *ServiceContext) error {
 		return fmt.Errorf("register home menu: %w", err)
 	}
 
-	// 2. 升级所有指向已删除旧版 /outbound/receipt/index 的菜单组件为 /outbound/receipt/index2
-	if err = migrateLegacyOutboundReceiptComponent(ctx, s, now); err != nil {
-		return fmt.Errorf("migrate legacy outbound receipt component: %w", err)
-	}
-
-	// 3. 定位或补齐出库管理目录与现行子菜单（出库单管理、出库报表）
+	// 2. 定位或补齐出库管理目录与现行子菜单（出库单管理、出库报表），并统一出库单组件为 /outbound/receipt/index
 	outboundParentID, err := resolveOrEnsureOutboundParentMenu(ctx, s, rootID)
 	if err != nil {
 		return fmt.Errorf("register outbound parent menu: %w", err)
 	}
 
-	receiptMenuID, err := resolveOrEnsureOutboundReceiptMenu(ctx, s, outboundParentID)
+	receiptMenuID, err := resolveOrEnsureOutboundReceiptMenu(ctx, s, outboundParentID, now)
 	if err != nil {
 		return fmt.Errorf("register outbound receipt menu: %w", err)
 	}
@@ -74,12 +74,12 @@ func EnsureOutboundCatalog(s *ServiceContext) error {
 		return fmt.Errorf("register outbound report menu: %w", err)
 	}
 
-	// 4. 安全退役已物理删除的旧出库子菜单（/outbound/fast、/outbound/order），迁移名下按钮权限
+	// 3. 安全退役已物理删除的旧出库子菜单（/outbound/fast、/outbound/order）与重复的“出库单2”（/outbound/receipt2）
 	if err = retireLegacyOutboundMenus(ctx, s, receiptMenuID, now); err != nil {
 		return fmt.Errorf("retire legacy outbound menus: %w", err)
 	}
 
-	// 5. 补齐出库单管理标准按钮权限（首页极速开单与出库单页共用 outbound:order:dispatch）
+	// 4. 补齐出库单管理标准按钮权限（首页极速开单与出库单页共用 outbound:order:dispatch）
 	for i, btn := range outboundButtonEntries() {
 		btn.Type = 2
 		btn.ParentId = receiptMenuID
@@ -88,8 +88,12 @@ func EnsureOutboundCatalog(s *ServiceContext) error {
 			return fmt.Errorf("register outbound button %s: %w", btn.Perms, err)
 		}
 	}
+	// 4.1 退役旧 7 态出库按钮与“出库单2”残留按钮权限，并将旧 outbound:order:add 角色授权平滑合并至 outbound:order:dispatch
+	if err = retireLegacyOutboundButtons(ctx, s, now); err != nil {
+		return fmt.Errorf("retire legacy outbound buttons: %w", err)
+	}
 
-	// 6. 补齐现行出库 API 目录，并清理 6 条已物理删除的退役接口
+	// 5. 补齐现行出库 API 目录，并清理 6 条已物理删除的退役接口
 	apiGroupID, err := ensureOutboundAPIGroup(ctx, s, now)
 	if err != nil {
 		return fmt.Errorf("register outbound API group: %w", err)
@@ -108,6 +112,9 @@ func EnsureOutboundCatalog(s *ServiceContext) error {
 		)
 		if err != nil && !mongo.IsDuplicateKeyError(err) {
 			return fmt.Errorf("register outbound API %s %s: %w", entry.Method, entry.Uri, err)
+		}
+		if err = backfillEmptyAPIParentID(ctx, s, entry.Uri, entry.Method, apiGroupID, now); err != nil {
+			return fmt.Errorf("backfill outbound API group %s %s: %w", entry.Method, entry.Uri, err)
 		}
 	}
 	if err = removeRetiredOutboundAPIs(ctx, s); err != nil {
@@ -136,24 +143,6 @@ func resolveOutboundRootMenuID(ctx context.Context, s *ServiceContext) (string, 
 	return "", err
 }
 
-func migrateLegacyOutboundReceiptComponent(ctx context.Context, s *ServiceContext, now int64) error {
-	legacyComponents := legacyOutboundReceiptComponents()
-	_, err := s.MenuModel.UpdateMany(
-		ctx,
-		bson.M{
-			"type":      1,
-			"component": bson.M{"$in": legacyComponents},
-		},
-		bson.M{
-			"$set": bson.M{
-				"component":  "/outbound/receipt/index2",
-				"updated_at": now,
-			},
-		},
-	)
-	return err
-}
-
 func resolveOrEnsureOutboundParentMenu(ctx context.Context, s *ServiceContext, rootID string) (string, error) {
 	var existing model.Menu
 	for _, filter := range []bson.M{
@@ -180,21 +169,25 @@ func resolveOrEnsureOutboundParentMenu(ctx context.Context, s *ServiceContext, r
 	})
 }
 
-func resolveOrEnsureOutboundReceiptMenu(ctx context.Context, s *ServiceContext, parentID string) (string, error) {
+func resolveOrEnsureOutboundReceiptMenu(ctx context.Context, s *ServiceContext, parentID string, now int64) (string, error) {
 	var existing model.Menu
-	for _, filter := range []bson.M{
-		{"type": 1, "path": "/outbound/receipt"},
-		{"type": 1, "path": "/outbound/receipt2"},
-		{"type": 1, "component": "/outbound/receipt/index2"},
-	} {
-		err := s.MenuModel.FindOne(ctx, filter).Decode(&existing)
-		if err == nil {
-			return existing.Id.Hex(), nil
+	err := s.MenuModel.FindOne(ctx, bson.M{"type": 1, "path": "/outbound/receipt"}).Decode(&existing)
+	if err == nil {
+		if needsCanonicalOutboundReceiptComponent(existing.Component) {
+			if _, updErr := s.MenuModel.UpdateOne(
+				ctx,
+				bson.M{"_id": existing.Id},
+				bson.M{"$set": bson.M{"component": "/outbound/receipt/index", "updated_at": now}},
+			); updErr != nil {
+				return "", updErr
+			}
 		}
-		if err != mongo.ErrNoDocuments {
-			return "", err
-		}
+		return existing.Id.Hex(), nil
 	}
+	if err != mongo.ErrNoDocuments {
+		return "", err
+	}
+
 	return ensureOutboundMenu(ctx, s, model.Menu{
 		Type:      1,
 		Name:      "Outbound_receipt",
@@ -202,18 +195,22 @@ func resolveOrEnsureOutboundReceiptMenu(ctx context.Context, s *ServiceContext, 
 		Path:      "/outbound/receipt",
 		ParentId:  parentID,
 		SortId:    1,
-		Component: "/outbound/receipt/index2",
+		Component: "/outbound/receipt/index",
 		Perms:     "outbound:order",
 		Icon:      "Document",
 	})
 }
 
 func retireLegacyOutboundMenus(ctx context.Context, s *ServiceContext, receiptMenuID string, now int64) error {
+	receiptMenuObjID, parseReceiptErr := primitive.ObjectIDFromHex(strings.TrimSpace(receiptMenuID))
 	cur, err := s.MenuModel.Find(ctx, bson.M{
 		"type": 1,
 		"$or": bson.A{
 			bson.M{"path": bson.M{"$in": retiredOutboundMenuPaths()}},
 			bson.M{"component": bson.M{"$in": retiredOutboundMenuComponents()}},
+			bson.M{"component": bson.M{"$in": allOutboundReceiptComponents()}},
+			bson.M{"title": "出库单2"},
+			bson.M{"name": bson.M{"$in": duplicateOutboundReceiptMenuNames()}},
 		},
 	})
 	if err != nil {
@@ -226,13 +223,18 @@ func retireLegacyOutboundMenus(ctx context.Context, s *ServiceContext, receiptMe
 	}
 	_ = cur.Close(ctx)
 
+	activeBtnSet := activeOutboundButtonPermSet()
+
 	for _, legacy := range retiredMenus {
 		legacyIDHex := legacy.Id.Hex()
 		if legacyIDHex == receiptMenuID {
 			continue
 		}
+		isDuplicateReceipt := isDuplicateOutboundReceiptMenu(legacy)
 
-		// 迁移挂在旧出库菜单下的 type=2 按钮至现行出库单管理菜单，不丢失任何已有角色授权
+		// 处理挂在旧出库菜单或重复“出库单2”菜单下的 type=2 按钮：
+		// - 退役按钮及“出库单2”专属权限直接连同 role_menu 删除；
+		// - 若挂有标准有效出库按钮权限，则平滑合并或迁移至现行出库单管理菜单，避免丢失角色授权。
 		btnCur, err := s.MenuModel.Find(ctx, bson.M{"type": 2, "parent_id": legacyIDHex})
 		if err != nil {
 			return err
@@ -246,6 +248,18 @@ func retireLegacyOutboundMenus(ctx context.Context, s *ServiceContext, receiptMe
 
 		for _, btn := range buttons {
 			perms := strings.TrimSpace(btn.Perms)
+			_, isActiveStd := activeBtnSet[perms]
+			if isRetiredOutboundButtonPerm(perms) || (isDuplicateReceipt && !isActiveStd) {
+				if s.RoleMenuModel != nil {
+					if _, delErr := s.RoleMenuModel.DeleteMany(ctx, bson.M{"menu_id": btn.Id}); delErr != nil {
+						return delErr
+					}
+				}
+				if _, delErr := s.MenuModel.DeleteOne(ctx, bson.M{"_id": btn.Id}); delErr != nil {
+					return delErr
+				}
+				continue
+			}
 			if perms != "" {
 				var target model.Menu
 				findErr := s.MenuModel.FindOne(ctx, bson.M{
@@ -290,8 +304,14 @@ func retireLegacyOutboundMenus(ctx context.Context, s *ServiceContext, receiptMe
 		}
 
 		if s.RoleMenuModel != nil {
-			if _, err = s.RoleMenuModel.DeleteMany(ctx, bson.M{"menu_id": legacy.Id}); err != nil {
-				return err
+			if isDuplicateReceipt && parseReceiptErr == nil {
+				if err = mergeRoleMenuBindings(ctx, s, legacy.Id, receiptMenuObjID, now); err != nil {
+					return err
+				}
+			} else {
+				if _, err = s.RoleMenuModel.DeleteMany(ctx, bson.M{"menu_id": legacy.Id}); err != nil {
+					return err
+				}
 			}
 		}
 		if _, err = s.MenuModel.DeleteOne(ctx, bson.M{"_id": legacy.Id}); err != nil {
@@ -413,6 +433,116 @@ func ensureOutboundAPIGroup(ctx context.Context, s *ServiceContext, now int64) (
 	return "", err
 }
 
+func retireLegacyOutboundButtons(ctx context.Context, s *ServiceContext, now int64) error {
+	if err := deleteMenuButtonsByPerms(ctx, s, retiredOutboundButtonPerms()); err != nil {
+		return err
+	}
+	if err := deleteMenuButtonsByPermRegex(ctx, s, retiredOutboundButtonPermPattern); err != nil {
+		return err
+	}
+
+	// 将历史建单权限 outbound:order:add 的角色绑定平滑并入 outbound:order:dispatch 后清理旧按钮
+	var dispatchBtn model.Menu
+	err := s.MenuModel.FindOne(ctx, bson.M{"type": 2, "perms": "outbound:order:dispatch"}).Decode(&dispatchBtn)
+	if err == mongo.ErrNoDocuments {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	cur, err := s.MenuModel.Find(ctx, bson.M{"type": 2, "perms": "outbound:order:add"})
+	if err != nil {
+		return err
+	}
+	var legacyAddBtns []model.Menu
+	if err = cur.All(ctx, &legacyAddBtns); err != nil {
+		_ = cur.Close(ctx)
+		return err
+	}
+	_ = cur.Close(ctx)
+
+	for _, legacyBtn := range legacyAddBtns {
+		if legacyBtn.Id == dispatchBtn.Id {
+			continue
+		}
+		if err = mergeRoleMenuBindings(ctx, s, legacyBtn.Id, dispatchBtn.Id, now); err != nil {
+			return err
+		}
+		if _, err = s.MenuModel.DeleteOne(ctx, bson.M{"_id": legacyBtn.Id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func deleteMenuButtonsByPermRegex(ctx context.Context, s *ServiceContext, pattern string) error {
+	if s.MenuModel == nil || strings.TrimSpace(pattern) == "" {
+		return nil
+	}
+	cur, err := s.MenuModel.Find(ctx, bson.M{
+		"type":  2,
+		"perms": bson.M{"$regex": pattern, "$options": "i"},
+	})
+	if err != nil {
+		return err
+	}
+	var buttons []model.Menu
+	if err = cur.All(ctx, &buttons); err != nil {
+		_ = cur.Close(ctx)
+		return err
+	}
+	_ = cur.Close(ctx)
+	if len(buttons) == 0 {
+		return nil
+	}
+	ids := make([]primitive.ObjectID, 0, len(buttons))
+	for _, btn := range buttons {
+		ids = append(ids, btn.Id)
+	}
+	if s.RoleMenuModel != nil {
+		if _, err = s.RoleMenuModel.DeleteMany(ctx, bson.M{"menu_id": bson.M{"$in": ids}}); err != nil {
+			return err
+		}
+	}
+	_, err = s.MenuModel.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": ids}})
+	return err
+}
+
+func retiredOutboundButtonPerms() []string {
+	return []string{
+		"outbound:order:confirm",
+		"outbound:order:pick",
+		"outbound:order:pack",
+		"outbound:order:weigh",
+		"outbound:order:departure",
+	}
+}
+
+func activeOutboundButtonPermSet() map[string]struct{} {
+	entries := outboundButtonEntries()
+	set := make(map[string]struct{}, len(entries)+1)
+	for _, btn := range entries {
+		set[strings.TrimSpace(btn.Perms)] = struct{}{}
+	}
+	// 兼容旧版建单权限，后续步骤会平滑合并至 outbound:order:dispatch 并删除
+	set["outbound:order:add"] = struct{}{}
+	return set
+}
+
+func isRetiredOutboundButtonPerm(perms string) bool {
+	trimmed := strings.TrimSpace(perms)
+	if trimmed == "" {
+		return false
+	}
+	for _, retired := range retiredOutboundButtonPerms() {
+		if trimmed == retired {
+			return true
+		}
+	}
+	return retiredOutboundButtonPermRe.MatchString(strings.ToLower(trimmed))
+}
+
 func removeRetiredOutboundAPIs(ctx context.Context, s *ServiceContext) error {
 	retired := retiredOutboundAPIEntries()
 	orClauses := make(bson.A, 0, len(retired))
@@ -428,18 +558,85 @@ func removeRetiredOutboundAPIs(ctx context.Context, s *ServiceContext) error {
 
 func legacyOutboundReceiptComponents() []string {
 	return []string{
-		"/outbound/receipt/index",
+		"/outbound/receipt/index2",
+		"/outbound/receipt/index2.vue",
+		"outbound/receipt/index2",
+		"outbound/receipt/index2.vue",
+		"/src/views/outbound/receipt/index2",
+		"/src/views/outbound/receipt/index2.vue",
 		"/outbound/receipt/index.vue",
 		"outbound/receipt/index",
 		"outbound/receipt/index.vue",
+		"/src/views/outbound/receipt/index",
+		"/src/views/outbound/receipt/index.vue",
 	}
 }
 
-func retiredOutboundMenuPaths() []string {
+func allOutboundReceiptComponents() []string {
+	return append([]string{"/outbound/receipt/index"}, legacyOutboundReceiptComponents()...)
+}
+
+func needsCanonicalOutboundReceiptComponent(component string) bool {
+	trimmed := strings.TrimSpace(component)
+	if trimmed == "" {
+		return true
+	}
+	for _, legacy := range legacyOutboundReceiptComponents() {
+		if trimmed == legacy {
+			return true
+		}
+	}
+	return false
+}
+
+func duplicateOutboundReceiptMenuPaths() []string {
 	return []string{
+		"/outbound/receipt2",
+		"/outbound/receipt_2",
+		"/outbound/receipt-2",
+		"/outbound/order2",
+	}
+}
+
+func duplicateOutboundReceiptMenuNames() []string {
+	return []string{
+		"出库单2",
+		"Outbound_receipt2",
+		"OutboundReceipt2",
+	}
+}
+
+func isDuplicateOutboundReceiptMenu(menu model.Menu) bool {
+	p := strings.TrimSpace(menu.Path)
+	for _, dupPath := range duplicateOutboundReceiptMenuPaths() {
+		if strings.EqualFold(p, dupPath) {
+			return true
+		}
+	}
+	title := strings.TrimSpace(menu.Title)
+	name := strings.TrimSpace(menu.Name)
+	if title == "出库单2" {
+		return true
+	}
+	for _, dupName := range duplicateOutboundReceiptMenuNames() {
+		if strings.EqualFold(name, dupName) {
+			return true
+		}
+	}
+	comp := strings.TrimSpace(menu.Component)
+	for _, receiptComp := range allOutboundReceiptComponents() {
+		if comp == receiptComp {
+			return true
+		}
+	}
+	return false
+}
+
+func retiredOutboundMenuPaths() []string {
+	return append([]string{
 		"/outbound/fast",
 		"/outbound/order",
-	}
+	}, duplicateOutboundReceiptMenuPaths()...)
 }
 
 func retiredOutboundMenuComponents() []string {

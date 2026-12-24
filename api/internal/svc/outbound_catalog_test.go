@@ -1,6 +1,9 @@
 package svc
 
-import "testing"
+import (
+	"api/model"
+	"testing"
+)
 
 func TestOutboundCatalogHasCompleteUniqueEntries(t *testing.T) {
 	buttons := map[string]bool{}
@@ -92,6 +95,92 @@ func TestOutboundCatalogHasCompleteUniqueEntries(t *testing.T) {
 	} {
 		if !retired[key] {
 			t.Fatalf("missing retired API cleanup entry %s", key)
+		}
+	}
+
+	retiredBtns := map[string]bool{}
+	for _, perm := range retiredOutboundButtonPerms() {
+		if buttons[perm] {
+			t.Fatalf("retired outbound button %s must not remain in active outbound catalog", perm)
+		}
+		retiredBtns[perm] = true
+	}
+	for _, perm := range []string{
+		"outbound:order:confirm",
+		"outbound:order:pick",
+		"outbound:order:pack",
+		"outbound:order:weigh",
+		"outbound:order:departure",
+	} {
+		if !retiredBtns[perm] {
+			t.Fatalf("missing retired outbound button cleanup entry %s", perm)
+		}
+	}
+}
+
+func TestOutboundCatalogRetiresDuplicateReceipt2AndCanonicalizesComponent(t *testing.T) {
+	retiredPaths := map[string]bool{}
+	for _, p := range retiredOutboundMenuPaths() {
+		retiredPaths[p] = true
+	}
+	for _, p := range []string{"/outbound/fast", "/outbound/order", "/outbound/receipt2", "/outbound/receipt_2", "/outbound/receipt-2", "/outbound/order2"} {
+		if !retiredPaths[p] {
+			t.Fatalf("expected retired outbound menu path %q", p)
+		}
+	}
+	if retiredPaths["/outbound/receipt"] || retiredPaths["/outbound/report"] {
+		t.Fatal("canonical /outbound/receipt and /outbound/report must never be in retired paths")
+	}
+
+	if needsCanonicalOutboundReceiptComponent("/outbound/receipt/index") {
+		t.Fatal("canonical /outbound/receipt/index must not require migration")
+	}
+	for _, legacy := range []string{
+		"",
+		"/outbound/receipt/index2",
+		"/outbound/receipt/index2.vue",
+		"outbound/receipt/index2",
+		"/outbound/receipt/index.vue",
+		"outbound/receipt/index",
+	} {
+		if !needsCanonicalOutboundReceiptComponent(legacy) {
+			t.Fatalf("expected legacy component %q to migrate to /outbound/receipt/index", legacy)
+		}
+	}
+
+	for _, dup := range []model.Menu{
+		{Path: "/outbound/receipt2"},
+		{Path: "/outbound/receipt_2"},
+		{Path: "/outbound/receipt-2"},
+		{Title: "出库单2", Path: "/outbound/custom"},
+		{Name: "Outbound_receipt2", Path: "/outbound/custom"},
+		{Path: "/outbound/custom", Component: "/outbound/receipt/index2"},
+		{Path: "/outbound/custom", Component: "/outbound/receipt/index"},
+	} {
+		if !isDuplicateOutboundReceiptMenu(dup) {
+			t.Fatalf("expected menu %+v to match duplicate outbound receipt rule", dup)
+		}
+	}
+	if isDuplicateOutboundReceiptMenu(model.Menu{Path: "/outbound/report", Title: "出库报表", Component: "/outbound/report/index"}) {
+		t.Fatal("outbound report must not match duplicate outbound receipt rule")
+	}
+
+	for _, retiredPerm := range []string{
+		"outbound:order:confirm",
+		"outbound:receipt2",
+		"outbound:receipt2:list",
+		"outbound:receipt2:delete",
+		"outbound:receipt_2:list",
+		"outbound:order2:list",
+		"outbound:order2:dispatch",
+	} {
+		if !isRetiredOutboundButtonPerm(retiredPerm) {
+			t.Fatalf("expected perm %q to be retired", retiredPerm)
+		}
+	}
+	for _, btn := range outboundButtonEntries() {
+		if isRetiredOutboundButtonPerm(btn.Perms) {
+			t.Fatalf("active outbound button %q must not match retired rule", btn.Perms)
 		}
 	}
 }

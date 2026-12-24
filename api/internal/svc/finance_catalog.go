@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -57,16 +58,86 @@ func EnsureFinanceCatalog(s *ServiceContext) error {
 			}
 		}
 	}
-	for _, a := range financeAPIEntries() {
+	now := time.Now().Unix()
+	financeGroupID, err := ensureFinanceAPIGroup(ctx, s, now)
+	if err != nil {
+		return fmt.Errorf("register finance API group: %w", err)
+	}
+	customerGroupID := resolveExistingAPIGroup(ctx, s, "/customer", "GET", financeGroupID)
+	supplierGroupID := resolveExistingAPIGroup(ctx, s, "/supplier", "GET", financeGroupID)
+	imageGroupID := resolveExistingAPIGroup(ctx, s, "/images", "GET", financeGroupID)
+
+	for i, a := range financeAPIEntries() {
+		groupID := financeGroupID
+		switch {
+		case a.Uri == "/customer" || a.Uri == "/customer/list" || a.Uri == "/customer/reconciled-date" || a.Uri == "/customer/recount":
+			groupID = customerGroupID
+		case a.Uri == "/supplier" || a.Uri == "/supplier/list" || a.Uri == "/supplier/reconciled-date":
+			groupID = supplierGroupID
+		case a.Uri == "/images":
+			groupID = imageGroupID
+		}
 		a.Id = financeCatalogID("api:" + a.Method + ":" + a.Uri)
 		a.Type = 2
-		a.CreatedAt = time.Now().Unix()
+		a.SortId = int64(i + 1)
+		a.ParentId = groupID
+		a.CreatedAt = now
 		_, err = s.ApiModel.UpdateOne(ctx, bson.M{"uri": a.Uri, "method": a.Method}, bson.M{"$setOnInsert": a}, options.Update().SetUpsert(true))
 		if err != nil && !mongo.IsDuplicateKeyError(err) {
 			return fmt.Errorf("register finance API: %w", err)
 		}
+		if err = backfillEmptyAPIParentID(ctx, s, a.Uri, a.Method, groupID, now); err != nil {
+			return fmt.Errorf("backfill finance API group %s %s: %w", a.Method, a.Uri, err)
+		}
 	}
 	return nil
+}
+
+func ensureFinanceAPIGroup(ctx context.Context, s *ServiceContext, now int64) (string, error) {
+	group := model.Api{
+		Id:        financeCatalogID("api-group:finance"),
+		Type:      1,
+		SortId:    60,
+		ParentId:  "",
+		Name:      "客户财务",
+		Remark:    "客户承兑、销售开票、进项发票与发票差额对账接口",
+		CreatedAt: now,
+	}
+	var existingByID model.Api
+	if err := s.ApiModel.FindOne(ctx, bson.M{"_id": group.Id}).Decode(&existingByID); err == nil {
+		return existingByID.Id.Hex(), nil
+	} else if err != mongo.ErrNoDocuments {
+		return "", err
+	}
+
+	filter := bson.M{"type": 1, "name": group.Name}
+	_, err := s.ApiModel.UpdateOne(ctx, filter, bson.M{"$setOnInsert": group}, options.Update().SetUpsert(true))
+	if err != nil && !mongo.IsDuplicateKeyError(err) {
+		return "", err
+	}
+	var current model.Api
+	if err = s.ApiModel.FindOne(ctx, filter).Decode(&current); err == nil {
+		return current.Id.Hex(), nil
+	} else if err == mongo.ErrNoDocuments {
+		if idErr := s.ApiModel.FindOne(ctx, bson.M{"_id": group.Id}).Decode(&current); idErr == nil {
+			return current.Id.Hex(), nil
+		}
+	}
+	return "", err
+}
+
+func resolveExistingAPIGroup(ctx context.Context, s *ServiceContext, seedURI, seedMethod, fallbackID string) string {
+	var existing model.Api
+	if err := s.ApiModel.FindOne(ctx, bson.M{"type": 2, "uri": seedURI, "method": seedMethod}).Decode(&existing); err == nil {
+		if pid := strings.TrimSpace(existing.ParentId); pid != "" {
+			if oid, parseErr := primitive.ObjectIDFromHex(pid); parseErr == nil {
+				if cnt, cntErr := s.ApiModel.CountDocuments(ctx, bson.M{"_id": oid, "type": 1}); cntErr == nil && cnt > 0 {
+					return pid
+				}
+			}
+		}
+	}
+	return fallbackID
 }
 
 func financeCatalogID(key string) primitive.ObjectID {
@@ -135,11 +206,8 @@ func financeAPIEntries() []model.Api {
 		{Name: "发票期初差额设置", Uri: "/finance/invoice/opening", Method: "PUT"},
 		{Name: "发票差额对账查询", Uri: "/finance/invoice/reconciliation", Method: "GET"},
 		{Name: "客户对账截至日期设置", Uri: "/customer/reconciled-date", Method: "PATCH"},
+		{Name: "客户应收账款重算", Uri: "/customer/recount", Method: "POST"},
 		{Name: "供应商对账截至日期设置", Uri: "/supplier/reconciled-date", Method: "PATCH"},
-		{Name: "出库单原单修正", Uri: "/outbound/correct", Method: "PATCH"},
-		{Name: "出库单锁定/解锁", Uri: "/outbound/lock", Method: "PATCH"},
-		{Name: "入库单核价与计税修正", Uri: "/inbound/receipt/revise", Method: "PATCH"},
-		{Name: "入库单锁定/解锁", Uri: "/inbound/receipt/lock", Method: "PATCH"},
 		{Name: "附件上传", Uri: "/images", Method: "POST"},
 		{Name: "附件素材查询", Uri: "/images", Method: "GET"},
 	}

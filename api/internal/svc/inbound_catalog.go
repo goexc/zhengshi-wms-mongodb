@@ -59,6 +59,9 @@ func EnsureInboundCatalog(s *ServiceContext) error {
 			return fmt.Errorf("register inbound button %s: %w", btn.Perms, err)
 		}
 	}
+	if err = deleteMenuButtonsByPerms(ctx, s, retiredInboundButtonPerms()); err != nil {
+		return fmt.Errorf("retire legacy inbound buttons: %w", err)
+	}
 
 	apiGroupID, err := ensureInboundAPIGroup(ctx, s, now)
 	if err != nil {
@@ -78,6 +81,9 @@ func EnsureInboundCatalog(s *ServiceContext) error {
 		)
 		if err != nil && !mongo.IsDuplicateKeyError(err) {
 			return fmt.Errorf("register inbound API %s %s: %w", entry.Method, entry.Uri, err)
+		}
+		if err = backfillEmptyAPIParentID(ctx, s, entry.Uri, entry.Method, apiGroupID, now); err != nil {
+			return fmt.Errorf("backfill inbound API group %s %s: %w", entry.Method, entry.Uri, err)
 		}
 	}
 	if err = removeRetiredInboundAPIs(ctx, s); err != nil {
@@ -264,6 +270,14 @@ func inboundAPIEntries() []model.Api {
 		{Name: "入库-安全删除", Uri: "/inbound/receipt", Method: "DELETE"},
 		{Name: "入库-历史批次记录（只读）", Uri: "/inbound/receipt/receive", Method: "GET"},
 		{Name: "入库-对账汇总报表", Uri: "/inbound/receipt/summary", Method: "GET"},
+	}
+}
+
+func retiredInboundButtonPerms() []string {
+	return []string{
+		"inbound:receipt:check",
+		"inbound:receipt:receive",
+		"inbound:receipt:material",
 	}
 }
 

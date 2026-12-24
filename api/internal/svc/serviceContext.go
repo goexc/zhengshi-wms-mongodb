@@ -421,6 +421,12 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 	if err = EnsureInboundCatalog(ctx); err != nil {
 		panic(fmt.Sprintf("[Error]初始化入库管理权限目录:%s", err.Error()))
 	}
+	if err = EnsureMaterialQuoteCatalog(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]初始化物料报价权限目录:%s", err.Error()))
+	}
+	if err = EnsureRetiredModulesCleanup(ctx); err != nil {
+		panic(fmt.Sprintf("[Error]清理退役模块菜单与接口目录:%s", err.Error()))
+	}
 	if err = EnsureCoreOperationalIndexes(context.Background(), ctx); err != nil {
 		panic(fmt.Sprintf("[Error]创建核心业务性能索引:%s", err.Error()))
 	}

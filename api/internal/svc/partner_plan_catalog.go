@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -42,26 +43,12 @@ func EnsurePartnerAndPlanCatalog(s *ServiceContext) error {
 	if err != nil {
 		return fmt.Errorf("register plan menu: %w", err)
 	}
-	planButtons := []struct {
-		perms, name, icon string
-	}{
-		{"plan:list", "查询计划", "Search"},
-		{"plan:add", "新增计划", "Plus"},
-		{"plan:edit", "编辑计划", "Edit"},
-		{"plan:status", "变更计划状态", "Finished"},
-		{"plan:delete", "删除计划", "Delete"},
-	}
-	for i, btn := range planButtons {
-		if _, err = ensurePartnerPlanMenu(ctx, s, model.Menu{
-			Type:     2,
-			Name:     btn.name,
-			Title:    btn.name,
-			ParentId: planMenuID,
-			SortId:   int64(i + 1),
-			Perms:    btn.perms,
-			Icon:     btn.icon,
-		}); err != nil {
-			return fmt.Errorf("register plan button %s: %w", btn.perms, err)
+	for i, btn := range planButtonEntries() {
+		btn.Type = 2
+		btn.ParentId = planMenuID
+		btn.SortId = int64(i + 1)
+		if _, err = ensurePartnerPlanMenu(ctx, s, btn); err != nil {
+			return fmt.Errorf("register plan button %s: %w", btn.Perms, err)
 		}
 	}
 
@@ -92,22 +79,39 @@ func EnsurePartnerAndPlanCatalog(s *ServiceContext) error {
 		}
 	}
 
-	// 3. 补齐 API 目录条目（供角色管理分配 API 权限）
-	apiEntries := []model.Api{
-		{Name: "计划分页查询", Uri: "/plan", Method: "GET"},
-		{Name: "新增计划", Uri: "/plan", Method: "POST"},
-		{Name: "修改计划", Uri: "/plan", Method: "PUT"},
-		{Name: "变更计划状态", Uri: "/plan/status", Method: "PATCH"},
-		{Name: "删除计划", Uri: "/plan", Method: "DELETE"},
-		{Name: "供应商财务流水分页", Uri: "/supplier/transaction", Method: "GET"},
-		{Name: "供应商财务流水记账", Uri: "/supplier/transaction", Method: "POST"},
-		{Name: "承运商财务流水分页", Uri: "/carrier/transaction", Method: "GET"},
-		{Name: "承运商财务流水记账", Uri: "/carrier/transaction", Method: "POST"},
-	}
+	// 3. 补齐 API 目录条目（供角色管理分配 API 权限），并归属对应模块分组
 	now := time.Now().Unix()
-	for _, a := range apiEntries {
+	planGroupID, err := ensurePartnerPlanAPIGroup(ctx, s, "api-group:plan", "计划管理", "生产与业务计划管理接口", 55, now)
+	if err != nil {
+		return fmt.Errorf("register plan API group: %w", err)
+	}
+	supplierGroupID := resolveExistingAPIGroup(ctx, s, "/supplier", "GET", "")
+	if supplierGroupID == "" {
+		supplierGroupID, err = ensurePartnerPlanAPIGroup(ctx, s, "api-group:supplier", "供应商管理", "供应商档案与应付流水接口", 22, now)
+		if err != nil {
+			return fmt.Errorf("register supplier API group: %w", err)
+		}
+	}
+	carrierGroupID := resolveExistingAPIGroup(ctx, s, "/carrier", "GET", "")
+	if carrierGroupID == "" {
+		carrierGroupID, err = ensurePartnerPlanAPIGroup(ctx, s, "api-group:carrier", "承运商管理", "承运商档案与应付流水接口", 24, now)
+		if err != nil {
+			return fmt.Errorf("register carrier API group: %w", err)
+		}
+	}
+
+	for i, a := range partnerPlanAPIEntries() {
+		groupID := planGroupID
+		switch {
+		case strings.HasPrefix(a.Uri, "/supplier/"):
+			groupID = supplierGroupID
+		case strings.HasPrefix(a.Uri, "/carrier/"):
+			groupID = carrierGroupID
+		}
 		a.Id = partnerPlanCatalogID("api:" + a.Method + ":" + a.Uri)
 		a.Type = 2
+		a.SortId = int64(20 + i)
+		a.ParentId = groupID
 		a.CreatedAt = now
 		_, err = s.ApiModel.UpdateOne(
 			ctx,
@@ -118,8 +122,68 @@ func EnsurePartnerAndPlanCatalog(s *ServiceContext) error {
 		if err != nil && !mongo.IsDuplicateKeyError(err) {
 			return fmt.Errorf("register API %s %s: %w", a.Method, a.Uri, err)
 		}
+		if err = backfillEmptyAPIParentID(ctx, s, a.Uri, a.Method, groupID, now); err != nil {
+			return fmt.Errorf("backfill API group %s %s: %w", a.Method, a.Uri, err)
+		}
 	}
 	return nil
+}
+
+func ensurePartnerPlanAPIGroup(ctx context.Context, s *ServiceContext, key, name, remark string, sortID, now int64) (string, error) {
+	group := model.Api{
+		Id:        partnerPlanCatalogID(key),
+		Type:      1,
+		SortId:    sortID,
+		ParentId:  "",
+		Name:      name,
+		Remark:    remark,
+		CreatedAt: now,
+	}
+	var existingByID model.Api
+	if err := s.ApiModel.FindOne(ctx, bson.M{"_id": group.Id}).Decode(&existingByID); err == nil {
+		return existingByID.Id.Hex(), nil
+	} else if err != mongo.ErrNoDocuments {
+		return "", err
+	}
+
+	filter := bson.M{"type": 1, "name": group.Name}
+	_, err := s.ApiModel.UpdateOne(ctx, filter, bson.M{"$setOnInsert": group}, options.Update().SetUpsert(true))
+	if err != nil && !mongo.IsDuplicateKeyError(err) {
+		return "", err
+	}
+	var current model.Api
+	if err = s.ApiModel.FindOne(ctx, filter).Decode(&current); err == nil {
+		return current.Id.Hex(), nil
+	} else if err == mongo.ErrNoDocuments {
+		if idErr := s.ApiModel.FindOne(ctx, bson.M{"_id": group.Id}).Decode(&current); idErr == nil {
+			return current.Id.Hex(), nil
+		}
+	}
+	return "", err
+}
+
+func planButtonEntries() []model.Menu {
+	return []model.Menu{
+		{Name: "查询计划", Title: "查询计划", Perms: "plan:list", Icon: "Search"},
+		{Name: "新增计划", Title: "新增计划", Perms: "plan:add", Icon: "Plus"},
+		{Name: "编辑计划", Title: "编辑计划", Perms: "plan:edit", Icon: "Edit"},
+		{Name: "变更计划状态", Title: "变更计划状态", Perms: "plan:status", Icon: "Finished"},
+		{Name: "删除计划", Title: "删除计划", Perms: "plan:delete", Icon: "Delete"},
+	}
+}
+
+func partnerPlanAPIEntries() []model.Api {
+	return []model.Api{
+		{Name: "计划分页查询", Uri: "/plan", Method: "GET"},
+		{Name: "新增计划", Uri: "/plan", Method: "POST"},
+		{Name: "修改计划", Uri: "/plan", Method: "PUT"},
+		{Name: "变更计划状态", Uri: "/plan/status", Method: "PATCH"},
+		{Name: "删除计划", Uri: "/plan", Method: "DELETE"},
+		{Name: "供应商财务流水分页", Uri: "/supplier/transaction", Method: "GET"},
+		{Name: "供应商财务流水记账", Uri: "/supplier/transaction", Method: "POST"},
+		{Name: "承运商财务流水分页", Uri: "/carrier/transaction", Method: "GET"},
+		{Name: "承运商财务流水记账", Uri: "/carrier/transaction", Method: "POST"},
+	}
 }
 
 func partnerPlanCatalogID(key string) primitive.ObjectID {
