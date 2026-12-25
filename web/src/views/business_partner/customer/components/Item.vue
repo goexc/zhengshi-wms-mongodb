@@ -82,24 +82,20 @@ const rules = reactive<FormRules>({
       trigger: ['blur', 'change'],
     }
   ],
-  manager: [
-    {
-      required: true,
-      message: '请填写负责人',
-      type: 'string',
-      trigger: ['blur', 'change'],
-    }
-  ],
   contact: [
     {
-      required: true,
-      message: '请填写联系方式',
-      type: 'string',
-      trigger: ['blur', 'change'],
-    },
-    {
-      pattern: /^1[3-9]\d{9}$/,
-      message: '请填写正确的 11 位手机号码',
+      validator: (_rule, value, callback) => {
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (!trimmed) {
+          callback()
+          return
+        }
+        if (!/^1[3-9]\d{9}$/.test(trimmed)) {
+          callback(new Error('请填写正确的 11 位手机号码'))
+          return
+        }
+        callback()
+      },
       trigger: ['blur', 'change'],
     }
   ],
@@ -159,8 +155,8 @@ const submit = async () => {
       image: form.value.image,
       legal_representative: form.value.legal_representative,
       unified_social_credit_identifier: form.value.unified_social_credit_identifier,
-      manager: form.value.manager,
-      contact: form.value.contact,
+      manager: form.value.manager || '',
+      contact: form.value.contact || '',
       email: form.value.email,
       address: form.value.address,
       remark: form.value.remark,

@@ -58,8 +58,8 @@ export interface CustomerRequest {
   legal_representative: string; //法定代表人
   unified_social_credit_identifier: string; //统一社会信用代码
   address: string; //客户地址
-  manager: string; //负责人
-  contact: string; //联系方式
+  manager?: string; //负责人
+  contact?: string; //联系方式
   remark: string; //备注
   receivable_balance: number; //应收账款余额
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式

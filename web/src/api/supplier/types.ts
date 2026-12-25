@@ -58,8 +58,8 @@ export interface SupplierRequest {
   legal_representative: string; //法定代表人
   unified_social_credit_identifier: string; //统一社会信用代码
   address: string; //供应商地址
-  manager: string; //负责人
-  contact: string; //联系方式
+  manager?: string; //负责人
+  contact?: string; //联系方式
   remark: string; //备注
   default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
   operating_entity_id?: string; //我方交易主体ID
