@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using Wpf.Ui.Controls;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 
@@ -46,9 +48,58 @@ public partial class InboundFinanceApproveWindow : FluentWindow
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _isClosed = true;
+        PricePopover.Close();
         ReceiptZoomViewer.UploadRequested -= OnUploadRequested;
         _vm.AnnexListChanged -= OnAnnexListChanged;
         _vm.CompletedSucceeded -= OnCompletedSucceeded;
+    }
+
+    private void OnPriceInputMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (_isClosed
+            || _vm.IsBusy
+            || sender is not FrameworkElement target
+            || target.DataContext is not InboundFinanceApproveLineVm line)
+        {
+            return;
+        }
+
+        var partnerId = _vm.IsReturn ? _vm.Receipt.CustomerId : _vm.Receipt.SupplierId;
+        if (string.IsNullOrWhiteSpace(partnerId))
+        {
+            return;
+        }
+
+        var title = _vm.IsReturn
+            ? $"[{line.Name}] 历史价格与报价："
+            : $"[{line.Name}] 历史入库单价：";
+        var req = new PriceHistoryHoverRequest(
+            CacheKey: $"inbound-approve:{_vm.Receipt.Type}:{partnerId}:{line.MaterialId}",
+            Title: title,
+            LineContext: line,
+            LoadAsync: ct => _vm.LoadLinePriceHistoryAsync(line, ct),
+            OnSelect: (ctx, tag) => _vm.ApplyHistoricalPrice((InboundFinanceApproveLineVm)ctx, tag),
+            OnDeleteAsync: _vm.IsReturn
+                ? (ctx, tag) => _vm.DeleteHistoricalPriceAsync((InboundFinanceApproveLineVm)ctx, tag)
+                : null);
+        PricePopover.BeginHover(target, req);
+    }
+
+    private void OnPriceInputMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (sender is FrameworkElement target)
+        {
+            PricePopover.EndHover(target);
+        }
+    }
+
+    private void OnPriceInputPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && PricePopover.IsOpen)
+        {
+            PricePopover.Close();
+            e.Handled = true;
+        }
     }
 
     protected override void OnClosing(CancelEventArgs e)

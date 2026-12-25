@@ -27,7 +27,7 @@ public sealed partial class FinanceApproveLineVm : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
     [ObservableProperty] private MaterialLatestPriceItem? _refPrice;
     [ObservableProperty] private bool _autoFilled;
@@ -75,7 +75,7 @@ public sealed partial class FinanceApproveLineVm : ObservableObject
                 var since = BeijingTime.FormatDate(RefPrice.Since);
                 return $"{src} ¥{OutboundDomainHelper.FormatMoney3(RefPrice.Price)} ({since})";
             }
-            return _isReceivableType() ? "暂无历史价（可暂填 0 待报价）" : string.Empty;
+            return _isReceivableType() ? "暂无历史价（留空或填 0 暂挂待报价）" : string.Empty;
         }
     }
 
@@ -107,7 +107,7 @@ public sealed partial class FinanceApproveLineVm : ObservableObject
         _quantity = initialQuantity;
         _quantityText = initialQuantity.HasValue ? OutboundDomainHelper.FormatQty(initialQuantity.Value) : string.Empty;
         _price = initialPrice;
-        _priceText = initialPrice.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = initialPrice > 0m ? initialPrice.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = taxIncluded;
         _syncing = false;
     }
@@ -374,7 +374,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
             }
 
             RebuildRemovedSnapshots();
-            await FetchLatestPricesAsync(Lines.Select(l => l.MaterialId).ToList(), fillZeroLines: IsReceivableType);
+            await FetchLatestPricesAsync(Lines.Select(l => l.MaterialId).ToList(), fillZeroLines: false);
             RecalculateSummary();
         }
         catch (Exception ex)
@@ -587,7 +587,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
         RebuildRemovedSnapshots();
         if (addedIds.Count > 0)
         {
-            await FetchLatestPricesAsync(addedIds, fillZeroLines: IsReceivableType);
+            await FetchLatestPricesAsync(addedIds, fillZeroLines: false);
         }
         RecalculateSummary();
     }

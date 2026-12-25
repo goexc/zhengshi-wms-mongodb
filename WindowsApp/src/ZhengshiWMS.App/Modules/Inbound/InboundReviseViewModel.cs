@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
 using ZhengshiWMS.Core.Contracts;
@@ -22,7 +23,7 @@ public sealed partial class InboundReviseLineVm : ObservableObject
     public decimal Quantity { get; }
 
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
 
     public bool HasInvalidPrice { get; private set; }
@@ -43,9 +44,19 @@ public sealed partial class InboundReviseLineVm : ObservableObject
 
         _syncing = true;
         _price = item.Price;
-        _priceText = item.Price.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = item.Price > 0m ? item.Price.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = !string.Equals(item.TaxMode, TaxModes.Excluded, StringComparison.Ordinal);
         _syncing = false;
+    }
+
+    public void SetPrice(decimal newPrice)
+    {
+        _syncing = true;
+        HasInvalidPrice = false;
+        Price = newPrice;
+        PriceText = newPrice.ToString("0.###", CultureInfo.InvariantCulture);
+        _syncing = false;
+        Notify();
     }
 
     partial void OnPriceChanged(decimal value)
@@ -152,6 +163,34 @@ public sealed partial class InboundReviseViewModel : ObservableObject
         OnPropertyChanged(nameof(TaxableAmount));
         OnPropertyChanged(nameof(TotalAmountText));
         OnPropertyChanged(nameof(TaxableAmountText));
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        InboundReviseLineVm? line,
+        CancellationToken ct = default)
+    {
+        if (line is null)
+        {
+            return [];
+        }
+        var hasPartner = IsReturn ? !string.IsNullOrWhiteSpace(Receipt.CustomerId) : !string.IsNullOrWhiteSpace(Receipt.SupplierId);
+        if (!hasPartner)
+        {
+            return [];
+        }
+        var list = await _apiClient.GetInboundPriceHistoryAsync(
+            Receipt.Type,
+            line.MaterialId,
+            IsReturn ? null : Receipt.SupplierId,
+            IsReturn ? Receipt.CustomerId : null,
+            ct);
+        return list.Select(PriceHistoryTagItem.FromInboundPrice).ToList();
+    }
+
+    public void ApplyHistoricalPrice(InboundReviseLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsSaving || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
     }
 
     [RelayCommand]

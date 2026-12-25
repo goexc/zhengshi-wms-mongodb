@@ -23,7 +23,7 @@ public sealed partial class InboundCorrectLineVm : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
 
     public bool HasInvalidQuantity { get; private set; }
@@ -45,7 +45,7 @@ public sealed partial class InboundCorrectLineVm : ObservableObject
         _quantity = quantity;
         _quantityText = quantity.HasValue ? OutboundDomainHelper.FormatQty(quantity.Value) : string.Empty;
         _price = price;
-        _priceText = price.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = price > 0m ? price.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = taxIncluded;
         _syncing = false;
     }

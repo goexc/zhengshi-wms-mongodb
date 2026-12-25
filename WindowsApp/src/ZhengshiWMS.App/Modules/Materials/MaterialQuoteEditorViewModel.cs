@@ -172,7 +172,7 @@ public sealed partial class MaterialQuoteEditorViewModel : ObservableObject
 
     [ObservableProperty] private bool _isDetailedMode = true;
     [ObservableProperty] private string _currency = "CNY";
-    [ObservableProperty] private string _simplePriceText = "0";
+    [ObservableProperty] private string _simplePriceText = string.Empty;
     [ObservableProperty] private string _profitAmountText = "0";
     [ObservableProperty] private string _taxRatePercentText = "13";
     [ObservableProperty] private string _manualFinalPriceText = "0";
@@ -330,7 +330,9 @@ public sealed partial class MaterialQuoteEditorViewModel : ObservableObject
             var normalizedItems = MaterialQuoteCalculator.NormalizeCostItems(quote.CostItems);
             LoadCostGroups(normalizedItems);
 
-            SimplePriceText = quote.SimplePrice.ToString("0.####", CultureInfo.InvariantCulture);
+            SimplePriceText = quote.SimplePrice > 0m
+                ? quote.SimplePrice.ToString("0.####", CultureInfo.InvariantCulture)
+                : string.Empty;
             var resolvedProfit = MaterialQuoteCalculator.ResolveInitialProfitAmount(quote.TotalCost, quote.ProfitAmount, quote.ProfitRate);
             ProfitAmountText = resolvedProfit.ToString("0.####", CultureInfo.InvariantCulture);
             TaxRatePercentText = MaterialQuoteCalculator.FractionToPercent(quote.TaxRate).ToString("0.###", CultureInfo.InvariantCulture);

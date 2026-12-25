@@ -31,7 +31,7 @@ public sealed partial class FastReceiptLineItem : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _isTaxIncluded = true;
     [ObservableProperty] private string _referenceHint = "暂无参考价";
     [ObservableProperty] private decimal? _referencePrice;
@@ -843,10 +843,6 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
                     var src = r.SourceType == "material_quote" ? "报价单" : "历史价";
                     line.ReferencePrice = r.Price;
                     line.ReferenceHint = $"{src} ¥{r.Price:0.###}";
-                    if (line.Price <= 0 && OrderType != OutboundTypes.Gift)
-                    {
-                        line.Price = r.Price;
-                    }
                 }
                 else
                 {

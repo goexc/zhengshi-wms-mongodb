@@ -28,7 +28,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
 
     public bool HasInvalidQuantity { get; private set; }
@@ -54,7 +54,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
         _quantity = quantity;
         _quantityText = quantity.HasValue ? OutboundDomainHelper.FormatQty(quantity.Value) : string.Empty;
         _price = price;
-        _priceText = price.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = price > 0m ? price.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = taxIncluded;
         _syncing = false;
     }
@@ -171,7 +171,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
 
 /// <summary>
 /// 财务一步带价录单 ViewModel（直达已核验并入账，1:1 对齐 web/src/views/inbound/receipt/components/FastInbound.vue）。
-/// 含参考单价自动带入与不确定网络错误锁定防重机制。
+/// 含参考单价按需带入、悬停选价与不确定网络错误锁定防重机制。
 /// </summary>
 public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 {
@@ -572,7 +572,6 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                 return;
             }
             ActiveStep = 2;
-            _ = FetchReferencePricesAsync(manual: false);
             return;
         }
         ActiveStep = target;
@@ -650,7 +649,7 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
             added++;
         }
         SelectedHistoryReceipt = null;
-        StatusBanner = added > 0 ? $"已复制 {added} 种货物，进入第 3 步将自动尝试带入参考价" : "该历史单中的货物均已选中";
+        StatusBanner = added > 0 ? $"已复制 {added} 种货物，请在下一步自行填写或选用单价" : "该历史单中的货物均已选中";
         NotifySummary();
     }
 
@@ -674,15 +673,17 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 
     public async Task FetchReferencePricesAsync(bool manual)
     {
+        if (!manual)
+        {
+            return;
+        }
         if (!HasPartner)
         {
-            if (manual) ErrorMessage = $"请先选择{PartnerRoleLabel}。";
+            ErrorMessage = $"请先选择{PartnerRoleLabel}。";
             return;
         }
 
-        var targets = manual
-            ? Lines.Where(l => l.Price <= 0m).ToList()
-            : Lines.Where(l => !l.PriceAutoFetched && l.Price <= 0m).ToList();
+        var targets = Lines.Where(l => l.Price <= 0m).ToList();
 
         if (targets.Count == 0)
         {
@@ -720,7 +721,7 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 
             if (filled > 0)
             {
-                StatusBanner = $"已自动带入 {filled} 种货物的往来参考单价";
+                StatusBanner = $"已带入 {filled} 种货物的往来参考单价";
             }
             else if (manual)
             {

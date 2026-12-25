@@ -350,10 +350,20 @@ public sealed class Phase3InboundTests
         Assert.Single(vm.MaterialSearch.Items);
         vm.MaterialSearch.ToggleItemCommand.Execute(vm.MaterialSearch.Items[0]);
         Assert.Single(vm.Lines);
+        Assert.Equal(0m, vm.Lines[0].Price);
+        Assert.Equal(string.Empty, vm.Lines[0].PriceText);
         vm.Lines[0].Quantity = 2m;
 
+        // 进入第 3 步或非手动调用均不自动预填单价
+        vm.GoStepCommand.Execute("2");
         await vm.FetchReferencePricesAsync(manual: false);
+        Assert.Equal(0m, vm.Lines[0].Price);
+        Assert.Equal(string.Empty, vm.Lines[0].PriceText);
+
+        // 用户主动点击「一键带入往来参考价」后才回填
+        await vm.FetchReferencePricesManualCommand.ExecuteAsync(null);
         Assert.Equal(3850.5m, vm.Lines[0].Price);
+        Assert.Equal("3850.5", vm.Lines[0].PriceText);
         Assert.True(vm.Lines[0].TaxIncluded); // 参考价携带 tax_included
         Assert.Equal(7701.0m, vm.TotalAmount);
         Assert.Equal(7701.0m, vm.TaxableAmount);
@@ -465,10 +475,17 @@ public sealed class Phase3InboundTests
             ]
         };
 
-        // 1. 核价入账 + 退回待改
+        // 1. 核价入账 + 退回待改（不预填参考单价，由用户自行选择或填写）
         var approveVm = new InboundFinanceApproveViewModel(apiClient, dialogs, receipt);
         await approveVm.InitializeAsync();
+        Assert.Equal(0m, approveVm.Lines[0].Price);
+        Assert.Equal(string.Empty, approveVm.Lines[0].PriceText);
+        Assert.Equal(15.5m, approveVm.Lines[0].RefPrice?.Price);
+        Assert.Equal(0m, approveVm.TotalMaterialAmount);
+
+        approveVm.Lines[0].SetPrice(15.5m);
         Assert.Equal(15.5m, approveVm.Lines[0].Price);
+        Assert.Equal("15.5", approveVm.Lines[0].PriceText);
         Assert.Equal(155.0m, approveVm.TotalMaterialAmount);
         await approveVm.ApproveAsync();
         Assert.NotNull(approvePayload);

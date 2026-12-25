@@ -132,13 +132,22 @@ public sealed class Phase2OutboundTests
         await vm.InitializeAsync();
 
         Assert.Equal(2, vm.Lines.Count);
-        Assert.Equal(1.25m, vm.Lines[0].Price); // 自动带入报价
+        // 待核价的 0 元行不自动预填参考单价，输入框保持为空，交由用户自行选择或填写
+        Assert.Equal(0m, vm.Lines[0].Price);
+        Assert.Equal(string.Empty, vm.Lines[0].PriceText);
+        Assert.False(vm.Lines[0].AutoFilled);
+        Assert.Equal(1.25m, vm.Lines[0].RefPrice?.Price);
+        Assert.Equal(0.5m, vm.Lines[1].Price);
+        Assert.Equal("0.5", vm.Lines[1].PriceText);
         Assert.True(vm.Lines[0].HasDiffHint); // 原发 100 vs 实交 120
         Assert.True(vm.Lines[0].IsQtyAnomaly); // 120 > 20 * 5
         Assert.True(vm.Lines[1].IsAddedOnSite); // 不在 dispatch_materials 中
         Assert.Single(vm.RemovedSnapshots); // m3 被现场取消
         Assert.Equal("m3", vm.RemovedSnapshots[0].MaterialId);
 
+        // 用户自行选定单价后汇总准确
+        vm.Lines[0].SetPrice(1.25m);
+        Assert.Equal("1.25", vm.Lines[0].PriceText);
         Assert.Equal(120m * 1.25m + 50m * 0.5m, vm.TotalMaterialAmount);
         Assert.Equal(120m * 1.25m, vm.TaxableAmount); // m2 为未税不入开票池
 

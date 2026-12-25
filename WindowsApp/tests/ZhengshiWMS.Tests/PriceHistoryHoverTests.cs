@@ -357,6 +357,74 @@ public sealed class PriceHistoryHoverTests
         Assert.Contains("customer_id=cus-9", delQuery);
         Assert.Contains("price=22.5", delQuery);
     }
+
+    [Fact]
+    public async Task InboundApproveAndReviseSupportHoverSelectAndLeaveUnpricedInputsEmpty()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == ApiRoutes.InboundReceiptPriceHistory && req.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        new { price = 18.6m, since = 1797000100L, partner_id = "sup-3", partner_name = "测试供应商", source_type = "supplier_history", tax_mode = "tax_included", order_code = "I-2612-003", can_delete = false }
+                    }
+                }));
+            }
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = Array.Empty<object>() }));
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var dialogs = new FakeDialogService();
+        var receipt = new InboundReceiptItem
+        {
+            Id = "in-3",
+            Code = "I-2612-003",
+            Type = InboundTypes.Purchase,
+            SupplierId = "sup-3",
+            SupplierName = "测试供应商",
+            TaxMode = TaxModes.Included,
+            Materials =
+            [
+                new InboundMaterialItem { Index = 1, Id = "m-unpriced", Name = "未定价螺丝", Model = "M8", Unit = "个", Quantity = 10m, Price = 0m },
+                new InboundMaterialItem { Index = 2, Id = "m-priced", Name = "已定价螺母", Model = "M8", Unit = "个", Quantity = 10m, Price = 2.5m }
+            ]
+        };
+
+        var approveVm = new InboundFinanceApproveViewModel(apiClient, dialogs, receipt);
+        await approveVm.InitializeAsync();
+        Assert.Equal(string.Empty, approveVm.Lines[0].PriceText);
+        Assert.Equal("2.5", approveVm.Lines[1].PriceText);
+
+        var approveTags = await approveVm.LoadLinePriceHistoryAsync(approveVm.Lines[0]);
+        approveVm.ApplyHistoricalPrice(approveVm.Lines[0], Assert.Single(approveTags));
+        Assert.Equal(18.6m, approveVm.Lines[0].Price);
+        Assert.Equal("18.6", approveVm.Lines[0].PriceText);
+
+        var reviseVm = new InboundReviseViewModel(apiClient, receipt);
+        Assert.Equal(string.Empty, reviseVm.Lines[0].PriceText);
+        Assert.Equal("2.5", reviseVm.Lines[1].PriceText);
+        var reviseTags = await reviseVm.LoadLinePriceHistoryAsync(reviseVm.Lines[0]);
+        reviseVm.ApplyHistoricalPrice(reviseVm.Lines[0], Assert.Single(reviseTags));
+        Assert.Equal(18.6m, reviseVm.Lines[0].Price);
+        Assert.Equal("18.6", reviseVm.Lines[0].PriceText);
+
+        // 修正弹窗新增未定价行同样不预填 0
+        var outCorrectUnpriced = new CorrectLineVm("m1", "A", "M1", "个", null, 0m, true, () => { });
+        var outCorrectPriced = new CorrectLineVm("m2", "B", "M2", "个", 5m, 3.2m, true, () => { });
+        var inCorrectUnpriced = new InboundCorrectLineVm("m1", "A", "M1", "个", null, 0m, true, () => { });
+        var inCorrectPriced = new InboundCorrectLineVm("m2", "B", "M2", "个", 5m, 4.5m, true, () => { });
+        Assert.Equal(string.Empty, outCorrectUnpriced.PriceText);
+        Assert.Equal("3.2", outCorrectPriced.PriceText);
+        Assert.Equal(string.Empty, inCorrectUnpriced.PriceText);
+        Assert.Equal("4.5", inCorrectPriced.PriceText);
+    }
 }
 
 [Collection(WpfStaCollection.Name)]

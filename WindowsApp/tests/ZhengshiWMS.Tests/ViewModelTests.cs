@@ -278,8 +278,17 @@ public sealed class ViewModelTests
         Assert.Single(vm.Lines);
         Assert.Null(vm.Lines[0].Quantity);
         Assert.Equal(string.Empty, vm.Lines[0].QuantityText);
-        Assert.Equal(0.35m, vm.Lines[0].Price);
+        // 不预先填入单价：保持为空，参考价仅作提示，由用户自行选择或点击带入
+        Assert.Equal(0m, vm.Lines[0].Price);
+        Assert.Equal(string.Empty, vm.Lines[0].PriceText);
+        Assert.Equal(0.35m, vm.Lines[0].ReferencePrice);
+        Assert.Equal("历史价 ¥0.35", vm.Lines[0].ReferenceHint);
         Assert.Equal(0m, vm.TotalAmount);
+
+        // 用户主动选用参考价后填入输入框
+        vm.ApplyAllReferencePricesCommand.Execute(null);
+        Assert.Equal(0.35m, vm.Lines[0].Price);
+        Assert.Equal("0.35", vm.Lines[0].PriceText);
 
         // 数量为空时不能提交，必须拦截并提醒
         await vm.SubmitCommand.ExecuteAsync(null);

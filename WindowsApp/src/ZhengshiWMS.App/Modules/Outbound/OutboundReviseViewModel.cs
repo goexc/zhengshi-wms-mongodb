@@ -25,7 +25,7 @@ public sealed partial class ReviseLineVm : ObservableObject
     public string Unit { get; }
 
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
 
     public bool HasInvalidPrice { get; private set; }
@@ -47,7 +47,7 @@ public sealed partial class ReviseLineVm : ObservableObject
 
         _syncing = true;
         _price = material.Price;
-        _priceText = material.Price.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = material.Price > 0m ? material.Price.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = !string.Equals(material.TaxMode, TaxModes.Excluded, StringComparison.Ordinal);
         _syncing = false;
     }

@@ -439,6 +439,7 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBox Style="{StaticResource ElderTextBoxStyle}"
+                                             conv:InputHint.Placeholder="请输入"
                                              Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
                                              Width="112" Height="38" FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Right"
                                              MouseEnter="OnPriceInputMouseEnter"

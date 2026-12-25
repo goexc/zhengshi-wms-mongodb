@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -24,7 +25,7 @@ public sealed partial class InboundFinanceApproveLineVm : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
-    [ObservableProperty] private string _priceText = "0.000";
+    [ObservableProperty] private string _priceText = string.Empty;
     [ObservableProperty] private bool _taxIncluded = true;
     [ObservableProperty] private InboundLatestPriceItem? _refPrice;
     [ObservableProperty] private bool _autoFilled;
@@ -61,7 +62,7 @@ public sealed partial class InboundFinanceApproveLineVm : ObservableObject
         _quantity = quantity;
         _quantityText = quantity.HasValue ? OutboundDomainHelper.FormatQty(quantity.Value) : string.Empty;
         _price = price;
-        _priceText = price.ToString("0.###", CultureInfo.InvariantCulture);
+        _priceText = price > 0m ? price.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         _taxIncluded = taxIncluded;
         _syncing = false;
     }
@@ -69,20 +70,19 @@ public sealed partial class InboundFinanceApproveLineVm : ObservableObject
     public void ApplyReferencePrice(InboundLatestPriceItem info)
     {
         RefPrice = info;
-        if (Price <= 0m && info.Price > 0m)
-        {
-            _syncing = true;
-            HasInvalidPrice = false;
-            Price = info.Price;
-            PriceText = info.Price.ToString("0.###", CultureInfo.InvariantCulture);
-            if (!string.IsNullOrWhiteSpace(info.TaxMode))
-            {
-                TaxIncluded = !string.Equals(info.TaxMode, TaxModes.Excluded, StringComparison.Ordinal);
-            }
-            AutoFilled = true;
-            _syncing = false;
-        }
         NotifyComputed();
+    }
+
+    public void SetPrice(decimal newPrice)
+    {
+        _syncing = true;
+        HasInvalidPrice = false;
+        Price = newPrice;
+        PriceText = newPrice.ToString("0.###", CultureInfo.InvariantCulture);
+        AutoFilled = false;
+        _syncing = false;
+        NotifyComputed();
+        _onChanged();
     }
 
     partial void OnQuantityChanged(decimal? value)
@@ -403,6 +403,68 @@ public sealed partial class InboundFinanceApproveViewModel : ObservableObject
         catch
         {
             // 参考价拉取失败不阻断核价
+        }
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        InboundFinanceApproveLineVm? line,
+        CancellationToken ct = default)
+    {
+        if (line is null)
+        {
+            return [];
+        }
+        var hasPartner = IsReturn ? !string.IsNullOrWhiteSpace(Receipt.CustomerId) : !string.IsNullOrWhiteSpace(Receipt.SupplierId);
+        if (!hasPartner)
+        {
+            return [];
+        }
+        var list = await _apiClient.GetInboundPriceHistoryAsync(
+            Receipt.Type,
+            line.MaterialId,
+            IsReturn ? null : Receipt.SupplierId,
+            IsReturn ? Receipt.CustomerId : null,
+            ct);
+        return list.Select(PriceHistoryTagItem.FromInboundPrice).ToList();
+    }
+
+    public void ApplyHistoricalPrice(InboundFinanceApproveLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
+    }
+
+    public async Task<bool> DeleteHistoricalPriceAsync(InboundFinanceApproveLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null || !tag.CanDelete || !IsReturn)
+        {
+            return false;
+        }
+        var customerId = !string.IsNullOrWhiteSpace(tag.PartnerId)
+            ? tag.PartnerId
+            : (Receipt.CustomerId ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            return false;
+        }
+
+        var priceStr = OutboundDomainHelper.FormatMoney3(tag.Price);
+        if (!_dialogs.Confirm("删除价格确认", $"确认永久删除物料「{line.Name}」的历史单价 ¥{priceStr} 吗？", warning: true))
+        {
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        try
+        {
+            await _apiClient.DeleteMaterialPriceAsync(line.MaterialId, customerId, tag.Price);
+            _ = FetchReferencePricesAsync([line.MaterialId]);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+            return false;
         }
     }
 
