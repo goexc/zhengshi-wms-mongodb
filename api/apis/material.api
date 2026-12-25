@@ -8,42 +8,6 @@ info(
     version: "1.0.1"
 )
 
-//物料分类列表
-type MaterialCategoryListResponse {
-    Code int `json:"code"`
-    Msg string `json:"msg"`
-    Data []*MaterialCategory `json:"data,optional"`
-}
-
-type MaterialCategory {
-    Id string `json:"id"`                                  //
-    ParentId string `json:"parent_id"`                     //上级物料分类id
-    SortId int64 `json:"sort_id"`                          //排序
-    Name string `json:"name"`                              //物料分类名称
-    Status string `json:"status"`                          //状态：启用、停用
-    Remark string `json:"remark"`                          //备注
-    CreatorName string `json:"creator_name,optional"`      //创建人
-    CreatedAt int64 `json:"created_at"`                    //
-    UpdatedAt int64 `json:"updated_at"`                    //
-    Children []*MaterialCategory `json:"children,optional"`//
-}
-
-
-//添加、修改物料分类
-type MaterialCategoryRequest {
-    Id string `json:"id,optional" validate:"omitempty,mongodb" comment:"物料分类Id"`
-    ParentId string `json:"parent_id,optional" validate:"omitempty,mongodb" comment:"上级物料分类Id"`                      //上级物料分类Id
-    SortId int64 `json:"sort_id,optional" validate:"required,gte=0" comment:"排序"`                                        //排序
-    Name string `json:"name" validate:"required,gte=1,lte=21" comment:"物料分类名称"`                                      //账号名称
-    Status string `json:"status,optional" validate:"oneof=启用 停用" comment:"状态"`                                       //用户状态：启用，禁用，删除
-    Remark string `json:"remark,optional" validate:"omitempty,gte=1" comment:"备注"`                                       //备注
-}
-
-//删除物料分类
-type MaterialCategoryIdRequest {
-    Id string `form:"id"` //物料分类id
-}
-
 //物料归档
 type MaterialIdRequest {
     Id string `form:"id" validate:"required,mongodb" comment:"物料"`
@@ -54,7 +18,6 @@ type MaterialsRequest {
     Page int64 `form:"page,optional" validate:"required,gte=1" comment:"页数"`
     Size int64 `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
     Name string `form:"name,optional" validate:"omitempty" comment:"物料名称"`                          //物料名称
-    CategoryId string `form:"category_id,optional" validate:"omitempty,mongodb" comment:"物料分类"`     //物料分类
     Material string `form:"material,optional" validate:"omitempty" comment:"材质"`                      //材质：碳钢、不锈钢、合金钢等。
     Specification string `form:"specification,optional" validate:"omitempty" comment:"规格"`            //规格：包括长度、宽度、厚度等尺寸信息。
     Model string `form:"model,optional" validate:"omitempty" comment:"型号"`                            //型号：用于唯一标识和区分不同种类的钢材。
@@ -76,8 +39,6 @@ type MaterialPaginate {
 type Material {
     Id string `json:"id,optional"`
     Image string `json:"image"`                          //物料图片
-    CategoryId string `json:"category_id"`               //物料分类Id
-    CategoryName string `json:"category_name"`           //物料分类名称
     Name string `json:"name"`                            //物料名称
     Material string `json:"material"`                    //材质：碳钢、不锈钢、合金钢等。
     Specification string `json:"specification"`          //规格：包括长度、宽度、厚度等尺寸信息。
@@ -97,7 +58,6 @@ type Material {
 //添加、更新物料
 type MaterialRequest {
     Id string `json:"id,optional" validate:"omitempty,mongodb" comment:"物料"`
-    CategoryId string `json:"category_id,optional" validate:"omitempty,mongodb" comment:"物料分类"`//物料分类
     Name string `json:"name,optional" validate:"required" comment:"物料名称"`                      //物料名称
     Model string `json:"model" validate:"required" comment:"型号"`                                 //型号：用于唯一标识和区分不同种类的钢材。
     Image string `json:"image,optional" validate:"omitempty" comment:"物料图片"`                   //物料图片

@@ -75,7 +75,7 @@ func TestOutboundBrowserAcceptance(t *testing.T) {
 		DBClient: client, OutboundOrderModel: db.Collection("outbound_order"), OutboundMaterialModel: db.Collection("outbound_material"),
 		InventoryModel: db.Collection("inventory"), CustomerModel: db.Collection("customer"), CustomerTransactionModel: db.Collection("customer_transaction"),
 		CustomerMaterialDeliveryModel: db.Collection("customer_material_delivery"), MaterialModel: db.Collection("material"), MaterialQuoteModel: db.Collection("material_quote"), MaterialPriceModel: db.Collection("material_price"),
-		InboundReceiptModel: db.Collection("inbound_receipt"), InboundReceiptReceiveModel: db.Collection("inbound_receipt_receive"), SupplierModel: db.Collection("supplier"), UserModel: db.Collection("user"), MaterialCategoryModel: db.Collection("material_category"),
+		InboundReceiptModel: db.Collection("inbound_receipt"), InboundReceiptReceiveModel: db.Collection("inbound_receipt_receive"), SupplierModel: db.Collection("supplier"), UserModel: db.Collection("user"),
 	}
 	for _, name := range browserAcceptanceCollections {
 		if err := db.CreateCollection(ctx, name); err != nil {
@@ -112,7 +112,7 @@ func TestOutboundBrowserAcceptance(t *testing.T) {
 	}
 }
 
-var browserAcceptanceCollections = []string{"outbound_order", "outbound_material", "inventory", "customer", "customer_transaction", "customer_material_delivery", "material", "material_quote", "material_price", "material_category", "inbound_receipt", "inbound_receipt_receive", "supplier", "user"}
+var browserAcceptanceCollections = []string{"outbound_order", "outbound_material", "inventory", "customer", "customer_transaction", "customer_material_delivery", "material", "material_quote", "material_price", "inbound_receipt", "inbound_receipt_receive", "supplier", "user"}
 
 type browserAcceptanceCase struct {
 	Case        string             `json:"case"`

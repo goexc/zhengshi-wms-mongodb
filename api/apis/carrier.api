@@ -83,8 +83,8 @@ type CarrierRequest {
     LegalRepresentative string `json:"legal_representative,optional" validate:"required" comment:"法定代表人"`                                                 //法定代表人
     UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier,optional" validate:"required,lte=18" comment:"统一社会信用代码"`              //统一社会信用代码
     Address string `json:"address,optional" validate:"omitempty" comment:"承运商地址"`                                                                         //承运商地址
-    Contact string `json:"contact,optional" validate:"required,mobile" comment:"联系方式"`                                                                       //联系方式
-    Manager string `json:"manager,optional" validate:"required" comment:"负责人"`                                                                              //负责人
+    Contact string `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`                                                                       //联系方式
+    Manager string `json:"manager,optional" validate:"omitempty" comment:"负责人"`                                                                              //负责人
     Email string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                                                                            //Email
     Remark string `json:"remark,optional"`
     OperatingEntityId string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`

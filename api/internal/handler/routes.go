@@ -644,30 +644,6 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: material.ListHandler(serverCtx),
 			},
 			{
-				// 物料分类列表
-				Method:  http.MethodGet,
-				Path:    "/category",
-				Handler: material.CategoryListHandler(serverCtx),
-			},
-			{
-				// 添加物料分类
-				Method:  http.MethodPost,
-				Path:    "/category",
-				Handler: material.AddCategoryHandler(serverCtx),
-			},
-			{
-				// 修改物料分类
-				Method:  http.MethodPut,
-				Path:    "/category",
-				Handler: material.UpdateCategoryHandler(serverCtx),
-			},
-			{
-				// 删除物料分类
-				Method:  http.MethodDelete,
-				Path:    "/category",
-				Handler: material.RemoveCategoryHandler(serverCtx),
-			},
-			{
 				// 物料信息
 				Method:  http.MethodGet,
 				Path:    "/info",

@@ -37,7 +37,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 	andClauses := make(bson.A, 0, 8)
 	if codeFilter := strings.TrimSpace(req.Code); codeFilter != "" {
 		andClauses = append(andClauses, bson.M{"code": bson.M{"$regex": primitive.Regex{Pattern: regexp.QuoteMeta(codeFilter), Options: "i"}}})
-	} else if !req.IncludeAutoIn {
+	} else {
 		andClauses = append(andClauses, bson.M{"code": bson.M{"$not": primitive.Regex{Pattern: "^" + financeCode.AutoInboundCodePrefix}}})
 	}
 

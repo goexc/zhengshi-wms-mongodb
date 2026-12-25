@@ -72,50 +72,10 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 		return resp, nil
 	}
 
-	// 3.分类是否存在
-	l.Info("物料分类id:", req.CategoryId)
-	categoryId, err := primitive.ObjectIDFromHex(strings.TrimSpace(req.CategoryId))
-	if err != nil {
-		l.Errorf("[Error]物料分类[%s]id转换：%s", req.CategoryId, err.Error())
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "请选择物料分类"
-		return resp, nil
-	}
-
-	var category model.MaterialCategory
-	singleRes = l.svcCtx.MaterialCategoryModel.FindOne(l.ctx, bson.M{"_id": categoryId})
-	switch singleRes.Err() {
-	case nil:
-		if err = singleRes.Decode(&category); err != nil {
-			l.Errorf("[Error]解析物料分类[%s]:%s", req.CategoryId, err.Error())
-			resp.Code = http.StatusInternalServerError
-			resp.Msg = "服务器内部错误"
-			return resp, nil
-		}
-
-		if category.Status != "启用" {
-			resp.Msg = fmt.Sprintf("当前分类已%s", category.Status)
-			resp.Code = http.StatusBadRequest
-			return resp, nil
-		}
-
-	case mongo.ErrNoDocuments:
-		resp.Code = http.StatusBadRequest
-		resp.Msg = "物料分类不存在"
-		return resp, nil
-	default:
-		l.Errorf("[Error]查询物料分类:%s", singleRes.Err().Error())
-		resp.Code = http.StatusInternalServerError
-		resp.Msg = "服务器内部错误"
-		return resp, nil
-	}
-
-	//2.更新物料信息
+	//2.更新物料信息，并同步清除历史遗留的物料分类属性
 	update := bson.M{
 		"$set": bson.M{
 			"name":              strings.TrimSpace(req.Name),
-			"category_id":       strings.TrimSpace(req.CategoryId),
-			"category_name":     category.Name,
 			"image":             strings.TrimSpace(req.Image),
 			"model":             strings.TrimSpace(req.Model),
 			"material":          strings.TrimSpace(req.Material),
@@ -126,6 +86,10 @@ func (l *UpdateLogic) Update(req *types.MaterialRequest) (resp *types.BaseRespon
 			"unit":              strings.TrimSpace(req.Unit),
 			"remark":            strings.TrimSpace(req.Remark),
 			"updated_at":        time.Now().Unix(),
+		},
+		"$unset": bson.M{
+			"category_id":   "",
+			"category_name": "",
 		},
 	}
 	_, err = l.svcCtx.MaterialModel.UpdateByID(l.ctx, id, &update)

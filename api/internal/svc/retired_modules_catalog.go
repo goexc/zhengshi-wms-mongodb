@@ -3,6 +3,7 @@ package svc
 import (
 	"api/model"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -14,12 +15,12 @@ import (
 )
 
 const (
-	retiredModulePathPattern        = `^/(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|supplier|screen|account(?:[-_]?center)?|acl/account|profile|personal|user[-_]?center)(?:/|$)`
-	retiredModuleComponentPattern   = `^/?(?:src/views/)?(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|supplier|screen|account(?:[-_]?center)?|acl/account|profile|personal|user[-_]?center)(?:/|$)`
-	retiredModuleButtonPermsPattern = `^(?:warehouse|inventory|product|account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)`
+	retiredModulePathPattern        = `^/(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|supplier|screen|material/category|account(?:[-_]?center)?|acl/account|profile|personal|user[-_]?center)(?:/|$)`
+	retiredModuleComponentPattern   = `^/?(?:src/views/)?(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|supplier|screen|material/category|account(?:[-_]?center)?|acl/account|profile|personal|user[-_]?center)(?:/|$)`
+	retiredModuleButtonPermsPattern = `^(?:warehouse|inventory|product|material:category|account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)`
 	retiredAccountCenterPermPattern = `^(?:account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)`
 	retiredAccountCenterNamePattern = `^(?:账户中心|账号中心|个人中心|account(?:[-_]?center)?|profile|personal(?:[-_]?center)?|user[-_]?center)$`
-	retiredModuleAPIPrefixPattern   = `^/(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|spu|sku)(?:/|$)`
+	retiredModuleAPIPrefixPattern   = `^/(?:warehouse(?:_(?:zone|rack|bin))?|inventory|product|spu|sku|material/category)(?:/|$)`
 )
 
 var (
@@ -31,9 +32,10 @@ var (
 	retiredModuleAPIPrefixRe   = regexp.MustCompile(retiredModuleAPIPrefixPattern)
 )
 
-// EnsureRetiredModulesCleanup 清理已物理下线模块（仓储/库存/产品占位、旧顶级供应商、数据大屏、账户中心）
-// 在 MongoDB menu、role_menu、api 集合中遗留的死菜单、死按钮、死接口及空分组。
-// 严格排除现行 /business_partner/supplier 及其子权限，并保留现行 /account/* 自助接口，保证幂等安全。
+// EnsureRetiredModulesCleanup 清理已物理下线模块（仓储/库存/产品占位、旧顶级供应商、数据大屏、账户中心、物料分类）
+// 在 MongoDB menu、role_menu、api 集合中遗留的死菜单、死按钮、死接口及空分组，
+// 并从 material 集合历史文档中移除已退役的 category_id/category_name 字段及旧索引。
+// 严格排除现行 /business_partner/supplier 及其子权限，并保留现行 /account/* 自助接口与 /material 主模块，保证幂等安全。
 func EnsureRetiredModulesCleanup(s *ServiceContext) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -43,6 +45,9 @@ func EnsureRetiredModulesCleanup(s *ServiceContext) error {
 	}
 	if err := removeRetiredModuleAPIs(ctx, s); err != nil {
 		return fmt.Errorf("remove retired module APIs: %w", err)
+	}
+	if err := removeRetiredMaterialCategoryFields(ctx, s); err != nil {
+		return fmt.Errorf("remove retired material category fields: %w", err)
 	}
 	return nil
 }
@@ -133,6 +138,8 @@ func retiredModuleAPIGroupNames() []string {
 		"库存管理",
 		"产品管理",
 		"商品管理",
+		"物料分类",
+		"物料分类管理",
 	}
 }
 
@@ -145,7 +152,7 @@ func removeRetiredModuleMenus(ctx context.Context, s *ServiceContext) error {
 		"$or": bson.A{
 			bson.M{"type": 1, "path": bson.M{"$regex": retiredModulePathPattern, "$options": "i"}},
 			bson.M{"type": 1, "component": bson.M{"$regex": retiredModuleComponentPattern, "$options": "i"}},
-			bson.M{"type": 1, "perms": bson.M{"$regex": retiredAccountCenterPermPattern, "$options": "i"}},
+			bson.M{"type": 1, "perms": bson.M{"$regex": retiredModuleButtonPermsPattern, "$options": "i"}},
 			bson.M{"type": 1, "title": bson.M{"$in": retiredAccountCenterTitles()}},
 			bson.M{"type": 1, "name": bson.M{"$regex": retiredAccountCenterNamePattern, "$options": "i"}},
 			bson.M{"type": 2, "perms": bson.M{"$regex": retiredModuleButtonPermsPattern, "$options": "i"}},
@@ -214,6 +221,45 @@ func removeRetiredModuleMenus(ctx context.Context, s *ServiceContext) error {
 	}
 	_, err = s.MenuModel.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": ids}})
 	return err
+}
+
+func removeRetiredMaterialCategoryFields(ctx context.Context, s *ServiceContext) error {
+	if s == nil || s.MaterialModel == nil {
+		return nil
+	}
+	if _, err := s.MaterialModel.UpdateMany(
+		ctx,
+		bson.M{
+			"$or": bson.A{
+				bson.M{"category_id": bson.M{"$exists": true}},
+				bson.M{"category_name": bson.M{"$exists": true}},
+			},
+		},
+		bson.M{
+			"$unset": bson.M{
+				"category_id":   "",
+				"category_name": "",
+			},
+		},
+	); err != nil {
+		return err
+	}
+	if _, err := s.MaterialModel.Indexes().DropOne(ctx, "idx_material_category_id"); err != nil && !isIgnorableDropIndexError(err) {
+		return err
+	}
+	return nil
+}
+
+func isIgnorableDropIndexError(err error) bool {
+	if err == nil {
+		return true
+	}
+	var cmdErr mongo.CommandError
+	if errors.As(err, &cmdErr) && (cmdErr.Code == 26 || cmdErr.Code == 27) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "index not found") || strings.Contains(msg, "ns does not exist")
 }
 
 func isActivePartnerMenu(item model.Menu) bool {

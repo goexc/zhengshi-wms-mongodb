@@ -8,8 +8,6 @@ type Material struct {
 	Id                     primitive.ObjectID `json:"_id" bson:"_id,omitempty"`
 	OldId                  int64              `json:"old_id" bson:"old_id,omitempty"`                             //旧系统物料id
 	Name                   string             `json:"name" bson:"name"`                                           //物料名称
-	CategoryId             string             `json:"category_id" bson:"category_id"`                             //物料分类Id
-	CategoryName           string             `json:"category_name" bson:"category_name"`                         //物料分类名称
 	Image                  string             `json:"image" bson:"image"`                                         //物料图片
 	Model                  string             `json:"model" bson:"model"`                                         //型号：用于唯一标识和区分不同种类的钢材。
 	Material               string             `json:"material" bson:"material"`                                   //材质：碳钢、不锈钢、合金钢等。

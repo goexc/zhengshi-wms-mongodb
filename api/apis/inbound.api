@@ -118,7 +118,6 @@ type InboundReceiptsRequest {
     OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
     StartTime string `form:"start_time,optional" validate:"omitempty,date_ymd" comment:"入库起始日期"`
     EndTime string `form:"end_time,optional" validate:"omitempty,date_ymd" comment:"入库截止日期"`
-    IncludeAutoIn bool `form:"include_auto_in,optional"`
 }
 
 type InboundReceiptsResponse {

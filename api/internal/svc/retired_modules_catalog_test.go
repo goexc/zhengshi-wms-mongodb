@@ -2,7 +2,10 @@ package svc
 
 import (
 	"api/model"
+	"errors"
 	"testing"
+
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 func TestRetiredModulesCleanupPredicates(t *testing.T) {
@@ -21,6 +24,8 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		"/supplier",
 		"/supplier/index",
 		"/screen",
+		"/material/category",
+		"/material/category/index",
 		"/account",
 		"/account/center",
 		"/account/profile",
@@ -49,7 +54,6 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		"/finance/supplier-invoice",
 		"/finance/invoice-reconciliation",
 		"/material",
-		"/material/category",
 		"/material/list",
 		"/material/quote",
 		"/inbound",
@@ -78,6 +82,8 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		"/supplier/index",
 		"/src/views/supplier/index.vue",
 		"/screen/index",
+		"/material/category/index",
+		"/src/views/material/category/index.vue",
 		"/account/index",
 		"/account/center/index",
 		"/src/views/account/profile/index.vue",
@@ -96,6 +102,7 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		"/finance/supplier-invoice/index",
 		"/inbound/receipt/index",
 		"/outbound/receipt/index",
+		"/material/list/index",
 		"/material/quote/index",
 		"/acl/user/index",
 	} {
@@ -111,6 +118,11 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		"warehouse:bin:list",
 		"inventory:list",
 		"product:spu:list",
+		"material:category",
+		"material:category:list",
+		"material:category:add",
+		"material:category:edit",
+		"material:category:delete",
 		"account",
 		"account:profile",
 		"account:edit",
@@ -159,6 +171,10 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		{"GET", "/supplier/orders"},
 		{"DELETE", "/supplier/orders"},
 		{"GET", "/customer/recount"},
+		{"GET", "/material/category"},
+		{"POST", "/material/category"},
+		{"PUT", "/material/category"},
+		{"DELETE", "/material/category"},
 	} {
 		if !isRetiredModuleAPI(api.method, api.uri) {
 			t.Fatalf("expected retired API %s %s to match", api.method, api.uri)
@@ -179,6 +195,17 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 	if isRetiredModuleButtonPerm("business_partner:supplier:transaction") {
 		t.Fatal("business_partner:supplier:transaction must not match retired button cleanup")
 	}
+	for _, activePerm := range []string{
+		"material",
+		"material:list",
+		"material:quote",
+		"material:material:edit",
+		"material:material:delete",
+	} {
+		if isRetiredModuleButtonPerm(activePerm) {
+			t.Fatalf("active material perm %s must NOT match retired button cleanup", activePerm)
+		}
+	}
 
 	allActiveAPIs := make([]model.Api, 0)
 	allActiveAPIs = append(allActiveAPIs, financeAPIEntries()...)
@@ -193,16 +220,37 @@ func TestRetiredModulesCleanupPredicates(t *testing.T) {
 		}
 	}
 
-	// 现行自助账号接口被 Web/App/WindowsApp 共用，必须保留不被误删
-	for _, accountAPI := range []struct{ method, uri string }{
+	// 现行自助账号与物料主接口被四端共用，必须保留不被误删
+	for _, activeAPI := range []struct{ method, uri string }{
 		{"GET", "/account/profile"},
 		{"GET", "/account/menu"},
 		{"PATCH", "/account/password"},
 		{"POST", "/account/password"},
 		{"PATCH", "/account/avatar"},
+		{"GET", "/material"},
+		{"POST", "/material"},
+		{"PUT", "/material"},
+		{"DELETE", "/material"},
+		{"GET", "/material/info"},
+		{"GET", "/material/price"},
+		{"POST", "/material/price/latest"},
+		{"DELETE", "/material/price"},
 	} {
-		if isRetiredModuleAPI(accountAPI.method, accountAPI.uri) {
-			t.Fatalf("active self-service API %s %s must NOT match retired API cleanup", accountAPI.method, accountAPI.uri)
+		if isRetiredModuleAPI(activeAPI.method, activeAPI.uri) {
+			t.Fatalf("active API %s %s must NOT match retired API cleanup", activeAPI.method, activeAPI.uri)
 		}
+	}
+
+	if !isIgnorableDropIndexError(nil) {
+		t.Fatal("nil error must be ignorable")
+	}
+	if !isIgnorableDropIndexError(mongo.CommandError{Code: 27, Message: "index not found with name [idx_material_category_id]"}) {
+		t.Fatal("IndexNotFound (code 27) must be ignorable")
+	}
+	if !isIgnorableDropIndexError(mongo.CommandError{Code: 26, Message: "ns not found"}) {
+		t.Fatal("NamespaceNotFound (code 26) must be ignorable")
+	}
+	if isIgnorableDropIndexError(errors.New("connection reset by peer")) {
+		t.Fatal("unrelated error must not be ignored")
 	}
 }

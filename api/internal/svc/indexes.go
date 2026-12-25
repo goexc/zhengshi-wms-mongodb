@@ -155,30 +155,12 @@ func EnsureCoreOperationalIndexes(ctx context.Context, svcCtx *ServiceContext) e
 			collection: svcCtx.MaterialModel,
 			indexes: []mongo.IndexModel{
 				{
-					Keys:    bson.D{{Key: "category_id", Value: 1}},
-					Options: options.Index().SetName("idx_material_category_id").SetBackground(true),
-				},
-				{
 					Keys:    bson.D{{Key: "model", Value: 1}},
 					Options: options.Index().SetName("idx_material_model").SetBackground(true),
 				},
 				{
 					Keys:    bson.D{{Key: "created_at", Value: -1}},
 					Options: options.Index().SetName("idx_material_created_at").SetBackground(true),
-				},
-			},
-		},
-		{
-			name:       "material_category",
-			collection: svcCtx.MaterialCategoryModel,
-			indexes: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "parent_id", Value: 1}},
-					Options: options.Index().SetName("idx_material_category_parent_id").SetBackground(true),
-				},
-				{
-					Keys:    bson.D{{Key: "name", Value: 1}},
-					Options: options.Index().SetName("idx_material_category_name").SetBackground(true),
 				},
 			},
 		},

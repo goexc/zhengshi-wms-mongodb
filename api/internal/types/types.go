@@ -211,8 +211,8 @@ type CarrierRequest struct {
 	LegalRepresentative           string `json:"legal_representative,optional" validate:"required" comment:"法定代表人"`                       //法定代表人
 	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier,optional" validate:"required,lte=18" comment:"统一社会信用代码"` //统一社会信用代码
 	Address                       string `json:"address,optional" validate:"omitempty" comment:"承运商地址"`                                   //承运商地址
-	Contact                       string `json:"contact,optional" validate:"required,mobile" comment:"联系方式"`                              //联系方式
-	Manager                       string `json:"manager,optional" validate:"required" comment:"负责人"`                                      //负责人
+	Contact                       string `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`                             //联系方式
+	Manager                       string `json:"manager,optional" validate:"omitempty" comment:"负责人"`                                     //负责人
 	Email                         string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Remark                        string `json:"remark,optional"`
 	OperatingEntityId             string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
@@ -552,8 +552,8 @@ type CustomerRequest struct {
 	LegalRepresentative           string  `json:"legal_representative,optional" validate:"required" comment:"法定代表人"`                       //法定代表人
 	UnifiedSocialCreditIdentifier string  `json:"unified_social_credit_identifier,optional" validate:"required,lte=18" comment:"统一社会信用代码"` //统一社会信用代码
 	Address                       string  `json:"address,optional" validate:"omitempty" comment:"客户地址"`                                    //客户地址
-	Contact                       string  `json:"contact,optional" validate:"required,mobile" comment:"联系方式"`                              //联系方式
-	Manager                       string  `json:"manager,optional" validate:"required" comment:"负责人"`                                      //负责人
+	Contact                       string  `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`                             //联系方式
+	Manager                       string  `json:"manager,optional" validate:"omitempty" comment:"负责人"`                                     //负责人
 	Email                         string  `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Remark                        string  `json:"remark,optional" validate:"omitempty" comment:"备注"`
 	ReceivableBalance             float64 `json:"receivable_balance,optional" validate:"omitempty,gte=0" comment:"应收账款"` //应收账款
@@ -981,7 +981,6 @@ type InboundReceiptsRequest struct {
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 	StartTime         string `form:"start_time,optional" validate:"omitempty,date_ymd" comment:"入库起始日期"`
 	EndTime           string `form:"end_time,optional" validate:"omitempty,date_ymd" comment:"入库截止日期"`
-	IncludeAutoIn     bool   `form:"include_auto_in,optional"`
 }
 
 type InboundReceiptsResponse struct {
@@ -1256,8 +1255,6 @@ type LoginResponse struct {
 type Material struct {
 	Id               string          `json:"id,optional"`
 	Image            string          `json:"image"`             //物料图片
-	CategoryId       string          `json:"category_id"`       //物料分类Id
-	CategoryName     string          `json:"category_name"`     //物料分类名称
 	Name             string          `json:"name"`              //物料名称
 	Material         string          `json:"material"`          //材质：碳钢、不锈钢、合金钢等。
 	Specification    string          `json:"specification"`     //规格：包括长度、宽度、厚度等尺寸信息。
@@ -1272,38 +1269,6 @@ type Material struct {
 	CreatorName      string          `json:"creator_name"`      //
 	CreatedAt        int64           `json:"created_at"`
 	UpdatedAt        int64           `json:"updated_at"`
-}
-
-type MaterialCategory struct {
-	Id          string              `json:"id"`                    //
-	ParentId    string              `json:"parent_id"`             //上级物料分类id
-	SortId      int64               `json:"sort_id"`               //排序
-	Name        string              `json:"name"`                  //物料分类名称
-	Status      string              `json:"status"`                //状态：启用、停用
-	Remark      string              `json:"remark"`                //备注
-	CreatorName string              `json:"creator_name,optional"` //创建人
-	CreatedAt   int64               `json:"created_at"`            //
-	UpdatedAt   int64               `json:"updated_at"`            //
-	Children    []*MaterialCategory `json:"children,optional"`     //
-}
-
-type MaterialCategoryIdRequest struct {
-	Id string `form:"id"` //物料分类id
-}
-
-type MaterialCategoryListResponse struct {
-	Code int                 `json:"code"`
-	Msg  string              `json:"msg"`
-	Data []*MaterialCategory `json:"data,optional"`
-}
-
-type MaterialCategoryRequest struct {
-	Id       string `json:"id,optional" validate:"omitempty,mongodb" comment:"物料分类Id"`
-	ParentId string `json:"parent_id,optional" validate:"omitempty,mongodb" comment:"上级物料分类Id"` //上级物料分类Id
-	SortId   int64  `json:"sort_id,optional" validate:"required,gte=0" comment:"排序"`            //排序
-	Name     string `json:"name" validate:"required,gte=1,lte=21" comment:"物料分类名称"`             //账号名称
-	Status   string `json:"status,optional" validate:"oneof=启用 停用" comment:"状态"`                //用户状态：启用，禁用，删除
-	Remark   string `json:"remark,optional" validate:"omitempty,gte=1" comment:"备注"`            //备注
 }
 
 type MaterialDeliveryRebuildTask struct {
@@ -1507,18 +1472,17 @@ type MaterialQuoteSaveRequest struct {
 
 type MaterialRequest struct {
 	Id               string  `json:"id,optional" validate:"omitempty,mongodb" comment:"物料"`
-	CategoryId       string  `json:"category_id,optional" validate:"omitempty,mongodb" comment:"物料分类"` //物料分类
-	Name             string  `json:"name,optional" validate:"required" comment:"物料名称"`                 //物料名称
-	Model            string  `json:"model" validate:"required" comment:"型号"`                           //型号：用于唯一标识和区分不同种类的钢材。
-	Image            string  `json:"image,optional" validate:"omitempty" comment:"物料图片"`               //物料图片
-	Material         string  `json:"material,optional" validate:"omitempty" comment:"材质"`              //材质：碳钢、不锈钢、合金钢等。
-	Specification    string  `json:"specification,optional" validate:"omitempty" comment:"规格"`         //规格：包括长度、宽度、厚度等尺寸信息。
-	SurfaceTreatment string  `json:"surface_treatment,optional" validate:"omitempty" comment:"表面处理"`   //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
-	StrengthGrade    string  `json:"strength_grade,optional" validate:"omitempty" comment:"强度等级"`      //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
-	Quantity         float64 `json:"quantity" validate:"gte=0" comment:"安全库存"`                         //安全库存
-	Unit             string  `json:"unit,optional" validate:"omitempty" comment:"计量单位"`                //计量单位
-	Remark           string  `json:"remark,optional" validate:"omitempty" comment:"备注"`                //备注
-	Price            float64 `json:"price,optional" validate:"omitempty,gte=0" comment:"单价"`           //单价
+	Name             string  `json:"name,optional" validate:"required" comment:"物料名称"`               //物料名称
+	Model            string  `json:"model" validate:"required" comment:"型号"`                         //型号：用于唯一标识和区分不同种类的钢材。
+	Image            string  `json:"image,optional" validate:"omitempty" comment:"物料图片"`             //物料图片
+	Material         string  `json:"material,optional" validate:"omitempty" comment:"材质"`            //材质：碳钢、不锈钢、合金钢等。
+	Specification    string  `json:"specification,optional" validate:"omitempty" comment:"规格"`       //规格：包括长度、宽度、厚度等尺寸信息。
+	SurfaceTreatment string  `json:"surface_treatment,optional" validate:"omitempty" comment:"表面处理"` //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
+	StrengthGrade    string  `json:"strength_grade,optional" validate:"omitempty" comment:"强度等级"`    //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
+	Quantity         float64 `json:"quantity" validate:"gte=0" comment:"安全库存"`                       //安全库存
+	Unit             string  `json:"unit,optional" validate:"omitempty" comment:"计量单位"`              //计量单位
+	Remark           string  `json:"remark,optional" validate:"omitempty" comment:"备注"`              //备注
+	Price            float64 `json:"price,optional" validate:"omitempty,gte=0" comment:"单价"`         //单价
 }
 
 type MaterialResponse struct {
@@ -1530,13 +1494,12 @@ type MaterialResponse struct {
 type MaterialsRequest struct {
 	Page             int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
 	Size             int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-	Name             string `form:"name,optional" validate:"omitempty" comment:"物料名称"`                //物料名称
-	CategoryId       string `form:"category_id,optional" validate:"omitempty,mongodb" comment:"物料分类"` //物料分类
-	Material         string `form:"material,optional" validate:"omitempty" comment:"材质"`              //材质：碳钢、不锈钢、合金钢等。
-	Specification    string `form:"specification,optional" validate:"omitempty" comment:"规格"`         //规格：包括长度、宽度、厚度等尺寸信息。
-	Model            string `form:"model,optional" validate:"omitempty" comment:"型号"`                 //型号：用于唯一标识和区分不同种类的钢材。
-	SurfaceTreatment string `form:"surface_treatment,optional" validate:"omitempty" comment:"表面处理"`   //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
-	StrengthGrade    string `form:"strength_grade,optional" validate:"omitempty" comment:"强度等级"`      //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
+	Name             string `form:"name,optional" validate:"omitempty" comment:"物料名称"`              //物料名称
+	Material         string `form:"material,optional" validate:"omitempty" comment:"材质"`            //材质：碳钢、不锈钢、合金钢等。
+	Specification    string `form:"specification,optional" validate:"omitempty" comment:"规格"`       //规格：包括长度、宽度、厚度等尺寸信息。
+	Model            string `form:"model,optional" validate:"omitempty" comment:"型号"`               //型号：用于唯一标识和区分不同种类的钢材。
+	SurfaceTreatment string `form:"surface_treatment,optional" validate:"omitempty" comment:"表面处理"` //表面处理。钢材经过的表面处理方式，如热镀锌、喷涂等。
+	StrengthGrade    string `form:"strength_grade,optional" validate:"omitempty" comment:"强度等级"`    //强度等级：钢材的强度等级，常见的钢材强度等级：Q235、Q345
 }
 
 type MaterialsResponse struct {
@@ -2418,8 +2381,8 @@ type SupplierRequest struct {
 	Name                          string `json:"name,optional" validate:"required" comment:"供应商名称"`                                       //供应商名称
 	LegalRepresentative           string `json:"legal_representative,optional" validate:"required" comment:"法定代表人"`                       //法定代表人
 	UnifiedSocialCreditIdentifier string `json:"unified_social_credit_identifier,optional" validate:"required,lte=18" comment:"统一社会信用代码"` //统一社会信用代码
-	Contact                       string `json:"contact,optional" validate:"required,mobile" comment:"联系方式"`                              //联系方式
-	Manager                       string `json:"manager,optional" validate:"required" comment:"负责人"`                                      //负责人
+	Contact                       string `json:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`                             //联系方式
+	Manager                       string `json:"manager,optional" validate:"omitempty" comment:"负责人"`                                     //负责人
 	Email                         string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Address                       string `json:"address,optional" validate:"omitempty" comment:"供应商地址"`                                   //供应商地址
 	Remark                        string `json:"remark,optional"`                                                                         //备注

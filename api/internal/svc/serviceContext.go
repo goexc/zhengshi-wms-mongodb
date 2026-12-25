@@ -41,7 +41,6 @@ type ServiceContext struct {
 	CarrierModel                     *mongo.Collection
 	SupplierModel                    *mongo.Collection
 	CustomerModel                    *mongo.Collection
-	MaterialCategoryModel            *mongo.Collection //物料分类表
 	MaterialModel                    *mongo.Collection //物料表
 	MaterialPriceModel               *mongo.Collection //物料价格表
 	CustomerMaterialDeliveryModel    *mongo.Collection //客户物料首次交付表
@@ -92,7 +91,6 @@ func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *Servic
 		SupplierModel:                    db.Collection("supplier"),
 		CustomerModel:                    db.Collection("customer"),
 		CarrierModel:                     db.Collection("carrier"),
-		MaterialCategoryModel:            db.Collection("material_category"),              //物料分类表
 		MaterialModel:                    db.Collection("material"),                       //物料表
 		MaterialPriceModel:               db.Collection("material_price"),                 //物料价格表
 		CustomerMaterialDeliveryModel:    db.Collection("customer_material_delivery"),     //客户物料首次交付表

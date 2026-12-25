@@ -408,23 +408,6 @@ service main {
 	prefix: material
 )
 service main {
-	//物料分类相关
-	@doc "物料分类列表"
-	@handler categoryList
-	get /category returns (MaterialCategoryListResponse)
-
-	@doc "添加物料分类"
-	@handler addCategory
-	post /category (MaterialCategoryRequest) returns (BaseResponse)
-
-	@doc "修改物料分类"
-	@handler updateCategory
-	put /category (MaterialCategoryRequest) returns (BaseResponse)
-
-	@doc "删除物料分类"
-	@handler removeCategory
-	delete /category (MaterialCategoryIdRequest) returns (BaseResponse)
-
 	//物料相关
 	@doc "添加物料"
 	@handler add

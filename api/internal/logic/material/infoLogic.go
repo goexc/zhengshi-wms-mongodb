@@ -73,8 +73,6 @@ func (l *InfoLogic) Info(req *types.MaterialIdRequest) (resp *types.MaterialResp
 	var info = types.Material{
 		Id:               req.Id,
 		Image:            material.Image,
-		CategoryId:       material.CategoryId,
-		CategoryName:     material.CategoryName,
 		Name:             material.Name,
 		Material:         material.Material,
 		Specification:    material.Specification,
