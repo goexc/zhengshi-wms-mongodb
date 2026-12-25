@@ -4,6 +4,7 @@ import (
 	"api/internal/config"
 	"api/internal/handler"
 	"api/internal/logic/app_version"
+	inboundreceipt "api/internal/logic/inbound/receipt"
 	materialdelivery "api/internal/logic/material/delivery"
 	"api/internal/svc"
 	"api/internal/types"
@@ -12,9 +13,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -33,10 +37,71 @@ import (
 const requestIDHeader = "X-Request-Id"
 
 var (
-	configFile      = flag.String("f", "etc/main.yaml", "the config file")
-	migrateOnly     = flag.Bool("migrate-only", false, "initialize indexes and catalogs then exit")
-	skipInitIndexes = flag.Bool("skip-init-indexes", false, "skip startup index/catalog initialization")
+	configFile           = flag.String("f", "etc/main.yaml", "the config file")
+	migrateOnly          = flag.Bool("migrate-only", false, "initialize indexes and catalogs then exit")
+	skipInitIndexes      = flag.Bool("skip-init-indexes", false, "skip startup index/catalog initialization")
+	pruneAutoIn          = flag.Bool("prune-auto-in", false, "audit (dry-run by default) or prune historical AUTO_IN_ inbound receipts then exit")
+	pruneAutoInApply     = flag.Bool("prune-auto-in-apply", false, "apply archive + batch transactional delete/rollback (requires -prune-auto-in or -prune-auto-in-rollback)")
+	pruneAutoInArchive   = flag.String("prune-auto-in-archive", "", "archive collection name for AUTO_IN_ pruning (default: archive_inbound_receipt_auto_in_YYYYMMDD)")
+	pruneAutoInBatchSize = flag.Int("prune-auto-in-batch-size", inboundreceipt.DefaultAutoInPruneBatchSize, "batch size per transaction when pruning/rolling back AUTO_IN_ receipts (1-1000)")
+	pruneAutoInRollback  = flag.String("prune-auto-in-rollback", "", "rollback pruned AUTO_IN_ inbound receipts from the specified archive collection then exit (dry-run unless -prune-auto-in-apply is set)")
 )
+
+type startupMaintenanceFlags struct {
+	MigrateOnly          bool
+	PruneAutoIn          bool
+	PruneAutoInApply     bool
+	PruneAutoInArchive   string
+	PruneAutoInBatchSize int
+	PruneAutoInRollback  string
+}
+
+func validateStartupMaintenanceFlags(f startupMaintenanceFlags) error {
+	rollbackCol := strings.TrimSpace(f.PruneAutoInRollback)
+	archiveCol := strings.TrimSpace(f.PruneAutoInArchive)
+	activeModes := 0
+	if f.MigrateOnly {
+		activeModes++
+	}
+	if f.PruneAutoIn {
+		activeModes++
+	}
+	if rollbackCol != "" {
+		activeModes++
+	}
+	if activeModes > 1 {
+		return errors.New("-migrate-only、-prune-auto-in 与 -prune-auto-in-rollback 互斥，不能同时指定")
+	}
+	if f.PruneAutoInApply && !f.PruneAutoIn && rollbackCol == "" {
+		return errors.New("-prune-auto-in-apply 必须与 -prune-auto-in 或 -prune-auto-in-rollback 配合使用")
+	}
+	if archiveCol != "" && !f.PruneAutoIn {
+		return errors.New("-prune-auto-in-archive 仅用于 -prune-auto-in 模式；回滚请使用 -prune-auto-in-rollback=<归档集合名>")
+	}
+	if f.PruneAutoIn || rollbackCol != "" {
+		if _, err := inboundreceipt.ValidateAutoInPruneBatchSize(f.PruneAutoInBatchSize); err != nil {
+			return err
+		}
+	}
+	if f.PruneAutoIn && archiveCol != "" {
+		if err := inboundreceipt.ValidateAutoInArchiveCollectionName(archiveCol); err != nil {
+			return err
+		}
+	}
+	if rollbackCol != "" {
+		if err := inboundreceipt.ValidateAutoInArchiveCollectionName(rollbackCol); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeMaintenanceJSONReport(report any) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(report)
+}
 
 type statusCaptureWriter struct {
 	http.ResponseWriter
@@ -270,10 +335,65 @@ func authMiddleware(ctx *svc.ServiceContext) rest.Middleware {
 func main() {
 	flag.Parse()
 
+	maintFlags := startupMaintenanceFlags{
+		MigrateOnly:          *migrateOnly,
+		PruneAutoIn:          *pruneAutoIn,
+		PruneAutoInApply:     *pruneAutoInApply,
+		PruneAutoInArchive:   *pruneAutoInArchive,
+		PruneAutoInBatchSize: *pruneAutoInBatchSize,
+		PruneAutoInRollback:  *pruneAutoInRollback,
+	}
+	if err := validateStartupMaintenanceFlags(maintFlags); err != nil {
+		logx.Error(err)
+		_, _ = os.Stderr.WriteString(fmt.Sprintf("参数校验失败: %v\n", err))
+		os.Exit(2)
+	}
+
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
 	if err := c.ValidateSecurity(); err != nil {
 		logx.Must(err)
+	}
+
+	if maintFlags.PruneAutoIn || strings.TrimSpace(maintFlags.PruneAutoInRollback) != "" {
+		svcCtx := svc.NewMongoOnlyServiceContext(c)
+		defer func() {
+			if svcCtx.DBClient != nil {
+				shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = svcCtx.DBClient.Disconnect(shutCtx)
+			}
+		}()
+
+		opCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+
+		var (
+			report any
+			opErr  error
+		)
+		if maintFlags.PruneAutoIn {
+			report, opErr = inboundreceipt.PruneHistoricalAutoInReceipts(opCtx, svcCtx, inboundreceipt.AutoInPruneOptions{
+				Apply:             maintFlags.PruneAutoInApply,
+				ArchiveCollection: maintFlags.PruneAutoInArchive,
+				BatchSize:         maintFlags.PruneAutoInBatchSize,
+			})
+		} else {
+			report, opErr = inboundreceipt.RollbackPrunedAutoInReceipts(opCtx, svcCtx, inboundreceipt.AutoInRollbackOptions{
+				Apply:             maintFlags.PruneAutoInApply,
+				ArchiveCollection: maintFlags.PruneAutoInRollback,
+				BatchSize:         maintFlags.PruneAutoInBatchSize,
+			})
+		}
+		if report != nil {
+			_ = writeMaintenanceJSONReport(report)
+		}
+		if opErr != nil {
+			logx.Errorf("历史 AUTO_IN_ 维护任务失败: %v", opErr)
+			_, _ = os.Stderr.WriteString(fmt.Sprintf("执行失败: %v\n", opErr))
+			os.Exit(1)
+		}
+		return
 	}
 
 	if *migrateOnly {

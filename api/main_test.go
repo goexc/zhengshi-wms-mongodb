@@ -141,3 +141,98 @@ func TestAuthMiddlewareWhitelistAndSelfServiceRules(t *testing.T) {
 		t.Fatalf("expected code 401, got %+v", body)
 	}
 }
+
+func TestValidateStartupMaintenanceFlags(t *testing.T) {
+	// 默认服务启动模式合法
+	if err := validateStartupMaintenanceFlags(startupMaintenanceFlags{PruneAutoInBatchSize: 200}); err != nil {
+		t.Fatalf("default flags should be valid: %v", err)
+	}
+	// dry-run 修剪合法
+	if err := validateStartupMaintenanceFlags(startupMaintenanceFlags{
+		PruneAutoIn:          true,
+		PruneAutoInBatchSize: 200,
+	}); err != nil {
+		t.Fatalf("prune dry-run should be valid: %v", err)
+	}
+	// apply + 自定义合法归档集合名合法
+	if err := validateStartupMaintenanceFlags(startupMaintenanceFlags{
+		PruneAutoIn:          true,
+		PruneAutoInApply:     true,
+		PruneAutoInArchive:   "archive_inbound_receipt_auto_in_20261225",
+		PruneAutoInBatchSize: 500,
+	}); err != nil {
+		t.Fatalf("prune apply with valid archive should be valid: %v", err)
+	}
+	// rollback dry-run 与 apply 合法
+	if err := validateStartupMaintenanceFlags(startupMaintenanceFlags{
+		PruneAutoInRollback:  "archive_inbound_receipt_auto_in_20261225",
+		PruneAutoInApply:     true,
+		PruneAutoInBatchSize: 100,
+	}); err != nil {
+		t.Fatalf("rollback apply should be valid: %v", err)
+	}
+
+	invalidCases := []struct {
+		name  string
+		flags startupMaintenanceFlags
+	}{
+		{
+			name: "prune and rollback mutually exclusive",
+			flags: startupMaintenanceFlags{
+				PruneAutoIn:          true,
+				PruneAutoInRollback:  "archive_inbound_receipt_auto_in_20261225",
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "migrate-only and prune mutually exclusive",
+			flags: startupMaintenanceFlags{
+				MigrateOnly:          true,
+				PruneAutoIn:          true,
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "apply alone rejected",
+			flags: startupMaintenanceFlags{
+				PruneAutoInApply:     true,
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "archive flag without prune rejected",
+			flags: startupMaintenanceFlags{
+				PruneAutoInArchive:   "archive_inbound_receipt_auto_in_20261225",
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "unsafe archive collection name rejected",
+			flags: startupMaintenanceFlags{
+				PruneAutoIn:          true,
+				PruneAutoInArchive:   "inbound_receipt",
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "unsafe rollback collection name rejected",
+			flags: startupMaintenanceFlags{
+				PruneAutoInRollback:  "system.users",
+				PruneAutoInBatchSize: 200,
+			},
+		},
+		{
+			name: "batch size out of range rejected",
+			flags: startupMaintenanceFlags{
+				PruneAutoIn:          true,
+				PruneAutoInBatchSize: 5000,
+			},
+		},
+	}
+
+	for _, tc := range invalidCases {
+		if err := validateStartupMaintenanceFlags(tc.flags); err == nil {
+			t.Fatalf("case %q: expected error, got nil", tc.name)
+		}
+	}
+}

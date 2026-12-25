@@ -149,6 +149,8 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		if err != nil {
 			return nil, fmt.Errorf("生成入库单号: %w", err)
 		}
+	} else if code.IsAutoInboundCode(receiptCode) {
+		return createBadRequest("入库单号禁止使用保留前缀 AUTO_IN_"), nil
 	}
 	count, err := l.svcCtx.InboundReceiptModel.CountDocuments(l.ctx, bson.M{"code": receiptCode, "status": bson.M{"$ne": "删除"}})
 	if err != nil {

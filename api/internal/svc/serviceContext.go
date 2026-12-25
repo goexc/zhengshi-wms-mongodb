@@ -67,6 +67,51 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	return NewServiceContextWithOptions(c, false)
 }
 
+// NewMongoOnlyServiceContext 仅初始化 MongoDB 连接与集合句柄，不连接 Redis/Casbin/COS，
+// 也不执行启动索引或权限目录迁移，专供离线/维护类 CLI 工具（如历史 AUTO_IN_ 修剪与回滚）使用。
+func NewMongoOnlyServiceContext(c config.Config) *ServiceContext {
+	mongodbClient := InitMongoDB(c)
+	db := mongodbClient.Database(c.MongoDB.Database)
+
+	return &ServiceContext{
+		Config:                           c,
+		DBClient:                         mongodbClient,
+		SystemInitModel:                  db.Collection("system_init"),
+		ImageModel:                       db.Collection("image"),
+		CompanyModel:                     db.Collection("company"),
+		OperatingEntityModel:             db.Collection("operating_entity"),
+		UserModel:                        db.Collection("user"),
+		ApiModel:                         db.Collection("api"),
+		MenuModel:                        db.Collection("menu"),
+		DepartmentModel:                  db.Collection("department"),
+		RoleModel:                        db.Collection("role"),
+		RoleMenuModel:                    db.Collection("role_menu"),
+		SupplierModel:                    db.Collection("supplier"),
+		CustomerModel:                    db.Collection("customer"),
+		CarrierModel:                     db.Collection("carrier"),
+		MaterialModel:                    db.Collection("material"),
+		MaterialPriceModel:               db.Collection("material_price"),
+		CustomerMaterialDeliveryModel:    db.Collection("customer_material_delivery"),
+		MaterialDeliveryRebuildTaskModel: db.Collection("material_delivery_rebuild_task"),
+		MaterialQuoteModel:               db.Collection("material_quote"),
+		InboundReceiptModel:              db.Collection("inbound_receipt"),
+		OutboundOrderModel:               db.Collection("outbound_order"),
+		InboundReceiptReceiveModel:       db.Collection("inbound_receipt_receive"),
+		CustomerTransactionModel:         db.Collection("customer_transaction"),
+		CustomerAcceptanceModel:          db.Collection("customer_acceptance"),
+		CustomerInvoiceModel:             db.Collection("customer_invoice"),
+		SupplierInvoiceModel:             db.Collection("supplier_invoice"),
+		InvoiceOpeningBalanceModel:       db.Collection("invoice_opening_balance"),
+		OrderRevisionLogModel:            db.Collection("order_revision_log"),
+		SupplierTransactionModel:         db.Collection("supplier_transaction"),
+		CarrierTransactionModel:          db.Collection("carrier_transaction"),
+		InventoryModel:                   db.Collection("inventory"),
+		OutboundMaterialModel:            db.Collection("outbound_material"),
+		PlanModel:                        db.Collection("plan"),
+		AppVersionModel:                  db.Collection("app_version"),
+	}
+}
+
 func NewServiceContextWithOptions(c config.Config, skipInitIndexes bool) *ServiceContext {
 	//1.MongoDB初始化
 	mongodbClient := InitMongoDB(c)
