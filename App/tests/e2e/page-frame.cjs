@@ -17,7 +17,7 @@ const materialPrices = (i) => i === 2 ? null : i === 3 ? [] : i === 1 ? [
   { customer_id: 'customer-b', customer_name: '华南精密制造与仓储物流设备有限公司（长客户名称）ABCDEFGHIJKLMNOPQRSTUVWXYZ', price: 123456.789, since: 1789574400, source_valid: true },
   { customer_id: '', customer_name: '', price: 0, since: 0, source_valid: true }
 ] : [{ customer_id: `customer-${i}`, customer_name: `物料 ${i} 专属客户`, price: i + 0.125, since: 1789574400, source_valid: true }];
-const material = (i) => ({ id: `m${i}`, model: `M-${String(i).padStart(3, '0')}`, name: '六角螺栓', image: 'drawing.png', specification: 'M12×80', material: '35CrMo', unit: '件', category_id: 'cat', remark: '本地滚动验收数据', quantity: 10, prices: materialPrices(i) });
+const material = (i) => ({ id: `m${i}`, model: `M-${String(i).padStart(3, '0')}`, name: '六角螺栓', image: 'drawing.png', specification: 'M12×80', material: '35CrMo', unit: '件', remark: '本地滚动验收数据', quantity: 10, prices: materialPrices(i) });
 const partner = (i) => ({ id: i === 1 ? id : i.toString(16).padStart(24, '0'), name: `测试往来单位 ${i}`, code: `P-${i}`, type: '企业', manager: '测试负责人', contact: '13800000000', address: '本地测试地址', email: 'test@example.invalid', remark: '', image: '', status: '正常', receivable_balance: 123, credit_balance: 0, level: 1 });
 const outbound = (i) => ({ id: `o${i}`, code: `OUT-${i}`, customer_id: id, customer_name: '测试客户', status: '已签收', type: '销售出库', receipt_time: 1800000000, departure_time: 1799900000, total_amount: 123 });
 const line = (i) => ({ id: `line${i}`, index: i, order_code: 'OUT-1', code: 'OUT-1', material_id: 'm1', model: `M-${i}`, name: '六角螺栓', specification: 'M12×80', quantity: 10, price: 1.2, unit: '件', receipt_date: 1800000000, departure_date: 1799900000 });
@@ -47,7 +47,6 @@ function fixture(url) {
       return { total: models.length, list: models.map((model, i) => ({ ...material(i + 1), model })) };
     }
     case '/material/info': return material(1);
-    case '/material/category': return [{ id: 'cat', name: '紧固件', status: '正常' }];
     case '/outbound/page': return url.searchParams.get('code') ? { total: 1, list: [{ ...outbound(1), code: url.searchParams.get('code') }] } : url.searchParams.get('model') ? paged(i => ({ ...outbound(i), code: `MATCH-${i}` })) : paged(outbound);
     case '/outbound/materials': return Array.from({ length: 25 }, (_, i) => {
       const item = line(i + 1);

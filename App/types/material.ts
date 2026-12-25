@@ -13,8 +13,6 @@ export type MaterialPrice = {
 export type Material = {
 	id: string;
 	image: string;
-	category_id: string;
-	category_name: string;
 	name: string;
 	material: string;
 	specification: string;
@@ -37,7 +35,6 @@ export type MaterialPageRequest = { page: number; size: number; model: string };
 
 export type MaterialRequest = {
 	id: string;
-	category_id: string;
 	name: string;
 	model: string;
 	image: string;
@@ -50,12 +47,7 @@ export type MaterialRequest = {
 	remark: string;
 };
 
-export type MaterialCategory = {
-	id: string;
-	parent_id: string;
-	name: string;
-	status: string;
-	children: MaterialCategory[] | null;
+export type MaterialAttrRow = {
+	label: string;
+	value: string;
 };
-
-export type MaterialCategoryListPayload = { items: MaterialCategory[] | null };

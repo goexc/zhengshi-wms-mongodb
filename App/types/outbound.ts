@@ -92,6 +92,13 @@ export type OutboundStatusTab = {
 	status: string;
 };
 
+export type OutboundDetailOpenEvent = {
+	order: OutboundOrder;
+	highlightModel: string;
+	orders: OutboundOrder[];
+	index: number;
+};
+
 export type OutboundUnitTotal = { unit: string; quantity: number };
 export type OutboundTotals = {
 	orderCount: number; lineCount: number; amount: number | null;

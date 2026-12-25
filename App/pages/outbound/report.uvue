@@ -61,7 +61,9 @@
 			<template v-if="queried && !loading">
 				<view class="wms-card report-summary-card">
 					<text class="wms-label">汇总客户</text>
-					<text class="wms-title report-summary-customer">{{ customerName }}</text>
+					<text class="wms-title report-summary-customer">{{
+						companyName(customerName)
+					}}</text>
 					<view class="wms-kpi-row" style="margin-top: 12px; margin-bottom: 10px">
 						<view class="wms-kpi-card wms-kpi-info">
 							<text class="wms-kpi-label wms-kpi-label-info">单据总数</text>
@@ -86,7 +88,7 @@
 					<view class="report-summary-quantities">
 						<text
 							v-for="item in totals.units"
-							:key="item.unit"
+							:key="item.unit != '' ? item.unit : '__none__'"
 							class="wms-tag wms-tag-primary report-qty-tag"
 							>{{ formatQuantity(item.quantity) }}{{ item.unit }}</text
 						>
@@ -123,7 +125,11 @@
 								<text class="report-calc-qty">{{
 									formatQty(item.quantity)
 								}}</text>
-								<text class="report-calc-unit">{{ unitText(item.unit) }}</text>
+								<text
+									v-if="unitText(item.unit) != ''"
+									class="report-calc-unit"
+									>{{ unitText(item.unit) }}</text
+								>
 							</template>
 							<text v-else class="report-calc-missing">数量未提供</text>
 							<template v-if="canViewPrice">
@@ -194,11 +200,16 @@ import {
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import {
 	beijingTodayParts,
+	companyName as companyNameValue,
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue,
-	formatQuantity as formatQuantityValue
+	formatQuantity as formatQuantityValue,
+	formatUnit
 } from "@/utils/wms-format";
 import type { CustomerChoice, OutboundMaterial, OutboundTotals } from "@/types/outbound";
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
@@ -212,8 +223,7 @@ function formatQuantity(value: number): string {
 	return formatQuantityValue(value);
 }
 function unitText(value: string | null): string {
-	const text = (value ?? "").trim();
-	return text != "" ? text : "-";
+	return formatUnit(value);
 }
 function outboundLineAmount(value: OutboundMaterial): number | null {
 	return outboundLineAmountValue(value);

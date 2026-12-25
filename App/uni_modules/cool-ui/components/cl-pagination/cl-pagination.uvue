@@ -31,9 +31,10 @@
 			:class="[
 				{
 					'is-active': item == value,
+					'is-ellipsis': item == '...',
 					'is-dark': isDark
 				},
-				pt.item?.className
+				item == '...' ? '' : pt.item?.className
 			]"
 			@tap="toPage(item)"
 		>
@@ -226,7 +227,8 @@ defineExpose({
 	&__item {
 		@apply flex flex-row items-center justify-center bg-surface-100 rounded-lg;
 		height: 30px;
-		width: 30px;
+		min-width: 30px;
+		padding: 0 5px;
 
 		&.is-disabled {
 			@apply opacity-50;
@@ -242,6 +244,14 @@ defineExpose({
 
 		&.is-active {
 			@apply bg-primary-500;
+		}
+
+		&.is-ellipsis {
+			background-color: transparent;
+			min-width: 18px;
+			width: 18px;
+			padding: 0;
+			margin: 0 1px;
 		}
 	}
 

@@ -28,7 +28,9 @@
 				<template v-if="ready">
 					<view class="doc-summary-card">
 						<view class="wms-record-top">
-							<text class="wms-record-title">{{ record.customer_name }}</text>
+							<text class="wms-record-title">{{
+								companyName(record.customer_name)
+							}}</text>
 							<text class="wms-badge" :class="'wms-badge-' + detailTone">{{
 								statusLabel
 							}}</text>
@@ -232,7 +234,7 @@ import {
 } from "@/services/customer-documents";
 import type { CustomerDocument, DocumentHistory } from "@/types/customer-documents";
 import { emptyCustomerDocument } from "@/types/customer-documents";
-import { formatMoney } from "@/utils/wms-format";
+import { companyName as companyNameValue, formatMoney } from "@/utils/wms-format";
 const { user } = useStore();
 const kind = ref("acceptance");
 const id = ref("");
@@ -258,6 +260,9 @@ const detailTone = computed((): string => {
 const attachments = computed((): string[] => record.value.annex ?? []);
 const redemptionAttachments = computed((): string[] => record.value.redemption_annex ?? []);
 const history = computed((): DocumentHistory[] => record.value.history ?? []);
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function money(value: number): string {
 	return formatMoney(value);
 }

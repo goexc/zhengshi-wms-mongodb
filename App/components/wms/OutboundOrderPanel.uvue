@@ -1,92 +1,179 @@
 <template>
 	<WmsPage
 		title="出库单"
-		active="/pages/outbound/order"
+		:active="embedded ? '/pages/outbound/order' : ''"
 		:embedded="embedded"
-		:docked-header="true"
-		:badge="total > 0 ? total + ' 条' : ''"
+		:compact-header="true"
+		:sticky-key="customerID + ':' + materialModel"
+		:has-footer="total > 0"
+		:badge="total > 0 ? total + '单' : ''"
 		:refresher-enabled="true"
 		:refresher-triggered="refreshing"
 		@refresherrefresh="refresh"
 	>
 		<template #header>
-			<view class="order-dock">
-				<view class="order-search-row">
-					<view class="order-search-input">
-						<cl-input
-							v-model="code"
-							clearable
-							placeholder="输入单号搜索"
-							prefix-icon="search-line"
-							confirm-type="search"
-							@confirm="searchNow"
-							@clear="clearCode"
-						/>
-					</view>
-					<view class="order-search-action">
-						<cl-button fluid :pt="{ label: { size: 14 } }" @tap="searchNow"
-							>搜索</cl-button
-						>
-					</view>
-					<view
-						class="order-scan-btn"
-						:class="{ 'order-scan-disabled': scanning }"
-						:hover-class="scanning ? '' : 'order-scan-pressed'"
-						@tap="scanOrderCode"
-					>
-						<cl-icon name="qr-scan-2-line" :size="18" color="#ffffff" />
-						<text class="order-scan-text">扫码</text>
+			<view class="order-top-chrome">
+				<!-- Tier 1: 紧凑青岚绿顶栏（微标题行 + 搜索框 + 纯图标搜索/扫码按钮） -->
+				<view class="order-hero-bar">
+					<image
+						class="order-hero-art"
+						src="/static/banners/emerald-header.jpg"
+						mode="aspectFill"
+					/>
+					<view class="order-hero-content">
+						<cl-safe-area type="top" />
+						<view class="order-hero-inner">
+							<view class="order-micro-bar">
+								<view class="order-micro-left">
+									<view
+										v-if="!embedded"
+										class="order-back-btn"
+										hover-class="order-icon-pressed"
+										@tap="goBack"
+									>
+										<cl-icon
+											name="arrow-left-s-line"
+											:size="18"
+											color="#ffffff"
+										/>
+									</view>
+									<text class="order-micro-title">出库单</text>
+								</view>
+								<view v-if="total > 0" class="order-count-pill">
+									<text class="order-count-text">{{ headerCountText }}</text>
+								</view>
+							</view>
+
+							<view class="order-search-row">
+								<view class="order-search-input">
+									<cl-input
+										v-model="code"
+										clearable
+										:border="false"
+										placeholder="输入单号搜索"
+										confirm-type="search"
+										:pt="{ className: 'order-search-field' }"
+										@confirm="searchNow"
+										@clear="clearCode"
+									/>
+								</view>
+								<view
+									class="order-icon-btn order-search-icon-btn"
+									hover-class="order-icon-pressed"
+									@tap="searchNow"
+								>
+									<cl-icon name="search-line" :size="18" color="#ffffff" />
+								</view>
+								<view
+									class="order-icon-btn order-scan-btn"
+									:class="{ 'order-scan-disabled': scanning }"
+									:hover-class="scanning ? '' : 'order-icon-pressed'"
+									@tap="scanOrderCode"
+								>
+									<cl-icon name="qr-scan-2-line" :size="19" color="#ffffff" />
+								</view>
+							</view>
+						</view>
 					</view>
 				</view>
-				<view class="order-status-row">
-					<view
-						v-for="tab in statusTabs"
-						:key="tab.label"
-						class="order-status-pill"
-						:class="{ 'order-status-pill-active': statusFilter == tab.status }"
-						hover-class="order-status-pill-pressed"
-						@tap="selectStatus(tab.status)"
-					>
-						<text
-							class="order-status-text"
-							:class="{ 'order-status-text-active': statusFilter == tab.status }"
-							>{{ tab.label }}</text
+
+				<!-- Tier 2: 状态分段 + 客户/物料紧凑筛选条 -->
+				<view class="order-control-bar">
+					<view class="order-status-group">
+						<view
+							v-for="tab in statusTabs"
+							:key="tab.label"
+							class="order-status-pill"
+							:class="{ 'order-status-pill-active': statusFilter == tab.status }"
+							hover-class="order-pill-pressed"
+							@tap="selectStatus(tab.status)"
 						>
+							<text
+								class="order-status-text"
+								:class="{ 'order-status-text-active': statusFilter == tab.status }"
+								>{{ tab.label }}</text
+							>
+						</view>
+					</view>
+
+					<view class="order-filter-group">
+						<view
+							class="order-filter-trigger"
+							:class="{ 'order-filter-trigger-customer': customerID != '' }"
+							hover-class="order-pill-pressed"
+							@tap="openCustomerPicker"
+						>
+							<text
+								class="order-filter-trigger-text"
+								:class="{ 'order-filter-trigger-text-customer': customerID != '' }"
+								>{{ customerID != "" ? "客户✓" : "客户" }}</text
+							>
+							<cl-icon
+								name="arrow-down-s-line"
+								:size="14"
+								:color="customerID != '' ? '#047857' : '#536c61'"
+							/>
+						</view>
+						<view
+							class="order-filter-trigger order-filter-trigger-gap"
+							:class="{ 'order-filter-trigger-material': materialModel != '' }"
+							hover-class="order-pill-pressed"
+							@tap="openMaterialPicker"
+						>
+							<text
+								class="order-filter-trigger-text"
+								:class="{
+									'order-filter-trigger-text-material': materialModel != ''
+								}"
+								>{{ materialModel != "" ? "物料✓" : "物料" }}</text
+							>
+							<cl-icon
+								name="arrow-down-s-line"
+								:size="14"
+								:color="materialModel != '' ? '#b45309' : '#536c61'"
+							/>
+						</view>
 					</view>
 				</view>
-				<view class="order-filter-row">
-					<view class="order-filter-pill">
-						<CustomerPicker
-							:selected-id="customerID"
-							:selected-name="customerName"
-							:compact="true"
-							:external-popup="embedded"
-							placeholder="全部客户"
-							@select="selectCustomer"
-							@request-open="emit('request-customer-picker')"
-						/>
+
+				<!-- 动态已选条件条（无客户/物料筛选时占 0px） -->
+				<view v-if="customerID != '' || materialModel != ''" class="order-active-strip">
+					<view class="order-active-chips">
+						<view
+							v-if="customerID != ''"
+							class="order-active-chip order-active-chip-customer"
+							hover-class="order-pill-pressed"
+							@tap="clearCustomer"
+						>
+							<text class="order-active-chip-text order-active-chip-text-customer"
+								>客户: {{ companyName(customerName) }}</text
+							>
+							<cl-icon name="close-line" :size="13" color="#047857" />
+						</view>
+						<view
+							v-if="materialModel != ''"
+							class="order-active-chip order-active-chip-material"
+							hover-class="order-pill-pressed"
+							@tap="clearMaterial"
+						>
+							<text class="order-active-chip-text order-active-chip-text-material"
+								>物料: {{ materialModel }}</text
+							>
+							<cl-icon name="close-line" :size="13" color="#b45309" />
+						</view>
 					</view>
-					<view class="order-filter-pill order-filter-pill-gap">
-						<MaterialModelSelect
-							:key="materialPickerKey"
-							v-model="materialModel"
-							:compact="true"
-							:external-popup="embedded"
-							@change="searchNow"
-							@request-open="emit('request-material-picker')"
-						/>
-					</view>
-					<view class="order-reset-btn" hover-class="order-reset-pressed" @tap="reset">
+					<view class="order-reset-link" hover-class="order-pill-pressed" @tap="reset">
 						<text class="order-reset-text">重置</text>
 					</view>
 				</view>
 			</view>
 		</template>
 
-		<view class="wms-content">
+		<!-- 高密度出库单清单 -->
+		<view class="order-list-wrap">
 			<view v-if="error != ''" class="wms-error-card">
 				<text class="wms-error">{{ error }}</text>
-				<view style="margin-top: 12px">
+				<view style="margin-top: 10px">
 					<cl-button type="light" @tap="retry">重试</cl-button>
 				</view>
 			</view>
@@ -95,146 +182,184 @@
 				<text class="wms-muted" style="margin-top: 10px">正在加载出库单…</text>
 			</view>
 			<view v-else-if="orders.length == 0 && error == ''" class="wms-empty-card">
-				<cl-icon name="truck-line" :size="34" color="#7e968b" />
-				<text class="wms-title" style="margin-top: 10px">暂无出库单</text>
+				<cl-icon name="truck-line" :size="32" color="#7e968b" />
+				<text class="wms-title" style="margin-top: 8px">暂无出库单</text>
 				<text class="wms-muted" style="margin-top: 6px; text-align: center"
-					>尝试其他单号、客户或物料编号，或点击重置筛选。</text
+					>尝试其他单号、客户或物料编号，或重置筛选。</text
 				>
+				<view v-if="hasAnyFilter" style="margin-top: 12px">
+					<cl-button type="light" border @tap="reset">重置全部筛选</cl-button>
+				</view>
 			</view>
+
 			<view
 				v-for="order in orders"
 				:key="order.id"
-				class="wms-card wms-record"
-				hover-class="wms-record-pressed"
+				class="order-card"
+				:class="{ 'order-card-active': isOrderActive(order) }"
+				hover-class="order-card-pressed"
 				@tap="openOrder(order)"
 			>
-				<view class="order-top-row">
-					<view class="order-eyebrow-row">
-						<text class="order-type-text">{{
-							order.type != null && order.type != "" ? order.type! : "出库"
+				<view class="order-stripe" :class="'order-stripe-' + cardTone(order)" />
+
+				<!-- 第 1 行：往来单位 + 主体微标 | 状态胶囊 -->
+				<view class="order-row-1">
+					<view class="order-partner-group">
+						<text class="order-partner-text">{{ primaryPartnerName(order) }}</text>
+						<text v-if="entityTag(order) != ''" class="order-entity-chip">{{
+							entityTag(order)
 						}}</text>
-						<text class="order-eyebrow-dot">·</text>
-						<text class="order-code-text">{{ order.code }}</text>
 					</view>
-					<text class="wms-badge" :class="'wms-badge-' + orderTone(order.status)">{{
-						order.status != null && order.status != "" ? order.status! : "状态未提供"
+					<text class="order-status-badge" :class="'order-badge-' + cardTone(order)">{{
+						cardStatusLabel(order)
 					}}</text>
 				</view>
 
-				<text v-if="order.customer_name != ''" class="wms-record-title order-partner">{{
-					companyName(order.customer_name)
-				}}</text>
-				<text
-					v-else-if="order.supplier_name != ''"
-					class="wms-record-title order-partner"
-					>供应商 · {{ companyName(order.supplier_name) }}</text
-				>
-				<text
-					v-if="order.customer_name != '' && order.supplier_name != ''"
-					class="wms-muted order-sub-partner"
-					>供应商 · {{ companyName(order.supplier_name) }}</text
-				>
-				<text
-					v-if="
-						order.operating_entity_short_name != '' ||
-						order.operating_entity_name != ''
-					"
-					class="wms-muted order-sub-partner"
-					>我方主体 · {{
-						order.operating_entity_short_name != ""
-							? order.operating_entity_short_name
-							: order.operating_entity_name
-					}}</text
-				>
-
-				<view v-if="hasOrderFlags(order)" class="order-flag-row">
-					<text
-						v-if="order.status == '已出库' && order.reject_reason != ''"
-						class="order-flag-chip order-flag-danger"
-						>财务退回</text
-					>
-					<text
-						v-if="order.status == '已签收' && order.finance_status == 'pending_review'"
-						class="order-flag-chip order-flag-warn"
-						>待核价</text
-					>
-					<text v-if="order.delivery_has_mark" class="order-flag-chip order-flag-warn"
-						>纸单涂改</text
-					>
-					<text v-if="order.delivery_changed" class="order-flag-chip order-flag-info"
-						>现场改数</text
-					>
-					<text v-if="order.annex.length > 0" class="order-flag-chip order-flag-muted"
-						>回单 {{ order.annex.length }} 张</text
-					>
-				</view>
-
-				<view class="order-bottom-row">
+				<!-- 第 2 行：单号 · 类型 | 金额（或无价出库日） -->
+				<view class="order-row-2">
+					<view class="order-code-group">
+						<text class="order-code-text">{{ order.code }}</text>
+						<text class="order-dot">·</text>
+						<text class="order-type-text">{{
+							order.type != null && order.type != "" ? order.type! : "出库"
+						}}</text>
+					</view>
 					<view v-if="canViewPrice" class="order-amount-main">
 						<text v-if="hasMoney(order.total_amount)" class="order-amount-yen">¥</text>
 						<text class="order-amount-num">{{ formatMoney(order.total_amount) }}</text>
 					</view>
-					<view v-else class="order-dispatch-main">
-						<text class="order-date-val">{{
-							order.departure_time > 0
-								? "出库 " + formatDate(order.departure_time)
-								: "已开单"
-						}}</text>
-					</view>
-					<view class="order-date-right">
-						<template v-if="order.status == '已出库' && (canReceipt || canEditUnsigned)">
-							<view
-								v-if="canEditUnsigned && !order.inventory_deducted"
-								class="order-edit-btn"
-								hover-class="order-edit-btn-pressed"
-								@tap.stop="openEdit(order)"
-							>
-								<text class="order-edit-btn-text">修改</text>
-							</view>
-							<view
-								v-if="canReceipt"
-								class="order-receipt-btn"
-								hover-class="order-receipt-btn-pressed"
-								@tap.stop="openReceipt(order)"
-							>
-								<text class="order-receipt-btn-text">去签收</text>
-							</view>
-						</template>
+					<text v-else class="order-noprice-date">{{
+						order.departure_time > 0
+							? "出库 " + formatShortDate(order.departure_time)
+							: "已开单"
+					}}</text>
+				</view>
+
+				<!-- 第 3 行：日期 + 语义微标 | 快捷按钮或详情引导 -->
+				<view class="order-row-3">
+					<view class="order-meta-left">
 						<text
-							v-else
-							class="order-date-val"
+							class="order-date-text"
 							:class="order.receipt_time > 0 ? '' : 'order-date-pending'"
-							>{{
-								order.receipt_time > 0
-									? "签收 " + formatDate(order.receipt_time)
-									: "待签收"
-							}}</text
+							>{{ cardDateText(order) }}</text
 						>
-						<text class="order-chevron">›</text>
+						<text
+							v-if="order.customer_name != '' && order.supplier_name != ''"
+							class="order-flag-chip order-flag-muted"
+							>供·{{ companyName(order.supplier_name) }}</text
+						>
+						<text
+							v-if="
+								order.status == '已签收' &&
+								order.finance_status == 'pending_review'
+							"
+							class="order-flag-chip order-flag-warn"
+							>待核价</text
+						>
+						<text v-if="order.delivery_has_mark" class="order-flag-chip order-flag-warn"
+							>涂改</text
+						>
+						<text v-if="order.delivery_changed" class="order-flag-chip order-flag-info"
+							>改数</text
+						>
+						<text v-if="order.annex.length > 0" class="order-flag-chip order-flag-muted"
+							>回单{{ order.annex.length }}</text
+						>
+					</view>
+
+					<view
+						v-if="
+							order.status == '已出库' &&
+							(canReceipt || (canEditUnsigned && !order.inventory_deducted))
+						"
+						class="order-meta-right"
+					>
+						<view
+							v-if="canEditUnsigned && !order.inventory_deducted"
+							class="order-edit-btn"
+							hover-class="order-edit-btn-pressed"
+							@tap.stop="openEdit(order)"
+						>
+							<text class="order-edit-btn-text">修改</text>
+						</view>
+						<view
+							v-if="canReceipt"
+							class="order-receipt-btn"
+							hover-class="order-receipt-btn-pressed"
+							@tap.stop="openReceipt(order)"
+						>
+							<text class="order-receipt-btn-text">签收</text>
+						</view>
 					</view>
 				</view>
 			</view>
-			<view v-if="total > 0" class="wms-pagination">
-				<text class="wms-muted"
-					>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
-				>
+		</view>
+
+		<!-- 固定在底部的分页条（无需滚动到列表末尾即可翻页） -->
+		<template #footer>
+			<view
+				v-if="total > 0"
+				class="order-docked-pager"
+				:class="{ 'order-docked-pager-standalone': !embedded }"
+				:style="embedded ? { paddingBottom: dockedPagerBottomPadding } : {}"
+			>
 				<cl-pagination
 					:model-value="currentPage"
 					:total="total"
 					:size="20"
+					:pt="{
+						item: { className: 'order-page-item' },
+						prev: { className: 'order-page-nav' },
+						next: { className: 'order-page-nav' },
+						prevIcon: { size: 20 },
+						nextIcon: { size: 20 },
+						itemText: { className: 'order-page-text' }
+					}"
 					@change="changePage"
 				/>
 			</view>
-		</view>
+		</template>
+
+		<!-- 非嵌入模式（独立路由 /pages/outbound/order）自持弹窗与左侧详情抽屉 -->
+		<CustomerPicker
+			v-if="!embedded"
+			:popup-only="true"
+			:open-tick="localCustomerPopupTick"
+			:selected-id="customerID"
+			:selected-name="customerName"
+			placeholder="全部客户"
+			@select="selectCustomer"
+		/>
+		<MaterialModelSelect
+			v-if="!embedded"
+			:key="materialPickerKey"
+			:popup-only="true"
+			:open-tick="localMaterialPopupTick"
+			:model-value="materialModel"
+			@change="onLocalMaterialChange"
+		/>
+		<OutboundDetailDrawer
+			v-if="!embedded"
+			v-model="localDrawerOpen"
+			:order-code="localDrawerCode"
+			:initial-order="localDrawerOrder"
+			:highlight-model="localDrawerHighlight"
+			:position-index="localDrawerIndex"
+			:total-in-list="orders.length"
+			:open-tick="localDrawerOpenTick"
+			@step="stepLocalDrawer"
+			@closed="onLocalDrawerClosed"
+		/>
 	</WmsPage>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { errorMessage, router, useStore, parseToObject } from "@/.cool";
+import { errorMessage, getSafeAreaHeight, router, useStore, parseToObject } from "@/.cool";
 import WmsPage from "@/components/wms/Page.uvue";
 import CustomerPicker from "@/components/wms/CustomerPicker.uvue";
 import MaterialModelSelect from "@/components/wms/MaterialModelSelect.uvue";
+import OutboundDetailDrawer from "@/components/wms/OutboundDetailDrawer.uvue";
 import {
 	extractScanOrderCode,
 	getExactOutboundOrder,
@@ -244,22 +369,37 @@ import {
 import {
 	companyName as companyNameValue,
 	formatDate as formatDateValue,
+	formatShortDate as formatShortDateValue,
 	formatMoney as formatMoneyValue
 } from "@/utils/wms-format";
-import type { OutboundOrder, CustomerChoice, OutboundStatusTab } from "@/types/outbound";
+import type {
+	OutboundOrder,
+	CustomerChoice,
+	OutboundStatusTab,
+	OutboundDetailOpenEvent
+} from "@/types/outbound";
 
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
 	embedded: { type: Boolean, default: false },
 	active: { type: Boolean, default: true },
 	showTick: { type: Number, default: 0 },
+	activeOrderCode: { type: String, default: "" },
 	externalCustomerTick: { type: Number, default: 0 },
 	externalCustomerId: { type: String, default: "" },
 	externalCustomerName: { type: String, default: "" },
 	externalMaterialTick: { type: Number, default: 0 },
 	externalMaterialModel: { type: String, default: "" }
 });
-const emit = defineEmits(["request-customer-picker", "request-material-picker", "filters-reset"]);
+const emit = defineEmits([
+	"request-customer-picker",
+	"request-material-picker",
+	"customer-cleared",
+	"material-cleared",
+	"filters-reset",
+	"open-detail",
+	"orders-updated"
+]);
 
 function companyName(value: string): string {
 	return companyNameValue(value);
@@ -267,32 +407,48 @@ function companyName(value: string): string {
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
+function formatShortDate(value: number): string {
+	return formatShortDateValue(value);
+}
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
 }
 function hasMoney(value: number | null): boolean {
 	return value != null && Number.isFinite(value);
 }
-function orderTone(status: string | null): string {
-	const value = (status ?? "").trim();
+function cardTone(order: OutboundOrder): string {
+	const value = (order.status ?? "").trim();
+	if (value == "已出库" && order.reject_reason != "") return "danger";
 	if (value == "已签收") return "success";
 	if (value == "已出库") return "warn";
 	return "muted";
 }
-function hasOrderFlags(order: OutboundOrder): boolean {
-	return (
-		(order.status == "已出库" && order.reject_reason != "") ||
-		(order.status == "已签收" && order.finance_status == "pending_review") ||
-		order.delivery_has_mark ||
-		order.delivery_changed ||
-		order.annex.length > 0
-	);
+function cardStatusLabel(order: OutboundOrder): string {
+	const value = (order.status ?? "").trim();
+	if (value == "已出库" && order.reject_reason != "") return "财务退回";
+	if (value == "已出库") return "待签收";
+	return value != "" ? value : "未提供";
+}
+function primaryPartnerName(order: OutboundOrder): string {
+	if (order.customer_name != "") return companyName(order.customer_name);
+	if (order.supplier_name != "") return "供应商 · " + companyName(order.supplier_name);
+	return "未指定往来单位";
+}
+function entityTag(order: OutboundOrder): string {
+	if (order.operating_entity_short_name != "") return order.operating_entity_short_name;
+	if (order.operating_entity_name != "") return companyName(order.operating_entity_name);
+	return "";
+}
+function cardDateText(order: OutboundOrder): string {
+	if (order.receipt_time > 0) return "签收 " + formatShortDate(order.receipt_time);
+	if (order.departure_time > 0) return "出库 " + formatShortDate(order.departure_time);
+	return "待签收";
 }
 
 const statusTabs: OutboundStatusTab[] = [
 	{ label: "全部", status: "" },
-	{ label: "待签收", status: "已出库" },
-	{ label: "已签收", status: "已签收" }
+	{ label: "待签", status: "已出库" },
+	{ label: "已签", status: "已签收" }
 ];
 
 const { user } = useStore();
@@ -313,12 +469,23 @@ const canEditUnsigned = computed(
 		user.hasPermission("outbound:order:dispatch") ||
 		user.hasPermission("outbound:order:receipt")
 );
+
 const code = ref(""),
 	statusFilter = ref(""),
 	customerID = ref(""),
 	customerName = ref(""),
 	materialModel = ref("");
 const materialPickerKey = ref(0);
+const localCustomerPopupTick = ref(0);
+const localMaterialPopupTick = ref(0);
+
+const localDrawerOpen = ref(false);
+const localDrawerCode = ref("");
+const localDrawerOrder = ref<UTSJSONObject | null>(null);
+const localDrawerHighlight = ref("");
+const localDrawerIndex = ref(-1);
+const localDrawerOpenTick = ref(0);
+
 const loading = ref(false),
 	refreshing = ref(false),
 	scanning = ref(false),
@@ -335,6 +502,36 @@ let sequence = 0,
 	alive = true;
 let ignoredWatchCode: string | null = null;
 
+const hasAnyFilter = computed(
+	(): boolean =>
+		code.value.trim() != "" ||
+		statusFilter.value != "" ||
+		customerID.value != "" ||
+		materialModel.value != ""
+);
+const totalPages = computed((): number => (total.value > 0 ? Math.ceil(total.value / 20) : 1));
+const headerCountText = computed((): string => {
+	if (total.value <= 0) return "";
+	if (totalPages.value > 1) return `第${currentPage.value}/${totalPages.value}页 · ${total.value}单`;
+	return `${total.value}单`;
+});
+const dockedPagerBottomPadding = computed((): string => {
+	if (!props.embedded) return "6px";
+	const safeBottom = getSafeAreaHeight("bottom");
+	const navBottom =
+		safeBottom > 0 ? Math.max(6, Math.min(12, Math.round(safeBottom * 0.35))) : 6;
+	return 54 + navBottom + "px";
+});
+
+function isOrderActive(order: OutboundOrder): boolean {
+	if (props.embedded) {
+		return props.activeOrderCode != "" && props.activeOrderCode == order.code;
+	}
+	return localDrawerOpen.value && localDrawerCode.value == order.code;
+}
+function goBack(): void {
+	router.back();
+}
 function stopTimer(): void {
 	if (timer > 0) {
 		clearTimeout(timer);
@@ -367,6 +564,7 @@ async function load(targetPage: number = 1): Promise<void> {
 		}
 		orders.value = result.list;
 		initialized = true;
+		emit("orders-updated", result.list);
 	} catch (cause) {
 		if (alive && ticket == sequence)
 			error.value = errorMessage(cause, "出库单加载失败，请重试");
@@ -394,6 +592,18 @@ function searchNow(): void {
 function clearCode(): void {
 	ignoredWatchCode = "";
 	code.value = "";
+	searchNow();
+}
+function clearCustomer(): void {
+	customerID.value = "";
+	customerName.value = "";
+	emit("customer-cleared");
+	searchNow();
+}
+function clearMaterial(): void {
+	materialModel.value = "";
+	materialPickerKey.value += 1;
+	emit("material-cleared");
 	searchNow();
 }
 function refresh(): void {
@@ -432,9 +642,27 @@ function selectStatus(nextStatus: string): void {
 	statusFilter.value = nextStatus;
 	searchNow();
 }
+function openCustomerPicker(): void {
+	if (props.embedded) {
+		emit("request-customer-picker");
+		return;
+	}
+	localCustomerPopupTick.value += 1;
+}
+function openMaterialPicker(): void {
+	if (props.embedded) {
+		emit("request-material-picker");
+		return;
+	}
+	localMaterialPopupTick.value += 1;
+}
 function selectCustomer(item: CustomerChoice): void {
 	customerID.value = item.id;
 	customerName.value = item.name;
+	searchNow();
+}
+function onLocalMaterialChange(model: string): void {
+	materialModel.value = model;
 	searchNow();
 }
 function reset(): void {
@@ -449,13 +677,42 @@ function reset(): void {
 	searchNow();
 }
 function openOrder(order: OutboundOrder, includeModelFilter: boolean = true): void {
-	const query = { code: order.code } as UTSJSONObject;
-	if (includeModelFilter && materialModel.value != "") query["model"] = materialModel.value;
-	router.push({
-		path: "/pages/outbound/detail",
-		query,
-		params: { outboundOrder: parseToObject(order) }
-	});
+	const highlight = includeModelFilter ? materialModel.value : "";
+	const index = orders.value.findIndex(
+		(item: OutboundOrder): boolean => item.code == order.code
+	);
+	if (props.embedded) {
+		const payload: OutboundDetailOpenEvent = {
+			order,
+			highlightModel: highlight,
+			orders: orders.value,
+			index
+		};
+		emit("open-detail", payload);
+		return;
+	}
+	localDrawerCode.value = order.code;
+	localDrawerOrder.value = parseToObject(order);
+	localDrawerHighlight.value = highlight;
+	localDrawerIndex.value = index;
+	localDrawerOpenTick.value += 1;
+	localDrawerOpen.value = true;
+}
+function stepLocalDrawer(delta: number): void {
+	if (orders.value.length == 0) return;
+	const currentIdx = orders.value.findIndex(
+		(item: OutboundOrder): boolean => item.code == localDrawerCode.value
+	);
+	const nextIdx = currentIdx < 0 ? 0 : currentIdx + delta;
+	if (nextIdx < 0 || nextIdx >= orders.value.length) return;
+	const nextOrder = orders.value[nextIdx];
+	localDrawerCode.value = nextOrder.code;
+	localDrawerOrder.value = parseToObject(nextOrder);
+	localDrawerIndex.value = nextIdx;
+	localDrawerOpenTick.value += 1;
+}
+function onLocalDrawerClosed(): void {
+	localDrawerOpen.value = false;
 }
 function openReceipt(order: OutboundOrder): void {
 	router.push({
@@ -528,7 +785,7 @@ async function handleScannedCode(raw: string): Promise<void> {
 			});
 			return;
 		}
-		// 扫码查单统一进入详情页（不继承列表物料筛选），未签收单据在详情页可直接修改或办理签收
+		// 扫码查单统一在左侧详情抽屉展开（不继承列表物料筛选），未签收单据在抽屉底栏可直接修改或签收
 		openOrder(found, false);
 	} catch (cause) {
 		if (ticket == scanSequence) {
@@ -601,6 +858,11 @@ function clearSession(): void {
 	scanSequence += 1;
 	scanning.value = false;
 	hideScanLoading();
+	localDrawerOpen.value = false;
+	localDrawerCode.value = "";
+	localDrawerOrder.value = null;
+	localDrawerHighlight.value = "";
+	localDrawerIndex.value = -1;
 	invalidate();
 	initialized = false;
 	if (code.value != "") ignoredWatchCode = "";
@@ -671,8 +933,66 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-.order-dock {
+.order-top-chrome {
 	flex-direction: column;
+	background-color: #ffffff;
+	box-shadow: 0 3px 12px rgba(16, 36, 27, 0.08);
+}
+.order-hero-bar {
+	position: relative;
+	overflow: hidden;
+	background-color: #008f62;
+	background-image: linear-gradient(135deg, #007e5d, #16b981);
+}
+.order-hero-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+}
+.order-hero-content {
+	position: relative;
+	z-index: 1;
+}
+.order-hero-inner {
+	padding: 6px 12px 9px;
+}
+.order-micro-bar {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 6px;
+}
+.order-micro-left {
+	flex-direction: row;
+	align-items: center;
+}
+.order-back-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 999px;
+	background-color: rgba(6, 78, 59, 0.42);
+	align-items: center;
+	justify-content: center;
+	margin-right: 7px;
+}
+.order-micro-title {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.order-count-pill {
+	padding: 1px 8px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.2);
+}
+.order-count-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
 }
 .order-search-row {
 	flex-direction: row;
@@ -681,52 +1001,66 @@ onUnmounted(() => {
 .order-search-input {
 	flex: 1;
 	min-width: 0;
+	height: 36px;
+	border-radius: 11px;
+	background-color: #ffffff;
+	justify-content: center;
+	overflow: hidden;
 }
-.order-search-action {
-	width: 58px;
-	flex-shrink: 0;
-	margin-left: 6px;
+.order-search-field {
+	height: 36px;
+	background-color: transparent;
+	padding-left: 10px;
+	padding-right: 6px;
 }
-.order-scan-btn {
-	height: 38px;
-	padding: 0 10px;
+.order-icon-btn {
+	width: 36px;
+	height: 36px;
 	margin-left: 6px;
-	border-radius: 10px;
-	background-color: #00a86b;
-	flex-direction: row;
+	border-radius: 11px;
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
 }
-.order-scan-pressed {
-	background-color: #008564;
+.order-search-icon-btn {
+	background-color: rgba(6, 78, 59, 0.52);
+	border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.order-scan-btn {
+	background-color: rgba(6, 78, 59, 0.52);
+	border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.order-icon-pressed {
+	opacity: 0.75;
 }
 .order-scan-disabled {
-	opacity: 0.65;
+	opacity: 0.55;
 }
-.order-scan-text {
-	font-size: 13px;
-	line-height: 18px;
-	font-weight: 700;
-	color: #ffffff;
-	margin-left: 4px;
-}
-.order-status-row {
+
+.order-control-bar {
 	flex-direction: row;
 	align-items: center;
-	margin-top: 8px;
+	justify-content: space-between;
+	padding: 6px 10px;
+	background-color: #ffffff;
+	border-bottom: 1px solid #d5eae0;
+}
+.order-status-group {
+	flex-direction: row;
+	align-items: center;
+	flex-shrink: 0;
 }
 .order-status-pill {
-	padding: 4px 12px;
-	border-radius: 999px;
+	padding: 4px 10px;
+	border-radius: 8px;
 	background-color: #edf7f2;
-	margin-right: 8px;
+	margin-right: 5px;
 }
 .order-status-pill-active {
 	background-color: #00a86b;
 }
-.order-status-pill-pressed {
-	opacity: 0.85;
+.order-pill-pressed {
+	opacity: 0.8;
 }
 .order-status-text {
 	font-size: 12px;
@@ -736,24 +1070,333 @@ onUnmounted(() => {
 }
 .order-status-text-active {
 	color: #ffffff;
+	font-weight: 700;
 }
-.order-flag-row {
+
+.order-filter-group {
 	flex-direction: row;
-	flex-wrap: wrap;
-	margin-top: 7px;
+	align-items: center;
+	flex-shrink: 0;
 }
-.order-flag-chip {
-	padding: 2px 7px;
-	border-radius: 6px;
-	font-size: 11px;
+.order-filter-trigger {
+	height: 26px;
+	padding: 0 7px;
+	border-radius: 8px;
+	background-color: #f4faf7;
+	border: 1px solid #d5eae0;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+}
+.order-filter-trigger-gap {
+	margin-left: 5px;
+}
+.order-filter-trigger-customer {
+	background-color: #e2f7ee;
+	border-color: #00a86b;
+}
+.order-filter-trigger-material {
+	background-color: #fef3c7;
+	border-color: #f59e0b;
+}
+.order-filter-trigger-text {
+	font-size: 12px;
 	line-height: 16px;
 	font-weight: 600;
-	margin-right: 6px;
-	margin-bottom: 4px;
+	color: #374f44;
+	margin-right: 2px;
 }
-.order-flag-danger {
+.order-filter-trigger-text-customer {
+	color: #047857;
+	font-weight: 700;
+}
+.order-filter-trigger-text-material {
+	color: #b45309;
+	font-weight: 700;
+}
+
+.order-active-strip {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 10px;
+	background-color: #f4fbf8;
+	border-bottom: 1px solid #d9efe4;
+}
+.order-active-chips {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.order-active-chip {
+	flex-direction: row;
+	align-items: center;
+	padding: 2px 7px;
+	border-radius: 6px;
+	margin-right: 6px;
+	margin-bottom: 2px;
+}
+.order-active-chip-customer {
+	background-color: #e2f7ee;
+}
+.order-active-chip-material {
+	background-color: #fef3c7;
+}
+.order-active-chip-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 600;
+	margin-right: 3px;
+}
+.order-active-chip-text-customer {
+	color: #047857;
+}
+.order-active-chip-text-material {
+	color: #b45309;
+}
+.order-reset-link {
+	padding: 2px 6px;
+	flex-shrink: 0;
+}
+.order-reset-text {
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 700;
+	color: #be123c;
+}
+
+/* 高密度清单列表 */
+.order-list-wrap {
+	padding: 8px 10px 6px;
+}
+.order-docked-pager {
+	padding-top: 8px;
+	padding-bottom: 18px;
+	padding-left: 6px;
+	padding-right: 6px;
+	background-color: #ffffff;
+	border-top: 1px solid #d5eae0;
+	box-shadow: 0 -4px 14px rgba(16, 36, 27, 0.06);
+	align-items: center;
+	justify-content: flex-start;
+}
+.order-docked-pager-standalone {
+	height: 68px;
+	padding-top: 8px;
+	padding-bottom: 20px;
+}
+.order-page-item {
+	min-width: 34px;
+	width: auto;
+	height: 40px;
+	padding-left: 6px;
+	padding-right: 6px;
+	margin-left: 2px;
+	margin-right: 2px;
+	border-radius: 10px;
+}
+.order-page-nav {
+	width: 38px;
+	min-width: 38px;
+	height: 40px;
+	border-radius: 10px;
+}
+.order-page-text {
+	font-size: 15px;
+	font-weight: 600;
+}
+.order-card {
+	position: relative;
+	padding: 8px 10px 8px 13px;
+	margin-bottom: 7px;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 12px;
+	box-shadow: 0 2px 8px rgba(16, 36, 27, 0.04);
+	overflow: hidden;
+}
+.order-card-pressed {
+	background-color: #f2faf6;
+}
+.order-card-active {
+	background-color: #ecfaf3;
+	border-color: #00a86b;
+	box-shadow: 0 4px 12px rgba(0, 133, 100, 0.12);
+}
+.order-stripe {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 4px;
+}
+.order-stripe-success {
+	background-color: #00a86b;
+}
+.order-stripe-warn {
+	background-color: #f59e0b;
+}
+.order-stripe-danger {
+	background-color: #dc2626;
+}
+.order-stripe-muted {
+	background-color: #94a3b8;
+}
+
+.order-row-1 {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.order-partner-group {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	margin-right: 6px;
+}
+.order-partner-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	line-height: 21px;
+	font-weight: 700;
+	color: #10241b;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.order-entity-chip {
+	padding: 1px 5px;
+	border-radius: 5px;
+	background-color: #edf7f2;
+	font-size: 11px;
+	line-height: 15px;
+	font-weight: 600;
+	color: #536c61;
+	margin-left: 5px;
+	flex-shrink: 0;
+}
+.order-status-badge {
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+.order-badge-success {
+	background-color: #dcfce7;
+	color: #047857;
+}
+.order-badge-warn {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.order-badge-danger {
 	background-color: #fee2e2;
 	color: #b91c1c;
+}
+.order-badge-muted {
+	background-color: #f1f5f9;
+	color: #475569;
+}
+
+.order-row-2 {
+	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 3px;
+}
+.order-code-group {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	margin-right: 8px;
+}
+.order-code-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #374f44;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.order-dot {
+	font-size: 12px;
+	line-height: 18px;
+	color: #94b0a3;
+	margin-left: 4px;
+	margin-right: 4px;
+	flex-shrink: 0;
+}
+.order-type-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #008564;
+	flex-shrink: 0;
+}
+.order-amount-main {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.order-amount-yen {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
+}
+.order-amount-num {
+	font-size: 21px;
+	line-height: 26px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.order-noprice-date {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #047857;
+	flex-shrink: 0;
+}
+
+.order-row-3 {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 3px;
+}
+.order-meta-left {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	margin-right: 6px;
+}
+.order-date-text {
+	font-size: 12px;
+	line-height: 17px;
+	color: #536c61;
+	margin-right: 5px;
+	flex-shrink: 0;
+}
+.order-date-pending {
+	color: #7b9387;
+}
+.order-flag-chip {
+	padding: 1px 6px;
+	border-radius: 5px;
+	font-size: 11px;
+	line-height: 15px;
+	font-weight: 600;
+	margin-right: 4px;
 }
 .order-flag-warn {
 	background-color: #fef3c7;
@@ -767,16 +1410,18 @@ onUnmounted(() => {
 	background-color: #edf7f2;
 	color: #374f44;
 }
-.order-dispatch-main {
+
+.order-meta-right {
 	flex-direction: row;
 	align-items: center;
+	flex-shrink: 0;
 }
 .order-edit-btn {
-	padding: 5px 11px;
-	border-radius: 999px;
+	padding: 2px 9px;
+	border-radius: 7px;
 	background-color: #e2f7ee;
 	border: 1px solid #b8e3d0;
-	margin-right: 6px;
+	margin-right: 5px;
 }
 .order-edit-btn-pressed {
 	background-color: #cdeee0;
@@ -788,10 +1433,9 @@ onUnmounted(() => {
 	color: #047857;
 }
 .order-receipt-btn {
-	padding: 5px 12px;
-	border-radius: 999px;
+	padding: 3px 10px;
+	border-radius: 7px;
 	background-color: #00a86b;
-	margin-right: 4px;
 }
 .order-receipt-btn-pressed {
 	background-color: #008564;
@@ -802,123 +1446,15 @@ onUnmounted(() => {
 	font-weight: 700;
 	color: #ffffff;
 }
-.order-filter-row {
-	flex-direction: row;
-	align-items: center;
-	margin-top: 10px;
+
+/* 大字模式适配 */
+.wms-large .order-partner-text {
+	font-size: 17px;
+	line-height: 24px;
 }
-.order-filter-pill {
-	flex: 1;
-	min-width: 0;
-}
-.order-filter-pill-gap {
-	margin-left: 8px;
-}
-.order-reset-btn {
-	min-height: 36px;
-	padding: 0 10px;
-	margin-left: 8px;
-	border-radius: 10px;
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-}
-.order-reset-pressed {
-	background-color: #e2f7ee;
-}
-.order-reset-text {
-	font-size: 13px;
-	font-weight: 600;
-	color: #00a86b;
-}
-.order-top-row {
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-}
-.order-eyebrow-row {
-	flex: 1;
-	min-width: 0;
-	flex-direction: row;
-	align-items: center;
-	flex-wrap: wrap;
-}
-.order-type-text {
-	font-size: 12px;
-	line-height: 18px;
-	font-weight: 600;
-	color: #008564;
-	flex-shrink: 0;
-}
-.order-eyebrow-dot {
-	font-size: 12px;
-	line-height: 18px;
-	color: #94b0a3;
-	margin-left: 5px;
-	margin-right: 5px;
-}
-.order-code-text {
-	font-size: 12px;
-	line-height: 18px;
-	color: #536c61;
-}
-.order-partner {
-	margin-top: 5px;
-}
-.order-sub-partner {
-	margin-top: 3px;
-}
-.order-bottom-row {
-	flex-direction: row;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	margin-top: 10px;
-	padding-top: 9px;
-	border-top: 1px solid #e8f3ee;
-}
-.order-amount-main {
-	flex-direction: row;
-	align-items: flex-end;
-	margin-right: 8px;
-}
-.order-amount-yen {
-	font-size: 14px;
-	line-height: 20px;
-	font-weight: 700;
-	color: #ea580c;
-	margin-right: 2px;
-	margin-bottom: 2px;
-}
-.order-amount-num {
-	font-size: 21px;
-	line-height: 27px;
-	font-weight: 700;
-	color: #ea580c;
-}
-.order-date-right {
-	flex-direction: row;
-	align-items: center;
-	flex-shrink: 0;
-	margin-left: auto;
-}
-.order-date-val {
-	font-size: 13px;
-	line-height: 19px;
-	color: #536c61;
-}
-.order-date-pending {
-	color: #7b9387;
-}
-.order-chevron {
-	font-size: 15px;
-	line-height: 19px;
-	font-weight: 700;
-	color: #008564;
-	margin-left: 6px;
-}
+.wms-large .order-code-text,
 .wms-large .order-type-text,
-.wms-large .order-code-text {
+.wms-large .order-date-text {
 	font-size: 14px;
 	line-height: 20px;
 }
@@ -928,10 +1464,14 @@ onUnmounted(() => {
 }
 .wms-large .order-amount-num {
 	font-size: 24px;
-	line-height: 31px;
+	line-height: 30px;
 }
-.wms-large .order-date-val {
-	font-size: 15px;
-	line-height: 22px;
+
+/* #ifdef H5 */
+.order-partner-text,
+.order-code-text {
+	overflow: hidden;
+	white-space: nowrap;
 }
+/* #endif */
 </style>

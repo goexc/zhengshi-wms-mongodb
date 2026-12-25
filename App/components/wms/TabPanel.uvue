@@ -1,48 +1,53 @@
 <template>
 	<view class="tab-panel" :class="{ 'wms-large': largeText }">
 		<view class="shell-header">
-			<view
-				class="shell-hero"
-				:class="{
-					'shell-hero-docked': accessible && dockedHeader,
-					'shell-hero-tall': heroBanner
-				}"
-			>
-				<image
-					class="shell-hero-art"
-					:src="
-						heroBanner
-							? '/static/banners/emerald-hero.jpg'
-							: '/static/banners/emerald-header.jpg'
-					"
-					mode="aspectFill"
-				/>
-				<view class="shell-hero-inner">
-					<cl-topbar
-						:title="title"
-						:show-back="false"
-						safe-area-top
-						:height="54"
-						background-color="transparent"
-						color="#ffffff"
-					>
-						<view class="shell-heading shell-heading-left">
-							<text class="shell-title">{{ title }}</text>
-							<text v-if="subtitle != ''" class="shell-subtitle">{{ subtitle }}</text>
-						</view>
-						<template #append>
-							<view v-if="badge != ''" class="shell-badge-wrap">
-								<text class="shell-badge-text">{{ badge }}</text>
-							</view>
-						</template>
-					</cl-topbar>
-					<slot v-if="accessible || publicPage" name="hero"></slot>
-				</view>
-			</view>
-			<view v-if="accessible && dockedHeader" class="shell-dock">
+			<view v-if="accessible && compactHeader" class="shell-compact-header">
 				<slot name="header"></slot>
 			</view>
-			<slot v-else-if="accessible" name="header"></slot>
+			<template v-else>
+				<view
+					class="shell-hero"
+					:class="{
+						'shell-hero-docked': accessible && dockedHeader,
+						'shell-hero-tall': heroBanner
+					}"
+				>
+					<image
+						class="shell-hero-art"
+						:src="
+							heroBanner
+								? '/static/banners/emerald-hero.jpg'
+								: '/static/banners/emerald-header.jpg'
+						"
+						mode="aspectFill"
+					/>
+					<view class="shell-hero-inner">
+						<cl-topbar
+							:title="title"
+							:show-back="false"
+							safe-area-top
+							:height="54"
+							background-color="transparent"
+							color="#ffffff"
+						>
+							<view class="shell-heading shell-heading-left">
+								<text class="shell-title">{{ title }}</text>
+								<text v-if="subtitle != ''" class="shell-subtitle">{{ subtitle }}</text>
+							</view>
+							<template #append>
+								<view v-if="badge != ''" class="shell-badge-wrap">
+									<text class="shell-badge-text">{{ badge }}</text>
+								</view>
+							</template>
+						</cl-topbar>
+						<slot v-if="accessible || publicPage" name="hero"></slot>
+					</view>
+				</view>
+				<view v-if="accessible && dockedHeader" class="shell-dock">
+					<slot name="header"></slot>
+				</view>
+				<slot v-else-if="accessible" name="header"></slot>
+			</template>
 		</view>
 
 		<scroll-view
@@ -72,9 +77,14 @@
 					>
 				</view>
 			</view>
-			<view class="tab-panel-bottom-spacer" />
-			<cl-safe-area type="bottom" />
+			<view v-if="!(accessible && hasFooter)" class="tab-panel-bottom-spacer" />
+			<view v-else class="tab-panel-scroll-tail" />
+			<cl-safe-area v-if="!(accessible && hasFooter)" type="bottom" />
 		</scroll-view>
+
+		<view v-if="accessible && hasFooter" class="tab-panel-footer">
+			<slot name="footer"></slot>
+		</view>
 	</view>
 </template>
 <script setup lang="ts">
@@ -91,6 +101,8 @@ const props = defineProps({
 	publicPage: { type: Boolean, default: false },
 	heroBanner: { type: Boolean, default: false },
 	dockedHeader: { type: Boolean, default: false },
+	compactHeader: { type: Boolean, default: false },
+	hasFooter: { type: Boolean, default: false },
 	refresherEnabled: { type: Boolean, default: false },
 	refresherTriggered: { type: Boolean, default: false },
 	lowerThreshold: { type: Number, default: 180 },
@@ -165,12 +177,23 @@ onUnmounted(() => {
 	min-height: 0;
 }
 .tab-panel-bottom-spacer {
-	height: 92px;
+	height: 62px;
+	width: 100%;
+}
+.tab-panel-scroll-tail {
+	height: 8px;
+	width: 100%;
+}
+.tab-panel-footer {
+	flex-shrink: 0;
 	width: 100%;
 }
 .shell-header {
 	background-color: #eaf5f0;
 	flex-shrink: 0;
+}
+.shell-compact-header {
+	flex-direction: column;
 }
 .shell-hero {
 	position: relative;

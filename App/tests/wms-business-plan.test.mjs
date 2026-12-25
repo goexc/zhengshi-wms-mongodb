@@ -55,6 +55,10 @@ function pageHarness(path) {
 		fetchPartners: request, fetchCustomerTransactions: request, fetchPlans: request,
 		onMounted: () => {}, onUnmounted: fn => cleanup.push(fn), onLoad: () => {}, onUnload: fn => cleanup.push(fn),
 		setTimeout, clearTimeout, uni: { $on: () => {}, $off: () => {} }, router: {},
+		companyNameValue: v => v,
+		formatDateValue: v => v,
+		formatQuantityValue: v => `${v}`,
+		formatUnit: v => { const t = (v ?? "").trim(); return t === "" || t === "-" || t === "—" ? "" : t; },
 		errorMessage: (error, fallback) => error?.message || fallback
 	});
 	vm.runInContext(source(path, true), context);

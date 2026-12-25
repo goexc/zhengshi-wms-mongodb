@@ -28,6 +28,9 @@ $danger: #dc2626;
 	pointer-events: none;
 	/* #endif */
 }
+.wms-dock-footer-wrapper {
+	z-index: 15;
+}
 .wms-float-footer,
 .wms-float-footer-content {
 	background-color: transparent;

@@ -38,13 +38,13 @@
 							'is-open': status == 1,
 							'is-close': status == 2,
 							'is-custom-navbar': router.isCustomNavbarPage(),
-							'stop-transition': swipe.isTouch
+							'stop-transition': swipe.isMove
 						},
 						pt.className
 					]"
 					:style="popupStyle"
 					@touchstart="onTouchStart"
-					@touchmove="onTouchMove"
+					@touchmove.stop="onTouchMove"
 					@touchend="onTouchEnd"
 					@touchcancel="onTouchEnd"
 				>
@@ -111,7 +111,6 @@
 								},
 								pt.container?.className
 							]"
-							@touchmove.stop
 						>
 							<slot></slot>
 						</view>
@@ -436,16 +435,22 @@ function maskClose() {
 type Swipe = {
 	isMove: boolean; // 是否移动
 	isTouch: boolean; // 是否处于触摸状态
+	startX: number; // 开始触摸的X坐标
 	startY: number; // 开始触摸的Y坐标
+	offsetX: number; // X轴偏移量
 	offsetY: number; // Y轴偏移量
+	lockedAxis: string; // 锁定方向: "" | "x" | "y"
 };
 
 // 初始化滑动状态数据
 const swipe = reactive<Swipe>({
 	isMove: false, // 是否移动
 	isTouch: false, // 默认非触摸状态
+	startX: 0, // 初始X坐标为0
 	startY: 0, // 初始Y坐标为0
-	offsetY: 0 // 初始偏移量为0
+	offsetX: 0, // 初始X偏移量为0
+	offsetY: 0, // 初始Y偏移量为0
+	lockedAxis: ""
 });
 
 /**
@@ -454,13 +459,19 @@ const swipe = reactive<Swipe>({
  * 当弹出层获得焦点且允许滑动关闭时,记录触摸起始位置
  */
 function onTouchStart(e: UniTouchEvent) {
-	if (props.direction != "bottom") {
+	if (props.direction != "bottom" && props.direction != "left") {
 		return;
 	}
 
-	if (isOpened.value && isSwipeClose.value) {
+	if (isOpened.value && props.swipeClose && e.touches.length > 0) {
+		const touch = e.touches[0] as UniTouch;
 		swipe.isTouch = true; // 标记开始触摸
-		swipe.startY = e.touches[0].clientY; // 记录起始Y坐标
+		swipe.isMove = false;
+		swipe.startX = touch.clientX;
+		swipe.startY = touch.clientY;
+		swipe.offsetX = 0;
+		swipe.offsetY = 0;
+		swipe.lockedAxis = "";
 	}
 }
 
@@ -470,17 +481,36 @@ function onTouchStart(e: UniTouchEvent) {
  * 计算手指移动距离,更新弹出层位置
  */
 function onTouchMove(e: UniTouchEvent) {
-	if (swipe.isTouch) {
-		// 标记为移动状态
-		swipe.isMove = true;
-
-		// 计算Y轴偏移量
-		const offsetY = (e.touches[0] as UniTouch).clientY - swipe.startY;
-
-		// 只允许向下滑动(offsetY > 0)
-		if (offsetY > 0) {
-			swipe.offsetY = offsetY;
+	if (!swipe.isTouch || e.touches.length == 0) {
+		return;
+	}
+	const touch = e.touches[0] as UniTouch;
+	if (props.direction == "left") {
+		const dx = touch.clientX - swipe.startX;
+		const dy = touch.clientY - swipe.startY;
+		if (swipe.lockedAxis == "") {
+			if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25 && dx < 0) {
+				swipe.lockedAxis = "x";
+			} else if (Math.abs(dy) > 10 || dx > 10) {
+				swipe.lockedAxis = "y";
+				swipe.isTouch = false;
+				return;
+			} else {
+				return;
+			}
 		}
+		if (swipe.lockedAxis == "x") {
+			swipe.isMove = true;
+			swipe.offsetX = dx < 0 ? dx : 0;
+		}
+		return;
+	}
+
+	// 底部抽屉向下滑动关闭
+	const offsetY = touch.clientY - swipe.startY;
+	if (offsetY > 0) {
+		swipe.isMove = true;
+		swipe.offsetY = offsetY;
 	}
 }
 
@@ -490,19 +520,23 @@ function onTouchMove(e: UniTouchEvent) {
  */
 function onTouchEnd() {
 	if (swipe.isTouch) {
-		// 结束触摸状态
+		const shouldCloseBottom =
+			props.direction == "bottom" && swipe.offsetY > props.swipeCloseThreshold;
+		const shouldCloseLeft =
+			props.direction == "left" &&
+			swipe.lockedAxis == "x" &&
+			swipe.offsetX < -props.swipeCloseThreshold;
+
+		// 结束触摸与移动状态
 		swipe.isTouch = false;
-
-		// 结束移动状态
 		swipe.isMove = false;
+		swipe.offsetX = 0;
+		swipe.offsetY = 0;
+		swipe.lockedAxis = "";
 
-		// 如果滑动距离超过阈值,则关闭弹出层
-		if (swipe.offsetY > props.swipeCloseThreshold) {
+		if (shouldCloseBottom || shouldCloseLeft) {
 			close();
 		}
-
-		// 重置偏移量
-		swipe.offsetY = 0;
 	}
 }
 
@@ -521,9 +555,13 @@ const popupStyle = computed(() => {
 		style["width"] = width.value;
 	}
 
-	// 处于触摸状态时添加位移效果
-	if (swipe.isTouch) {
-		style["transform"] = `translateY(${swipe.offsetY}px)`;
+	// 处于拖拽移动状态时添加实时位移效果
+	if (swipe.isTouch && swipe.isMove) {
+		if (props.direction == "left") {
+			style["transform"] = `translateX(${swipe.offsetX}px)`;
+		} else if (props.direction == "bottom") {
+			style["transform"] = `translateY(${swipe.offsetY}px)`;
+		}
 	}
 
 	return style;
@@ -635,6 +673,12 @@ defineExpose({
 			@apply left-0 top-0;
 			transform: translateX(-100%);
 
+			.cl-popup__inner {
+				border-top-right-radius: 20px;
+				border-bottom-right-radius: 20px;
+				overflow: hidden;
+			}
+
 			&.is-open {
 				transform: translateX(0);
 			}
@@ -686,6 +730,10 @@ defineExpose({
 		& > .cl-popup {
 			// #ifdef H5
 			height: calc(100% - 44px) !important;
+
+			&.is-custom-navbar {
+				height: 100% !important;
+			}
 			// #endif
 		}
 	}

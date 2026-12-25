@@ -80,6 +80,7 @@ function mountHomeShell({ permissions = ["outbound", "material"], permissionsRea
 			login: () => navCalls.push("login"),
 			to: (path) => navCalls.push(path)
 		},
+		getSafeAreaHeight: () => 24,
 		uni: {
 			hideTabBar: (opts) => hiddenTabs.push(opts),
 			$on: (name, fn) => events.set(name, fn),
@@ -91,7 +92,7 @@ function mountHomeShell({ permissions = ["outbound", "material"], permissionsRea
 
 	vm.runInContext(
 		stripTypeScriptTypes(stripImports(script)) +
-			"\nthis.subject = { visibleTabs, activeIndex, activePath, showTick, popupOpen, selectTab, onSwiperChange, openCustomerPicker, onHoistedCustomerSelect, openMaterialPicker, onHoistedMaterialChange, resetOutboundPickers, customerPopupTick, customerPickTick, customerPickId, customerPickName, materialPopupTick, materialPickTick, materialPickModel, hoistedMaterialPickerKey };",
+			"\nthis.subject = { visibleTabs, activeIndex, activePath, showTick, popupOpen, selectTab, onSwiperChange };",
 		context
 	);
 	mountedFn();
@@ -115,21 +116,26 @@ function mountHomeShell({ permissions = ["outbound", "material"], permissionsRea
 	};
 }
 
-test("main-tabs utility resolves tab indices and consumes pending tab once", () => {
+test("main-tabs utility keeps only Workbench and My tabs while decoupling outbound and material", () => {
 	const api = loadMainTabs();
-	assert.equal(api.MAIN_TABS.length, 4);
-	assert.equal(api.isMainTabPath("/pages/outbound/order"), true);
+	assert.deepEqual(
+		Array.from(api.MAIN_TABS.map((item) => item.path)),
+		["/pages/index/home", "/pages/index/my"]
+	);
+	assert.equal(api.isMainTabPath("/pages/index/home"), true);
+	assert.equal(api.isMainTabPath("/pages/index/my"), true);
+	assert.equal(api.isMainTabPath("/pages/outbound/order"), false);
+	assert.equal(api.isMainTabPath("/pages/material/index"), false);
 	assert.equal(api.isMainTabPath("/pages/outbound/detail"), false);
 
-	const limited = api.MAIN_TABS.filter((item) => item.feature !== "outbound");
-	assert.equal(api.resolveMainTabIndex(limited, "/pages/material/index"), 1);
-	assert.equal(api.resolveMainTabIndex(limited, "/pages/outbound/order"), 0);
+	assert.equal(api.resolveMainTabIndex(api.MAIN_TABS, "/pages/index/my"), 1);
+	assert.equal(api.resolveMainTabIndex(api.MAIN_TABS, "/pages/outbound/order"), 0);
 
-	api.setPendingMainTab("/pages/material/index");
-	assert.equal(api.consumePendingMainTab(), "/pages/material/index");
+	api.setPendingMainTab("/pages/index/my");
+	assert.equal(api.consumePendingMainTab(), "/pages/index/my");
 	assert.equal(api.consumePendingMainTab(), "");
 
-	api.setPendingMainTab("/pages/outbound/detail");
+	api.setPendingMainTab("/pages/outbound/order");
 	assert.equal(api.consumePendingMainTab(), "");
 });
 
@@ -151,23 +157,20 @@ test("popup-back subscribePopupBack notifies on stack mutations and stops after 
 	api.resetPopupBackStack();
 });
 
-test("home swiper shell syncs bottom tabs, swipe change events, hoisted pickers, and back press", () => {
+test("home swiper shell syncs 2 bottom tabs, swipe events, pure white opaque acrylic nav, and back press", () => {
+	const homeSource = read("pages/index/home.uvue");
+	assert.match(homeSource, /\.shell-nav-pill\s*\{[\s\S]*?background-color:\s*#ffffff;/);
+	assert.doesNotMatch(homeSource, /\.shell-nav-pill\s*\{[^}]*rgba\(24[46]/);
+
 	const shell = mountHomeShell();
 	assert.equal(shell.hiddenTabs.length, 1);
+	assert.equal(shell.visibleTabs.value.length, 2);
 	assert.equal(shell.activeIndex.value, 0);
 	assert.equal(shell.activePath.value, "/pages/index/home");
 
-	// Native swiper gesture change from Workbench (0) -> Outbound (1) -> Material (2) -> My (3)
+	// Native swiper gesture change from Workbench (0) -> My (1)
 	shell.onSwiperChange({ detail: { current: 1 } });
 	assert.equal(shell.activeIndex.value, 1);
-	assert.equal(shell.activePath.value, "/pages/outbound/order");
-
-	shell.onSwiperChange({ detail: { current: 2 } });
-	assert.equal(shell.activePath.value, "/pages/material/index");
-
-	// Bottom bar direct selection
-	shell.selectTab("/pages/index/my");
-	assert.equal(shell.activeIndex.value, 3);
 	assert.equal(shell.activePath.value, "/pages/index/my");
 
 	// Opening a popup disables swiper touch and hides floating bottom nav; back press dismisses popup first
@@ -181,7 +184,7 @@ test("home swiper shell syncs bottom tabs, swipe change events, hoisted pickers,
 	assert.equal(shell.popupOpen.value, false);
 	assert.equal(shell.activePath.value, "/pages/index/my");
 
-	// Next back press on a non-home tab returns to Workbench instead of exiting immediately
+	// Next back press on My tab returns to Workbench instead of exiting immediately
 	assert.equal(shell.triggerBack(), true);
 	assert.equal(shell.activeIndex.value, 0);
 	assert.equal(shell.activePath.value, "/pages/index/home");
@@ -189,53 +192,11 @@ test("home swiper shell syncs bottom tabs, swipe change events, hoisted pickers,
 	// Back press on Workbench returns false so App onLastPageBackPress handles double-back exit
 	assert.equal(shell.triggerBack(), false);
 
-	// Hoisted picker coordination
-	shell.openCustomerPicker();
-	assert.equal(shell.customerPopupTick.value, 1);
-	shell.onHoistedCustomerSelect({ id: "c1", name: "测试客户", code: "C01" });
-	assert.equal(shell.customerPickId.value, "c1");
-	assert.equal(shell.customerPickName.value, "测试客户");
-	assert.equal(shell.customerPickTick.value, 1);
-
-	shell.openMaterialPicker();
-	assert.equal(shell.materialPopupTick.value, 1);
-	shell.onHoistedMaterialChange("M-100");
-	assert.equal(shell.materialPickModel.value, "M-100");
-	assert.equal(shell.materialPickTick.value, 1);
-
-	shell.resetOutboundPickers();
-	assert.equal(shell.customerPickId.value, "");
-	assert.equal(shell.materialPickModel.value, "");
-	assert.equal(shell.hoistedMaterialPickerKey.value, 1);
-
-	// onShow consumes pending main tab and increments showTick for active panel refresh
-	shell.mainTabsApi.setPendingMainTab("/pages/material/index");
+	// onShow consumes pending main tab (/pages/index/my) and increments showTick
+	shell.mainTabsApi.setPendingMainTab("/pages/index/my");
 	shell.triggerShow();
-	assert.equal(shell.activePath.value, "/pages/material/index");
+	assert.equal(shell.activePath.value, "/pages/index/my");
 	assert.equal(shell.showTick.value, 1);
-
-	shell.dispose();
-});
-
-test("home swiper shell applies deferred pending tab once permissions load and resets on session change", () => {
-	const shell = mountHomeShell({ permissions: [], permissionsReady: false });
-	assert.deepEqual(
-		Array.from(shell.visibleTabs.value.map((item) => item.path)),
-		["/pages/index/home", "/pages/index/my"]
-	);
-
-	// Request outbound tab before permissions arrive
-	shell.mainTabsApi.setPendingMainTab("/pages/outbound/order");
-	shell.triggerShow();
-	assert.equal(shell.activePath.value, "/pages/index/home");
-
-	// Permissions arrive -> visibleTabs expands and requested outbound tab activates automatically
-	shell.allowed.list = ["outbound", "material"];
-	shell.user.permissionsReady.value = true;
-	shell.user.revision.value += 1;
-	assert.equal(shell.visibleTabs.value.length, 4);
-	assert.equal(shell.activePath.value, "/pages/outbound/order");
-	assert.equal(shell.activeIndex.value, 1);
 
 	// Session change resets back to Workbench
 	shell.events.get("wms.session.changed")();
@@ -245,27 +206,50 @@ test("home swiper shell applies deferred pending tab once permissions load and r
 	shell.dispose();
 });
 
-test("HomePanel embedded core cards switch tabs via emit while tool cards navigate normally", () => {
+test("HomePanel navigates to outbound, material, and tool pages via router.to without bottom tabs", () => {
+	const mainTabsApi = loadMainTabs();
 	const emitted = [];
 	const routes = [];
-	const script = read("components/wms/HomePanel.uvue").match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
+	const userInfo = ref({ name: "张三" });
+	const source = read("components/wms/HomePanel.uvue");
+	const template = source.split("<script")[0];
+	const script = source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
 	const context = vm.createContext({
 		computed,
 		defineOptions: () => {},
 		defineProps: () => ({ embedded: true }),
 		defineEmits: () => (name, payload) => emitted.push({ name, payload }),
-		useStore: () => ({ user: { canAccess: () => true, get: () => {} } }),
-		router: { to: (path) => routes.push(path) }
+		useStore: () => ({ user: { info: userInfo, canAccess: () => true, get: () => {} } }),
+		router: { to: (path) => routes.push(path) },
+		isMainTabPath: mainTabsApi.isMainTabPath
 	});
-	vm.runInContext(stripTypeScriptTypes(stripImports(script)) + "\nthis.open = open;", context);
+	vm.runInContext(
+		stripTypeScriptTypes(stripImports(script)) +
+			"\nthis.open = open; this.greetingTitle = greetingTitle;",
+		context
+	);
+
+	// 顶部标题栏仅显示左对齐问候语，不再包含“工作台”、“x 项可用”、“双喜 WMS”与公司/部门名称行
+	assert.match(template, /<WmsPage[\s\S]*?:title="greetingTitle"[\s\S]*?:back="false"/);
+	assert.doesNotMatch(template, /title="工作台"|:badge=|:hero-banner|<template #hero>|双喜 WMS|department_name|home-hero/);
+
+	assert.equal(context.greetingTitle.value, "你好，张三");
+	userInfo.value = { name: "  李四  " };
+	assert.equal(context.greetingTitle.value, "你好，李四");
+	userInfo.value = { name: "   " };
+	assert.equal(context.greetingTitle.value, "你好，同事");
+	userInfo.value = null;
+	assert.equal(context.greetingTitle.value, "你好，同事");
 
 	context.open("/pages/outbound/order");
 	context.open("/pages/material/index");
 	context.open("/pages/outbound/report");
+	context.open("/pages/index/my");
 
-	assert.deepEqual(emitted, [
-		{ name: "select-tab", payload: "/pages/outbound/order" },
-		{ name: "select-tab", payload: "/pages/material/index" }
+	assert.deepEqual(routes, [
+		"/pages/outbound/order",
+		"/pages/material/index",
+		"/pages/outbound/report"
 	]);
-	assert.deepEqual(routes, ["/pages/outbound/report"]);
+	assert.deepEqual(emitted, [{ name: "select-tab", payload: "/pages/index/my" }]);
 });

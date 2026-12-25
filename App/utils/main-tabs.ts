@@ -7,8 +7,6 @@ export type MainTabItem = {
 
 export const MAIN_TABS: MainTabItem[] = [
 	{ name: "工作台", path: "/pages/index/home", icon: "home-5-line", feature: "" },
-	{ name: "出库", path: "/pages/outbound/order", icon: "truck-line", feature: "outbound" },
-	{ name: "物料", path: "/pages/material/index", icon: "box-3-line", feature: "material" },
 	{ name: "我的", path: "/pages/index/my", icon: "user-3-line", feature: "" }
 ];
 

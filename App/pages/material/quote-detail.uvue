@@ -61,7 +61,9 @@
 							record.material_name != "" ? record.material_name : "未填写物料名称"
 						}}</text>
 						<text class="wms-record-subtitle" selectable>{{
-							record.customer_name != "" ? record.customer_name : "未关联客户"
+							record.customer_name != ""
+								? companyName(record.customer_name)
+								: "未关联客户"
 						}}</text>
 
 						<view class="qd-price-row">
@@ -73,9 +75,9 @@
 								priceText(record.final_price)
 							}}</text>
 							<text
-								v-if="record.final_price > 0 && record.material_unit != ''"
+								v-if="record.final_price > 0 && unitText(record.material_unit) != ''"
 								class="qd-price-unit"
-								>/{{ record.material_unit }}</text
+								>/{{ unitText(record.material_unit) }}</text
 							>
 						</view>
 
@@ -286,8 +288,10 @@ import {
 	quotePriceText
 } from "@/services/material-quote";
 import {
+	companyName as companyNameValue,
 	formatDate as formatDateValue,
-	formatDateTime as formatDateTimeValue
+	formatDateTime as formatDateTimeValue,
+	formatUnit
 } from "@/utils/wms-format";
 import type { MaterialQuote, MaterialQuoteCostGroup } from "@/types/material-quote";
 import { emptyMaterialQuote } from "@/types/material-quote";
@@ -328,6 +332,14 @@ const validRangeText = computed((): string => {
 	const endText = to > 0 ? formatDateValue(to) : "不限";
 	return `${startText} 至 ${endText}`;
 });
+
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
+
+function unitText(value: string | null): string {
+	return formatUnit(value);
+}
 
 function priceText(value: number): string {
 	return quotePriceText(value);

@@ -183,8 +183,8 @@
 								>
 									<text class="edit-step-text">+</text>
 								</view>
-								<text class="edit-unit">{{
-									line.unit != "" ? line.unit : "件"
+								<text v-if="unitText(line.unit) != ''" class="edit-unit">{{
+									unitText(line.unit)
 								}}</text>
 							</view>
 						</view>
@@ -229,7 +229,7 @@ import {
 } from "@/services/outbound";
 import { fetchOperatingEntityOptions } from "@/services/operating-entity";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
-import { formatDate, formatQuantity } from "@/utils/wms-format";
+import { formatDate, formatQuantity, formatUnit } from "@/utils/wms-format";
 import type { OperatingEntityOption } from "@/types/operating-entity";
 import type {
 	CustomerChoice,
@@ -241,6 +241,10 @@ import type {
 } from "@/types/outbound";
 
 const orderTypes: string[] = ["销售出库", "样品出库", "赠品出库"];
+
+function unitText(value: string | null): string {
+	return formatUnit(value);
+}
 
 const { user } = useStore();
 const canEditUnsigned = computed(

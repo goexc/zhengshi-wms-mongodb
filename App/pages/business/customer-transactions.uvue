@@ -1,7 +1,7 @@
 <template>
 	<WmsPage
 		title="客户流水"
-		:subtitle="customerName"
+		:subtitle="companyName(customerName)"
 		:badge="total > 0 ? total + ' 笔' : ''"
 		:refresher-enabled="allowed"
 		:refresher-triggered="refreshing"
@@ -129,11 +129,18 @@ import {
 	transactionStatus as transactionStatusValue
 } from "@/services/business";
 import type { CustomerTransaction } from "@/types/business";
-import { formatDateTime as formatDateTimeValue, formatMoney as formatMoneyValue } from "@/utils/wms-format";
+import {
+	companyName as companyNameValue,
+	formatDateTime as formatDateTimeValue,
+	formatMoney as formatMoneyValue
+} from "@/utils/wms-format";
 import {
 	materialImageUrl as fileImageUrl,
 	previewMaterialImage as previewFileImage
 } from "@/utils/material-image";
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
 }

@@ -1,0 +1,1532 @@
+<template>
+	<cl-popup
+		v-model="visible"
+		direction="left"
+		size="87%"
+		:show-header="false"
+		:show-close="false"
+		:swipe-close="true"
+		:swipe-close-threshold="80"
+		:mask-closable="true"
+		:pt="{
+			inner: { className: 'outbound-drawer-inner' },
+			container: { className: 'outbound-drawer-container' }
+		}"
+		@close="handlePopupClose"
+	>
+		<view class="drawer-root" :class="{ 'wms-large': largeText }">
+			<!-- 顶部青岚绿固定头部 + 上一单/下一单连续切换 -->
+			<view class="drawer-header">
+				<image
+					class="drawer-hero-art"
+					src="/static/banners/emerald-header.jpg"
+					mode="aspectFill"
+				/>
+				<view class="drawer-head-content">
+					<cl-safe-area type="top" />
+					<view class="drawer-head-inner">
+						<view class="drawer-head-top">
+							<view class="drawer-id-group">
+								<text class="drawer-type-chip">{{
+									order != null && order!.type != "" ? order!.type : "出库"
+								}}</text>
+								<view
+									class="drawer-code-btn"
+									hover-class="drawer-head-pressed"
+									@tap="copyCode"
+								>
+									<text class="drawer-code-text">{{ activeCode }}</text>
+									<cl-icon
+										name="file-copy-line"
+										:size="13"
+										color="rgba(255,255,255,0.88)"
+									/>
+								</view>
+							</view>
+							<view
+								class="drawer-close-btn"
+								hover-class="drawer-head-pressed"
+								@tap="closeDrawer"
+							>
+								<cl-icon name="close-line" :size="18" color="#ffffff" />
+							</view>
+						</view>
+
+						<view class="drawer-stepper-row">
+							<text class="drawer-status-pill" :class="'drawer-status-' + statusTone">{{
+								statusLabel
+							}}</text>
+							<view class="drawer-stepper">
+								<view
+									class="drawer-step-btn"
+									:class="{ 'drawer-step-disabled': !canPrev }"
+									:hover-class="canPrev ? 'drawer-head-pressed' : ''"
+									@tap="stepPrev"
+								>
+									<cl-icon name="arrow-left-s-line" :size="15" color="#ffffff" />
+									<text class="drawer-step-text">上一单</text>
+								</view>
+								<text class="drawer-pos-text">{{ positionLabel }}</text>
+								<view
+									class="drawer-step-btn"
+									:class="{ 'drawer-step-disabled': !canNext }"
+									:hover-class="canNext ? 'drawer-head-pressed' : ''"
+									@tap="stepNext"
+								>
+									<text class="drawer-step-text">下一单</text>
+									<cl-icon name="arrow-right-s-line" :size="15" color="#ffffff" />
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 可滚动主体内容 -->
+			<scroll-view
+				:key="scrollKey"
+				class="drawer-scroll"
+				direction="vertical"
+				:show-scrollbar="true"
+			>
+				<view class="drawer-body">
+					<view v-if="error != ''" class="wms-error-card drawer-card-gap">
+						<text class="wms-error">{{ error }}</text>
+						<view style="margin-top: 10px">
+							<cl-button type="light" @tap="load">重新加载</cl-button>
+						</view>
+					</view>
+
+					<view v-if="loading && order == null" class="wms-empty-card drawer-card-gap">
+						<cl-loading :loading="true" />
+						<text class="wms-muted" style="margin-top: 10px">正在加载单据与物料…</text>
+					</view>
+
+					<!-- 概览摘要卡 -->
+					<view v-if="order != null" class="drawer-summary-card">
+						<text v-if="order!.customer_name != ''" class="drawer-partner-title">{{
+							companyName(order!.customer_name)
+						}}</text>
+						<text
+							v-else-if="order!.supplier_name != ''"
+							class="drawer-partner-title"
+							>供应商 · {{ companyName(order!.supplier_name) }}</text
+						>
+						<text
+							v-if="order!.customer_name != '' && order!.supplier_name != ''"
+							class="wms-muted drawer-sub-partner"
+							>供应商 · {{ companyName(order!.supplier_name) }}</text
+						>
+
+						<view class="drawer-amount-row">
+							<view v-if="canViewPrice" class="drawer-amount-main">
+								<text class="drawer-amount-prefix">合计</text>
+								<text
+									v-if="hasMoney(order!.total_amount)"
+									class="drawer-amount-yen"
+									>¥</text
+								>
+								<text class="drawer-amount-num">{{
+									formatMoney(order!.total_amount)
+								}}</text>
+							</view>
+							<view v-else class="drawer-amount-main">
+								<text class="drawer-noprice-hint">{{
+									order!.status == "已出库"
+										? "待客户签收（无单价视图）"
+										: "已签收（单价由财务维护）"
+								}}</text>
+							</view>
+							<text class="wms-tag wms-tag-primary drawer-count-pill"
+								>共 {{ materials.length }} 项</text
+							>
+						</view>
+
+						<view
+							v-if="order!.status == '已出库' && order!.reject_reason != ''"
+							class="drawer-reject-box"
+						>
+							<text class="drawer-reject-text"
+								>财务退回原因：{{ order!.reject_reason }}</text
+							>
+						</view>
+						<view
+							v-else-if="
+								order!.status == '已签收' &&
+								order!.finance_status == 'pending_review'
+							"
+							class="drawer-pending-box"
+						>
+							<text class="drawer-pending-text">已签收，等待财务核价入账</text>
+						</view>
+						<view
+							v-if="order!.delivery_has_mark || order!.delivery_changed"
+							class="drawer-flag-row"
+						>
+							<text
+								v-if="order!.delivery_has_mark"
+								class="drawer-flag-pill drawer-flag-warn"
+								>纸单有涂改 · 需按图核对</text
+							>
+							<text
+								v-if="order!.delivery_changed"
+								class="drawer-flag-pill drawer-flag-info"
+								>现场实交已调整</text
+							>
+						</view>
+
+						<view class="drawer-meta-section">
+							<view class="drawer-date-inline">
+								<view class="drawer-meta-pair">
+									<text class="drawer-meta-key">出库</text>
+									<text class="drawer-meta-val">{{
+										order!.departure_time > 0
+											? formatDate(order!.departure_time)
+											: "未出库"
+									}}</text>
+								</view>
+								<view class="drawer-date-sep" />
+								<view class="drawer-meta-pair">
+									<text class="drawer-meta-key">签收</text>
+									<text
+										class="drawer-meta-val"
+										:class="
+											order!.receipt_time > 0
+												? 'drawer-meta-val-signed'
+												: 'drawer-meta-val-pending'
+										"
+										>{{
+											order!.receipt_time > 0
+												? formatDate(order!.receipt_time)
+												: "未签收"
+										}}</text
+									>
+								</view>
+							</view>
+							<view
+								v-if="operatingEntityText(order!) != ''"
+								class="drawer-meta-pair drawer-extra-row"
+							>
+								<text class="drawer-meta-key">我方主体</text>
+								<text class="drawer-meta-val drawer-extra-val">{{
+									operatingEntityText(order!)
+								}}</text>
+							</view>
+							<view
+								v-if="order!.carrier_name != ''"
+								class="drawer-meta-pair drawer-extra-row"
+							>
+								<text class="drawer-meta-key">承运</text>
+								<text class="drawer-meta-val drawer-extra-val">{{
+									order!.carrier_name
+								}}</text>
+							</view>
+							<view
+								v-if="order!.delivery_remark != ''"
+								class="drawer-remark-inline"
+							>
+								<text class="drawer-remark-text"
+									>交付备注：{{ order!.delivery_remark }}</text
+								>
+							</view>
+							<view v-if="order!.remark != ''" class="drawer-remark-inline">
+								<text class="drawer-remark-text">备注：{{ order!.remark }}</text>
+							</view>
+						</view>
+					</view>
+
+					<!-- 签收回单附件 -->
+					<view
+						v-if="order != null && order!.annex.length > 0 && error == ''"
+						class="drawer-annex-card"
+					>
+						<view class="drawer-sheet-title-wrap" style="margin-bottom: 8px">
+							<view class="drawer-sheet-bar" />
+							<text class="drawer-sheet-title">签收回单附件</text>
+							<text class="drawer-sheet-count">{{ order!.annex.length }} 张</text>
+						</view>
+						<view class="drawer-annex-grid">
+							<view
+								v-for="(refUrl, idx) in order!.annex"
+								:key="refUrl + '-' + idx"
+								class="drawer-annex-tile"
+								@tap="previewAnnex(idx)"
+							>
+								<image
+									class="drawer-annex-img"
+									:src="annexThumbUrl(refUrl)"
+									mode="aspectFill"
+								/>
+							</view>
+						</view>
+					</view>
+
+					<!-- 物料筛选命中提示 -->
+					<view
+						v-if="trimmedHighlight != '' && !loading && error == ''"
+						class="drawer-match-summary"
+					>
+						<view class="drawer-match-top">
+							<view class="drawer-match-left">
+								<text class="drawer-match-label">筛选</text>
+								<text class="drawer-filter-model">{{ trimmedHighlight }}</text>
+							</view>
+							<text class="drawer-match-count">{{
+								matchedCount > 0 ? "命中 " + matchedCount + " 项" : "未命中"
+							}}</text>
+						</view>
+						<text v-if="matchedCount == 0" class="drawer-match-desc"
+							>当前明细中未找到该编号，已保留完整单据内容。</text
+						>
+					</view>
+
+					<!-- 物料明细列表 -->
+					<view v-if="error == ''" class="drawer-sheet-card">
+						<view class="drawer-sheet-head">
+							<view class="drawer-sheet-title-wrap">
+								<view class="drawer-sheet-bar" />
+								<text class="drawer-sheet-title">物料明细</text>
+								<text class="drawer-sheet-count">{{ materials.length }} 项</text>
+							</view>
+							<text class="drawer-sheet-legend">{{
+								canViewPrice ? "数量 × 单价 = 小计" : "实交数量"
+							}}</text>
+						</view>
+
+						<view v-if="loading && materials.length == 0" class="drawer-sheet-empty">
+							<cl-loading :loading="true" />
+							<text class="wms-muted" style="margin-top: 8px">正在加载物料明细…</text>
+						</view>
+						<view v-else-if="materials.length == 0" class="drawer-sheet-empty">
+							<text class="wms-muted">此单据暂无物料明细</text>
+						</view>
+
+						<view
+							v-for="(item, index) in materials"
+							:key="item.id"
+							class="drawer-material"
+							:class="{
+								'drawer-material-sep': showRowSeparator(index),
+								'drawer-material-match': matchesMaterial(item)
+							}"
+							:hover-class="canOpenMaterial(item) ? 'drawer-material-pressed' : ''"
+							@tap="openMaterial(item)"
+						>
+							<view class="drawer-item-top">
+								<view class="drawer-item-id-row">
+									<text
+										class="drawer-seq"
+										:class="{ 'drawer-seq-match': matchesMaterial(item) }"
+										>{{ indexLabel(index) }}</text
+									>
+									<text
+										class="drawer-item-model"
+										:class="{ 'drawer-model-match': matchesMaterial(item) }"
+										>{{ modelText(item) }}</text
+									>
+									<view v-if="matchesMaterial(item)" class="drawer-match-badge">
+										<text class="drawer-match-badge-text">筛选命中</text>
+									</view>
+								</view>
+								<text v-if="canOpenMaterial(item)" class="drawer-archive-link"
+									>档案 ›</text
+								>
+							</view>
+
+							<text class="drawer-item-name">{{ itemNameText(item) }}</text>
+
+							<view
+								class="drawer-calc-row"
+								:class="{ 'drawer-calc-row-match': matchesMaterial(item) }"
+							>
+								<view class="drawer-calc-lhs">
+									<template v-if="item.quantity != null">
+										<text class="drawer-calc-qty">{{
+											formatQty(item.quantity)
+										}}</text>
+										<text
+											v-if="unitText(item.unit) != ''"
+											class="drawer-calc-unit"
+											>{{ unitText(item.unit) }}</text
+										>
+									</template>
+									<text v-else class="drawer-calc-missing">数量未提供</text>
+									<template v-if="canViewPrice">
+										<text class="drawer-calc-op">×</text>
+										<template v-if="hasMoney(item.price)">
+											<text class="drawer-calc-yen">¥</text>
+											<text class="drawer-calc-price">{{
+												formatMoney(item.price)
+											}}</text>
+										</template>
+										<text v-else class="drawer-calc-missing">—</text>
+									</template>
+								</view>
+								<view v-if="canViewPrice" class="drawer-calc-rhs">
+									<text class="drawer-calc-eq">=</text>
+									<template v-if="hasMoney(outboundLineAmount(item))">
+										<text class="drawer-calc-sub-yen">¥</text>
+										<text class="drawer-calc-sub">{{
+											formatMoney(outboundLineAmount(item))
+										}}</text>
+									</template>
+									<text v-else class="drawer-calc-missing">—</text>
+								</view>
+								<view
+									v-else-if="dispatchDiffText(item) != ''"
+									class="drawer-calc-rhs"
+								>
+									<text class="drawer-diff-note">{{
+										dispatchDiffText(item)
+									}}</text>
+								</view>
+							</view>
+						</view>
+					</view>
+
+					<view class="drawer-bottom-spacer" />
+					<cl-safe-area v-if="!showActionFooter" type="bottom" />
+				</view>
+			</scroll-view>
+
+			<!-- 未签收单据底部固定操作条 -->
+			<view v-if="showActionFooter" class="drawer-footer">
+				<view class="drawer-footer-row">
+					<view
+						v-if="canEditOrder"
+						class="drawer-cta-edit"
+						hover-class="drawer-cta-edit-pressed"
+						@tap="openEdit"
+					>
+						<text class="drawer-cta-edit-text">修改单据</text>
+					</view>
+					<view
+						v-if="canReceipt"
+						class="drawer-cta-receipt"
+						:class="{ 'drawer-cta-gap': canEditOrder }"
+						hover-class="drawer-cta-receipt-pressed"
+						@tap="openReceipt"
+					>
+						<text class="drawer-cta-receipt-text">去签收（核对 / 拍照）</text>
+					</view>
+				</view>
+				<cl-safe-area type="bottom" />
+			</view>
+		</view>
+	</cl-popup>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { errorMessage, router, useStore, parseToObject } from "@/.cool";
+import {
+	getExactOutboundOrder,
+	getOutboundMaterials,
+	normalizeOutboundOrder,
+	outboundLineAmount as outboundLineAmountValue
+} from "@/services/outbound";
+import { materialImageUrl } from "@/utils/material-image";
+import { largeText } from "@/utils/wms-display";
+import {
+	companyName as companyNameValue,
+	formatDate as formatDateValue,
+	formatMoney as formatMoneyValue,
+	formatQuantity,
+	formatUnit
+} from "@/utils/wms-format";
+import type {
+	OutboundOrder,
+	OutboundMaterial,
+	OutboundDispatchSnapshot
+} from "@/types/outbound";
+
+defineOptions({ styleIsolation: "app" });
+
+const props = defineProps({
+	modelValue: { type: Boolean, default: false },
+	orderCode: { type: String, default: "" },
+	initialOrder: { type: Object, default: null },
+	highlightModel: { type: String, default: "" },
+	positionIndex: { type: Number, default: -1 },
+	totalInList: { type: Number, default: 0 },
+	openTick: { type: Number, default: 0 }
+});
+
+const emit = defineEmits(["update:modelValue", "step", "closed"]);
+
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
+function operatingEntityText(current: OutboundOrder): string {
+	if (current.operating_entity_short_name != "") return current.operating_entity_short_name;
+	if (current.operating_entity_name != "") return companyName(current.operating_entity_name);
+	return "";
+}
+function formatDate(value: number): string {
+	return formatDateValue(value);
+}
+function formatMoney(value: number | null): string {
+	return formatMoneyValue(value);
+}
+function hasMoney(value: number | null): boolean {
+	return value != null && Number.isFinite(value);
+}
+function formatQty(value: number | null): string {
+	return value == null ? "—" : formatQuantity(value);
+}
+function unitText(value: string | null): string {
+	return formatUnit(value);
+}
+function modelText(item: OutboundMaterial): string {
+	const text = (item.model ?? "").trim();
+	return text != "" ? text : "型号未提供";
+}
+function itemNameText(item: OutboundMaterial): string {
+	const text = (item.name ?? "").trim();
+	const spec = (item.specification ?? "").trim();
+	if (text != "" && spec != "" && spec != "-") return text + " · " + spec;
+	return text != "" ? text : spec != "" && spec != "-" ? spec : "名称未提供";
+}
+function indexLabel(index: number): string {
+	const num = index + 1;
+	return num < 10 ? "0" + num : "" + num;
+}
+function outboundLineAmount(value: OutboundMaterial): number | null {
+	return outboundLineAmountValue(value);
+}
+
+const { user } = useStore();
+const canViewPrice = computed(
+	(): boolean =>
+		user.hasPermission("outbound:price:view") ||
+		user.hasPermission("outbound:order:finance_approve") ||
+		user.hasPermission("outbound:order:revise") ||
+		user.hasPermission("outbound:order:fast")
+);
+const canReceipt = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:receipt") ||
+		user.hasPermission("outbound:order:dispatch")
+);
+const canEditUnsigned = computed(
+	(): boolean =>
+		user.hasPermission("outbound:order:dispatch") ||
+		user.hasPermission("outbound:order:receipt")
+);
+
+const visible = ref(false);
+const loading = ref(false);
+const error = ref("");
+const order = ref<OutboundOrder | null>(null);
+const materials = ref<OutboundMaterial[]>([]);
+const scrollKey = ref(0);
+let sequence = 0;
+let alive = true;
+
+const activeCode = computed((): string => {
+	if (order.value != null && order.value!.code != "") return order.value!.code;
+	return props.orderCode.trim();
+});
+const trimmedHighlight = computed((): string => props.highlightModel.trim());
+
+const statusTone = computed((): string => {
+	const current = order.value;
+	if (current == null) return "muted";
+	if (current.status == "已出库" && current.reject_reason != "") return "danger";
+	if (current.status == "已签收") return "success";
+	if (current.status == "已出库") return "warn";
+	return "muted";
+});
+const statusLabel = computed((): string => {
+	const current = order.value;
+	if (current == null) return "加载中";
+	if (current.status == "已出库" && current.reject_reason != "") return "财务退回";
+	if (current.status == "已出库") return "待签收";
+	return current.status != "" ? current.status : "状态未提供";
+});
+
+const canPrev = computed(
+	(): boolean => props.positionIndex > 0 && props.totalInList > 1
+);
+const canNext = computed(
+	(): boolean =>
+		props.positionIndex >= 0 &&
+		props.totalInList > 1 &&
+		props.positionIndex < props.totalInList - 1
+);
+const positionLabel = computed((): string => {
+	if (props.positionIndex >= 0 && props.totalInList > 0) {
+		return `${props.positionIndex + 1}/${props.totalInList}`;
+	}
+	return "扫码直达";
+});
+
+const canEditOrder = computed(
+	(): boolean =>
+		order.value != null &&
+		order.value!.status == "已出库" &&
+		canEditUnsigned.value &&
+		!order.value!.inventory_deducted
+);
+const showActionFooter = computed(
+	(): boolean =>
+		order.value != null &&
+		order.value!.status == "已出库" &&
+		(canReceipt.value || canEditOrder.value)
+);
+
+function matchesMaterial(item: OutboundMaterial): boolean {
+	return trimmedHighlight.value != "" && item.model == trimmedHighlight.value;
+}
+function showRowSeparator(index: number): boolean {
+	if (index <= 0 || index >= materials.value.length) return false;
+	return !matchesMaterial(materials.value[index]) && !matchesMaterial(materials.value[index - 1]);
+}
+const matchedCount = computed((): number => {
+	return materials.value.filter((item: OutboundMaterial): boolean => matchesMaterial(item))
+		.length;
+});
+
+function canOpenMaterial(item: OutboundMaterial): boolean {
+	return (item.model ?? "") != "" && user.canAccess("material");
+}
+function annexThumbUrl(refUrl: string): string {
+	return materialImageUrl(refUrl, true);
+}
+function previewAnnex(index: number): void {
+	if (order.value == null || order.value!.annex.length == 0) return;
+	const urls = order.value!.annex
+		.map((refUrl: string): string => materialImageUrl(refUrl, false))
+		.filter((u: string): boolean => u != "");
+	if (urls.length == 0) return;
+	uni.previewImage({
+		urls,
+		current: index >= 0 && index < urls.length ? index : 0
+	});
+}
+function dispatchDiffText(item: OutboundMaterial): string {
+	if (order.value == null || !order.value!.delivery_changed) return "";
+	const snap = order.value!.dispatch_materials.find(
+		(row: OutboundDispatchSnapshot): boolean => row.material_id == item.material_id
+	);
+	if (snap == null) return "现场新增";
+	if (item.quantity != null && snap.quantity != item.quantity) {
+		return "原发 " + formatQty(snap.quantity);
+	}
+	return "";
+}
+
+function seedSnapshot(): void {
+	const code = props.orderCode.trim();
+	const rawInitial = props.initialOrder;
+	if (rawInitial != null) {
+		const snapshot = normalizeOutboundOrder(rawInitial);
+		if (snapshot.code == code && code != "") {
+			order.value = snapshot;
+			return;
+		}
+	}
+	if (order.value == null || order.value!.code != code) {
+		order.value = null;
+	}
+}
+
+async function load(): Promise<void> {
+	const code = props.orderCode.trim();
+	if (!alive || !visible.value || !user.hasCredential() || !user.canAccess("outbound")) return;
+	const ticket = ++sequence;
+	if (code == "") {
+		error.value = "缺少出库单号，请重新选择";
+		return;
+	}
+	loading.value = true;
+	error.value = "";
+	try {
+		let materialsFailed = false;
+		let materialsErr: any | null = null;
+		let orderFailed = false;
+		let orderErr: any | null = null;
+		const materialsTask = getOutboundMaterials(code).catch(
+			(err: any | null): OutboundMaterial[] => {
+				materialsFailed = true;
+				materialsErr = err;
+				return [] as OutboundMaterial[];
+			}
+		);
+		const orderTask = getExactOutboundOrder(code).catch(
+			(err: any | null): OutboundOrder | null => {
+				orderFailed = true;
+				orderErr = err;
+				return null;
+			}
+		);
+		const rows = await materialsTask;
+		const current = await orderTask;
+		if (!alive || !visible.value || ticket != sequence) return;
+		if (materialsFailed) {
+			error.value = errorMessage(materialsErr, "出库单详情加载失败");
+			return;
+		}
+		materials.value = rows;
+		if (orderFailed) {
+			error.value = errorMessage(orderErr, "出库单详情加载失败");
+			return;
+		}
+		order.value = current;
+		if (current == null) error.value = "未找到此单号的单据概览，请确认权限或重试";
+	} catch (cause) {
+		if (alive && visible.value && ticket == sequence) {
+			error.value = errorMessage(cause, "出库单详情加载失败");
+		}
+	} finally {
+		if (ticket == sequence) loading.value = false;
+	}
+}
+
+function closeDrawer(): void {
+	if (!visible.value) return;
+	visible.value = false;
+	emit("update:modelValue", false);
+}
+function handlePopupClose(): void {
+	sequence += 1;
+	loading.value = false;
+	if (visible.value) visible.value = false;
+	emit("update:modelValue", false);
+	emit("closed");
+}
+function stepPrev(): void {
+	if (!canPrev.value) return;
+	emit("step", -1);
+}
+function stepNext(): void {
+	if (!canNext.value) return;
+	emit("step", 1);
+}
+function copyCode(): void {
+	const code = activeCode.value;
+	if (code == "") return;
+	uni.setClipboardData({
+		data: code,
+		success: () => {
+			uni.showToast({ title: "已复制单号 " + code, icon: "none" });
+		}
+	});
+}
+function openMaterial(item: OutboundMaterial): void {
+	if ((item.model ?? "") == "" || !user.canAccess("material")) return;
+	router.push({ path: "/pages/material/index", query: { model: item.model } });
+}
+function openReceipt(): void {
+	if (order.value == null) return;
+	router.push({
+		path: "/pages/outbound/receipt",
+		query: { code: order.value!.code },
+		params: { outboundOrder: parseToObject(order.value!) }
+	});
+}
+function openEdit(): void {
+	if (order.value == null) return;
+	router.push({
+		path: "/pages/outbound/edit",
+		query: { code: order.value!.code },
+		params: { outboundOrder: parseToObject(order.value!) }
+	});
+}
+function clearSession(): void {
+	sequence += 1;
+	loading.value = false;
+	error.value = "";
+	order.value = null;
+	materials.value = [];
+	if (visible.value) {
+		visible.value = false;
+		emit("update:modelValue", false);
+	}
+}
+function onOutboundChanged(changedCode: any): void {
+	if (!alive || !visible.value) return;
+	const target = typeof changedCode == "string" ? (changedCode as string) : "";
+	if (target == "" || target == props.orderCode.trim()) {
+		load();
+	}
+}
+
+watch(
+	computed((): string => `${props.modelValue}:${props.orderCode}:${props.openTick}`),
+	() => {
+		if (props.modelValue) {
+			visible.value = true;
+			scrollKey.value += 1;
+			materials.value = [];
+			error.value = "";
+			seedSnapshot();
+			load();
+		} else {
+			sequence += 1;
+			loading.value = false;
+			visible.value = false;
+		}
+	},
+	{ immediate: true }
+);
+
+onMounted(() => {
+	uni.$on("wms.session.changed", clearSession);
+	uni.$on("wms.outbound.changed", onOutboundChanged);
+});
+onUnmounted(() => {
+	alive = false;
+	sequence += 1;
+	uni.$off("wms.session.changed", clearSession);
+	uni.$off("wms.outbound.changed", onOutboundChanged);
+});
+</script>
+
+<style scoped lang="scss">
+.outbound-drawer-inner {
+	background-color: #eaf5f0;
+	border-top-right-radius: 20px;
+	border-bottom-right-radius: 20px;
+	overflow: hidden;
+}
+.outbound-drawer-container {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	flex-direction: column;
+}
+.drawer-root {
+	flex: 1;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	flex-direction: column;
+	background-color: #eaf5f0;
+}
+.drawer-header {
+	position: relative;
+	overflow: hidden;
+	flex-shrink: 0;
+	background-color: #008f62;
+	background-image: linear-gradient(135deg, #007e5d, #16b981);
+}
+.drawer-hero-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+}
+.drawer-head-content {
+	position: relative;
+	z-index: 1;
+}
+.drawer-head-inner {
+	padding: 8px 12px 10px;
+}
+.drawer-head-top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.drawer-id-group {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	margin-right: 8px;
+}
+.drawer-type-chip {
+	padding: 2px 7px;
+	border-radius: 6px;
+	background-color: rgba(255, 255, 255, 0.2);
+	border: 1px solid rgba(255, 255, 255, 0.28);
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+	flex-shrink: 0;
+	margin-right: 6px;
+}
+.drawer-code-btn {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	padding: 2px 4px;
+	border-radius: 6px;
+}
+.drawer-code-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #ffffff;
+	margin-right: 4px;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.drawer-close-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.2);
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+.drawer-head-pressed {
+	opacity: 0.72;
+}
+.drawer-stepper-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+.drawer-status-pill {
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+.drawer-status-success {
+	background-color: #dcfce7;
+	color: #047857;
+}
+.drawer-status-warn {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.drawer-status-danger {
+	background-color: #fee2e2;
+	color: #b91c1c;
+}
+.drawer-status-muted {
+	background-color: rgba(255, 255, 255, 0.22);
+	color: #ffffff;
+}
+.drawer-stepper {
+	flex-direction: row;
+	align-items: center;
+	flex-shrink: 0;
+}
+.drawer-step-btn {
+	height: 28px;
+	padding: 0 7px;
+	border-radius: 8px;
+	background-color: rgba(255, 255, 255, 0.18);
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+}
+.drawer-step-disabled {
+	opacity: 0.38;
+}
+.drawer-step-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 600;
+	color: #ffffff;
+}
+.drawer-pos-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+	margin-left: 6px;
+	margin-right: 6px;
+}
+
+.drawer-scroll {
+	flex: 1;
+	width: 100%;
+	min-height: 0;
+}
+.drawer-body {
+	padding: 10px 10px 14px;
+}
+.drawer-card-gap {
+	margin-bottom: 10px;
+}
+
+.drawer-summary-card {
+	padding: 12px 13px;
+	margin-bottom: 10px;
+	background-image: linear-gradient(170deg, #ffffff, #f1faf6);
+	border: 1px solid #bce0cf;
+	border-radius: 16px;
+	box-shadow: 0 6px 16px rgba(0, 110, 74, 0.07);
+}
+.drawer-partner-title {
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #10241b;
+}
+.drawer-sub-partner {
+	margin-top: 3px;
+}
+.drawer-amount-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 8px;
+}
+.drawer-amount-main {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.drawer-amount-prefix {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 500;
+	color: #536c61;
+	margin-right: 4px;
+	margin-bottom: 2px;
+}
+.drawer-amount-yen {
+	font-size: 14px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 2px;
+	margin-bottom: 2px;
+}
+.drawer-amount-num {
+	font-size: 22px;
+	line-height: 27px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.drawer-count-pill {
+	margin-right: 0;
+	margin-bottom: 2px;
+	flex-shrink: 0;
+}
+.drawer-noprice-hint {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #047857;
+}
+.drawer-reject-box {
+	margin-top: 8px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background-color: #fff1f2;
+	border: 1px solid #fecdd3;
+}
+.drawer-reject-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #be123c;
+}
+.drawer-pending-box {
+	margin-top: 8px;
+	padding: 7px 10px;
+	border-radius: 10px;
+	background-color: #fffbeb;
+	border: 1px solid #fde68a;
+}
+.drawer-pending-text {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #b45309;
+}
+.drawer-flag-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	margin-top: 7px;
+}
+.drawer-flag-pill {
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 700;
+	margin-right: 6px;
+	margin-bottom: 4px;
+}
+.drawer-flag-warn {
+	background-color: #fef3c7;
+	color: #b45309;
+}
+.drawer-flag-info {
+	background-color: #dbeafe;
+	color: #1d4ed8;
+}
+.drawer-meta-section {
+	margin-top: 9px;
+	padding-top: 8px;
+	border-top: 1px solid #deefe7;
+}
+.drawer-date-inline {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.drawer-meta-pair {
+	flex-direction: row;
+	align-items: center;
+}
+.drawer-meta-key {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	margin-right: 4px;
+	flex-shrink: 0;
+}
+.drawer-meta-val {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #10241b;
+}
+.drawer-meta-val-signed {
+	color: #047857;
+}
+.drawer-meta-val-pending {
+	color: #7b9387;
+}
+.drawer-date-sep {
+	width: 1px;
+	height: 12px;
+	background-color: #cde3d8;
+	margin-left: 10px;
+	margin-right: 10px;
+	flex-shrink: 0;
+}
+.drawer-extra-row {
+	margin-top: 5px;
+	align-items: flex-start;
+}
+.drawer-extra-val {
+	flex: 1;
+	min-width: 0;
+	font-weight: 500;
+}
+.drawer-remark-inline {
+	margin-top: 6px;
+	padding: 6px 9px;
+	background-color: #fffbf2;
+	border: 1px solid #fde68a;
+	border-radius: 8px;
+}
+.drawer-remark-text {
+	font-size: 12px;
+	line-height: 18px;
+	color: #5c4314;
+}
+
+.drawer-annex-card {
+	padding: 10px 12px;
+	margin-bottom: 10px;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 14px;
+}
+.drawer-annex-grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+}
+.drawer-annex-tile {
+	width: 72px;
+	height: 72px;
+	border-radius: 10px;
+	overflow: hidden;
+	border: 1px solid #d5eae0;
+	margin-right: 8px;
+	margin-bottom: 6px;
+}
+.drawer-annex-img {
+	width: 72px;
+	height: 72px;
+}
+
+.drawer-match-summary {
+	padding: 8px 11px;
+	margin-bottom: 10px;
+	background-image: linear-gradient(90deg, #fffbeb, #fef3c7);
+	border: 1px solid #fcd34d;
+	border-radius: 12px;
+}
+.drawer-match-top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.drawer-match-left {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.drawer-match-label {
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #b45309;
+	margin-right: 6px;
+	flex-shrink: 0;
+}
+.drawer-filter-model {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #92400e;
+}
+.drawer-match-count {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: #ffffff;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #c2410c;
+	flex-shrink: 0;
+}
+.drawer-match-desc {
+	font-size: 12px;
+	line-height: 18px;
+	color: #92400e;
+	margin-top: 4px;
+}
+
+.drawer-sheet-card {
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 14px;
+	overflow: hidden;
+	margin-bottom: 10px;
+}
+.drawer-sheet-head {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 13px;
+	background-color: #f5fbf8;
+	border-bottom: 1px solid #e2f0e9;
+}
+.drawer-sheet-title-wrap {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	margin-right: 8px;
+}
+.drawer-sheet-bar {
+	width: 4px;
+	height: 16px;
+	border-radius: 999px;
+	background-color: #00a86b;
+	margin-right: 7px;
+}
+.drawer-sheet-title {
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #10241b;
+}
+.drawer-sheet-count {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: #e2f7ee;
+	font-size: 12px;
+	line-height: 17px;
+	font-weight: 600;
+	color: #047857;
+	margin-left: 7px;
+}
+.drawer-sheet-legend {
+	font-size: 12px;
+	line-height: 18px;
+	color: #536c61;
+	flex-shrink: 0;
+}
+.drawer-sheet-empty {
+	padding: 24px 16px;
+	align-items: center;
+	justify-content: center;
+}
+
+.drawer-material {
+	padding: 13px 13px;
+	background-color: #ffffff;
+}
+.drawer-material-pressed {
+	background-color: #f5fbf8;
+}
+.drawer-material-sep {
+	border-top: 1px solid #e7f2ec;
+}
+.drawer-material-match {
+	background-color: #fffaf2;
+	border-top: 1px solid #fed7aa;
+	border-bottom: 1px solid #fed7aa;
+}
+.drawer-item-top {
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+.drawer-item-id-row {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.drawer-seq {
+	padding: 2px 6px;
+	border-radius: 6px;
+	background-color: #edf7f2;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #047857;
+	margin-right: 7px;
+	flex-shrink: 0;
+}
+.drawer-seq-match {
+	background-color: #ffedd5;
+	color: #c2410c;
+}
+.drawer-item-model {
+	font-size: 17px;
+	line-height: 24px;
+	font-weight: 700;
+	color: #10241b;
+	margin-right: 6px;
+}
+.drawer-model-match {
+	color: #c2410c;
+}
+.drawer-match-badge {
+	padding: 2px 7px;
+	border-radius: 999px;
+	background-color: #ffedd5;
+	flex-shrink: 0;
+}
+.drawer-match-badge-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #c2410c;
+}
+.drawer-archive-link {
+	font-size: 13px;
+	line-height: 22px;
+	font-weight: 600;
+	color: #008564;
+	flex-shrink: 0;
+}
+.drawer-item-name {
+	font-size: 15px;
+	line-height: 22px;
+	color: #374f44;
+	margin-top: 4px;
+}
+.drawer-calc-row {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin-top: 9px;
+	padding-top: 8px;
+	border-top: 1px solid #edf5f1;
+}
+.drawer-calc-row-match {
+	border-top-color: #fde2c4;
+}
+.drawer-calc-lhs {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	margin-right: 8px;
+}
+.drawer-calc-rhs {
+	flex-direction: row;
+	align-items: flex-end;
+	margin-left: auto;
+}
+.drawer-calc-qty {
+	font-size: 17px;
+	line-height: 23px;
+	font-weight: 700;
+	color: #10241b;
+}
+.drawer-calc-unit {
+	font-size: 13px;
+	line-height: 19px;
+	color: #7b9387;
+	margin-left: 3px;
+}
+.drawer-calc-op {
+	font-size: 14px;
+	line-height: 20px;
+	color: #8ca398;
+	margin-left: 6px;
+	margin-right: 6px;
+}
+.drawer-calc-yen {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 1px;
+}
+.drawer-calc-price {
+	font-size: 15px;
+	line-height: 21px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.drawer-calc-eq {
+	font-size: 14px;
+	line-height: 20px;
+	color: #8ca398;
+	margin-right: 5px;
+}
+.drawer-calc-sub-yen {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 1px;
+}
+.drawer-calc-sub {
+	font-size: 17px;
+	line-height: 23px;
+	font-weight: 700;
+	color: #ea580c;
+}
+.drawer-calc-missing {
+	font-size: 14px;
+	line-height: 20px;
+	color: #7b9387;
+}
+.drawer-diff-note {
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 600;
+	color: #c2410c;
+}
+.drawer-bottom-spacer {
+	height: 14px;
+}
+
+.drawer-footer {
+	flex-shrink: 0;
+	background-color: #ffffff;
+	border-top: 1px solid #d5eae0;
+	padding: 9px 11px 8px;
+	box-shadow: 0 -4px 14px rgba(16, 36, 27, 0.06);
+}
+.drawer-footer-row {
+	flex-direction: row;
+	align-items: center;
+}
+.drawer-cta-edit {
+	flex: 1;
+	min-width: 0;
+	height: 40px;
+	border-radius: 11px;
+	background-color: #e2f7ee;
+	border: 1px solid #b8e3d0;
+	align-items: center;
+	justify-content: center;
+}
+.drawer-cta-edit-pressed {
+	background-color: #cdeee0;
+}
+.drawer-cta-edit-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #047857;
+}
+.drawer-cta-receipt {
+	flex: 1.35;
+	min-width: 0;
+	height: 40px;
+	border-radius: 11px;
+	background-image: linear-gradient(135deg, #009a66, #16c485);
+	align-items: center;
+	justify-content: center;
+}
+.drawer-cta-gap {
+	margin-left: 8px;
+}
+.drawer-cta-receipt-pressed {
+	opacity: 0.88;
+}
+.drawer-cta-receipt-text {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #ffffff;
+}
+
+/* 大字模式适配 */
+.wms-large .drawer-partner-title {
+	font-size: 19px;
+	line-height: 26px;
+}
+.wms-large .drawer-amount-num {
+	font-size: 25px;
+	line-height: 31px;
+}
+.wms-large .drawer-sheet-title {
+	font-size: 18px;
+	line-height: 25px;
+}
+.wms-large .drawer-item-model {
+	font-size: 19px;
+	line-height: 26px;
+}
+.wms-large .drawer-item-name {
+	font-size: 17px;
+	line-height: 24px;
+}
+.wms-large .drawer-meta-key,
+.wms-large .drawer-meta-val,
+.wms-large .drawer-remark-text {
+	font-size: 14px;
+	line-height: 20px;
+}
+.wms-large .drawer-calc-qty {
+	font-size: 19px;
+	line-height: 25px;
+}
+.wms-large .drawer-calc-price {
+	font-size: 17px;
+	line-height: 23px;
+}
+.wms-large .drawer-calc-sub {
+	font-size: 20px;
+	line-height: 26px;
+}
+
+/* #ifdef H5 */
+.drawer-partner-title,
+.drawer-filter-model,
+.drawer-item-model {
+	overflow-wrap: anywhere;
+}
+/* #endif */
+</style>

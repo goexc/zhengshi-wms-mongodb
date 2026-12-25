@@ -30,15 +30,15 @@
 				</view>
 
 				<text v-if="order!.customer_name != ''" class="detail-partner-title">{{
-					order!.customer_name
+					companyName(order!.customer_name)
 				}}</text>
 				<text v-else-if="order!.supplier_name != ''" class="detail-partner-title"
-					>供应商 · {{ order!.supplier_name }}</text
+					>供应商 · {{ companyName(order!.supplier_name) }}</text
 				>
 				<text
 					v-if="order!.customer_name != '' && order!.supplier_name != ''"
 					class="wms-muted detail-sub-partner"
-					>供应商 · {{ order!.supplier_name }}</text
+					>供应商 · {{ companyName(order!.supplier_name) }}</text
 				>
 
 				<view class="detail-amount-row">
@@ -126,9 +126,9 @@
 					>
 						<text class="detail-meta-key">我方主体</text>
 						<text class="detail-meta-val detail-carrier-val">{{
-							order!.operating_entity_name != ""
-								? order!.operating_entity_name
-								: order!.operating_entity_short_name
+							order!.operating_entity_short_name != ""
+								? order!.operating_entity_short_name
+								: companyName(order!.operating_entity_name)
 						}}</text>
 					</view>
 					<view v-if="order!.carrier_name != ''" class="detail-meta-pair detail-carrier-row">
@@ -269,7 +269,11 @@
 								<text class="detail-calc-qty">{{
 									formatQty(item.quantity)
 								}}</text>
-								<text class="detail-calc-unit">{{ unitText(item.unit) }}</text>
+								<text
+									v-if="unitText(item.unit) != ''"
+									class="detail-calc-unit"
+									>{{ unitText(item.unit) }}</text
+								>
 							</template>
 							<text v-else class="detail-calc-missing">数量未提供</text>
 							<template v-if="canViewPrice">
@@ -315,15 +319,20 @@ import {
 } from "@/services/outbound";
 import { materialImageUrl } from "@/utils/material-image";
 import {
+	companyName as companyNameValue,
 	formatDate as formatDateValue,
 	formatMoney as formatMoneyValue,
-	formatQuantity
+	formatQuantity,
+	formatUnit
 } from "@/utils/wms-format";
 import type {
 	OutboundOrder,
 	OutboundMaterial,
 	OutboundDispatchSnapshot
 } from "@/types/outbound";
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
@@ -337,8 +346,7 @@ function formatQty(value: number | null): string {
 	return value == null ? "—" : formatQuantity(value);
 }
 function unitText(value: string | null): string {
-	const text = (value ?? "").trim();
-	return text != "" ? text : "-";
+	return formatUnit(value);
 }
 function modelText(item: OutboundMaterial): string {
 	const text = (item.model ?? "").trim();

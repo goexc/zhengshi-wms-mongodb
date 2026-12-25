@@ -11,14 +11,43 @@ function responseMessage(value: UTSJSONObject, keys: string[]): string {
  }
  return "";
 }
+function objectMessage(value: any | null): string {
+ if (value == null) return "";
+ if (typeof value == "string") return (value as string).trim();
+ if (typeof value != "object" || Array.isArray(value)) return "";
+ try {
+  const serialized = JSON.stringify(value);
+  if (serialized == null || serialized == "") return "";
+  const parsed = JSON.parse(serialized);
+  if (parsed == null) return "";
+  if (typeof parsed == "string") return (parsed as string).trim();
+  if (typeof parsed == "object" && !Array.isArray(parsed)) {
+   return responseMessage(parsed as UTSJSONObject, ["message", "msg", "errMsg"]);
+  }
+ } catch (_) {
+  return "";
+ }
+ return "";
+}
+function fallbackStatusMessage(status: number, code: number, validCode: boolean): string {
+ if (status == 401 || code == 401) return "登录已过期，请重新登录";
+ if (status == 403 || code == 403) return "没有访问权限";
+ if (!validCode && status >= 200 && status < 300) return "服务响应格式异常，请重试";
+ if (status == 400) return "请求参数错误（HTTP 400）";
+ if (status == 404) return "请求接口不存在（HTTP 404）";
+ if (status >= 500) return `服务异常（HTTP ${status}），请稍后重试`;
+ return "请求失败，请稍后重试";
+}
 export function errorMessage(error: any | null, fallback: string): string {
  if (error == null) return fallback;
- if (typeof error == "string") return error.trim() != "" ? error : fallback;
- if (error instanceof Error) return error.message.trim() != "" ? error.message : fallback;
- if (typeof error != "object" || Array.isArray(error)) return fallback;
- const value = error as UTSJSONObject;
- const message = responseMessage(value, ["message", "msg", "errMsg"]);
- return message.length > 0 ? message : fallback;
+ if (typeof error == "string") return (error as string).trim() != "" ? (error as string) : fallback;
+ if (error instanceof Error) {
+  if (error.message.trim() != "") return error.message;
+  const unwrapped = objectMessage(error);
+  return unwrapped != "" ? unwrapped : fallback;
+ }
+ const message = objectMessage(error);
+ return message != "" ? message : fallback;
 }
 function perform(options: RequestOptions, envelope: boolean): Promise<any | null> {
  const path = options.url;
@@ -56,10 +85,15 @@ function perform(options: RequestOptions, envelope: boolean): Promise<any | null
      resolve(envelope ? { code: 200, msg: message, data: empty } : empty); return;
     }
     if (!publicRequest && (status == 401 || code == 401)) user.logout();
-    reject({ code: status >= 400 ? status : validCode ? code : 502,
-     message: message != "" ? message : (status == 403 || code == 403 ? "没有访问权限" : !validCode && status >= 200 && status < 300 ? "服务响应格式异常，请重试" : "请求失败，请稍后重试") } as Response);
+    reject({
+     code: status >= 400 ? status : validCode ? code : 502,
+     message: message != "" ? message : fallbackStatusMessage(status, code, validCode)
+    } as Response);
    },
-   fail(err) { reject({ code: 0, message: err.errMsg } as Response); }
+   fail(err) {
+    const errMsg = err.errMsg.trim();
+    reject({ code: 0, message: errMsg != "" ? errMsg : "网络连接失败，请稍后重试" } as Response);
+   }
   });
  });
 }

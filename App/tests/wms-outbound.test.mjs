@@ -180,20 +180,21 @@ function orderPage(getOutboundPage, permissions = ['outbound:price:view', 'outbo
   };
   const dependencies = {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {},
-    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
+    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, activeOrderCode: '', externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '', ...(extra.props || {}) }),
     defineEmits: () => extra.emit || (() => {}),
     errorMessage: (error, fallback) => error.message || fallback,
-    router: extra.router || { push: () => {}, to: () => {} },
+    getSafeAreaHeight: () => 24,
+    router: extra.router || { push: () => {}, to: () => {}, back: () => {} },
     useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: code => permissions.includes(code) } }), parseToObject,
     extractScanOrderCode: svc.extractScanOrderCode,
     getExactOutboundOrder: extra.getExactOutboundOrder || (async () => null),
     getOutboundPage, outboundQuery: svc.outboundQuery,
-    companyNameValue: value => value, formatDateValue: value => value, formatMoneyValue: value => value,
+    companyNameValue: value => value, formatDateValue: value => value, formatShortDateValue: value => value, formatMoneyValue: value => value,
     uni: uniMock,
     onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
   };
-  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, statusFilter, customerID, customerName, materialModel, materialPickerKey, canViewPrice, canReceipt, orders, total, error, currentPage, loading, refreshing, scanning, load, searchNow, selectStatus, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, scanOrderCode, handleScannedCode, handleScanFailed, events: null };`);
+  const factory = new Function('dependencies', `const { ${Object.keys(dependencies).join(', ')} } = dependencies;\n${strip(source)}\nreturn { code, statusFilter, customerID, customerName, materialModel, materialPickerKey, canViewPrice, canReceipt, orders, total, error, currentPage, loading, refreshing, scanning, localDrawerOpen, localDrawerCode, localDrawerHighlight, localDrawerIndex, load, searchNow, selectStatus, clearCustomer, clearMaterial, reset, onCodeChange, scheduleSearch, stopTimer, clearSession, openOrder, stepLocalDrawer, scanOrderCode, handleScannedCode, handleScanFailed, events: null };`);
   return factory(dependencies);
 }
 
@@ -334,12 +335,15 @@ test('scan lookup shows loading, opens detail without list model filter, backfil
   assert.deepEqual(trace, ['toast:未识别到有效出库单号']);
   trace.length = 0;
 
-  // 2. Exact match hides loading before navigating and omits unrelated list material filter
+  // 2. Exact match hides loading before opening left drawer and omits unrelated list material filter
   page.materialModel.value = 'RGV-01';
   nextExact = { id: 'o1', code: 'D-20261223-001', status: '已出库' };
   await page.handleScannedCode('出库单号：D-20261223-001');
-  assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-001', 'hideLoading', 'push']);
-  assert.deepEqual(pushed[0].query, { code: 'D-20261223-001' });
+  assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-001', 'hideLoading']);
+  assert.equal(pushed.length, 0, 'exact scan opens left drawer instead of navigating away');
+  assert.equal(page.localDrawerOpen.value, true);
+  assert.equal(page.localDrawerCode.value, 'D-20261223-001');
+  assert.equal(page.localDrawerHighlight.value, '');
   assert.equal(page.scanning.value, false);
   trace.length = 0;
 
@@ -354,7 +358,7 @@ test('scan lookup shows loading, opens detail without list model filter, backfil
   assert.equal(page.statusFilter.value, '');
   assert.equal(page.customerID.value, '');
   assert.equal(page.materialModel.value, '');
-  assert.deepEqual(emitted, ['filters-reset']);
+  assert.ok(emitted.includes('filters-reset'));
   assert.equal(queries.at(-1).code, 'D-20261223-999');
   assert.deepEqual(trace, [
     'showLoading',
@@ -375,9 +379,10 @@ test('scan lookup shows loading, opens detail without list model filter, backfil
   assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-002']);
   page.clearSession();
   assert.equal(page.scanning.value, false);
+  assert.equal(page.localDrawerOpen.value, false);
   pendingExact.resolve({ id: 'late', code: 'D-20261223-002' });
   await inflight;
-  assert.equal(pushed.length, 1, 'stale scan after logout must not navigate');
+  assert.equal(page.localDrawerOpen.value, false, 'stale scan after logout must not open drawer');
   assert.deepEqual(trace, ['showLoading', 'lookup:D-20261223-002', 'hideLoading']);
   trace.length = 0;
 
@@ -392,10 +397,27 @@ test('scan lookup shows loading, opens detail without list model filter, backfil
   assert.equal(settingsOpened, 1);
 });
 
-test('outbound order header omits redundant label and count while date utilities parse local dates cleanly', () => {
-  const orderTemplate = read('components/wms/OutboundOrderPanel.uvue').split('<script')[0];
+test('outbound order header omits redundant label and count, uses compact icon buttons, fixed footer pager, and left drawer', () => {
+  const orderSource = read('components/wms/OutboundOrderPanel.uvue');
+  const orderTemplate = orderSource.split('<script')[0];
   assert.doesNotMatch(orderTemplate, /出库单号/);
   assert.doesNotMatch(orderTemplate, /张单据/);
+  assert.match(orderTemplate, /:compact-header="true"/);
+  assert.match(orderTemplate, /:has-footer="total > 0"/);
+  assert.match(orderTemplate, /:active="embedded \? '\/pages\/outbound\/order' : ''"/);
+  assert.match(orderTemplate, /<template #footer>[\s\S]*?<cl-pagination\b/);
+  assert.match(orderTemplate, /<OutboundDetailDrawer\b/);
+  assert.match(orderTemplate, /name="search-line"/);
+  assert.match(orderTemplate, /name="qr-scan-2-line"/);
+  assert.doesNotMatch(orderTemplate, />搜索</);
+  assert.doesNotMatch(orderTemplate, />扫码</);
+  assert.doesNotMatch(orderTemplate, />详情</);
+  assert.doesNotMatch(orderSource, /\.order-row-3\s*\{[^}]*border-top:/);
+  assert.match(orderSource, /\.order-amount-num\s*\{[\s\S]*?font-size:\s*21px;/);
+  assert.match(orderSource, /\.order-search-icon-btn\s*\{[\s\S]*?rgba\(6,\s*78,\s*59,\s*0\.52\)/);
+
+  const materialTemplate = read('components/wms/MaterialPanel.uvue').split('<script')[0];
+  assert.match(materialTemplate, /:active="embedded \? '\/pages\/material\/index' : ''"/);
 
   const dayApi = new Function(`${strip(read('.cool/utils/day.ts'))}\nreturn { dayUts };`)();
   assert.deepEqual(dayApi.dayUts('2000-01-01 00:00:00').toArray(), [2000, 1, 1, 0, 0, 0]);

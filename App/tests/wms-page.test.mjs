@@ -110,24 +110,16 @@ test("standalone Page bottom navigation switches cleanly back into the main swip
 		to: (path) => calls.push({ fn: "to", path }),
 		push: (options) => calls.push({ fn: "push", ...options })
 	};
-	const props = reactive({ active: "/pages/material/index" });
+	const props = reactive({ active: "/pages/index/my" });
 	const page = component("components/wms/Page.uvue", "APP", props, {
 		useStore: () => ({ user }),
 		router,
 		setPendingMainTab: (path) => pending.push(path)
 	});
 
-	page.openTab("/pages/material/index");
+	page.openTab("/pages/index/my");
 	assert.equal(calls.length, 0);
 	assert.equal(pending.length, 0);
-
-	page.openTab("/pages/outbound/order");
-	assert.equal(pending.at(-1), "/pages/outbound/order");
-	assert.deepEqual(calls.at(-1), { fn: "to", path: "/pages/index/home" });
-
-	page.openTab("/pages/index/my");
-	assert.equal(pending.at(-1), "/pages/index/my");
-	assert.deepEqual(calls.at(-1), { fn: "to", path: "/pages/index/home" });
 
 	page.openTab("/pages/index/home");
 	assert.equal(pending.at(-1), "/pages/index/home");
@@ -155,9 +147,9 @@ test("all routes follow the shared shell contract and keep main swiper tabs isol
 			assert.match(template, /:duration="0"/, route.path);
 			assert.match(template, /<swiper-item\b/, route.path);
 			assert.match(template, /<HomePanel\b/, route.path);
-			assert.match(template, /<OutboundOrderPanel\b/, route.path);
-			assert.match(template, /<MaterialPanel\b/, route.path);
 			assert.match(template, /<MyPanel\b/, route.path);
+			assert.doesNotMatch(template, /<OutboundOrderPanel\b/, route.path);
+			assert.doesNotMatch(template, /<MaterialPanel\b/, route.path);
 			assert.doesNotMatch(template, /<scroll-view\b/, route.path);
 			continue;
 		}

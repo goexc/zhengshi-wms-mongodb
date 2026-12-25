@@ -22,26 +22,6 @@
 						<view class="form-section-bar" />
 						<text class="wms-card-title">物料身份</text>
 					</view>
-					<view class="material-form-field">
-						<text class="wms-label">物料分类 *</text>
-						<cl-select
-							v-model="form!.category_id"
-							:options="categoryOptions"
-							title="选择物料分类"
-							placeholder="请选择分类"
-							:disabled="saving || categoriesLoading"
-						/>
-						<text v-if="categoriesLoading" class="wms-muted">正在加载分类…</text>
-						<text v-if="categoryError.length > 0" class="wms-error">{{
-							categoryError
-						}}</text>
-						<view v-if="categoriesError.length > 0" class="material-form-field"
-							><text class="wms-error">{{ categoriesError }}</text
-							><cl-button size="large" type="light" @tap="loadCategories"
-								>重新加载分类</cl-button
-							></view
-						>
-					</view>
 					<view class="material-form-field"
 						><text class="wms-label">物料型号 *</text
 						><cl-input
@@ -137,7 +117,7 @@
 						size="large"
 						fluid
 						:loading="saving"
-						:disabled="saving || categoriesLoading"
+						:disabled="saving"
 						@tap="submit"
 						>保存修改</cl-button
 					>
@@ -151,66 +131,27 @@
 import { computed, ref } from "vue";
 import WmsPage from "@/components/wms/Page.uvue";
 import { errorMessage, router, useStore } from "@/.cool";
-import { getMaterial, getMaterialCategories, updateMaterial } from "@/services/material";
+import { getMaterial, updateMaterial } from "@/services/material";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
-import type { MaterialCategory, MaterialRequest } from "@/types/material";
-import type { ClSelectOption } from "@/uni_modules/cool-ui/types";
+import type { MaterialRequest } from "@/types/material";
 
 const { user } = useStore();
 const materialId = ref("");
 const form = ref<MaterialRequest | null>(null);
 const quantityInput = ref("");
-const categoryOptions = ref<ClSelectOption[]>([]);
 const loading = ref(false);
 const saving = ref(false);
-const categoriesLoading = ref(false);
 const loadError = ref("");
-const categoriesError = ref("");
 const saveError = ref("");
-const categoryError = ref("");
 const nameError = ref("");
 const modelError = ref("");
 const quantityError = ref("");
 const canEdit = computed((): boolean => user.hasPermission("material:material:edit"));
 let sequence = 0;
-let categorySequence = 0;
 let initialForm = "";
 let initialQuantity = "";
 let allowLeave = false;
 let leaveDialogOpen = false;
-
-function appendCategories(
-	list: MaterialCategory[],
-	prefix: string,
-	target: ClSelectOption[]
-): void {
-	list.forEach((category: MaterialCategory) => {
-		const label = prefix.length > 0 ? prefix + " / " + category.name : category.name;
-		if (category.status == "启用") target.push({ label, value: category.id } as ClSelectOption);
-		appendCategories(category.children ?? [], label, target);
-	});
-}
-
-async function loadCategories() {
-	if (!canEdit.value) return;
-	const serial = ++categorySequence;
-	categoriesLoading.value = true;
-	categoriesError.value = "";
-	try {
-		const list = await getMaterialCategories();
-		if (serial != categorySequence) return;
-		const options: ClSelectOption[] = [];
-		appendCategories(list, "", options);
-		categoryOptions.value = options;
-		if (options.length == 0)
-			categoriesError.value = "暂无启用的物料分类，请联系管理员维护后重试";
-	} catch (error) {
-		if (serial == categorySequence)
-			categoriesError.value = errorMessage(error, "物料分类加载失败");
-	} finally {
-		if (serial == categorySequence) categoriesLoading.value = false;
-	}
-}
 
 async function load() {
 	if (!user.hasCredential() || !canEdit.value || loading.value) return;
@@ -226,7 +167,6 @@ async function load() {
 		if (serial != sequence) return;
 		form.value = {
 			id: item.id,
-			category_id: item.category_id,
 			name: item.name,
 			model: item.model,
 			image: item.image,
@@ -241,7 +181,6 @@ async function load() {
 		quantityInput.value = `${item.quantity}`;
 		initialForm = JSON.stringify(form.value) ?? "";
 		initialQuantity = quantityInput.value;
-		loadCategories();
 	} catch (error) {
 		if (serial == sequence) loadError.value = errorMessage(error, "物料资料加载失败");
 	} finally {
@@ -252,11 +191,6 @@ async function load() {
 function validate(): boolean {
 	if (form.value == null) return false;
 	const value = form.value!;
-	categoryError.value = categoryOptions.value.some(
-		(option: ClSelectOption): boolean => option.value == value.category_id
-	)
-		? ""
-		: "请选择启用的物料分类";
 	nameError.value = value.name.trim().length > 0 ? "" : "请填写物料名称";
 	modelError.value = value.model.trim().length > 0 ? "" : "请填写物料型号";
 	const quantity = parseFloat(quantityInput.value.trim());
@@ -267,7 +201,6 @@ function validate(): boolean {
 			? "安全库存必须为大于或等于 0 的数字"
 			: "";
 	return (
-		categoryError.value.length == 0 &&
 		nameError.value.length == 0 &&
 		modelError.value.length == 0 &&
 		quantityError.value.length == 0
@@ -280,7 +213,6 @@ async function submit() {
 	const value = form.value!;
 	const payload: MaterialRequest = {
 		id: value.id,
-		category_id: value.category_id,
 		name: value.name.trim(),
 		model: value.model.trim(),
 		image: value.image,
@@ -314,13 +246,10 @@ function permissionsReady() {
 }
 function clearSession() {
 	sequence++;
-	categorySequence++;
 	form.value = null;
 	quantityInput.value = "";
-	categoryOptions.value = [];
 	loading.value = false;
 	saving.value = false;
-	categoriesLoading.value = false;
 	allowLeave = true;
 }
 onLoad((query: UTSJSONObject) => {
@@ -370,7 +299,6 @@ onBackPress((): boolean => {
 });
 onUnload(() => {
 	sequence++;
-	categorySequence++;
 	clearPopupBackForPage("/pages/material/edit");
 	uni.$off("wms.session.changed", clearSession);
 	uni.$off("wms.permissions.ready", permissionsReady);

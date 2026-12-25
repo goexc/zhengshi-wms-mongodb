@@ -39,7 +39,9 @@
 						<text class="wms-badge wms-badge-warn">{{ order!.status }}</text>
 					</view>
 					<text class="receipt-customer">{{
-						order!.customer_name != "" ? order!.customer_name : "未关联客户"
+						order!.customer_name != ""
+							? companyName(order!.customer_name)
+							: "未关联客户"
 					}}</text>
 					<text
 						v-if="
@@ -154,8 +156,8 @@
 								>
 									<text class="receipt-step-text">+</text>
 								</view>
-								<text class="receipt-unit">{{
-									line.unit != "" ? line.unit : "件"
+								<text v-if="unitText(line.unit) != ''" class="receipt-unit">{{
+									unitText(line.unit)
 								}}</text>
 							</view>
 						</view>
@@ -264,7 +266,12 @@ import {
 import { uploadOutboundReceiptImage } from "@/services/upload";
 import { materialImageUrl } from "@/utils/material-image";
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
-import { formatDate as formatDateValue, formatQuantity } from "@/utils/wms-format";
+import {
+	companyName as companyNameValue,
+	formatDate as formatDateValue,
+	formatQuantity,
+	formatUnit
+} from "@/utils/wms-format";
 import type {
 	OutboundCustomerMaterial,
 	OutboundDispatchSnapshot,
@@ -297,11 +304,17 @@ let sequence = 0;
 let lineKeySeq = 0;
 let alive = true;
 
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
 function formatQty(value: number | null): string {
 	return value == null ? "—" : formatQuantity(value);
+}
+function unitText(value: string | null): string {
+	return formatUnit(value);
 }
 function annexThumbUrl(refUrl: string): string {
 	return materialImageUrl(refUrl, true);

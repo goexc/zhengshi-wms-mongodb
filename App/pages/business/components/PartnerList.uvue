@@ -75,7 +75,9 @@
 				<view v-for="item in items" :key="item.id" class="wms-card wms-record">
 					<view class="wms-record-top">
 						<text class="wms-record-title" selectable>{{
-							item.name != null && item.name != "" ? item.name! : "未填写名称"
+							item.name != null && item.name != ""
+								? companyName(item.name!)
+								: "未填写名称"
 						}}</text>
 						<text
 							class="wms-badge"
@@ -158,6 +160,10 @@
 								mode="aspectFit"
 								@tap="previewFileImage(fileImageUrl(item.image))"
 							/>
+							<view v-if="item.name != null && item.name != ''" class="partner-field"
+								><text class="wms-label">单位全称</text
+								><text class="wms-text" selectable>{{ item.name! }}</text></view
+							>
 							<view class="partner-field"
 								><text class="wms-label">我方交易主体</text
 								><text class="wms-text" selectable>{{
@@ -321,8 +327,15 @@ import WmsPage from "@/components/wms/Page.uvue";
 import { errorMessage, router, useStore } from "@/.cool";
 import { fetchPartners } from "@/services/business";
 import type { Partner, PartnerQuery } from "@/types/business";
-import { formatDate as formatDateValue, formatMoney as formatMoneyValue } from "@/utils/wms-format";
+import {
+	companyName as companyNameValue,
+	formatDate as formatDateValue,
+	formatMoney as formatMoneyValue
+} from "@/utils/wms-format";
 import { materialImageUrl, previewMaterialImage } from "@/utils/material-image";
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }

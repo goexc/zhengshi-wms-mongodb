@@ -1,7 +1,7 @@
 <template>
 	<WmsPage
 		:title="title"
-		:subtitle="customerName"
+		:subtitle="companyName(customerName)"
 		:badge="total > 0 ? total + ' 笔' : ''"
 		:docked-header="allowed"
 		:required-permission="'finance:' + kind + ':list'"
@@ -113,7 +113,7 @@
 					@tap="openDetail(item.id)"
 				>
 					<view class="wms-record-top">
-						<text class="wms-record-title">{{ item.customer_name }}</text>
+						<text class="wms-record-title">{{ companyName(item.customer_name) }}</text>
 						<text class="wms-badge" :class="'wms-badge-' + itemTone(item)">{{
 							statusLabel(item)
 						}}</text>
@@ -213,7 +213,7 @@ import {
 } from "@/services/customer-documents";
 import type { CustomerDocument, DocumentSummary } from "@/types/customer-documents";
 import { emptyDocumentSummary } from "@/types/customer-documents";
-import { formatMoney } from "@/utils/wms-format";
+import { companyName as companyNameValue, formatMoney } from "@/utils/wms-format";
 type StatusOption = { code: string; label: string };
 const { user } = useStore();
 const kind = ref("acceptance");
@@ -250,6 +250,9 @@ const statusOptions = computed((): StatusOption[] =>
 				{ code: "voided", label: "已作废" }
 			]
 );
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 function money(value: number): string {
 	return formatMoney(value);
 }

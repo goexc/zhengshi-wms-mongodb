@@ -21,6 +21,12 @@ function harness(path, props = {}) {
     onMounted: () => {}, onUnmounted: () => {}, onLoad: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {},
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
     uni: { $on: () => {}, $off: () => {} }, router: {}, setTimeout, clearTimeout,
+    getSafeAreaHeight: () => 24,
+    companyNameValue: value => value,
+    formatDateValue: value => value,
+    formatMoneyValue: value => value,
+    formatQuantityValue: value => `${value}`,
+    formatUnit: value => { const t = (value ?? '').trim(); return t === '' || t === '-' || t === '—' ? '' : t; },
     errorMessage: error => error.message
   });
   const script = source(path).match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1];
@@ -115,4 +121,27 @@ test('closing a list view cancels measurement and ignores an absent or detached 
   vm.runInContext('getScrollerHeight()', context); cleanup(); complete([{ height: 500 }]);
   assert.equal(cancelled, 1);
   assert.equal(vm.runInContext('scrollerHeight.value', context), 300);
+});
+
+test('docked outbound and material pagers use thumb-friendly targets, bottom clearance, and slim ellipsis', () => {
+  const pageSrc = source('components/wms/Page.uvue');
+  const paginationSrc = source('uni_modules/cool-ui/components/cl-pagination/cl-pagination.uvue');
+  const outboundSrc = source('components/wms/OutboundOrderPanel.uvue');
+  const materialSrc = source('components/wms/MaterialPanel.uvue');
+
+  assert.match(pageSrc, /v-else-if="accessible && hasFooter"[\s\S]*?:height="68"/);
+  assert.match(paginationSrc, /'is-ellipsis':\s*item == '\.\.\.'/);
+  assert.match(paginationSrc, /&\.is-ellipsis\s*\{[\s\S]*?background-color:\s*transparent;/);
+
+  for (const [label, src, prefix] of [
+    ['OutboundOrderPanel', outboundSrc, 'order'],
+    ['MaterialPanel', materialSrc, 'material']
+  ]) {
+    assert.match(src, new RegExp(`\\.${prefix}-docked-pager-standalone\\s*\\{[\\s\\S]*?height:\\s*68px;[\\s\\S]*?padding-bottom:\\s*20px;`), label);
+    assert.match(src, new RegExp(`\\.${prefix}-page-item\\s*\\{[\\s\\S]*?min-width:\\s*34px;[\\s\\S]*?height:\\s*40px;`), label);
+    assert.match(src, new RegExp(`\\.${prefix}-page-nav\\s*\\{[\\s\\S]*?width:\\s*38px;[\\s\\S]*?height:\\s*40px;`), label);
+    assert.match(src, new RegExp(`\\.${prefix}-page-text\\s*\\{[\\s\\S]*?font-size:\\s*15px;`), label);
+    assert.match(src, /prevIcon:\s*\{\s*size:\s*20\s*\}/, label);
+    assert.match(src, /nextIcon:\s*\{\s*size:\s*20\s*\}/, label);
+  }
 });

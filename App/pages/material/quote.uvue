@@ -1,7 +1,7 @@
 <template>
 	<WmsPage
 		title="客户新增物料报价"
-		:subtitle="appliedCustomerName"
+		:subtitle="companyName(appliedCustomerName)"
 		:badge="queried ? total + ' 项' : ''"
 		:refresher-enabled="allowed"
 		:refresher-triggered="refreshing"
@@ -211,7 +211,13 @@
 						}}</text>
 						<text class="wms-record-subtitle"
 							>首次交付 {{ formatDate(item.first_delivery_time) }} ·
-							{{ item.customer_name != "" ? item.customer_name : appliedCustomerName }}</text
+							{{
+								companyName(
+									item.customer_name != ""
+										? item.customer_name
+										: appliedCustomerName
+								)
+							}}</text
 						>
 
 						<view class="wms-tri-strip">
@@ -219,7 +225,7 @@
 								<text class="wms-tri-label">首次数量</text>
 								<text class="wms-tri-value" selectable
 									>{{ formatQty(item.first_delivery_quantity)
-									}}{{ item.material_unit }}</text
+									}}{{ unitText(item.material_unit) }}</text
 								>
 							</view>
 							<view class="quote-tri-divider" />
@@ -253,10 +259,13 @@
 										: "未填写"
 								}}</text>
 							</view>
-							<view class="wms-kv-row wms-kv-row-gap">
+							<view
+								v-if="unitText(item.material_unit) != ''"
+								class="wms-kv-row wms-kv-row-gap"
+							>
 								<text class="wms-kv-key wms-kv-key-wide">单位</text>
 								<text class="wms-kv-val wms-kv-val-normal" selectable>{{
-									item.material_unit != "" ? item.material_unit : "—"
+									unitText(item.material_unit)
 								}}</text>
 							</view>
 							<view class="wms-kv-row wms-kv-row-gap">
@@ -352,8 +361,10 @@ import {
 import { clearPopupBackForPage, dismissActivePopup } from "@/utils/popup-back";
 import {
 	beijingTodayParts,
+	companyName as companyNameValue,
 	formatDate as formatDateValue,
-	formatQuantity as formatQuantityValue
+	formatQuantity as formatQuantityValue,
+	formatUnit
 } from "@/utils/wms-format";
 import type {
 	NewCustomerMaterialItem,
@@ -388,12 +399,20 @@ function defaultEndDate(): string {
 	return dateLabel(today.year, today.month, today.day);
 }
 
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
+
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }
 
 function formatQty(value: number): string {
 	return formatQuantityValue(value);
+}
+
+function unitText(value: string | null): string {
+	return formatUnit(value);
 }
 
 function formatMoneyPrice(value: number): string {
@@ -528,7 +547,7 @@ function search(): void {
 	}
 	appliedCustomerName.value = customerName.value.trim();
 	const summaryParts: string[] = [
-		appliedCustomerName.value != "" ? appliedCustomerName.value : "已选客户",
+		appliedCustomerName.value != "" ? companyName(appliedCustomerName.value) : "已选客户",
 		`${startDateText} 至 ${endDateText}`
 	];
 	if (quoteStatus.value.trim() != "") summaryParts.push(statusLabel(quoteStatus.value));

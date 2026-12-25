@@ -10,7 +10,7 @@
 			<text
 				class="picker-pill-text"
 				:class="{ 'picker-pill-text-active': selectedName != '' }"
-				>{{ selectedName == "" ? placeholder : selectedName }}</text
+				>{{ selectedName == "" ? placeholder : companyName(selectedName) }}</text
 			>
 			<cl-icon
 				name="arrow-down-s-line"
@@ -28,7 +28,7 @@
 			<text
 				class="picker-field-text"
 				:class="{ 'picker-field-placeholder': selectedName == '' }"
-				>{{ selectedName == "" ? placeholder : selectedName }}</text
+				>{{ selectedName == "" ? placeholder : companyName(selectedName) }}</text
 			>
 			<cl-icon name="arrow-down-s-line" :size="20" color="#00a86b" />
 		</view>
@@ -88,7 +88,7 @@
 										<cl-text
 											:size="16"
 											:color="item.id == selectedId ? '#00a86b' : '#10241b'"
-											>{{ item.name }}</cl-text
+											>{{ companyName(item.name) }}</cl-text
 										>
 										<view class="picker-code"
 											><cl-text :size="13" color="#536c61">{{
@@ -118,7 +118,12 @@ defineOptions({ styleIsolation: "app" });
 import { computed, ref, watch, onUnmounted } from "vue";
 import { errorMessage } from "@/.cool";
 import { findCustomerChoices } from "@/services/customer-picker";
+import { companyName as companyNameValue } from "@/utils/wms-format";
 import type { CustomerChoice } from "@/types/outbound";
+
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
 
 const props = defineProps({
 	selectedId: { type: String, default: "" },

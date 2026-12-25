@@ -110,25 +110,35 @@ test('candidate failures are retryable and closing, resetting or unmounting disc
   assert.equal(h.run('options.value.length'), 0);
 });
 
-test('order requests combine the selected model with customer and code through paging, refresh and reset', async () => {
-  const requests = [], navigations = [];
+test('order requests combine the selected model with customer and code through paging, refresh, reset and drawer stepping', async () => {
+  const requests = [], emitted = [];
   const service = executable('services/outbound.ts', {});
   const run = executable('components/wms/OutboundOrderPanel.uvue', {
     ref: value => ({ value }), computed: fn => ({ get value() { return fn(); } }), watch: () => {}, useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
-    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
-    defineEmits: () => () => {},
+    defineOptions: () => {}, defineProps: () => ({ embedded: false, active: true, showTick: 0, activeOrderCode: '', externalCustomerTick: 0, externalCustomerId: '', externalCustomerName: '', externalMaterialTick: 0, externalMaterialModel: '' }),
+    defineEmits: () => (name, payload) => emitted.push({ name, payload }),
     extractScanOrderCode: value => service(`extractScanOrderCode(${JSON.stringify(value)})`),
     getExactOutboundOrder: async () => null,
     outboundQuery: page => service(`outboundQuery(${page})`),
-    getOutboundPage: async query => { requests.push(plain(query)); return { total: 40, list: [{ id: 'matching-order' }] }; },
+    getOutboundPage: async query => { requests.push(plain(query)); return { total: 40, list: [{ id: 'm1', code: 'OUT-123' }, { id: 'm2', code: 'OUT-456' }] }; },
+    companyNameValue: value => value, formatDateValue: value => value, formatShortDateValue: value => value, formatMoneyValue: value => value,
     onMounted: () => {}, onUnmounted: () => {}, onShow: () => {}, onUnload: () => {}, onBackPress: () => {}, setTimeout, clearTimeout,
     dismissActivePopup: () => false, clearPopupBackForPage: () => {},
-    uni: { $on: () => {}, $off: () => {}, showToast: () => {} }, router: { push: options => navigations.push(plain(options)) },
+    uni: { $on: () => {}, $off: () => {}, showToast: () => {} }, router: { push: () => {}, back: () => {} },
+    getSafeAreaHeight: () => 24,
     parseToObject: plain, errorMessage: error => error.message
   });
   run("code.value = 'OUT'; customerID.value = 'customer'; materialModel.value = 'RGV-01'; searchNow()"); await tick();
-  run("openOrder({ code: 'OUT-123' })");
-  assert.deepEqual(navigations[0], { path: '/pages/outbound/detail', query: { code: 'OUT-123', model: 'RGV-01' }, params: { outboundOrder: { code: 'OUT-123' } } });
+  run("openOrder({ id: 'm1', code: 'OUT-123' })");
+  assert.equal(run('localDrawerOpen.value'), true);
+  assert.equal(run('localDrawerCode.value'), 'OUT-123');
+  assert.equal(run('localDrawerHighlight.value'), 'RGV-01');
+  assert.equal(run('localDrawerIndex.value'), 0);
+  run('stepLocalDrawer(1)');
+  assert.equal(run('localDrawerCode.value'), 'OUT-456');
+  assert.equal(run('localDrawerIndex.value'), 1);
+  run('stepLocalDrawer(-1)');
+  assert.equal(run('localDrawerCode.value'), 'OUT-123');
   await run('load(2)'); run('refresh()'); await tick();
   assert.deepEqual(requests.map(query => query.page), [1, 2, 2]);
   for (const query of requests) {
@@ -140,8 +150,8 @@ test('order requests combine the selected model with customer and code through p
   assert.equal(requests.at(-1).model, ''); assert.equal(requests.at(-1).customer_id, ''); assert.equal(requests.at(-1).code, '');
   assert.equal(run('currentPage.value'), 1); assert.equal(run('materialPickerKey.value'), 1);
   run('reset()'); await tick(); assert.equal(run('materialPickerKey.value'), 2, 'reset must also recreate an unselected draft input');
-  run("openOrder({ code: 'OUT-456' })");
-  assert.deepEqual(navigations.at(-1).query, { code: 'OUT-456' }, 'unfiltered navigation cannot carry a previous highlight');
+  run("openOrder({ id: 'm2', code: 'OUT-456' })");
+  assert.equal(run('localDrawerHighlight.value'), '', 'unfiltered open cannot carry a previous highlight');
 });
 
 function detailPage(rows) {
@@ -153,6 +163,8 @@ function detailPage(rows) {
     getOutboundMaterials: async code => { requests.push(code); return rows; },
     getExactOutboundOrder: async code => ({ code, annex: [], dispatch_materials: [] }), normalizeOutboundOrder: value => value,
     materialImageUrl: value => value, parseToObject: plain,
+    companyNameValue: value => value,
+    formatUnit: value => { const t = (value ?? '').trim(); return t === '' || t === '-' || t === '—' ? '' : t; },
     router: { params: () => ({}), push: () => {} }, storage: { remove: () => {} },
     onLoad: callback => { mount = callback; }, onUnload: () => {},
     uni: { $on: () => {}, $off: () => {}, previewImage: () => {} }, errorMessage: error => error.message
@@ -195,6 +207,8 @@ test('detail handles concurrent material/order promise rejections without rethro
       getExactOutboundOrder: code => orderFail != null ? Promise.reject(orderFail.value) : Promise.resolve({ code, annex: [], dispatch_materials: [] }),
       normalizeOutboundOrder: value => value,
       materialImageUrl: value => value, parseToObject: plain,
+      companyNameValue: value => value,
+      formatUnit: value => { const t = (value ?? '').trim(); return t === '' || t === '-' || t === '—' ? '' : t; },
       router: { params: () => ({}), push: () => {} }, storage: { remove: () => {} },
       onLoad: callback => { mount = callback; }, onUnload: () => {},
       uni: { $on: () => {}, $off: () => {}, previewImage: () => {} },
@@ -217,4 +231,70 @@ test('detail handles concurrent material/order promise rejections without rethro
   assert.equal(h2.run('loading.value'), false);
   assert.equal(h2.run('materials.value.length'), 1);
   assert.equal(h2.run('order.value'), null);
+});
+
+test('OutboundDetailDrawer seeds snapshot, highlights matching models, steps prev/next, and clears on session change', async () => {
+  const { reactive, watch } = await import('vue');
+  const rows = [
+    { id: 'l1', model: 'OTHER', name: '垫圈', specification: 'M10', quantity: 5, price: 1 },
+    { id: 'l2', model: 'RGV-01', name: '螺栓', specification: 'M12×80', quantity: 10, price: 2 }
+  ];
+  const props = reactive({
+    modelValue: true,
+    orderCode: 'OUT-10',
+    initialOrder: { id: 'o1', code: 'OUT-10', status: '已出库', customer_name: '测试客户', reject_reason: '', annex: [], dispatch_materials: [] },
+    highlightModel: 'RGV-01',
+    positionIndex: 1,
+    totalInList: 3,
+    openTick: 1
+  });
+  const emitted = [];
+  const events = new Map();
+  const requests = [];
+  const run = executable('components/wms/OutboundDetailDrawer.uvue', {
+    ref: value => ({ value }),
+    computed: fn => ({ get value() { return fn(); } }),
+    watch: (src, cb, opts) => watch(src, cb, { ...opts, flush: 'sync' }),
+    onMounted: fn => fn(),
+    onUnmounted: () => {},
+    defineOptions: () => {},
+    defineProps: () => props,
+    defineEmits: () => (name, payload) => emitted.push({ name, payload }),
+    useStore: () => ({ user: { hasCredential: () => true, canAccess: () => true, hasPermission: () => true } }),
+    largeText: { value: false },
+    getOutboundMaterials: async code => { requests.push(code); return rows; },
+    getExactOutboundOrder: async code => ({ id: 'o1', code, status: '已出库', customer_name: '测试客户', reject_reason: '', annex: [], dispatch_materials: [], inventory_deducted: false }),
+    normalizeOutboundOrder: value => value,
+    outboundLineAmountValue: row => row.quantity * row.price,
+    materialImageUrl: value => value,
+    companyNameValue: value => value.replace(/有限公司$/, ''),
+    formatDateValue: value => value,
+    formatMoneyValue: value => value,
+    formatQuantity: value => `${value}`,
+    formatUnit: value => { const t = (value ?? '').trim(); return t === '' || t === '-' || t === '—' ? '' : t; },
+    parseToObject: plain,
+    router: { push: () => {} },
+    uni: { $on: (n, fn) => events.set(n, fn), $off: n => events.delete(n), previewImage: () => {}, setClipboardData: () => {}, showToast: () => {} },
+    errorMessage: (err, fallback) => err?.message || fallback
+  });
+  await tick();
+  assert.deepEqual(requests, ['OUT-10']);
+  assert.equal(run('matchedCount.value'), 1);
+  assert.equal(run('canPrev.value'), true);
+  assert.equal(run('canNext.value'), true);
+  assert.equal(run('positionLabel.value'), '2/3');
+  assert.equal(run('showActionFooter.value'), true);
+  assert.equal(run("unitText('')"), '');
+  assert.equal(run("unitText('-')"), '');
+  assert.equal(run("unitText('件')"), '件');
+  assert.equal(run("operatingEntityText({ operating_entity_short_name: '威欧', operating_entity_name: '诸城市威欧机械零部件加工厂' })"), '威欧');
+  assert.equal(run("operatingEntityText({ operating_entity_short_name: '', operating_entity_name: '诸城市双喜机械有限公司' })"), '诸城市双喜机械');
+
+  run('stepPrev()');
+  run('stepNext()');
+  assert.deepEqual(emitted.slice(-2), [{ name: 'step', payload: -1 }, { name: 'step', payload: 1 }]);
+
+  events.get('wms.session.changed')();
+  assert.equal(run('visible.value'), false);
+  assert.equal(run('order.value'), null);
 });

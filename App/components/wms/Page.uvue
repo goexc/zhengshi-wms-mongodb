@@ -8,6 +8,8 @@
 		:public-page="publicPage"
 		:hero-banner="heroBanner"
 		:docked-header="dockedHeader"
+		:compact-header="compactHeader"
+		:has-footer="hasFooter"
 		:refresher-enabled="refresherEnabled"
 		:refresher-triggered="refresherTriggered"
 		:lower-threshold="lowerThreshold"
@@ -20,6 +22,9 @@
 		</template>
 		<template #header>
 			<slot name="header"></slot>
+		</template>
+		<template #footer>
+			<slot name="footer"></slot>
 		</template>
 		<slot></slot>
 	</WmsTabPanel>
@@ -34,55 +39,60 @@
 		<view class="wms-page" :class="{ 'wms-large': largeText }">
 			<cl-sticky ref="stickyRef">
 				<view class="shell-header">
-					<view
-						class="shell-hero"
-						:class="{
-							'shell-hero-docked': accessible && dockedHeader,
-							'shell-hero-tall': heroBanner
-						}"
-					>
-						<image
-							class="shell-hero-art"
-							:src="
-								heroBanner
-									? '/static/banners/emerald-hero.jpg'
-									: '/static/banners/emerald-header.jpg'
-							"
-							mode="aspectFill"
-						/>
-						<view class="shell-hero-inner">
-							<cl-topbar
-								:title="title"
-								:show-back="showBackBtn"
-								:custom-back="customBack"
-								safe-area-top
-								:height="54"
-								background-color="transparent"
-								color="#ffffff"
-								@back="emit('back')"
-							>
-								<view
-									class="shell-heading"
-									:class="{ 'shell-heading-left': !showBackBtn }"
-								>
-									<text class="shell-title">{{ title }}</text>
-									<text v-if="subtitle != ''" class="shell-subtitle">{{
-										subtitle
-									}}</text>
-								</view>
-								<template #append>
-									<view v-if="badge != ''" class="shell-badge-wrap">
-										<text class="shell-badge-text">{{ badge }}</text>
-									</view>
-								</template>
-							</cl-topbar>
-							<slot v-if="accessible || publicPage" name="hero"></slot>
-						</view>
-					</view>
-					<view v-if="accessible && dockedHeader" class="shell-dock">
+					<view v-if="accessible && compactHeader" class="shell-compact-header">
 						<slot name="header"></slot>
 					</view>
-					<slot v-else-if="accessible" name="header"></slot>
+					<template v-else>
+						<view
+							class="shell-hero"
+							:class="{
+								'shell-hero-docked': accessible && dockedHeader,
+								'shell-hero-tall': heroBanner
+							}"
+						>
+							<image
+								class="shell-hero-art"
+								:src="
+									heroBanner
+										? '/static/banners/emerald-hero.jpg'
+										: '/static/banners/emerald-header.jpg'
+								"
+								mode="aspectFill"
+							/>
+							<view class="shell-hero-inner">
+								<cl-topbar
+									:title="title"
+									:show-back="showBackBtn"
+									:custom-back="customBack"
+									safe-area-top
+									:height="54"
+									background-color="transparent"
+									color="#ffffff"
+									@back="emit('back')"
+								>
+									<view
+										class="shell-heading"
+										:class="{ 'shell-heading-left': !showBackBtn }"
+									>
+										<text class="shell-title">{{ title }}</text>
+										<text v-if="subtitle != ''" class="shell-subtitle">{{
+											subtitle
+										}}</text>
+									</view>
+									<template #append>
+										<view v-if="badge != ''" class="shell-badge-wrap">
+											<text class="shell-badge-text">{{ badge }}</text>
+										</view>
+									</template>
+								</cl-topbar>
+								<slot v-if="accessible || publicPage" name="hero"></slot>
+							</view>
+						</view>
+						<view v-if="accessible && dockedHeader" class="shell-dock">
+							<slot name="header"></slot>
+						</view>
+						<slot v-else-if="accessible" name="header"></slot>
+					</template>
 				</view>
 			</cl-sticky>
 			<slot v-if="accessible"></slot>
@@ -105,7 +115,7 @@
 			</view>
 			<cl-footer
 				v-if="active != ''"
-				:height="84"
+				:height="54"
 				background-color="transparent"
 				:pt="{
 					wrapper: { className: 'wms-float-footer-wrapper' },
@@ -114,31 +124,44 @@
 				}"
 			>
 				<view class="shell-nav-wrap">
-					<view class="shell-nav-pill">
-						<view
-							v-for="item in visibleTabs"
-							:key="item.path"
-							class="shell-nav-item"
-							:class="{ 'shell-nav-item-active': active == item.path }"
-							:hover-class="active == item.path ? '' : 'shell-nav-pressed'"
-							@tap="openTab(item.path)"
-						>
-							<cl-icon
-								:name="item.icon"
-								:size="21"
-								:color="active == item.path ? '#ffffff' : '#536c61'"
-							/>
-							<text
-								:class="
-									active == item.path
-										? 'shell-nav-label-active'
-										: 'shell-nav-label'
-								"
-								>{{ item.name }}</text
+					<view class="shell-nav-acrylic-frame">
+						<view class="shell-nav-pill">
+							<view
+								v-for="item in visibleTabs"
+								:key="item.path"
+								class="shell-nav-item"
+								:class="{ 'shell-nav-item-active': active == item.path }"
+								:hover-class="active == item.path ? '' : 'shell-nav-pressed'"
+								@tap="openTab(item.path)"
 							>
+								<cl-icon
+									:name="item.icon"
+									:size="18"
+									:color="active == item.path ? '#ffffff' : '#2f4c40'"
+								/>
+								<text
+									:class="
+										active == item.path
+											? 'shell-nav-label-active'
+											: 'shell-nav-label'
+									"
+									>{{ item.name }}</text
+								>
+							</view>
 						</view>
 					</view>
 				</view>
+			</cl-footer>
+			<cl-footer
+				v-else-if="accessible && hasFooter"
+				:height="68"
+				background-color="#ffffff"
+				:pt="{
+					wrapper: { className: 'wms-dock-footer-wrapper' },
+					content: { className: '!p-0' }
+				}"
+			>
+				<slot name="footer"></slot>
 			</cl-footer>
 			<cl-safe-area v-else type="bottom" />
 		</view>
@@ -162,6 +185,9 @@ const props = defineProps({
 	publicPage: { type: Boolean, default: false },
 	heroBanner: { type: Boolean, default: false },
 	dockedHeader: { type: Boolean, default: false },
+	compactHeader: { type: Boolean, default: false },
+	stickyKey: { type: String, default: "" },
+	hasFooter: { type: Boolean, default: false },
 	refresherEnabled: { type: Boolean, default: false },
 	refresherTriggered: { type: Boolean, default: false },
 	lowerThreshold: { type: Number, default: 180 },
@@ -174,8 +200,6 @@ const tick = ref(0);
 type TabItem = { name: string; path: string; icon: string; feature: string };
 const allTabs: TabItem[] = [
 	{ name: "工作台", path: "/pages/index/home", icon: "home-5-line", feature: "" },
-	{ name: "出库", path: "/pages/outbound/order", icon: "truck-line", feature: "outbound" },
-	{ name: "物料", path: "/pages/material/index", icon: "box-3-line", feature: "material" },
 	{ name: "我的", path: "/pages/index/my", icon: "user-3-line", feature: "" }
 ];
 const authenticated = computed((): boolean => {
@@ -260,7 +284,10 @@ function updateSticky() {
 	});
 }
 watch(
-	computed(() => `${accessible.value}:${largeText.value}:${props.dockedHeader}`),
+	computed(
+		() =>
+			`${accessible.value}:${largeText.value}:${props.dockedHeader}:${props.compactHeader}:${props.stickyKey}`
+	),
 	updateSticky
 );
 onResize((_options: OnResizeOptions) => {
@@ -279,6 +306,9 @@ onUnmounted(() => {
 <style scoped>
 .shell-header {
 	background-color: #eaf5f0;
+}
+.shell-compact-header {
+	flex-direction: column;
 }
 .shell-hero {
 	position: relative;
@@ -372,51 +402,63 @@ onUnmounted(() => {
 
 /* 融合方案三：悬浮圆角胶囊底部导航栏（外层 100% 透明不遮挡列表；Android 禁止父容器设 pointer-events: none 以免截断子按钮点击） */
 .shell-nav-wrap {
-	padding: 6px 12px 10px;
+	padding: 2px 24px 4px;
 	background-color: transparent;
 	/* #ifdef H5 */
 	pointer-events: none;
 	/* #endif */
 }
+.shell-nav-acrylic-frame {
+	border-radius: 20px;
+	border: 1px solid #d4e5dd;
+	background-color: #ffffff;
+	box-shadow: 0 8px 24px rgba(16, 36, 27, 0.14);
+	overflow: hidden;
+	/* #ifdef H5 */
+	pointer-events: auto;
+	/* #endif */
+}
 .shell-nav-pill {
-	height: 66px;
+	height: 46px;
 	flex-direction: row;
 	align-items: center;
-	padding: 5px;
+	padding: 4px;
 	background-color: #ffffff;
-	border: 1px solid #cce3d6;
-	border-radius: 22px;
-	box-shadow: 0 10px 26px rgba(16, 36, 27, 0.16);
+	background-image: linear-gradient(180deg, #ffffff, #f7fbf9);
+	border: 1px solid #ffffff;
+	border-radius: 19px;
 	/* #ifdef H5 */
 	pointer-events: auto;
 	/* #endif */
 }
 .shell-nav-item {
 	flex: 1;
-	height: 54px;
-	border-radius: 16px;
+	height: 38px;
+	border-radius: 14px;
+	flex-direction: row;
 	align-items: center;
 	justify-content: center;
 	margin: 0 2px;
 }
 .shell-nav-item-active {
-	background-image: linear-gradient(135deg, #009a66, #16c485);
-	box-shadow: 0 4px 12px rgba(0, 168, 107, 0.3);
+	background-color: #00a268;
+	background-image: linear-gradient(135deg, #009862, #16c485);
+	box-shadow: 0 3px 10px rgba(0, 152, 98, 0.28);
 }
 .shell-nav-pressed {
-	background-color: #e2f7ee;
+	background-color: #edf7f2;
 }
 .shell-nav-label {
-	margin-top: 2px;
-	font-size: 12px;
-	line-height: 16px;
-	font-weight: 500;
-	color: #536c61;
+	margin-left: 6px;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #2f4c40;
 }
 .shell-nav-label-active {
-	margin-top: 2px;
-	font-size: 12px;
-	line-height: 16px;
+	margin-left: 6px;
+	font-size: 13px;
+	line-height: 18px;
 	font-weight: 700;
 	color: #ffffff;
 }

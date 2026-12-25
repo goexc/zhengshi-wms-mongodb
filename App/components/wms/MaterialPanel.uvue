@@ -1,48 +1,108 @@
 <template>
 	<WmsPage
 		title="物料查询"
-		active="/pages/material/index"
+		:active="embedded ? '/pages/material/index' : ''"
 		:embedded="embedded"
-		:docked-header="true"
-		:badge="total > 0 ? total + ' 种' : ''"
+		:compact-header="true"
+		:has-footer="total > 0 && !pendingSearch"
+		:badge="total > 0 ? intText(total) + ' 种' : ''"
 		:refresher-enabled="true"
 		:refresher-triggered="refreshing"
 		@refresherrefresh="refresh"
 	>
 		<template #header>
-			<view class="wms-row">
-				<view class="material-search-input">
-					<cl-input
-						v-model="keyword"
-						placeholder="输入型号搜索"
-						prefix-icon="search-line"
-						clearable
-						confirm-type="search"
-						@confirm="search"
-						@clear="search"
+			<view class="material-top-chrome">
+				<!-- 紧凑青岚绿顶栏（微标题行 + 搜索框 + 纯图标搜索按钮） -->
+				<view class="material-hero-bar">
+					<image
+						class="material-hero-art"
+						src="/static/banners/emerald-header.jpg"
+						mode="aspectFill"
 					/>
-				</view>
-				<view class="material-search-btn">
-					<cl-button fluid @tap="search">搜索</cl-button>
+					<view class="material-hero-content">
+						<cl-safe-area type="top" />
+						<view class="material-hero-inner">
+							<view class="material-micro-bar">
+								<view class="material-micro-left">
+									<view
+										v-if="!embedded"
+										class="material-back-btn"
+										hover-class="material-icon-pressed"
+										@tap="goBack"
+									>
+										<cl-icon
+											name="arrow-left-s-line"
+											:size="18"
+											color="#ffffff"
+										/>
+									</view>
+									<text class="material-micro-title">物料查询</text>
+								</view>
+								<view v-if="total > 0 && !pendingSearch" class="material-count-pill">
+									<text class="material-count-text">{{ headerCountText }}</text>
+								</view>
+							</view>
+
+							<view class="material-search-row">
+								<view class="material-search-input">
+									<cl-input
+										v-model="keyword"
+										clearable
+										:border="false"
+										placeholder="输入型号搜索"
+										confirm-type="search"
+										:pt="{ className: 'material-search-field' }"
+										@confirm="search"
+										@clear="search"
+									/>
+								</view>
+								<view
+									class="material-icon-btn material-search-icon-btn"
+									hover-class="material-icon-pressed"
+									@tap="search"
+								>
+									<cl-icon name="search-line" :size="18" color="#ffffff" />
+								</view>
+								<view
+									class="material-icon-btn material-scan-btn"
+									hover-class="material-icon-pressed"
+									@tap="scanMaterialModel"
+								>
+									<cl-icon name="qr-scan-2-line" :size="19" color="#ffffff" />
+								</view>
+							</view>
+						</view>
+					</view>
 				</view>
 			</view>
 		</template>
 
-		<view class="wms-content">
-			<view v-if="items.length > 0" class="wms-section-head">
-				<text class="wms-title">物料清单</text>
-				<text class="wms-muted">本页 {{ items.length }} 条 / 共 {{ total }} 条</text>
-			</view>
+		<!-- 高密度物料清单 -->
+		<view class="material-list-wrap">
 			<view v-if="loading && items.length == 0" class="wms-empty-card">
 				<cl-loading :loading="true" />
 				<text class="wms-muted" style="margin-top: 10px">正在加载物料…</text>
 			</view>
+
 			<view
 				v-for="item in items"
 				:key="item.id"
-				class="wms-card wms-record material-card"
+				class="material-card"
+				:class="{ 'material-card-active': isItemActive(item) }"
+				hover-class="material-card-pressed"
+				@tap="openDrawer(item)"
 			>
-				<view class="wms-row material-head-row">
+				<view
+					class="material-stripe"
+					:class="
+						priceCount(item) > 0 || item.image.length > 0
+							? 'material-stripe-active'
+							: 'material-stripe-muted'
+					"
+				/>
+
+				<view class="material-card-row">
+					<!-- 左侧 52×52 图纸缩略图（点击直接放大看大图，不打断列表） -->
 					<view
 						v-if="item.image.length > 0 && !failedImages.includes(item.id)"
 						class="material-thumbnail"
@@ -51,100 +111,83 @@
 					>
 						<cl-image
 							:src="materialImageUrl(item.image, true)"
-							:width="62"
-							:height="62"
+							:width="52"
+							:height="52"
 							mode="aspectFit"
 							lazy-load
 							@error="imageFailed(item.id)"
 						/>
 					</view>
 					<view v-else class="material-placeholder">
-						<cl-icon name="image-line" :size="22" color="#7e968b" />
-						<text class="material-image-label">{{
-							item.image.length > 0 ? "加载失败" : "无图纸"
-						}}</text>
+						<cl-icon
+							name="image-line"
+							:size="20"
+							:color="item.image.length > 0 ? '#c2410c' : '#94aba0'"
+						/>
 					</view>
-					<view class="material-identity">
-						<text class="wms-record-title" selectable>{{
-							item.model != null && item.model != "" ? item.model! : "未填写型号"
-						}}</text>
-						<text class="wms-record-name material-name" selectable>{{
-							item.name != null && item.name != "" ? item.name! : "未填写名称"
-						}}</text>
-					</view>
-				</view>
 
-				<view class="wms-kv-list">
-					<view class="wms-kv-row">
-						<text class="wms-kv-key">规格</text>
-						<text class="wms-kv-val" selectable>{{
-							item.specification != null && item.specification != ""
-								? item.specification!
-								: "未填写"
-						}}</text>
-					</view>
-					<view class="wms-kv-row wms-kv-row-gap">
-						<text class="wms-kv-key">材质</text>
-						<text class="wms-kv-val" selectable>{{
-							item.material != null && item.material != ""
-								? item.material!
-								: "未填写"
-						}}</text>
-					</view>
-					<view v-if="item.remark.length > 0" class="material-remark-box">
-						<text class="material-remark-text">备注：{{ item.remark }}</text>
-					</view>
-				</view>
-
-				<view v-if="priceCount(item) > 0" class="material-prices" @tap.stop>
-					<view class="wms-between material-prices-heading">
-						<text class="material-prices-title">客户历史报价</text>
-						<text class="material-prices-count">{{ priceCount(item) }} 条</text>
-					</view>
-					<view
-						v-for="(price, index) in item.prices"
-						:key="index"
-						class="material-price-row"
-						:class="{ 'material-price-row-sep': index > 0 }"
-					>
-						<view class="material-price-customer">
-							<text class="material-customer-name" selectable>{{
-								materialPriceCustomerName(price.customer_name)
-							}}</text>
-							<text class="material-price-date">{{ formatDate(price.since) }} 生效</text>
+					<!-- 右侧紧凑主体信息（无分割线、无冗余按钮） -->
+					<view class="material-card-main">
+						<!-- 第 1 行：型号 | 无报价微标（有报价时在底部完整展示客户与单价） -->
+						<view class="material-row-1">
+							<text class="material-model-text">{{ modelText(item) }}</text>
+							<text v-if="priceCount(item) == 0" class="material-noprice-tag"
+								>无报价</text
+							>
 						</view>
-						<text class="wms-money material-price-num" selectable
-							>¥ {{ formatMoney(price.price) }}</text
-						>
+
+						<!-- 第 2 行：物料名称 · 规格（自动过滤 "-" 占位） -->
+						<text class="material-row-2">{{ cardTitleLine(item) }}</text>
+
+						<!-- 第 3 行：材质 / 单位 / 含图纸 / 备注（无有效属性时不占高度） -->
+						<view v-if="hasCardTags(item)" class="material-row-3">
+							<view class="material-meta-left">
+								<text
+									v-if="cleanAttr(item.material) != ''"
+									class="material-flag-chip material-flag-muted"
+									>{{ cleanAttr(item.material) }}</text
+								>
+								<text
+									v-if="unitText(item.unit) != ''"
+									class="material-flag-chip material-flag-unit"
+									>{{ unitText(item.unit) }}</text
+								>
+								<text
+									v-if="item.image.length > 0"
+									class="material-flag-chip material-flag-emerald"
+									>含图纸</text
+								>
+							</view>
+							<text
+								v-if="cleanAttr(item.remark) != ''"
+								class="material-flag-chip material-flag-warn material-remark-chip"
+								>备注</text
+							>
+						</view>
 					</view>
 				</view>
 
-				<view
-					v-if="canEdit || item.image.length > 0"
-					class="wms-card-actions wms-card-actions-end"
-				>
+				<!-- 卡片底部：客户与对应单价（每行左侧客户简称，右侧大号红色单价） -->
+				<view v-if="priceCount(item) > 0" class="material-price-strip">
 					<view
-						v-if="item.image.length > 0"
-						class="wms-btn-sm"
-						:class="{ 'wms-btn-sm-disabled': savingImageId != '' }"
-						hover-class="wms-btn-sm-pressed"
-						@tap="saveImage(item)"
+						v-for="(price, pIdx) in cardPrices(item)"
+						:key="price.customer_id + '-' + price.since + '-' + pIdx"
+						class="material-price-line"
+						:class="{ 'material-price-line-gap': pIdx > 0 }"
 					>
-						<text class="wms-btn-sm-text">{{
-							savingImageId == item.id ? "保存中…" : "保存图纸"
+						<text class="material-price-customer">{{
+							materialPriceCustomerName(price.customer_name)
 						}}</text>
-					</view>
-					<view
-						v-if="canEdit"
-						class="wms-btn-sm wms-btn-sm-primary"
-						:class="item.image.length > 0 ? 'material-action-gap' : ''"
-						hover-class="wms-btn-sm-primary-pressed"
-						@tap="edit(item)"
-					>
-						<text class="wms-btn-sm-text wms-btn-sm-text-primary">编辑物料</text>
+						<view class="material-price-main">
+							<text class="material-price-yen">¥</text>
+							<text class="material-price-num">{{
+								formatMoney(price.price)
+							}}</text>
+						</view>
 					</view>
 				</view>
 			</view>
+
 			<view v-if="loadError.length > 0" class="wms-error-card">
 				<text class="wms-error">{{ loadError }}</text>
 				<view style="margin-top: 12px">
@@ -152,7 +195,7 @@
 				</view>
 			</view>
 			<view v-else-if="!loading && items.length == 0" class="wms-empty-card">
-				<cl-icon name="search-line" :size="36" color="#7e968b" />
+				<cl-icon name="search-line" :size="34" color="#7e968b" />
 				<text class="wms-title" style="margin-top: 10px">没有找到物料</text>
 				<text class="wms-muted" style="margin-top: 6px">{{
 					appliedKeyword.length > 0
@@ -163,27 +206,56 @@
 					<cl-button type="light" border @tap="clearSearch">清空搜索</cl-button>
 				</view>
 			</view>
-			<view v-if="total > 0 && !pendingSearch" class="wms-pagination">
-				<text class="wms-muted"
-					>第 {{ currentPage }} 页 · 共 {{ total }} 条 · 每页 20 条</text
-				>
+		</view>
+
+		<!-- 固定在底部的分页条（无需滑动到列表末尾即可翻页） -->
+		<template #footer>
+			<view
+				v-if="total > 0 && !pendingSearch"
+				class="material-docked-pager"
+				:class="{ 'material-docked-pager-standalone': !embedded }"
+				:style="embedded ? { paddingBottom: dockedPagerBottomPadding } : {}"
+			>
 				<cl-pagination
 					:model-value="currentPage"
 					:total="total"
 					:size="20"
+					:pt="{
+						item: { className: 'material-page-item' },
+						prev: { className: 'material-page-nav' },
+						next: { className: 'material-page-nav' },
+						prevIcon: { size: 20 },
+						nextIcon: { size: 20 },
+						itemText: { className: 'material-page-text' }
+					}"
 					@change="changePage"
 				/>
 			</view>
-		</view>
+		</template>
+
+		<!-- 左侧物料详情抽屉（连续翻查不打断） -->
+		<MaterialDetailDrawer
+			v-model="drawerOpen"
+			:material="drawerMaterial"
+			:position-index="drawerIndex"
+			:total-in-list="items.length"
+			:saving-image-id="savingImageId"
+			:open-tick="drawerOpenTick"
+			@step="stepDrawer"
+			@closed="onDrawerClosed"
+			@save-image="saveImage"
+			@edit="edit"
+		/>
 	</WmsPage>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import WmsPage from "@/components/wms/Page.uvue";
-import { errorMessage, router, storage, useStore } from "@/.cool";
-import { getMaterials } from "@/services/material";
-import type { Material } from "@/types/material";
+import MaterialDetailDrawer from "@/components/wms/MaterialDetailDrawer.uvue";
+import { errorMessage, getSafeAreaHeight, parseToObject, router, storage, useStore } from "@/.cool";
+import { extractScanMaterialModel, getMaterials } from "@/services/material";
+import type { Material, MaterialPrice } from "@/types/material";
 import {
 	materialImageUrl as materialImageUrlValue,
 	previewMaterialImage as previewMaterialImageValue,
@@ -191,7 +263,7 @@ import {
 } from "@/utils/material-image";
 import {
 	formatMoney as formatMoneyValue,
-	formatDate as formatDateValue,
+	formatUnit,
 	materialPriceCustomerName as materialPriceCustomerNameValue
 } from "@/utils/wms-format";
 
@@ -203,6 +275,27 @@ const props = defineProps({
 	initialModel: { type: String, default: "" }
 });
 
+function intText(value: number): string {
+	return Number.isFinite(value) ? Math.trunc(value).toFixed(0) : "0";
+}
+function cleanAttr(value: string | null): string {
+	const text = (value ?? "").trim();
+	if (text == "" || text == "-" || text == "—") return "";
+	return text;
+}
+function unitText(value: string | null): string {
+	return formatUnit(value);
+}
+function modelText(item: Material): string {
+	const text = (item.model ?? "").trim();
+	return text != "" ? text : "未填写型号";
+}
+function cardTitleLine(item: Material): string {
+	const name = (item.name ?? "").trim();
+	const spec = cleanAttr(item.specification);
+	if (name != "" && spec != "") return name + " · " + spec;
+	return name != "" ? name : spec != "" ? spec : "未填写名称";
+}
 function materialPriceCustomerName(value: string | null): string {
 	return materialPriceCustomerNameValue(value);
 }
@@ -215,8 +308,16 @@ function previewDrawing(value: string): void {
 function formatMoney(value: number | null): string {
 	return formatMoneyValue(value);
 }
-function formatDate(value: number): string {
-	return formatDateValue(value);
+function cardPrices(item: Material): MaterialPrice[] {
+	return item.prices ?? ([] as MaterialPrice[]);
+}
+function hasCardTags(item: Material): boolean {
+	return (
+		cleanAttr(item.material) != "" ||
+		unitText(item.unit) != "" ||
+		item.image.length > 0 ||
+		cleanAttr(item.remark) != ""
+	);
 }
 
 const { user } = useStore();
@@ -233,11 +334,73 @@ const refreshing = ref(false);
 const currentPage = ref(1);
 const loadError = ref("");
 let sequence = 0;
+let lastScanTapAt = 0;
+let alive = true;
 let loaded = false;
 let changed = false;
 let searchTimer = 0;
 const pendingSearch = ref(false);
 let interruptedQuery = false;
+let ignoredWatchKeyword: string | null = null;
+
+const drawerOpen = ref(false);
+const drawerMaterialId = ref("");
+const drawerMaterial = ref<UTSJSONObject | null>(null);
+const drawerIndex = ref(-1);
+const drawerOpenTick = ref(0);
+
+const totalPages = computed((): number => (total.value > 0 ? Math.ceil(total.value / 20) : 1));
+const headerCountText = computed((): string => {
+	if (total.value <= 0) return "";
+	if (totalPages.value > 1) {
+		return `第${intText(currentPage.value)}/${intText(totalPages.value)}页 · ${intText(total.value)}种`;
+	}
+	return `${intText(total.value)}种`;
+});
+const dockedPagerBottomPadding = computed((): string => {
+	if (!props.embedded) return "6px";
+	const safeBottom = getSafeAreaHeight("bottom");
+	const navBottom =
+		safeBottom > 0 ? Math.max(6, Math.min(12, Math.round(safeBottom * 0.35))) : 6;
+	return 54 + navBottom + "px";
+});
+
+function goBack(): void {
+	router.back();
+}
+function isItemActive(item: Material): boolean {
+	return drawerOpen.value && drawerMaterialId.value != "" && drawerMaterialId.value == item.id;
+}
+function closeDrawerState(): void {
+	drawerOpen.value = false;
+	drawerMaterialId.value = "";
+	drawerMaterial.value = null;
+	drawerIndex.value = -1;
+}
+function openDrawer(item: Material): void {
+	const index = items.value.findIndex((row: Material): boolean => row.id == item.id);
+	drawerMaterialId.value = item.id;
+	drawerMaterial.value = parseToObject(item);
+	drawerIndex.value = index;
+	drawerOpenTick.value += 1;
+	drawerOpen.value = true;
+}
+function stepDrawer(delta: number): void {
+	if (items.value.length == 0) return;
+	const currentIdx = items.value.findIndex(
+		(row: Material): boolean => row.id == drawerMaterialId.value
+	);
+	const nextIdx = currentIdx < 0 ? 0 : currentIdx + delta;
+	if (nextIdx < 0 || nextIdx >= items.value.length) return;
+	const nextItem = items.value[nextIdx];
+	drawerMaterialId.value = nextItem.id;
+	drawerMaterial.value = parseToObject(nextItem);
+	drawerIndex.value = nextIdx;
+	drawerOpenTick.value += 1;
+}
+function onDrawerClosed(): void {
+	drawerOpen.value = false;
+}
 
 async function load(targetPage: number = 1, reset: boolean = false) {
 	if (!user.hasCredential() || !user.canAccess("material")) {
@@ -267,6 +430,16 @@ async function load(targetPage: number = 1, reset: boolean = false) {
 		}
 		items.value = result.list;
 		loaded = true;
+		if (drawerOpen.value && drawerMaterialId.value != "") {
+			const idx = result.list.findIndex(
+				(row: Material): boolean => row.id == drawerMaterialId.value
+			);
+			if (idx >= 0) {
+				drawerMaterial.value = parseToObject(result.list[idx]);
+				drawerIndex.value = idx;
+				drawerOpenTick.value += 1;
+			}
+		}
 	} catch (error) {
 		if (serial == sequence) loadError.value = errorMessage(error, "物料加载失败，请重试");
 	} finally {
@@ -286,12 +459,77 @@ function cancelSearchTimer() {
 }
 function search() {
 	cancelSearchTimer();
+	closeDrawerState();
 	appliedKeyword.value = keyword.value.trim();
 	load(1, true);
 }
 function clearSearch() {
+	if (keyword.value != "") ignoredWatchKeyword = "";
 	keyword.value = "";
 	search();
+}
+function applyScannedModelToSearch(scanned: string): void {
+	if (keyword.value != scanned) {
+		ignoredWatchKeyword = scanned;
+		keyword.value = scanned;
+	}
+	search();
+}
+function handleScannedModel(raw: string): void {
+	if (!alive) return;
+	const scanned = extractScanMaterialModel(raw);
+	if (scanned == "") {
+		uni.showToast({ title: "未识别到有效物料型号", icon: "none" });
+		return;
+	}
+	applyScannedModelToSearch(scanned);
+}
+function handleScanFailed(): void {
+	if (!alive) return;
+	// #ifndef H5
+	let cameraAuthorized = "";
+	try {
+		const setting = uni.getAppAuthorizeSetting();
+		cameraAuthorized = setting.cameraAuthorized;
+	} catch (_) {
+		cameraAuthorized = "";
+	}
+	if (cameraAuthorized == "denied" || cameraAuthorized == "config error") {
+		uni.showModal({
+			title: "需要相机权限",
+			content:
+				"未获得相机权限，无法扫码查物料。请前往系统设置开启相机权限，或直接在搜索框输入型号查询。",
+			confirmText: "去设置",
+			cancelText: "取消",
+			success: (modalRes) => {
+				if (modalRes.confirm) {
+					uni.openAppAuthorizeSetting({});
+				}
+			}
+		});
+	}
+	// #endif
+}
+function scanMaterialModel(): void {
+	if (!alive || !user.hasCredential() || !user.canAccess("material")) return;
+	const now = Date.now();
+	if (now - lastScanTapAt < 600) return;
+	lastScanTapAt = now;
+	// #ifdef H5
+	uni.showToast({ title: "请在安卓 App 端使用扫码查物料，或直接输入型号搜索", icon: "none" });
+	// #endif
+	// #ifndef H5
+	uni.scanCode({
+		onlyFromCamera: false,
+		scanType: ["qrCode", "barCode"],
+		success: (res) => {
+			handleScannedModel(res.result);
+		},
+		fail: () => {
+			handleScanFailed();
+		}
+	});
+	// #endif
 }
 function refresh() {
 	refreshing.value = true;
@@ -299,7 +537,10 @@ function refresh() {
 	else load(currentPage.value);
 }
 function changePage(value: number) {
-	if (value != currentPage.value) load(value);
+	if (value != currentPage.value) {
+		closeDrawerState();
+		load(value);
+	}
 }
 function retry() {
 	load(currentPage.value);
@@ -338,10 +579,12 @@ function clearSession() {
 	imageSequence++;
 	savingImageId.value = "";
 	cancelSearchTimer();
+	closeDrawerState();
 	interruptedQuery = false;
 	sequence++;
 	items.value = [];
 	failedImages.value = [];
+	if (keyword.value != "") ignoredWatchKeyword = "";
 	keyword.value = "";
 	appliedKeyword.value = "";
 	total.value = 0;
@@ -361,12 +604,19 @@ function activate() {
 		return;
 	}
 	if ((!loaded || changed) && !loading.value) {
+		const keepPage = loaded && changed;
 		changed = false;
-		load(1, true);
+		if (keepPage) load(currentPage.value);
+		else load(1, true);
 	}
 }
 
 watch(keyword, () => {
+	if (ignoredWatchKeyword != null) {
+		const ignored = ignoredWatchKeyword;
+		ignoredWatchKeyword = null;
+		if (keyword.value == ignored) return;
+	}
 	cancelSearchTimer();
 	if (keyword.value.trim() == appliedKeyword.value) {
 		if (interruptedQuery) load(1, true);
@@ -399,6 +649,7 @@ watch(
 	(val: string) => {
 		if (val != keyword.value || val != appliedKeyword.value) {
 			cancelSearchTimer();
+			closeDrawerState();
 			appliedKeyword.value = val;
 			keyword.value = val;
 			if (props.active) load(1, true);
@@ -413,6 +664,7 @@ onMounted(() => {
 	if (props.active) activate();
 });
 onUnmounted(() => {
+	alive = false;
 	imageSequence++;
 	cancelSearchTimer();
 	sequence++;
@@ -423,131 +675,366 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.material-top-chrome {
+	flex-direction: column;
+	background-color: #ffffff;
+	box-shadow: 0 3px 12px rgba(16, 36, 27, 0.08);
+}
+.material-hero-bar {
+	position: relative;
+	overflow: hidden;
+	background-color: #008f62;
+	background-image: linear-gradient(135deg, #007e5d, #16b981);
+}
+.material-hero-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+}
+.material-hero-content {
+	position: relative;
+	z-index: 1;
+}
+.material-hero-inner {
+	padding: 6px 12px 9px;
+}
+.material-micro-bar {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 6px;
+}
+.material-micro-left {
+	flex-direction: row;
+	align-items: center;
+}
+.material-back-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 999px;
+	background-color: rgba(6, 78, 59, 0.42);
+	align-items: center;
+	justify-content: center;
+	margin-right: 7px;
+}
+.material-micro-title {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.material-count-pill {
+	padding: 1px 8px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.2);
+}
+.material-count-text {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 700;
+	color: #ffffff;
+}
+.material-search-row {
+	flex-direction: row;
+	align-items: center;
+}
 .material-search-input {
 	flex: 1;
 	min-width: 0;
-	margin-right: 8px;
+	height: 36px;
+	border-radius: 11px;
+	background-color: #ffffff;
+	justify-content: center;
+	overflow: hidden;
 }
-.material-search-btn {
-	width: 68px;
+.material-search-field {
+	height: 36px;
+	background-color: transparent;
+	padding-left: 10px;
+	padding-right: 6px;
+}
+.material-icon-btn {
+	width: 36px;
+	height: 36px;
+	margin-left: 6px;
+	border-radius: 11px;
+	align-items: center;
+	justify-content: center;
 	flex-shrink: 0;
 }
-.material-card {
-	margin-bottom: 12px;
+.material-search-icon-btn {
+	background-color: rgba(6, 78, 59, 0.52);
+	border: 1px solid rgba(255, 255, 255, 0.28);
 }
-.material-head-row {
+.material-scan-btn {
+	background-color: rgba(6, 78, 59, 0.52);
+	border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.material-icon-pressed {
+	opacity: 0.75;
+}
+
+/* 高密度物料清单 */
+.material-list-wrap {
+	padding: 8px 10px 6px;
+}
+.material-card {
+	position: relative;
+	padding: 8px 10px 8px 13px;
+	margin-bottom: 7px;
+	background-color: #ffffff;
+	border: 1px solid #d5eae0;
+	border-radius: 12px;
+	box-shadow: 0 2px 8px rgba(16, 36, 27, 0.04);
+	overflow: hidden;
+}
+.material-card-pressed {
+	background-color: #f2faf6;
+}
+.material-card-active {
+	background-color: #ecfaf3;
+	border-color: #00a86b;
+	box-shadow: 0 4px 12px rgba(0, 133, 100, 0.12);
+}
+.material-stripe {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 4px;
+}
+.material-stripe-active {
+	background-color: #00a86b;
+}
+.material-stripe-muted {
+	background-color: #94a3b8;
+}
+.material-card-row {
+	flex-direction: row;
 	align-items: center;
 }
-.material-identity {
-	flex: 1;
-	min-width: 0;
-}
 .material-thumbnail {
-	width: 62px;
-	height: 62px;
-	margin-right: 12px;
-	border-radius: 12px;
+	width: 52px;
+	height: 52px;
+	margin-right: 10px;
+	border-radius: 10px;
 	background-color: #f2f9f5;
 	border: 1px solid #d5eae0;
 	overflow: hidden;
 	flex-shrink: 0;
 }
 .material-placeholder {
-	width: 62px;
-	height: 62px;
-	margin-right: 12px;
+	width: 52px;
+	height: 52px;
+	margin-right: 10px;
 	align-items: center;
 	justify-content: center;
 	background-color: #f2f9f5;
-	border: 1px solid #d5eae0;
-	border-radius: 12px;
+	border: 1px solid #e0efe8;
+	border-radius: 10px;
 	flex-shrink: 0;
 }
-.material-image-label {
-	font-size: 11px;
-	line-height: 15px;
-	color: #536c61;
-	margin-top: 3px;
+.material-card-main {
+	flex: 1;
+	min-width: 0;
 }
-.material-name {
-	margin-top: 3px;
-}
-.material-remark-box {
-	margin-top: 8px;
-	padding: 6px 9px;
-	background-color: #fffbf2;
-	border: 1px solid #fde68a;
-	border-radius: 8px;
-}
-.material-remark-text {
-	font-size: 13px;
-	line-height: 19px;
-	color: #7c4d0f;
-}
-.material-prices {
-	margin-top: 10px;
-	padding-top: 9px;
-	border-top: 1px solid #e8f3ee;
-}
-.material-prices-heading {
-	margin-bottom: 6px;
-}
-.material-prices-title {
-	font-size: 12px;
-	line-height: 18px;
-	font-weight: 600;
-	color: #536c61;
-}
-.material-prices-count {
-	font-size: 12px;
-	line-height: 18px;
-	color: #7b9387;
-}
-.material-price-row {
+
+.material-row-1 {
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 }
-.material-price-row-sep {
-	margin-top: 7px;
-	padding-top: 7px;
-	border-top: 1px solid #eff6f2;
+.material-model-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #10241b;
+	margin-right: 8px;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+.material-noprice-tag {
+	padding: 1px 7px;
+	border-radius: 999px;
+	background-color: #f1f5f9;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	color: #64748b;
+	flex-shrink: 0;
+}
+
+.material-row-2 {
+	font-size: 13px;
+	line-height: 19px;
+	color: #374f44;
+	margin-top: 2px;
+	lines: 1;
+	text-overflow: ellipsis;
+}
+
+.material-row-3 {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 4px;
+}
+.material-meta-left {
+	flex: 1;
+	min-width: 0;
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-right: 6px;
+}
+.material-flag-chip {
+	padding: 1px 6px;
+	border-radius: 5px;
+	font-size: 11px;
+	line-height: 15px;
+	font-weight: 600;
+	margin-right: 4px;
+	flex-shrink: 0;
+}
+.material-flag-emerald {
+	background-color: #e2f7ee;
+	color: #047857;
+}
+.material-flag-muted {
+	background-color: #edf7f2;
+	color: #374f44;
+}
+.material-flag-unit {
+	background-color: #f1f5f9;
+	color: #475569;
+}
+.material-flag-warn {
+	background-color: #fef3c7;
+	color: #b45309;
+}
+.material-remark-chip {
+	margin-right: 0;
+}
+
+/* 卡片底部客户-单价区（每行左客户、右红色单价） */
+.material-price-strip {
+	margin-top: 6px;
+	padding: 5px 9px;
+	border-radius: 8px;
+	background-color: #f4faf7;
+}
+.material-card-active .material-price-strip {
+	background-color: #ffffff;
+}
+.material-price-line {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+.material-price-line-gap {
+	margin-top: 4px;
 }
 .material-price-customer {
 	flex: 1;
 	min-width: 0;
-	padding-right: 10px;
-}
-.material-customer-name {
-	font-size: 15px;
-	line-height: 22px;
-	font-weight: 600;
-	color: #10241b;
-}
-.material-price-date {
-	font-size: 12px;
-	line-height: 17px;
-	color: #6d8579;
-	margin-top: 1px;
-}
-.material-price-num {
-	flex-shrink: 0;
-}
-.material-action-gap {
-	margin-left: 8px;
-}
-.wms-large .material-prices-title,
-.wms-large .material-prices-count,
-.wms-large .material-price-date {
 	font-size: 14px;
 	line-height: 20px;
+	font-weight: 600;
+	color: #1f3b2f;
+	margin-right: 10px;
+	lines: 1;
+	text-overflow: ellipsis;
 }
-.wms-large .material-customer-name {
+.material-price-main {
+	flex-direction: row;
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.material-price-yen {
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 700;
+	color: #ea580c;
+	margin-right: 1px;
+	margin-bottom: 1px;
+}
+.material-price-num {
 	font-size: 18px;
-	line-height: 25px;
+	line-height: 22px;
+	font-weight: 700;
+	color: #ea580c;
 }
-.wms-large .material-remark-text {
+
+/* 底部固定分页条 */
+.material-docked-pager {
+	padding-top: 8px;
+	padding-bottom: 18px;
+	padding-left: 6px;
+	padding-right: 6px;
+	background-color: #ffffff;
+	border-top: 1px solid #d5eae0;
+	box-shadow: 0 -4px 14px rgba(16, 36, 27, 0.06);
+	align-items: center;
+	justify-content: flex-start;
+}
+.material-docked-pager-standalone {
+	height: 68px;
+	padding-top: 8px;
+	padding-bottom: 20px;
+}
+.material-page-item {
+	min-width: 34px;
+	width: auto;
+	height: 40px;
+	padding-left: 6px;
+	padding-right: 6px;
+	margin-left: 2px;
+	margin-right: 2px;
+	border-radius: 10px;
+}
+.material-page-nav {
+	width: 38px;
+	min-width: 38px;
+	height: 40px;
+	border-radius: 10px;
+}
+.material-page-text {
 	font-size: 15px;
+	font-weight: 600;
+}
+
+/* 大字模式适配 */
+.wms-large .material-model-text {
+	font-size: 17px;
+	line-height: 24px;
+}
+.wms-large .material-row-2 {
+	font-size: 15px;
+	line-height: 21px;
+}
+.wms-large .material-price-customer {
+	font-size: 16px;
 	line-height: 22px;
 }
+.wms-large .material-price-yen {
+	font-size: 15px;
+	line-height: 21px;
+}
+.wms-large .material-price-num {
+	font-size: 21px;
+	line-height: 26px;
+}
+
+/* #ifdef H5 */
+.material-model-text,
+.material-row-2,
+.material-price-customer {
+	overflow: hidden;
+	white-space: nowrap;
+}
+/* #endif */
 </style>

@@ -18,26 +18,6 @@
 					:embedded="true"
 					@select-tab="selectTab"
 				/>
-				<OutboundOrderPanel
-					v-else-if="tab.path == '/pages/outbound/order' && isTabMounted(tab.path)"
-					:embedded="true"
-					:active="activePath == '/pages/outbound/order'"
-					:show-tick="showTick"
-					:external-customer-tick="customerPickTick"
-					:external-customer-id="customerPickId"
-					:external-customer-name="customerPickName"
-					:external-material-tick="materialPickTick"
-					:external-material-model="materialPickModel"
-					@request-customer-picker="openCustomerPicker"
-					@request-material-picker="openMaterialPicker"
-					@filters-reset="resetOutboundPickers"
-				/>
-				<MaterialPanel
-					v-else-if="tab.path == '/pages/material/index' && isTabMounted(tab.path)"
-					:embedded="true"
-					:active="activePath == '/pages/material/index'"
-					:show-tick="showTick"
-				/>
 				<MyPanel
 					v-else-if="tab.path == '/pages/index/my' && isTabMounted(tab.path)"
 					:embedded="true"
@@ -45,62 +25,47 @@
 			</swiper-item>
 		</swiper>
 
-		<view v-show="!popupOpen" class="tab-shell-footer">
+		<view
+			v-show="!popupOpen"
+			class="tab-shell-footer"
+			:style="{ paddingBottom: footerBottomInset }"
+		>
 			<view class="shell-nav-wrap">
-				<view class="shell-nav-pill">
-					<view
-						v-for="item in visibleTabs"
-						:key="item.path"
-						class="shell-nav-item"
-						:class="{ 'shell-nav-item-active': activePath == item.path }"
-						:hover-class="activePath == item.path ? '' : 'shell-nav-pressed'"
-						@tap="selectTab(item.path)"
-					>
-						<cl-icon
-							:name="item.icon"
-							:size="21"
-							:color="activePath == item.path ? '#ffffff' : '#536c61'"
-						/>
-						<text
-							:class="
-								activePath == item.path
-									? 'shell-nav-label-active'
-									: 'shell-nav-label'
-							"
-							>{{ item.name }}</text
+				<view class="shell-nav-acrylic-frame">
+					<view class="shell-nav-pill">
+						<view
+							v-for="item in visibleTabs"
+							:key="item.path"
+							class="shell-nav-item"
+							:class="{ 'shell-nav-item-active': activePath == item.path }"
+							:hover-class="activePath == item.path ? '' : 'shell-nav-pressed'"
+							@tap="selectTab(item.path)"
 						>
+							<cl-icon
+								:name="item.icon"
+								:size="18"
+								:color="activePath == item.path ? '#ffffff' : '#2f4c40'"
+							/>
+							<text
+								:class="
+									activePath == item.path
+										? 'shell-nav-label-active'
+										: 'shell-nav-label'
+								"
+								>{{ item.name }}</text
+							>
+						</view>
 					</view>
 				</view>
 			</view>
-			<cl-safe-area type="bottom" />
 		</view>
-
-		<CustomerPicker
-			:popup-only="true"
-			:open-tick="customerPopupTick"
-			:selected-id="customerPickId"
-			:selected-name="customerPickName"
-			placeholder="全部客户"
-			@select="onHoistedCustomerSelect"
-		/>
-		<MaterialModelSelect
-			:key="hoistedMaterialPickerKey"
-			:popup-only="true"
-			:open-tick="materialPopupTick"
-			:model-value="materialPickModel"
-			@change="onHoistedMaterialChange"
-		/>
 	</view>
 </template>
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { router, useStore } from "@/.cool";
+import { getSafeAreaHeight, router, useStore } from "@/.cool";
 import HomePanel from "@/components/wms/HomePanel.uvue";
-import OutboundOrderPanel from "@/components/wms/OutboundOrderPanel.uvue";
-import MaterialPanel from "@/components/wms/MaterialPanel.uvue";
 import MyPanel from "@/components/wms/MyPanel.uvue";
-import CustomerPicker from "@/components/wms/CustomerPicker.uvue";
-import MaterialModelSelect from "@/components/wms/MaterialModelSelect.uvue";
 import {
 	MAIN_TABS,
 	consumePendingMainTab,
@@ -113,7 +78,6 @@ import {
 	hasActivePopup,
 	subscribePopupBack
 } from "@/utils/popup-back";
-import type { CustomerChoice } from "@/types/outbound";
 
 const { user } = useStore();
 const tick = ref(0);
@@ -133,16 +97,6 @@ function isTabMounted(path: string): boolean {
 	return path == "/pages/index/home" || visitedTabs.value.includes(path);
 }
 
-const customerPopupTick = ref(0);
-const customerPickTick = ref(0);
-const customerPickId = ref("");
-const customerPickName = ref("");
-
-const materialPopupTick = ref(0);
-const materialPickTick = ref(0);
-const materialPickModel = ref("");
-const hoistedMaterialPickerKey = ref(0);
-
 let offPopupBack: (() => void) | null = null;
 
 const visibleTabs = computed((): MainTabItem[] => {
@@ -153,10 +107,15 @@ const visibleTabs = computed((): MainTabItem[] => {
 		return user.canAccess(item.feature);
 	});
 });
+const footerBottomInset = computed((): string => {
+	const safeBottom = getSafeAreaHeight("bottom");
+	const bottomPx =
+		safeBottom > 0 ? Math.max(6, Math.min(12, Math.round(safeBottom * 0.35))) : 6;
+	return bottomPx + "px";
+});
 
 function syncPopupState() {
-	popupOpen.value =
-		hasActivePopup("/pages/index/home") || hasActivePopup("/pages/outbound/order");
+	popupOpen.value = hasActivePopup("/pages/index/home");
 }
 
 function selectTab(path: string) {
@@ -207,28 +166,6 @@ function onSwiperChange(e: UniSwiperChangeEvent) {
 	markTabVisited(activePath.value);
 }
 
-function openCustomerPicker() {
-	customerPopupTick.value += 1;
-}
-function onHoistedCustomerSelect(item: CustomerChoice) {
-	customerPickId.value = item.id;
-	customerPickName.value = item.name;
-	customerPickTick.value += 1;
-}
-function openMaterialPicker() {
-	materialPopupTick.value += 1;
-}
-function onHoistedMaterialChange(model: string) {
-	materialPickModel.value = model;
-	materialPickTick.value += 1;
-}
-function resetOutboundPickers() {
-	customerPickId.value = "";
-	customerPickName.value = "";
-	materialPickModel.value = "";
-	hoistedMaterialPickerKey.value += 1;
-}
-
 function applyPendingTab() {
 	const pending = consumePendingMainTab();
 	if (pending != "") {
@@ -239,7 +176,6 @@ function applyPendingTab() {
 function onSessionChanged() {
 	tick.value += 1;
 	requestedTab.value = "";
-	resetOutboundPickers();
 	visitedTabs.value = ["/pages/index/home"];
 	activePath.value = "/pages/index/home";
 	activeIndex.value = 0;
@@ -266,7 +202,6 @@ onShow(() => {
 
 onBackPress((): boolean => {
 	if (dismissActivePopup("/pages/index/home")) return true;
-	if (dismissActivePopup("/pages/outbound/order")) return true;
 	if (activePath.value != "/pages/index/home") {
 		selectTab("/pages/index/home");
 		return true;
@@ -285,7 +220,6 @@ onUnmounted(() => {
 
 onUnload(() => {
 	clearPopupBackForPage("/pages/index/home");
-	clearPopupBackForPage("/pages/outbound/order");
 });
 </script>
 <style scoped>
@@ -312,7 +246,7 @@ onUnload(() => {
 	height: 100%;
 }
 
-/* 悬浮圆角胶囊底部导航栏（外层 100% 透明不遮挡列表；Android 禁止父容器设 pointer-events: none 以免截断子按钮点击） */
+/* 悬浮纯白不透明亚克力胶囊底部导航栏（外层 100% 透明不遮挡列表；Android 禁止父容器设 pointer-events: none 以免截断子按钮点击） */
 .tab-shell-footer {
 	position: fixed;
 	left: 0;
@@ -325,51 +259,63 @@ onUnload(() => {
 	/* #endif */
 }
 .shell-nav-wrap {
-	padding: 6px 12px 10px;
+	padding: 2px 24px 0;
 	background-color: transparent;
 	/* #ifdef H5 */
 	pointer-events: none;
 	/* #endif */
 }
+.shell-nav-acrylic-frame {
+	border-radius: 20px;
+	border: 1px solid #d4e5dd;
+	background-color: #ffffff;
+	box-shadow: 0 8px 24px rgba(16, 36, 27, 0.14);
+	overflow: hidden;
+	/* #ifdef H5 */
+	pointer-events: auto;
+	/* #endif */
+}
 .shell-nav-pill {
-	height: 66px;
+	height: 46px;
 	flex-direction: row;
 	align-items: center;
-	padding: 5px;
+	padding: 4px;
 	background-color: #ffffff;
-	border: 1px solid #cce3d6;
-	border-radius: 22px;
-	box-shadow: 0 10px 26px rgba(16, 36, 27, 0.16);
+	background-image: linear-gradient(180deg, #ffffff, #f7fbf9);
+	border: 1px solid #ffffff;
+	border-radius: 19px;
 	/* #ifdef H5 */
 	pointer-events: auto;
 	/* #endif */
 }
 .shell-nav-item {
 	flex: 1;
-	height: 54px;
-	border-radius: 16px;
+	height: 38px;
+	border-radius: 14px;
+	flex-direction: row;
 	align-items: center;
 	justify-content: center;
 	margin: 0 2px;
 }
 .shell-nav-item-active {
-	background-image: linear-gradient(135deg, #009a66, #16c485);
-	box-shadow: 0 4px 12px rgba(0, 168, 107, 0.3);
+	background-color: #00a268;
+	background-image: linear-gradient(135deg, #009862, #16c485);
+	box-shadow: 0 3px 10px rgba(0, 152, 98, 0.28);
 }
 .shell-nav-pressed {
-	background-color: #e2f7ee;
+	background-color: #edf7f2;
 }
 .shell-nav-label {
-	margin-top: 2px;
-	font-size: 12px;
-	line-height: 16px;
-	font-weight: 500;
-	color: #536c61;
+	margin-left: 6px;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	color: #2f4c40;
 }
 .shell-nav-label-active {
-	margin-top: 2px;
-	font-size: 12px;
-	line-height: 16px;
+	margin-left: 6px;
+	font-size: 13px;
+	line-height: 18px;
 	font-weight: 700;
 	color: #ffffff;
 }

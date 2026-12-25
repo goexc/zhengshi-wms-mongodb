@@ -93,11 +93,11 @@
 								<text class="plan-qty-num">{{
 									formatQuantity(item.material_quantity)
 								}}</text>
-								<text class="plan-qty-unit">{{
-									item.material_unit != null && item.material_unit.trim() != ""
-										? item.material_unit.trim()
-										: "-"
-								}}</text>
+								<text
+									v-if="unitText(item.material_unit) != ''"
+									class="plan-qty-unit"
+									>{{ unitText(item.material_unit) }}</text
+								>
 							</view>
 						</view>
 						<view class="plan-metric-right">
@@ -126,7 +126,7 @@
 							<text class="wms-kv-key wms-kv-key-wide">客户</text>
 							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
 								item.customer_name != null && item.customer_name != ""
-									? item.customer_name!
+									? companyName(item.customer_name!)
 									: "未关联客户"
 							}}</text>
 						</view>
@@ -134,7 +134,7 @@
 							<text class="wms-kv-key wms-kv-key-wide">供应商</text>
 							<text class="wms-kv-val wms-kv-val-normal" selectable>{{
 								item.supplier_name != null && item.supplier_name != ""
-									? item.supplier_name!
+									? companyName(item.supplier_name!)
 									: "未关联供应商"
 							}}</text>
 						</view>
@@ -205,10 +205,18 @@ import { errorMessage, router, useStore } from "@/.cool";
 import { fetchPlans } from "@/services/plan";
 import type { Plan } from "@/types/plan";
 import {
+	companyName as companyNameValue,
 	formatDate as formatDateValue,
-	formatQuantity as formatQuantityValue
+	formatQuantity as formatQuantityValue,
+	formatUnit
 } from "@/utils/wms-format";
 import { materialImageUrl, previewMaterialImage } from "@/utils/material-image";
+function companyName(value: string): string {
+	return companyNameValue(value);
+}
+function unitText(value: string | null): string {
+	return formatUnit(value);
+}
 function formatDate(value: number): string {
 	return formatDateValue(value);
 }

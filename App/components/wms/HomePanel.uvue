@@ -1,28 +1,10 @@
 <template>
 	<WmsPage
-		title="工作台"
+		:title="greetingTitle"
 		active="/pages/index/home"
 		:embedded="embedded"
 		:back="false"
-		:hero-banner="true"
-		:badge="badgeText"
 	>
-		<template #hero>
-			<view class="home-hero">
-				<view class="home-hero-copy">
-					<text class="home-hero-eyebrow">双喜 WMS · 今日在线</text>
-					<text class="home-hero-name"
-						>你好，{{ user.info.value?.name ?? "同事" }}</text
-					>
-					<text class="home-hero-dept">{{
-						user.info.value?.department_name ?? "仓储工作空间"
-					}}</text>
-				</view>
-				<view class="home-hero-emblem">
-					<cl-icon name="box-3-line" :size="26" color="#ffffff" />
-				</view>
-			</view>
-		</template>
 
 		<view class="wms-content home-content">
 			<view v-if="user.permissionError.value != ''" class="wms-error-card">
@@ -118,6 +100,7 @@
 import { computed } from "vue";
 import { router, useStore } from "@/.cool";
 import WmsPage from "@/components/wms/Page.uvue";
+import { isMainTabPath } from "@/utils/main-tabs";
 
 defineOptions({ styleIsolation: "app" });
 const props = defineProps({
@@ -237,14 +220,12 @@ const coreItems = computed((): Entry[] =>
 const toolItems = computed((): Entry[] =>
 	items.value.filter((item: Entry): boolean => !item.core)
 );
-const badgeText = computed((): string =>
-	items.value.length > 0 ? `${items.value.length} 项可用` : "双喜 WMS"
-);
+const greetingTitle = computed((): string => {
+	const name = (user.info.value?.name ?? "").trim();
+	return `你好，${name != "" ? name : "同事"}`;
+});
 function open(path: string) {
-	if (
-		props.embedded &&
-		(path == "/pages/outbound/order" || path == "/pages/material/index")
-	) {
+	if (props.embedded && isMainTabPath(path)) {
 		emit("select-tab", path);
 		return;
 	}
@@ -255,45 +236,6 @@ function retry() {
 }
 </script>
 <style scoped>
-.home-hero {
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	padding: 2px 16px 14px;
-}
-.home-hero-copy {
-	flex: 1;
-	min-width: 0;
-	padding-right: 12px;
-}
-.home-hero-eyebrow {
-	font-size: 12px;
-	line-height: 18px;
-	color: #d1fae5;
-}
-.home-hero-name {
-	font-size: 24px;
-	line-height: 32px;
-	font-weight: 700;
-	color: #ffffff;
-	margin-top: 4px;
-}
-.home-hero-dept {
-	font-size: 14px;
-	line-height: 20px;
-	color: #ecfdf5;
-	margin-top: 2px;
-}
-.home-hero-emblem {
-	width: 48px;
-	height: 48px;
-	border-radius: 16px;
-	background-color: rgba(255, 255, 255, 0.2);
-	border: 1px solid rgba(255, 255, 255, 0.34);
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-}
 .home-content {
 	padding-top: 14px;
 }
@@ -411,10 +353,6 @@ function retry() {
 }
 .home-icon-violet {
 	background-image: linear-gradient(135deg, #7c3aed, #a78bfa);
-}
-.wms-large .home-hero-name {
-	font-size: 27px;
-	line-height: 36px;
 }
 .wms-large .home-grid-label {
 	font-size: 16px;

@@ -78,16 +78,31 @@ test('only account/menu maps WMS 204 to empty permissions and envelope calls rem
   await assert.rejects(other, error => error.code === 204 && error.message === '未找到客户');
 });
 
-test('message fallbacks skip empty values and prefer WMS msg for API failures', async () => {
+test('message fallbacks skip empty values, unwrap Android HolderUTSError payloads, and prefer WMS msg for API failures', async () => {
   const h = harness(); h.login();
   assert.equal(h.api.errorMessage({ message: '', msg: 'WMS 原因' }, 'fallback'), 'WMS 原因');
   assert.equal(h.api.errorMessage(new Error(''), 'fallback'), 'fallback');
   assert.equal(h.api.errorMessage(500, 'fallback'), 'fallback');
   assert.equal(h.api.errorMessage(['wrong'], 'fallback'), 'fallback');
+  class MockHolderUTSError extends Error {
+    constructor(holder) { super(''); this.holder = holder; }
+    toJSON() { return this.holder; }
+  }
+  assert.equal(h.api.errorMessage(new MockHolderUTSError({ code: 403, message: '没有权限' }), 'fallback'), '没有权限');
+  assert.equal(h.api.errorMessage(new MockHolderUTSError('后端拒绝请求'), 'fallback'), '后端拒绝请求');
+  assert.equal(h.api.errorMessage(new MockHolderUTSError({ code: 400, message: '' }), 'fallback'), 'fallback');
   const promise = h.api.request({ url: '/material' }); h.reply({ code: 400, msg: '业务错误', message: 'secondary' });
   await assert.rejects(promise, error => error.message === '业务错误');
   const fallback = h.api.request({ url: '/material' }); h.reply({ code: 400, msg: '', message: '兼容错误' }, 200, 1);
   await assert.rejects(fallback, error => error.message === '兼容错误');
+  const badReq = h.api.request({ url: '/material/new_delivery' }); h.reply('strconv.ParseInt: parsing "2026-12-01": invalid syntax', 400, 2);
+  await assert.rejects(badReq, error => error.code === 400 && error.message.includes('HTTP 400'));
+  const notFound = h.api.request({ url: '/material/new_delivery' }); h.reply('404 page not found', 404, 3);
+  await assert.rejects(notFound, error => error.code === 404 && error.message.includes('HTTP 404'));
+  const serverErr = h.api.request({ url: '/material/new_delivery' }); h.reply('Internal Server Error', 502, 4);
+  await assert.rejects(serverErr, error => error.code === 502 && error.message.includes('HTTP 502'));
+  const netErr = h.api.request({ url: '/material/new_delivery' }); h.requests[5].fail({ errMsg: '' });
+  await assert.rejects(netErr, error => error.code === 0 && error.message.includes('网络连接失败'));
 });
 
 test('login failures do not redirect or erase a newer session', async () => {

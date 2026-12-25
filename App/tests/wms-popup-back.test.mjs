@@ -135,7 +135,84 @@ test("cl-popup registers on open, dismisses cleanly on back press, and releases 
 	assert.equal(api.hasActivePopup("/pages/outbound/order"), false);
 });
 
-test("material edit back press dismisses category popup before leave-confirmation dialog", () => {
+test("cl-popup left drawer supports left-swipe close while ignoring vertical scroll gestures", () => {
+	const api = loadPopupBack();
+	let script = read("uni_modules/cool-ui/components/cl-popup/cl-popup.uvue").match(
+		/<script[^>]*>([\s\S]*?)<\/script>/
+	)[1];
+	script = stripTypeScriptTypes(stripImports(script));
+
+	const props = reactive({
+		modelValue: false,
+		direction: "left",
+		size: "87%",
+		showMask: true,
+		maskClosable: true,
+		showHeader: false,
+		showClose: false,
+		swipeClose: true,
+		swipeCloseThreshold: 80,
+		keepAlive: false,
+		enablePortal: true,
+		title: "",
+		pt: {}
+	});
+	const timers = [];
+	const context = vm.createContext({
+		ref,
+		reactive,
+		computed,
+		watch: (src, cb, opts) => watch(src, cb, { ...opts, flush: "sync" }),
+		onUnmounted: () => {},
+		defineOptions: () => {},
+		defineSlots: () => {},
+		defineProps: () => props,
+		defineEmits: () => (event, payload) => {
+			if (event === "update:modelValue") props.modelValue = payload;
+		},
+		defineExpose: () => {},
+		getSafeAreaHeight: () => 0,
+		isAppIOS: () => false,
+		parseClass: () => "",
+		parsePt: (value) => value || {},
+		getUnit: (value) => `${value}`,
+		isDark: ref(false),
+		router: { path: () => "/pages/index/home", isCustomNavbarPage: () => true },
+		config: { zIndex: 600 },
+		registerPopupBack: api.registerPopupBack,
+		unregisterPopupBack: api.unregisterPopupBack,
+		setTimeout: (fn) => {
+			timers.push(fn);
+			return timers.length;
+		},
+		clearTimeout: () => {}
+	});
+	vm.runInContext(
+		script + "\nthis.subject = { status, isOpened, onTouchStart, onTouchMove, onTouchEnd, popupStyle };",
+		context
+	);
+
+	props.modelValue = true;
+	timers.shift()(); // status -> 1
+	timers.shift()(); // isOpened -> true
+	assert.equal(context.subject.isOpened.value, true);
+
+	// Vertical scroll inside left drawer must NOT trigger horizontal swipe close
+	context.subject.onTouchStart({ touches: [{ clientX: 200, clientY: 200 }] });
+	context.subject.onTouchMove({ touches: [{ clientX: 195, clientY: 120 }] });
+	context.subject.onTouchEnd();
+	assert.equal(context.subject.status.value, 1);
+
+	// Horizontal left swipe past threshold closes the left drawer
+	context.subject.onTouchStart({ touches: [{ clientX: 220, clientY: 200 }] });
+	context.subject.onTouchMove({ touches: [{ clientX: 110, clientY: 205 }] });
+	assert.equal(context.subject.popupStyle.value.transform, "translateX(-110px)");
+	context.subject.onTouchEnd();
+	assert.equal(context.subject.status.value, 2);
+	assert.equal(api.hasActivePopup("/pages/index/home"), false);
+});
+
+test("material edit back press dismisses active popup before leave-confirmation dialog", () => {
 	const api = loadPopupBack();
 	const modals = [];
 	const navBack = [];
@@ -151,7 +228,6 @@ test("material edit back press dismisses category popup before leave-confirmatio
 		router: { back: () => navBack.push("back") },
 		errorMessage: (e) => e.message,
 		getMaterial: async () => ({}),
-		getMaterialCategories: async () => [],
 		updateMaterial: async () => {},
 		dismissActivePopup: api.dismissActivePopup,
 		clearPopupBackForPage: api.clearPopupBackForPage,
@@ -179,7 +255,7 @@ test("material edit back press dismisses category popup before leave-confirmatio
 		popupClosed = true;
 	}, "/pages/material/edit");
 
-	// First back press closes the category popup without triggering leave confirmation.
+	// First back press closes the active popup without triggering leave confirmation.
 	assert.equal(backHandler(), true);
 	assert.equal(popupClosed, true);
 	assert.equal(modals.length, 0);

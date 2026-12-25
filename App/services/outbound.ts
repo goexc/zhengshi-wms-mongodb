@@ -417,7 +417,8 @@ export function summarizeOutbound(rows: OutboundMaterial[]): OutboundTotals {
 		if (line == null) hasMissingAmount = true;
 		else amount += line;
 		if (row.quantity == null) { hasMissingQuantity = true; return; }
-		const unit = row.unit.trim() == "" ? "单位" : row.unit;
+		const rawUnit = row.unit.trim();
+		const unit = rawUnit == "" || rawUnit == "-" || rawUnit == "—" ? "" : rawUnit;
 		const target = units.find((item: OutboundUnitTotal): boolean => item.unit == unit);
 		if (target == null) units.push({ unit, quantity: row.quantity });
 		else target.quantity += row.quantity;
