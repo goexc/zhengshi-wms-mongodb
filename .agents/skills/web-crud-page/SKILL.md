@@ -1,97 +1,80 @@
 ---
 name: web-crud-page
-description: 正时 WMS 管理后台（web/，Vue 3 + Element Plus + TypeScript）的列表页、表单弹窗、接口封装和按钮权限的标准写法。在 web 中新增或修改业务页面、对接新的后端接口、配置菜单和按钮权限时使用。不适用于 App/ 或 WindowsApp/。
+description: 正时 WMS 管理后台（web/，Vue 3.5 + Element Plus 按需注册 + Pinia 4 + Vue Router 5 + TypeScript 7 / vue-typecheck + Vite 8 + ESLint 10 + Stylelint 17）的业务页面、三步向导、正时账簿双模 UI 体系、全局组件、接口拦截器、YYYY-MM-DD 日期与数值精度、经营主体接入、菜单按钮权限及 13 项契约测试规范。在 web 中新增或修改业务页面、样式、组件、接口封装、菜单权限时使用。不适用于 App/ 或 WindowsApp/。
 ---
 
-# Web 业务页面开发（web/）
+# Web 管理后台开发（web/）
 
-技术栈：Vue 3.5（`<script setup lang="ts">`）、Element Plus（全局注册）、Pinia、axios、Vite。命令在 `web/` 下执行，包管理器用 pnpm。
+命令均在 `web/` 目录执行，强制使用 **pnpm 12**（`preinstall.js` 拦截 npm/yarn）与 Node 22/24/26+。
 
-## 1. 一个业务模块对应的文件（以承运商为例）
+## 1. 当前技术栈与工具链红线
+- **框架与构建**：Vue `3.5`（`<script setup lang="ts">`）、Element Plus `2.14`、Pinia `4.1`（`pinia-plugin-persistedstate` 用 `pick`）、Vue Router `5.4`（**导航守卫用返回值，不再调用 `next()`**）、Vite `8.3`（Rolldown 分包：`vendor-excel`、`vendor-ep`、`vendor-ep-icons`、`vendor-qrcode`、`vendor-vue`）、Sass（modern API，全局注入 `@use "@/styles/variable.scss" as *;`，新代码一律用 `@use`）。**未安装 Tailwind，已彻底移除 ECharts**。
+- **TypeScript 7 隔离桥接**：根工程 `typescript@7.0.2`；通过 workspace 包 `@zhengshi/vue-typescript`（`tooling/vue-typescript/`）提供 `vue-typecheck`（`vue-tsc` + `typescript-native-bridge` tsgo）和 `@zhengshi/vue-typescript/eslint`。升级 TS7 时必须与 `typescript-native-bridge` 同步（`scripts/typecheck-toolchain.test.mjs` 强校验）。
+- **Element Plus 按需显式注册（硬红线）**：`src/main.ts` 已移除全量引入，全部组件在 **`src/plugins/element-plus.ts`** 显式注册并导入 CSS。**在模板中使用任何新的 `<el-*>` 组件时，必须同步在该文件登记组件及样式**，否则 `pnpm test` 的 `element-plus-ondemand.test.mjs` 直接失败。图标在登录前仅注册 `Lock`/`User`，登录后通过 `ensureElementPlusIconsRegistered()` 按需全量加载。
+- **重量级依赖按需懒加载**：导出 Excel 使用动态 `import("exceljs")`（见 `outbound/report/index.vue`、`inbound/report/index.vue`），避免打入入口首屏 chunk。
 
-| 文件 | 职责 |
+## 2. 目录布局与全局复用组件
+| 位置 | 职责 |
 |---|---|
-| `src/api/<模块>/types.ts` | 请求和响应的 TS 类型，**字段名与后端 `.api` 的 json tag 一一对应**（snake_case） |
-| `src/api/<模块>/index.ts` | 接口函数，以 `req` 开头，路径集中写在 `enum API` 中 |
-| `src/views/<目录>/<模块>/index.vue` | 列表页：查询表单、表格、分页、弹窗调度 |
-| `src/views/<目录>/<模块>/components/Item.vue` | 新增和编辑表单 |
-| `src/views/<目录>/<模块>/components/Status.vue` | 状态修改 |
-| `src/enums/<模块>.ts` | 下拉选项等前端枚举 |
+| `src/api/<模块>/{index,types}.ts` | `enum API` + `req*` 函数 + 与后端 `.api` `snake_case` 一一对应的 TS 接口 |
+| `src/views/<分组>/<模块>/index.vue` | 主业务页（推荐以 `views/acl/operating_entity/` 或新版 `views/business_partner/carrier/` 为标准 CRUD 参考） |
+| `src/views/<分组>/<模块>/components/*.vue` | 弹窗表单、向导步骤、详情凭证；复杂规则可抽同级 `rules.ts` |
+| `src/enums/<模块>.ts` | 与后端 `.api` `oneof` 严格对齐的枚举（受 `scripts/verify-contracts.mjs` 核验） |
+| `src/utils/` | `request.ts`、`authSession.ts`、`time.ts`、`number.ts`、`rmb.ts`、`menu.ts`、`enum.ts`、`name_encrypt.ts` |
 
-参考实现：`src/views/business_partner/carrier/`、`src/api/carrier/`。
+- **13 个全局注册组件**（`src/components/index.ts`，直接可用免 import）：
+  - 页面与导航：`<ListPage>`（标准列表页壳，含 `#filter` / `#toolbar` / `#toolbar-right` / 默认表格槽 / `#pagination`）、`<Pagination>`
+  - 权限按钮：`<PermsButton>`（表格行内操作优先加 `link` 轻量模式）、`<PermsLink>`
+  - 业务控件：`<OperatingEntitySelect>`、`<QuantityInput>`、`<MoneyText>`、`<VoucherStamp>`、`<ImageUpload>`（支持 `fileMode` 与受控 `scope`，20MB 上限）、`<SvgIcon>`、`SupplierPageItem`、`SupplierListItem`、`CarrierPageItem`
+- **常用局部共享组件**：`RecentFrequentCustomersCard`、`RecentFrequentSuppliersCard`、`MaterialSelectStep`、`MaterialModelRemoteSelect`、`MaterialPickerDialog`、`DocumentLockDialog`。
+- **活跃 vs 退役模块**：已下线四级仓储、库存管理、产品占位、数据大屏、账户中心（密码修改迁至顶栏 `ChangePasswordDialog.vue`）及旧 `/outbound/{fast,order,receipt2}`。不要再新增 `index2.vue` 平行页面。
 
-## 2. 接口封装
-
+## 3. 接口封装与拦截器约定
 ```ts
 import request from "@/utils/request.ts";
-import {baseResponse} from "@/api/types.ts";
+import type { baseResponse } from "@/api/types.ts";
 
 enum API {
-  CARRIER_URL = '/carrier',
-  CARRIER_STATUS_URL = '/carrier/status',
+  LIST_URL = "/operating-entity",
+  STATUS_URL = "/operating-entity/status",
 }
-export const reqCarriers = (req: CarriersRequest) =>
-  request.get<any, CarriersResponse>(API.CARRIER_URL, {params: req});
-export const reqAddOrUpdateCarrier = (data: CarrierRequest) =>
-  data.id.trim().length === 0
-    ? request.post<any, baseResponse>(API.CARRIER_URL, data)
-    : request.put<any, baseResponse>(API.CARRIER_URL, data);
+export const reqList = (params: QueryReq) =>
+  request.get<any, ListResp>(API.LIST_URL, { params });
 ```
+- `request.ts` 响应拦截器返回 `response.data`（`{code, msg, data}`），且**已统一拦截 HTTP 401、HTTP 200 `{code: 401}` 及 JSON Blob 401**，调用 `handleSessionExpired()`（800ms 防抖清会话并带 `redirect` 跳登录，reject `axios.CanceledError("SESSION_EXPIRED")`）。
+- HTTP 409 透传冲突提示；502/503/504/超时均提示「请核对操作结果」，高风险财务/单据写操作须配合 `submitting` 锁与幂等键（`document-utils.ts` 的 `operationKey`）防重复提交。
+- 业务成功仍须检查 `res.code === 200`；长耗时或上传接口显式覆盖 `timeout`（如重算 `120000`、APK 上传 `300000` + `onUploadProgress`）；文件下载加 `{ responseType: "blob" }`。
+- 图片地址拼接 `import.meta.env.VITE_OSS_DOMAIN`；PDF/OFD/文档等附件按原文件地址打开下载，不追加缩略图后缀。
 
-- `request` 的响应拦截器已经返回了 `response.data`，所以得到的就是 `{code,msg,data}`。
-- **后端 HTTP 状态码始终是 200**，成功与否要看 `res.code === 200`，失败时用 `ElMessage.error(res.msg)` 提示。拦截器只处理 HTTP 层的错误。
-- 分页响应的结构是 `data: {total, list}`；分页参数 `page` ≥ 1，`size` 在 5 到 100 之间（与后端的 validate 规则一致）。
-- 时间字段是 Unix 秒，显示时用 `TimeFormat`（`@/utils/time.ts`）。图片地址拼接 `import.meta.env.VITE_OSS_DOMAIN`。
+## 4. 日期、数值精度与经营主体约定（强校验）
+- **日期参数（`scripts/rmb.test.mjs` 强约束）**：
+  - **所有业务自然日请求参数统一为 `YYYY-MM-DD` 字符串**；表单 `<el-date-picker type="date">` 一律写 `value-format="YYYY-MM-DD"`，**全库禁止对 `type="date"` 使用 `value-format="X"`**；区间筛选拆分为开始/结束两个独立日期框。
+  - 后端返回的 Unix 秒统一经 `src/utils/time.ts` 按 **Asia/Shanghai（UTC+8）** 格式化和运算（`TimeFormat`、`DateFormat`、`beijingStartOfDayUnix`、`parseBeijingDateStartUnix` 等）。
+- **数量与金额精度（`scripts/number-format.test.mjs` 强约束）**：
+  - 数量展示用 `formatQuantity()`（整数省略小数点和尾 0，小数最多 3 位去尾 0）；录入统一用 `<QuantityInput>`（禁止对 `el-input-number` 设固定 `:precision`）。
+  - **出入库新建明细行 `quantity` 必须初始化为 `undefined`**（严禁默认填 `1`），提交前显式校验空数量。
+  - 金额运算用 `number-precision`（`NP.plus`/`NP.times`/`NP.round`）；黄联凭证/报表/核价统一 3 位小数（`formatDecimal3` / `formatMoney3` / `formatUnitPrice3`），金额展示用 `<MoneyText>`（`DIN` + `tabular-nums`，往来余额常用 `:precision="4"`），人民币大写用 `amountToChineseUppercase()`（`src/utils/rmb.ts`）。
+- **经营主体接入**：统一使用全局 `<OperatingEntitySelect>`（带内存缓存与变更自动失效）：
+  - 查询筛选区：传 `status="all"`、`placeholder="全部经营主体"`。
+  - 表单新建/编辑：传 `:auto-select-default="!form.id"` 与 `:fallback-name="form.operating_entity_name || form.operating_entity_short_name"`，兼容展示已停用的历史主体。
 
-## 3. 列表页骨架（index.vue）
+## 5. 正时账簿双模 UI、列表页与三步向导
+- **视觉设计系统（`src/styles/`）**：
+  - 入口顺序：`reset.scss` → `tokens.scss` → `element-override.scss` → `voucher.scss` → `finance-voucher.scss` → `utilities.scss`。
+  - **双模主题**：默认「日间案台」（深松墨绿侧栏 `#18342b` + 淡灰白案台 `#f3f5f4` + 账簿靛蓝主色 `#1b56a8`）与「护眼夜间」（`html.dark`，由 `useSettingStore` 管理）。新增样式**必须使用 `--zs-*` / `--el-*` CSS 变量**，严禁写死亮色背景/边框导致暗黑模式对比度失真。
+  - **凭证样式**：出入库黄联凭证与对账报表复用 `voucher.scss`；承兑/销项/进项详情复用 `finance-voucher.scss`（`.zs-fv-sheet`）+ `<VoucherStamp>`；常用间距/布局/等宽数字 `.zs-num` 见 `utilities.scss`。
+- **标准列表页骨架**：使用 `<ListPage>` + `<Pagination>`；表格操作列优先 `<perms-button link ... />`；删除确认用 `el-popconfirm`；弹窗 `el-dialog` 必加 `draggable`、`:close-on-click-modal="false"`，子组件用 `v-if="visible && action === '...'"` 保证每次重新挂载。
+- **表单校验**：深拷贝 props 初始化表单；`rules` 使用 `reactive<FormRules>`，trigger 统一 `["blur", "change"]`；提交前 `await formRef.value?.validate().catch(() => false)` + `submitting` 防重入锁。
+- **三步引导向导模式**：开单/签收/入库向导（`Dispatch.vue`、`FastOutbound.vue`、`QuickInbound.vue`、`FastInbound.vue`）遵循「选往来单位（含近 5 天高频卡片）→ `<MaterialSelectStep>` 选物料 → 填数量/单价/附件提交」三步流，状态标签页默认首项为「全部单据」（`all`）。
 
-```ts
-const initQuery = () => <CarriersRequest>{page: 1, size: 10, name: ''}
-const loading = ref(false)
-const query = ref<CarriersRequest>(initQuery())
-const list = ref<Carrier[]>([])
-const total = ref(0)
+## 6. 菜单动态路由与按钮权限
+- **页面路由**：在「菜单管理」配置 `type=1`，`component` 填相对 `src/views` 且不带 `.vue` 的路径（如 `/acl/operating_entity/index`）；`dynamicRouter.ts` 兜底挂载 `/home` 路由。`src/utils/menu.ts` 负责标题兜底、`/finance` 紧跟 `/business_partner` 排序、过滤退役菜单与历史路径归一化。
+- **按钮权限**：`type=2` 配置 `meta.perms`（`<目录>:<模块>:<动作>`）。模板用 `<perms-button perms="..." link @click="..." />` 或 `v-auth="'...'"`（支持数组 AND）；复杂多权限页（如出/入库单）用 `authStore.authButtonListGet` 构造 `permSet` 计算组合能力（如价格列隔离）。前端仅控展示，后端须同步配置 Casbin API 授权。
 
-const getList = async () => {
-  loading.value = true
-  try {
-    const res = await reqCarriers(query.value)
-    if (res.code === 200) { list.value = res.data.list ?? []; total.value = res.data.total }
-    else { list.value = []; total.value = 0; ElMessage.error(res.msg) }
-  } finally { loading.value = false }   // 新代码要加 try/finally，避免请求异常后 loading 一直不结束
-}
-// 弹窗调度：action = 'add' | 'edit' | 'status'，visible/title 控制 el-dialog
-// 子组件 emit('success') 后执行 getList() 并关闭弹窗；emit('cancel') 只关闭弹窗
-onMounted(getList)
+## 7. 验证门禁（改完必跑）
+```powershell
+pnpm run lint            # ESLint 10 Flat Config（历史文件未全量格式化，重点核查本次改动文件零报错）
+pnpm test                # 13 个 node:test 契约测试（含按需注册、TS7 工具链、日期、精度、权限、删单、财务票据）
+pnpm run build:prod      # 先跑 vue-typecheck + tsc，再执行 Vite 8 生产打包
 ```
-
-模板结构：查询区 `el-card`（`v-auth` 控制整卡）→ 数据区 `el-card`（新增按钮 + `el-table border stripe` + `el-pagination`）→ `el-dialog`（`draggable`、`:close-on-click-modal="false"`，子组件用 `v-if="visible && action==='add'"` 保证每次打开都重新挂载）。
-
-- 删除通常是"把状态改为删除"（PATCH `/status`），用 `el-popconfirm` 包住按钮做二次确认。
-- 状态标签颜色用 `statusType()` 映射到 `el-tag` 的 type。
-
-## 4. 表单组件（Item.vue）
-
-- `const form = ref<Carrier>(JSON.parse(JSON.stringify(props.carrier)))`：深拷贝 props，避免编辑时直接改到表格中的行数据。
-- `rules` 用 `reactive<FormRules>`，提交前执行 `await formRef.value?.validate()`。
-- ⚠️ 历史代码中 trigger 写成了 `'blue'`，属于拼写错误。新代码一律写 `['blur', 'change']`。
-- 前端校验规则要与后端 `.api` 中的 `validate` 一致（必填、长度、`oneof` 选项），以后端为准。
-- 提交成功：`ElMessage.success(res.msg); emit('success')`；失败：`ElMessage.error(res.msg)`。提交期间给按钮设置 `loading`，防止重复提交。
-
-## 5. 菜单、路由与按钮权限
-
-- **页面路由**由后端菜单动态生成：在 Web「菜单管理」中新增菜单（`type=1`），`component` 填写相对 `src/views` 的路径且不带 `.vue`，例如 `/business_partner/carrier/index`。`dynamicRouter.ts` 会把它映射为 `/src/views${component}.vue`。
-- **按钮权限**：在「菜单管理」中，在该菜单下新增按钮（`type=2`），并填写 `meta.perms`。命名规则为 `<一级目录>:<模块>:<动作>`，例如 `business_partner:carrier:add`，常用动作有 list/add/edit/status/delete。然后在「角色管理」中给角色分配这些菜单和按钮。
-- 页面中的用法：
-  - 按钮：`<perms-button perms="business_partner:carrier:add" :type="Types.primary" :size="Sizes.small" :plain="true" @click="add"/>`。不传 `text` 时，按钮文字和图标取自后端配置。
-  - 区块：`v-auth="'business_partner:carrier:list'"`，无权限时会移除对应 DOM。
-- 前端按钮权限只控制是否显示，真正的鉴权在后端 casbin，所以对应接口也要在「接口管理」中登记并授权。
-
-## 6. 约束与已知问题
-
-- 不要再新增 `index2.vue` 这种平行版本的页面，直接在原页面上迭代。
-- 业务枚举优先放在 `src/enums/`，不要放进 `.env`。
-- 新代码尽量少用 `any`；类型断言初始化（如 `<T>{}`）只能用于表单初始值。
-- `src/utils/menu.ts` 中的 `pageTitles` 等内容是为了兼容旧菜单数据而加的，新增菜单不要依赖它，应该在后端把菜单数据配置正确。
-- 改完要执行 `pnpm test` 和 `pnpm run build:prod`（其中包含 typecheck）。
-- 如果改动的接口 WindowsApp 和 App 也在用，要提醒用户评估三端的兼容性。
+若改动了 `src/api/` 或 `src/enums/`，必须在仓库根目录补跑 `node scripts/verify-contracts.mjs`，并提醒用户核对 `App/` 与 `WindowsApp/` 兼容性。

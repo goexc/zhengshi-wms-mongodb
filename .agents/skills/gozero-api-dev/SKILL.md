@@ -1,134 +1,126 @@
 ---
 name: gozero-api-dev
-description: 正时 WMS 后端（api/，go-zero + MongoDB）的接口开发流程与代码约定。在 api 工程中新增或修改接口、编写 logic、调整 .api 定义、写 MongoDB 事务或测试时使用。不适用于 web/App/WindowsApp 前端开发。
+description: 正时 WMS 后端（api/，Go + go-zero 1.7.2 + goctl 1.10.2 + MongoDB 副本集）的接口开发流程与代码约定，涵盖 .api 定义、YYYY-MM-DD 自然日与 pkg/timex、goctl 自定义模板生成、logic 规范、pkg 工具包、WithTransaction 事务与乐观锁/幂等、Casbin 权限映射、健康探针与副本集集成测试。在 api 工程中新增或修改接口、编写 logic、调整 .api、写 MongoDB 事务或测试时使用。不适用于 web/App/WindowsApp 客户端开发。
 ---
 
 # go-zero 接口开发（api/）
 
-所有命令都在 `api/` 目录下执行。Go module 名是 `api`，所以 import 写成 `api/internal/...`、`api/model`、`api/pkg/...`。
+所有 Go 命令都在 `api/` 目录下执行。Go module 为 `api`（`go 1.22`+，`go-zero v1.7.2`，`mongo-driver v1.17.0`），import 写为 `api/internal/...`、`api/model`、`api/pkg/...`。
 
 ## 1. 硬性约束
-
 - 遵循 go-zero 规范，**不改目录结构，不新增顶层目录**（不建 repository/service/domain）。
-- 以下文件由 goctl 生成，**禁止手改**：`internal/handler/**`、`internal/handler/routes.go`、`internal/types/types.go`。handler 中重复的校验代码来自 `template/1.5.3/api/handler.tpl`，属于预期行为。
-- 改完必须通过 `go build ./...` 和 `go test ./...`。
+- 以下文件由 `goctl`（当前版本 `1.10.2`）生成，**禁止手改**：`internal/handler/**`、`internal/handler/routes.go`、`internal/types/types.go`。handler 中重复的校验代码来自自定义模板 `template/api/handler.tpl`（及 `template/1.10.2/api/handler.tpl`），属于预期行为；**禁止在 handler 中出现 `fmt.Print*`**（`scripts/verify-contracts.mjs` 强制拦截）。
+- 改完必须通过 `go vet -composites=false ./...`、`go build ./...`、`go test ./...` 及仓库根目录 `node scripts/verify-contracts.mjs`。
 
 ## 2. 新增接口流程
-
-1. **定义类型**：写在 `apis/<模块>.api`。这些文件**只放 type**，不放 service。
-2. **定义路由**：在 `main.api` 里对应模块的 `@server` 块中添加 `@doc` + `@handler` + 路由。新模块要先在 `main.api` 的 `import` 中引入 `apis/<模块>.api`，再新建一个 `@server` 块：
-   ```
+1. **定义类型**：写在 `apis/<模块>.api`（**只放 type**，不放 service）。
+2. **定义路由**：在 `main.api` 对应 `@server` 块中添加 `@doc` + `@handler` + 路由；新模块先在 `main.api` 顶部 `import "apis/<模块>.api"` 再建 `@server` 块：
+   ```go
    @server (
-   	jwt:    Auth            // 除 /auth/login、/auth/register 外都要加
-   	group:  carrier         // 子模块用 customer/acceptance 形式，对应 logic 子目录
-   	prefix: carrier
+       jwt:    Auth            // 除公开白名单接口外均须声明
+       group:  operating_entity // 子模块如 customer/acceptance 对应 logic 子目录
+       prefix: operating-entity
    )
    service main {
-   	@doc "承运商分页"
-   	@handler paginate
-   	get / (CarriersRequest) returns (CarriersResponse)
+       @doc "经营主体列表"
+       @handler list
+       get / (OperatingEntitiesRequest) returns (OperatingEntitiesResponse)
    }
    ```
-   上传类接口可以在 `@server` 上加 `maxBytes`、`timeout`（参考 images 模块）。
+   - 上传接口在 `@server` 上显式配置 `maxBytes` 与 `timeout`（参考 `images` 模块）。
+   - 流式大文件上传/下载或健康探针等特殊端点在 `api/main.go` 手动挂载（如 `POST /app/version/upload`、绕过 TimeoutHandler 的 `GET/HEAD /app/version/download`、`GET /healthz`、`GET /readyz`），新增此类手工路由时**必须同步补录**到 `scripts/verify-contracts.mjs` 的 `parseBackendRoutes()`。
 3. **生成代码**：
-   ```bash
+   ```powershell
    goctl api go -api main.api -style goZero -home ./template -dir .
    ```
-   已有的 logic 文件不会被覆盖，只会补生成新的。
-4. **实现 logic**：在 `internal/logic/<group>/<handler>Logic.go` 中实现。
-5. **授权**：中间件会对每个请求执行 casbin `Enforce("user_"+uid, path, method)`。新接口要在 Web 的「接口管理」中登记 path + method，再在「角色管理 → 分配 API」中授权，否则非超管用户访问会被拒。如果某个只读接口需要沿用写接口的权限，在 `pkg/permissionx/target.go` 中加映射（可参考 remove-preview 的写法）。
+   已有 logic 文件不会被覆盖，仅增量生成新 handler/logic。**不要使用 `mcp-zero`**（不支持 `-home ./template`）。
+4. **实现 logic**：在 `internal/logic/<group>/<handler>Logic.go` 中编写。
+5. **权限与目录**：
+   - 中间件调用 `ctx.EnforceEnabledRoles` 校验 Casbin（过滤禁用角色）并实时核对 `user.status` 与 `token_version`。
+   - 新接口需在启动目录初始化（`internal/svc/*_catalog.go`）或 Web「接口管理」中登记 `path + method` 并给角色授权。
+   - 若辅助/预览接口复用既有权限，在 `pkg/permissionx/target.go` 中追加映射（现有 8 条映射，如 `GET /outbound/remove-preview → DELETE /outbound`）。
 
-## 3. .api 类型写法
-
+## 3. .api 类型与日期口径（重要）
 ```go
-type CarriersRequest {
-    Page int64  `form:"page,optional" validate:"required,gte=1" comment:"页数"`
-    Size int64  `form:"size,optional" validate:"required,gte=5,lte=100" comment:"条数"`
-    Name string `form:"name,optional" validate:"omitempty" comment:"承运商名称"`
-}
-type CarrierRequest {
-    Id   string `json:"id,optional" validate:"omitempty,mongodb" comment:"承运商"`
-    Type string `json:"type,optional" validate:"required,oneof=个人 企业 组织" comment:"承运商类型"`
-}
-type CarriersResponse {
-    Code int             `json:"code"`
-    Msg  string          `json:"msg"`
-    Data CarrierPaginate `json:"data"`
-}
-type CarrierPaginate {
-    Total int64     `json:"total"`
-    List  []Carrier `json:"list"`
+type OutboundSummaryRequest {
+    CustomerId        string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+    OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
+    StartDate         string `form:"start_date,optional" validate:"omitempty,date_ymd" comment:"开始日期"`
+    EndDate           string `form:"end_date,optional" validate:"omitempty,date_ymd" comment:"结束日期"`
 }
 ```
+- **Tag 硬规则（`verify-contracts.mjs` 强制门禁）**：
+  - 凡含 `validate:"...omitempty..."` 的字段**必须**在 `json:`/`form:` 中带 `,optional`（或 `,default=`），避免客户端省略空键触发 `httpx.Parse` 400。
+  - 统一给请求字段加 `,optional`，必填与否交由 `validate` 与 `comment`（中文报错名）控制；`required_if`/`excluded_if` 必须写 Go 大写字段名（如 `Type`，禁写 `type`）。
+  - GET 用 `form`，请求体用 `json`。自定义校验规则在 `pkg/validatorx/validator.go` 注册（现含 `mobile`、`date_ymd`）。
+- **日期参数口径（全四端统一规范）**：
+  - **所有业务自然日请求参数统一使用 `YYYY-MM-DD` 字符串** + `validate:"...,date_ymd"`，在 logic 中通过 `pkg/timex`（统一 `Asia/Shanghai` 北京时间）解析为自然日边界 Unix 秒（`ParseDateStart`、`ParseDateEnd`、`ParseDateRange`、`ParseOptionalDateStart/End`）。
+  - **仍用 Unix 秒（`int64`）的场景**：全部响应 DTO、MongoDB 持久化字段，以及少数精确时刻请求字段（`outbound/receipt` & `outbound/finance-approve` 的 `receipt_time`、`/{customer,supplier,carrier}/transaction` 的 `time`、`material_quote` 的 `valid_from`/`valid_to`）。
+- **响应信封**：无数据写操作返回 `BaseResponse`；有数据返回 `{code,msg,data}`；分页 `data` 为 `{total,list}`。
 
-- 字段统一写 `,optional`，交给 go-zero 解析，必填与否由 `validate` 决定。`comment` 会被用作中文错误提示。
-- GET 参数用 `form`，请求体用 `json`。
-- 自定义校验规则（如 `mobile`、`mongodb`）在 `pkg/validatorx/validator.go` 中注册。
-- 没有业务数据返回的写接口统一返回 `BaseResponse`；带数据的返回 `{code,msg,data}`；分页的 data 为 `{total,list}`。
-- 时间字段都是 Unix 秒（int64）。
+## 4. logic 编码与 `pkg/` 工具约定
+- **错误返回**：HTTP 状态码保持 200，业务状态放在 `resp.Code`（`net/http` 常量 200/400/404/409/500）与中文 `resp.Msg`，**业务失败时 `err` 返回 `nil`**。
+- **当前用户**：必须安全断言 `uid, ok := l.ctx.Value("uid").(string)`，禁止裸强转。
+- **日志与敏感数据**：用 `l.Logger.Errorf` / `logx.WithContext(ctx)`，**禁止新增 `fmt.Print*`**；COS/鉴权日志不打印文件正文与 Token。
+- **输入安全**：`primitive.ObjectIDFromHex` 必检错返回 400；`$regex` 前必须 `regexp.QuoteMeta(input)`；附件上传走 `pkg/attachmentx` 校验 scope 与文件魔数。
+- **金额与精度**：算术运算统一用 `github.com/shopspring/decimal`（禁直接对 float64 加减乘）；票据、期初差额与开票池额外用 `code.MoneyToMinor`/`DecimalToMinor`/`MinorToMoney`/`BillableLineAmountMinor` 存整数分（`*_minor`）。
+- **经营主体解析**：往来单位与单据/票据统一调用 `internal/svc/operating_entity.go` 的快照/默认回退辅助函数，不手写多套回退。
+- **单据写前门禁**：涉及出/入库单修改或删除前，必须调用 `internal/logic/customer/finance/lock.go` 的 `CheckDocumentLock` 校验三道轻锁（人工锁/自动引用锁/期间关账锁），并写 `order_revision_log`。
+- **现行 `api/pkg/` 全量工具包（10 个）**：
+  - `attachmentx`（6 种受控 scope、权限映射、引用与魔数校验）
+  - `code`（业务状态/类型常量、计税与锁常量、无碰撞编号与 `IdempotencyKey`）
+  - `cryptx`（scrypt 哈希与常量时间比对 `PasswordMatch`）
+  - `jwtx`（JWT 签发含 `tv`、`token:revoked:<sha256>` 撤销与解析）
+  - `permissionx`（8 条权限复用映射）
+  - `timex`（北京时间 `YYYY-MM-DD` 解析、自然日边界与格式化）
+  - `validatorx`（`validator/v10` 中文翻译器 + `mobile`/`date_ymd`）
+  - `sortx`、`urlx`、`middleware`（遗留未使用）
+- **索引与可观测性**：索引定义在 `internal/svc/{serviceContext,indexes,customer_documents,operating_entity,app_version}.go`（`uniq_<集合>_<字段>` / `idx_<集合>_<字段>`，软删用 `SetPartialFilterExpression`）；`main.go` 强制执行 `Config.ValidateSecurity()`、`X-Request-Id` 透传、慢请求（`Observability.SlowRequestMs`）与 MongoDB 慢查询监控（`Observability.SlowQueryMs`）。
 
-## 4. logic 约定
-
-- **错误返回格式**：HTTP 状态码始终是 200，业务结果放在 `resp.Code`（使用 `net/http` 常量：200/400/404/409/500）和 `resp.Msg`（中文）中。业务失败时 **`err` 返回 nil**。只有希望走 go-zero 默认错误响应时才返回非 nil 的 err，一般不这样用。
-- **数据访问**：通过 `l.svcCtx.XxxModel`（`*mongo.Collection`）访问，`model/` 中是 bson 结构体。可复用的查询或写入逻辑抽成函数，放在 `model/` 或本模块内的私有文件里（例如 `outbound/mutation.go`）。
-- **当前用户**：从 `l.ctx.Value("uid")`、`l.ctx.Value("name")` 读取。新代码用 `v, ok := l.ctx.Value("uid").(string)` 的写法，不要强制断言，否则值缺失时会 panic。
-- **日志**：新代码用 `l.Logger.Errorf` / `logx.WithContext(ctx)`，**不要再新增 `fmt.Printf`**。
-- **ObjectID**：`primitive.ObjectIDFromHex` 返回的错误必须检查，失败时返回 400。
-- **模糊查询**：拼 `$regex` 前必须用 `regexp.QuoteMeta(input)` 转义。
-- **状态和类型**：新增字段优先用 ASCII code，同时保留中文 label 用于展示（参考 `pkg/code/customer_finance.go` 中 `type_code` 与 `type` 的双字段做法）。业务常量放在 `pkg/code/`，不要在 logic 中散落硬编码。
-- **金额计算**：用 `github.com/shopspring/decimal` 计算，不要直接对 float64 做加减乘，涉及数量的同样处理。
-- **跨模块复用**：
-  - 客户应收：`internal/logic/customer/finance`（`PostTransaction`、`ApplyBalanceDelta`、`RebuildCustomerBalance`）
-  - 首次交付和报价：`internal/logic/material/delivery`、`material/quote`
-  - 通用工具：`pkg/`（`code`、`sortx`、`urlx`、`attachmentx`、`jwtx`、`cryptx`）
-- **索引**：在 `internal/svc/serviceContext.go` 的 `NewServiceContext` 中创建。命名规则为唯一索引 `uniq_<集合>_<字段>`、普通索引 `idx_<集合>_<字段>`。软删除场景用 `SetPartialFilterExpression`。
-
-## 5. 事务写法（必须遵守）
-
-只要写操作涉及多个集合，或者涉及库存、应收，就**必须**使用会自动重试的 `session.WithTransaction`，**不要再写手动的 `StartTransaction/CommitTransaction`**。标准写法参考 `internal/logic/outbound/mutation.go`：
+## 5. MongoDB 事务、乐观锁与幂等（必须遵守）
+凡涉及多集合或财务/单据状态变更的写操作，**必须**使用自动重试的 `session.WithTransaction`（`Snapshot` + `Majority`），**禁止手写 `StartTransaction/CommitTransaction`**。参照现有模块封装：`outbound/mutation.go`（`runOutboundMutation`）、`inbound/receipt/mutation.go`（`runInboundMutation`）、`operating_entity/common.go`（`runOperatingEntityMutation`）、`customer/documents/common.go`（`transaction`）。
 
 ```go
-// 对外入口：开启事务，再用携带 session 的 ctx 重新构造 logic
-func (l *ConfirmLogic) Confirm(req *types.OutboundOrderConfirmRequest) (*types.BaseResponse, error) {
+// 对外入口：开启事务并用携带 session 的 ctx 重建 logic
+func (l *FinanceApproveLogic) FinanceApprove(req *types.OutboundFinanceApproveRequest) (*types.BaseResponse, error) {
 	return runOutboundMutation(l.ctx, l.svcCtx, func(ctx context.Context) (*types.BaseResponse, error) {
-		return NewConfirmLogic(ctx, l.svcCtx).confirm(req) // 内部所有 l.ctx 都是 SessionContext
+		return NewFinanceApproveLogic(ctx, l.svcCtx).financeApprove(req)
 	})
 }
 ```
 
-`runOutboundMutation` 的语义：
-- 返回的 `resp.Code != 200` 时回滚事务，并把这个业务响应原样返回给前端。
-- 提交失败时返回 500 和"操作未确认完成，请刷新后重试"。
-- 新模块需要事务时，在**本模块内**参照这个写法写一个 `runXxxMutation`。
-
-事务内的规则：
-1. 判断用的读操作也要放在事务内，读写都使用 session ctx。
-2. **扣减类操作使用条件更新，并校验 MatchedCount**，不满足条件时返回 409：
+事务内硬规则：
+1. 判断用的读操作必须放在事务内，全部读写使用 session `ctx`。
+2. **乐观锁条件更新并校验 `MatchedCount == 1`**，不满足返回 `409`：
    ```go
-   filter := bson.M{"_id": id, "$expr": bson.M{"$gte": bson.A{
-       bson.M{"$subtract": bson.A{"$available_quantity", bson.M{"$add": bson.A{
-           bson.M{"$ifNull": bson.A{"$locked_quantity", 0}}, bson.M{"$ifNull": bson.A{"$frozen_quantity", 0}}}}}}, qty}}}
-   // ...BulkWrite 后：if res.MatchedCount != int64(len(models)) { return 409 "可用库存已变化，请刷新后重新确认" }
+   // 出/入库单据按 _id + revision_no + status 条件更新；票据用 version；伙伴余额用 balance_revision
+   filter := bson.M{"_id": order.Id, "revision_no": order.RevisionNo, "status": order.Status}
+   res, err := l.svcCtx.OutboundOrderModel.UpdateOne(ctx, filter, bson.M{"$set": updates, "$inc": bson.M{"revision_no": 1}})
+   if err != nil { return nil, err }
+   if res.MatchedCount != 1 {
+       return &types.BaseResponse{Code: http.StatusConflict, Msg: "单据已被其他人修改，请刷新后重试"}, nil
+   }
    ```
-3. 单据状态变更带上乐观锁：用 `outboundStateFilter(order)`（`_id` + `revision_no` + `status`），并校验 `MatchedCount == 1`，不满足时返回 409。
-4. 应收流水只能通过 `customerfinance.PostTransaction(ctx, svcCtx, req)` 写入，并且要传入**确定性**的 `IdempotencyKey`（用 `code.IdempotencyKey(...)` 组装业务字段，**不能包含时间戳**）。
-5. 事务内不要依赖"捕获唯一键冲突"做幂等，因为冲突会导致整个事务中止。应当先查后写（`PostTransaction` 内部已经这样处理）。
+3. 客户/供应商/承运商财务流水必须通过 `internal/logic/customer/finance/`（`PostTransaction` / `PostPartnerTransaction`）写入，传入**确定性** `IdempotencyKey`（`code.IdempotencyKey(...)`，**严禁包含时间戳或随机数**）与 `RequestHash`（同键异参返回 409）。
+4. 事务内禁止依赖"捕获唯一键冲突"做幂等（冲突会直接中止整个 MongoDB 事务），应始终先查后写。
+5. 防写偏斜：如客户删除与新开票据竞争，对父文档递增 `document_revision` 建立事务写冲突门闸。
 
-## 6. 测试
-
-- 纯逻辑写普通单元测试，和代码放在同一个包内。
-- 涉及事务的集成测试：读取 `WMS_TEST_MONGO_URI`，未设置时 `t.Skip`；每个测试用独立的 `wms_*_test_` 前缀数据库，测试结束后清理。**严禁连接业务库，也不要读取 `etc/main.yaml`**。可参考 `internal/logic/outbound/remove_integration_test.go`。
+## 6. 测试与验证
+- **常规验证**：`go vet -composites=false ./...`、`go build ./...`、`go test -p 2 -count=1 ./...` + 根目录 `node scripts/verify-contracts.mjs`。
+- **事务与并发集成测试**：仅读取本机隔离副本集 `WMS_TEST_MONGO_URI`（未设时自动 `t.Skip`），每个用例使用独立临时库并在结束后清理，**严禁连接业务库或读取 `etc/main.yaml`**。
   ```powershell
-  $env:WMS_TEST_MONGO_URI='mongodb://127.0.0.1:37171/?replicaSet=wms_delete_test'
-  go test ./internal/logic/outbound -count=1
+  $env:WMS_TEST_MONGO_URI='mongodb://127.0.0.1:37171/?replicaSet=rs0'
+  go test -p 2 -count=1 ./internal/logic/outbound ./internal/logic/inbound/receipt ./internal/logic/customer/documents ./internal/logic/images
+  # 故障注入用例须副本集开启 --setParameter enableTestCommands=1 且必须 -p 1 串行
+  $env:WMS_TEST_MONGO_FAILPOINTS='1'
+  go test -p 1 -count=1 ./internal/logic/customer/documents ./internal/logic/images
+  Remove-Item Env:WMS_TEST_MONGO_URI, Env:WMS_TEST_MONGO_FAILPOINTS
   ```
-- 有并发风险的写接口需要补充并发回归用例：两次请求争抢同一库存或同一客户时，断言只成功一次、余额与流水一致。
 
 ## 7. 提交前自检清单
-
-- [ ] 改的是 `.api` 并重新执行了 goctl，没有手改生成文件
-- [ ] 多集合或库存或应收的写操作使用了 `WithTransaction`，扣减有条件更新并校验 MatchedCount
-- [ ] 业务失败返回 `resp.Code` + 中文 `Msg`，`err` 为 nil
-- [ ] 没有新增 `fmt.Printf`、uid 强制断言、未转义的 `$regex`、被忽略的 ObjectID 错误
-- [ ] 新接口已提醒用户在「接口管理」登记并给角色授权
-- [ ] `go build ./...`、`go test ./...` 通过
+- [ ] 修改 `.api` 后已用 `goctl -home ./template` 重新生成，未手改生成文件，handler 无 `fmt.Print*`
+- [ ] `omitempty` 字段均带 `,optional`；自然日请求参数用 `YYYY-MM-DD` + `date_ymd` + `pkg/timex`
+- [ ] 多集合/单据/财务写操作均走 `WithTransaction`，带乐观锁条件更新（校验 `MatchedCount`）与确定性幂等键
+- [ ] 单据修改/删除前已调用 `CheckDocumentLock` 并记录 `order_revision_log`；经营主体使用统一快照解析
+- [ ] 业务失败返回 `resp.Code` + 中文 `Msg` 且 `err == nil`；无裸断言 `uid`、未转义 `$regex`、未检错 `ObjectID`
+- [ ] `go vet` / `go build` / `go test` 与 `node scripts/verify-contracts.mjs` 全部通过；若影响客户端接口已同步评估三端
