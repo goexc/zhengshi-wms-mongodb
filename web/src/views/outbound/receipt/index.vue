@@ -540,98 +540,100 @@ onMounted(async () => {
       <!-- 查询筛选栏 -->
       <el-form
         v-auth="'outbound:order:list'"
-        inline
         size="default"
+        label-width="76px"
         class="search-form"
         @submit.prevent="handleSearch"
       >
-        <el-form-item label="出库类型">
-          <el-radio-group v-model="form.type" @change="handleSearch">
-            <el-radio-button value="">全部</el-radio-button>
-            <el-radio-button
-              v-for="t in OutboundOrderTypes"
-              :key="t"
-              :value="t"
-            >
-              {{ t }}
-            </el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item
-          v-if="canViewPrice && activeTab !== 'dispatched'"
-          label="定价状态"
-        >
-          <el-radio-group v-model="form.price_status" @change="handleSearch">
-            <el-radio-button
-              v-for="item in priceStatusOptions"
-              :key="item.value"
-              :value="item.value"
-            >
-              {{ item.label }}
-            </el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="单号">
-          <el-input
-            v-model.trim="form.code"
-            clearable
-            placeholder="送货单号"
-            style="width: 170px"
-          />
-        </el-form-item>
-        <el-form-item label="型号">
-          <MaterialModelRemoteSelect v-model="form.model" />
-        </el-form-item>
-        <CustomerPageItem :form="form" />
-        <el-form-item label="我方主体">
-          <OperatingEntitySelect
-            v-model="form.operating_entity_id"
-            status="all"
-            placeholder="全部经营主体"
-            width="180px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="签收开始日期">
-          <el-date-picker
-            v-model="receiptStartDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择开始日期"
-            clearable
-            style="width: 160px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="签收结束日期">
-          <el-date-picker
-            v-model="receiptEndDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择结束日期"
-            clearable
-            style="width: 160px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item>
-          <perms-button
-            perms="outbound:order:list"
-            :type="Types.primary"
-            :size="Sizes.default"
-            :plain="true"
-            native-type="submit"
-          />
-          <perms-button
-            perms="outbound:order:list"
-            :type="Types.empty"
-            :size="Sizes.default"
-            :plain="true"
-            icon="Refresh"
-            text="重置"
-            @click="reset"
-          />
-        </el-form-item>
+        <div class="search-quick-row">
+          <el-form-item label="出库类型">
+            <el-radio-group v-model="form.type" @change="handleSearch">
+              <el-radio-button value="">全部</el-radio-button>
+              <el-radio-button
+                v-for="t in OutboundOrderTypes"
+                :key="t"
+                :value="t"
+              >
+                {{ t }}
+              </el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item
+            v-if="canViewPrice && activeTab !== 'dispatched'"
+            label="定价状态"
+          >
+            <el-radio-group v-model="form.price_status" @change="handleSearch">
+              <el-radio-button
+                v-for="item in priceStatusOptions"
+                :key="item.value"
+                :value="item.value"
+              >
+                {{ item.label }}
+              </el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+        </div>
+
+        <div class="search-grid">
+          <el-form-item label="出库单号">
+            <el-input
+              v-model.trim="form.code"
+              clearable
+              placeholder="请输入送货单号"
+            />
+          </el-form-item>
+          <el-form-item label="物料型号">
+            <MaterialModelRemoteSelect v-model="form.model" />
+          </el-form-item>
+          <CustomerPageItem :form="form" />
+          <el-form-item label="我方主体">
+            <OperatingEntitySelect
+              v-model="form.operating_entity_id"
+              status="all"
+              placeholder="全部经营主体"
+              width="100%"
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label="签收开始">
+            <el-date-picker
+              v-model="receiptStartDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="签收开始日期"
+              clearable
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label="签收结束">
+            <el-date-picker
+              v-model="receiptEndDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="签收结束日期"
+              clearable
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label-width="0" class="search-actions">
+            <perms-button
+              perms="outbound:order:list"
+              :type="Types.primary"
+              :size="Sizes.default"
+              :plain="true"
+              native-type="submit"
+            />
+            <perms-button
+              perms="outbound:order:list"
+              :type="Types.empty"
+              :size="Sizes.default"
+              :plain="true"
+              icon="Refresh"
+              text="重置"
+              @click="reset"
+            />
+          </el-form-item>
+        </div>
       </el-form>
 
       <!-- 顶部分页 -->
@@ -926,7 +928,7 @@ onMounted(async () => {
                   </template>
                   <div
                     class="meta-cell"
-                    :class="{ 'meta-cell-span2': !canViewPrice }"
+                    :class="{ 'meta-cell-full': canViewPrice }"
                   >
                     <span class="meta-label">单据状态：</span>
                     <span class="meta-value meta-value-strong">{{
@@ -1256,29 +1258,6 @@ onMounted(async () => {
   --voucher-ink: #111827;
 
   white-space: normal;
-}
-
-.search-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  align-items: center;
-  margin-bottom: 6px;
-
-  :deep(.el-form-item) {
-    max-width: 100%;
-    margin-right: 0;
-    margin-bottom: 12px;
-  }
-
-  :deep(.el-form-item__content) {
-    min-width: 0;
-  }
-
-  :deep(.el-radio-group) {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
 }
 
 .voucher-qr-btn {

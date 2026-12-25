@@ -3,13 +3,27 @@
 defineOptions({
   name: "CustomerPageItem",
 });
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { Customer, CustomersRequest } from "@/api/customer/types.ts";
 import { reqCustomers } from "@/api/customer";
 import { ElMessage } from "element-plus";
 
-defineProps(["form"]);
-const emit = defineEmits(["change"]);
+const props = withDefaults(
+  defineProps<{
+    form: { customer_id?: string };
+    label?: string;
+    placeholder?: string;
+    width?: string;
+  }>(),
+  {
+    label: "客户",
+    placeholder: "请选择或输入客户名称",
+    width: "",
+  },
+);
+const emit = defineEmits<{
+  (e: "change", customer: Customer | undefined): void;
+}>();
 
 const initCustomersForm = (): CustomersRequest => ({
   page: 1,
@@ -65,6 +79,10 @@ const handleClear = () => {
   }
 };
 
+const selectedCustomerName = computed(
+  () => customers.value.find((one) => one.id === props.form.customer_id)?.name || "",
+);
+
 const handleChange = (id?: string) => {
   emit(
     "change",
@@ -79,9 +97,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <el-form-item label="客户" prop="customer_id">
+  <el-form-item :label="label" prop="customer_id" class="customer-page-item">
     <el-select
       v-model="form.customer_id"
+      :placeholder="placeholder"
+      :title="selectedCustomerName || undefined"
+      :style="width ? { width } : undefined"
       filterable
       remote
       reserve-keyword

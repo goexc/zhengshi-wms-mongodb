@@ -127,7 +127,7 @@
   }
 }
 
-// 6. 表单行内筛选自动折行，防止溢出裁切
+// 6. 表单行内筛选自动折行，防止溢出裁切；锁定未显式设宽的下拉框默认宽度，避免选中长文本时撑宽漂移
 .el-form--inline {
   display: flex;
   flex-wrap: wrap;
@@ -136,6 +136,10 @@
 
   .el-form-item {
     margin-bottom: 10px;
+  }
+
+  .el-select {
+    --el-select-width: var(--el-form-inline-content-width);
   }
 }
 

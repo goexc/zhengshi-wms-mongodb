@@ -55,7 +55,9 @@ test("outbound receipt index preserves yellow-paper voucher layout, wrapping sea
   assert.match(source, /openPrint/, "should support A5 laser delivery slip printing");
   assert.match(source, /canViewPrice/, "should respect price visibility permissions");
   assert.match(source, /white-space:\s*normal/, "outbound page must reset layout nowrap");
-  assert.match(source, /\.search-form\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/, "search form must wrap instead of overflowing horizontally");
+  assert.match(source, /class="search-quick-row"/, "outbound search form must separate quick radio filters into a dedicated row");
+  assert.match(source, /class="search-grid"/, "outbound search form must use a fixed-column grid to prevent button drift");
+  assert.match(source, /class="search-actions"/, "outbound search form must anchor query/reset actions in a dedicated trailing grid cell");
   assert.doesNotMatch(source, /type="(?:date|datetime)range"/, "outbound search form must not use date/datetime range picker");
   assert.equal((source.match(/<el-date-picker[\s\S]*?type="date"/g) || []).length, 2, "outbound search form should have two date pickers");
 });
@@ -133,4 +135,89 @@ test("outbound report preserves yellow-paper blue-grid black-ink statement layou
   assert.match(source, /border-spacing:\s*0/, "separate border ledger table must have zero border spacing");
   assert.match(source, /&::-webkit-scrollbar\s*\{[\s\S]*?width:\s*0;/, "table wrapper must remove invisible vertical scrollbar gutter so rightmost column aligns with frame");
   assert.match(source, /\.voucher-sign-strip\s*\{[\s\S]*?border-top:/, "sign strip must own the crisp bottom border beneath sticky summary row");
+});
+
+test("inbound and outbound voucher meta-grids close the bottom row without unbordered blank columns", () => {
+  const voucherCss = fs.readFileSync(path.join(webRoot, "src/styles/voucher.scss"), "utf8");
+  assert.match(
+    voucherCss,
+    /\.meta-cell-full\s*\{[\s\S]*?grid-column:\s*1\s*\/\s*-1;[\s\S]*?border-right:\s*none;/,
+    "voucher.scss must define .meta-cell-full spanning all columns with no right border",
+  );
+
+  for (const relPath of [
+    "src/views/inbound/receipt/index.vue",
+    "src/views/outbound/receipt/index.vue",
+  ]) {
+    const source = fs.readFileSync(path.join(webRoot, relPath), "utf8");
+    assert.match(
+      source,
+      /:class="\{\s*'meta-cell-full':\s*canViewPrice\s*\}"/,
+      `${relPath} should span the trailing meta cell across the full row when canViewPrice is true`,
+    );
+    assert.doesNotMatch(
+      source,
+      /meta-cell-span2/,
+      `${relPath} must not keep stale meta-cell-span2 now that the 6-cell !canViewPrice grid fills 2 full rows`,
+    );
+  }
+});
+
+test("outbound and inbound search forms use fixed-column grid layout and bounded select widths to prevent query button drift", () => {
+  const voucherCss = fs.readFileSync(path.join(webRoot, "src/styles/voucher.scss"), "utf8");
+  assert.match(
+    voucherCss,
+    /\.search-quick-row\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/,
+    "voucher.scss must wrap quick radio filters without horizontal overflow",
+  );
+  assert.match(
+    voucherCss,
+    /\.search-grid\s*\{[\s\S]*?display:\s*grid;[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);/,
+    "voucher.scss must define a 4-column fixed-track grid using minmax(0, 1fr)",
+  );
+  assert.match(
+    voucherCss,
+    /\.search-actions\s*\{[\s\S]*?grid-column:\s*-2\s*\/\s*-1;/,
+    "voucher.scss must anchor .search-actions in the trailing grid column",
+  );
+  assert.match(
+    voucherCss,
+    /--el-select-width:\s*100%;[\s\S]*?--el-date-editor-width:\s*100%;/,
+    "voucher.scss must constrain select and date picker controls to 100% of their grid cell",
+  );
+
+  for (const relPath of [
+    "src/views/outbound/receipt/index.vue",
+    "src/views/inbound/receipt/index.vue",
+  ]) {
+    const source = fs.readFileSync(path.join(webRoot, relPath), "utf8");
+    assert.match(source, /class="search-quick-row"/, `${relPath} must use .search-quick-row`);
+    assert.match(source, /class="search-grid"/, `${relPath} must use .search-grid`);
+    assert.match(source, /class="search-actions"/, `${relPath} must use .search-actions`);
+    assert.doesNotMatch(
+      source,
+      /<el-form\b[^>]*\binline\b[^>]*class="search-form"|<el-form\b[^>]*class="search-form"[^>]*\binline\b/,
+      `${relPath} search form must not rely on el-form inline flex flow`,
+    );
+  }
+
+  const elementOverrideCss = fs.readFileSync(
+    path.join(webRoot, "src/styles/element-override.scss"),
+    "utf8",
+  );
+  assert.match(
+    elementOverrideCss,
+    /\.el-form--inline[\s\S]*?\.el-select\s*\{[\s\S]*?--el-select-width:\s*var\(--el-form-inline-content-width\);/,
+    "element-override.scss must give inline form selects a fixed default width to avoid drift",
+  );
+
+  for (const relPath of [
+    "src/components/Customer/CustomerPageItem.vue",
+    "src/components/Supplier/SupplierPageItem.vue",
+  ]) {
+    const source = fs.readFileSync(path.join(webRoot, relPath), "utf8");
+    assert.match(source, /:placeholder="placeholder"/, `${relPath} must bind placeholder`);
+    assert.match(source, /:title=/, `${relPath} must expose full selected name on hover`);
+    assert.match(source, /width\?:\s*string/, `${relPath} must support optional width prop`);
+  }
 });

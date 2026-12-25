@@ -8,9 +8,15 @@ defineOptions({
   name: 'MaterialModelRemoteSelect',
 })
 
-const props = defineProps<{
-  modelValue: string;
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: string;
+    width?: string;
+  }>(),
+  {
+    width: "",
+  },
+);
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: string): void;
@@ -111,6 +117,7 @@ onBeforeUnmount(() => {
 <template>
   <el-select
       v-model="selectedModel"
+      :style="width ? { width } : undefined"
       clearable
       filterable
       remote

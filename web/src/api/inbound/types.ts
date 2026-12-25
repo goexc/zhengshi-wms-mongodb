@@ -102,7 +102,6 @@ export interface InboundReceiptsRequest {
   operating_entity_id?: string;
   start_time?: string;
   end_time?: string;
-  include_auto_in?: boolean;
 }
 
 export interface InboundReceiptsResponse {

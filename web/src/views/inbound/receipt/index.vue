@@ -99,7 +99,6 @@ const initQuery = (): InboundReceiptsRequest => ({
   operating_entity_id: "",
   start_time: "",
   end_time: "",
-  include_auto_in: false,
 });
 
 const query = ref<InboundReceiptsRequest>(initQuery());
@@ -519,102 +518,98 @@ onMounted(async () => {
       <!-- 查询筛选栏 -->
       <el-form
         v-auth="'inbound:receipt:list'"
-        inline
         size="default"
+        label-width="76px"
         class="search-form"
         @submit.prevent="handleSearch"
       >
-        <el-form-item label="入库类型">
-          <el-radio-group v-model="query.type" @change="handleSearch">
-            <el-radio-button value="">全部</el-radio-button>
-            <el-radio-button
-              v-for="t in InboundFilterTypes"
-              :key="t"
-              :value="t"
-            >
-              {{ t }}
-            </el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item
-          v-if="canViewPrice && activeTab !== 'pending_finance'"
-          label="定价状态"
-        >
-          <el-radio-group v-model="query.price_status" @change="handleSearch">
-            <el-radio-button
-              v-for="opt in InboundPriceStatusOptions"
-              :key="opt.value"
-              :value="opt.value"
-            >
-              {{ opt.label }}
-            </el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="入库单号">
-          <el-input
-            v-model.trim="query.code"
-            clearable
-            placeholder="单号关键字"
-            style="width: 170px"
-          />
-        </el-form-item>
-        <el-form-item label="物料型号">
-          <el-input
-            v-model.trim="query.model"
-            clearable
-            placeholder="型号关键字"
-            style="width: 160px"
-          />
-        </el-form-item>
-        <SupplierPageItem :form="query" />
-        <CustomerPageItem :form="query" />
-        <el-form-item label="我方主体">
-          <OperatingEntitySelect
-            v-model="query.operating_entity_id"
-            status="all"
-            placeholder="全部经营主体"
-            width="180px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="入库开始日期">
-          <el-date-picker
-            v-model="startDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择开始日期"
-            clearable
-            style="width: 160px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="入库结束日期">
-          <el-date-picker
-            v-model="endDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择结束日期"
-            clearable
-            style="width: 160px"
-            @change="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item v-if="activeTab === 'all'">
-          <el-checkbox v-model="query.include_auto_in" @change="handleSearch">
-            含历史 AUTO_IN
-          </el-checkbox>
-        </el-form-item>
-        <el-form-item>
-          <el-button
-            type="primary"
-            plain
-            native-type="submit"
-            icon="Search"
+        <div class="search-quick-row">
+          <el-form-item label="入库类型">
+            <el-radio-group v-model="query.type" @change="handleSearch">
+              <el-radio-button value="">全部</el-radio-button>
+              <el-radio-button
+                v-for="t in InboundFilterTypes"
+                :key="t"
+                :value="t"
+              >
+                {{ t }}
+              </el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item
+            v-if="canViewPrice && activeTab !== 'pending_finance'"
+            label="定价状态"
           >
-            查询
-          </el-button>
-          <el-button plain icon="Refresh" @click="reset">重置</el-button>
-        </el-form-item>
+            <el-radio-group v-model="query.price_status" @change="handleSearch">
+              <el-radio-button
+                v-for="opt in InboundPriceStatusOptions"
+                :key="opt.value"
+                :value="opt.value"
+              >
+                {{ opt.label }}
+              </el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+        </div>
+
+        <div class="search-grid">
+          <el-form-item label="入库单号">
+            <el-input
+              v-model.trim="query.code"
+              clearable
+              placeholder="单号关键字"
+            />
+          </el-form-item>
+          <el-form-item label="物料型号">
+            <el-input
+              v-model.trim="query.model"
+              clearable
+              placeholder="型号关键字"
+            />
+          </el-form-item>
+          <SupplierPageItem :form="query" />
+          <CustomerPageItem :form="query" />
+          <el-form-item label="我方主体">
+            <OperatingEntitySelect
+              v-model="query.operating_entity_id"
+              status="all"
+              placeholder="全部经营主体"
+              width="100%"
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label="入库开始">
+            <el-date-picker
+              v-model="startDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="入库开始日期"
+              clearable
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label="入库结束">
+            <el-date-picker
+              v-model="endDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="入库结束日期"
+              clearable
+              @change="handleSearch"
+            />
+          </el-form-item>
+          <el-form-item label-width="0" class="search-actions">
+            <el-button
+              type="primary"
+              plain
+              native-type="submit"
+              icon="Search"
+            >
+              查询
+            </el-button>
+            <el-button plain icon="Refresh" @click="reset">重置</el-button>
+          </el-form-item>
+        </div>
       </el-form>
 
       <!-- 顶部分页 -->
@@ -924,7 +919,7 @@ onMounted(async () => {
                   </template>
                   <div
                     class="meta-cell"
-                    :class="{ 'meta-cell-span2': !canViewPrice }"
+                    :class="{ 'meta-cell-full': canViewPrice }"
                   >
                     <span class="meta-label">送货单附件：</span>
                     <span class="meta-value meta-num">
@@ -1289,30 +1284,7 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
-// 黄联纸单公共样式由全局 src/styles/voucher.scss 提供，此处仅保留入库单专属样式
-.search-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  align-items: center;
-  margin-bottom: 6px;
-
-  :deep(.el-form-item) {
-    max-width: 100%;
-    margin-right: 0;
-    margin-bottom: 12px;
-  }
-
-  :deep(.el-form-item__content) {
-    min-width: 0;
-  }
-
-  :deep(.el-radio-group) {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-}
-
+// 黄联纸单与查询筛选栏公共样式由全局 src/styles/voucher.scss 提供，此处仅保留入库单专属样式
 .voucher-table-wrap {
   width: 100%;
   overflow-x: auto;

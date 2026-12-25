@@ -3,12 +3,27 @@
 defineOptions({
   name: "SupplierPageItem",
 });
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { Supplier, SuppliersRequest } from "@/api/supplier/types.ts";
 import { reqSuppliers } from "@/api/supplier";
 import { ElMessage } from "element-plus";
 
-defineProps(["form"]);
+const props = withDefaults(
+  defineProps<{
+    form: { supplier_id?: string };
+    label?: string;
+    placeholder?: string;
+    width?: string;
+  }>(),
+  {
+    label: "供应商",
+    placeholder: "请选择或输入供应商名称",
+    width: "",
+  },
+);
+const emit = defineEmits<{
+  (e: "change", supplier: Supplier | undefined): void;
+}>();
 
 const initSuppliersForm = (): SuppliersRequest => ({
   page: 1,
@@ -64,6 +79,17 @@ const handleClear = () => {
   }
 };
 
+const selectedSupplierName = computed(
+  () => suppliers.value.find((one) => one.id === props.form.supplier_id)?.name || "",
+);
+
+const handleChange = (id?: string) => {
+  emit(
+    "change",
+    suppliers.value.find((one) => one.id === id),
+  );
+};
+
 onMounted(getSuppliers);
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer);
@@ -71,9 +97,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <el-form-item label="供应商" prop="supplier_id">
+  <el-form-item :label="label" prop="supplier_id" class="supplier-page-item">
     <el-select
       v-model="form.supplier_id"
+      :placeholder="placeholder"
+      :title="selectedSupplierName || undefined"
+      :style="width ? { width } : undefined"
       filterable
       remote
       reserve-keyword
@@ -81,6 +110,7 @@ onBeforeUnmount(() => {
       :loading="loading"
       autocomplete="off"
       clearable
+      @change="handleChange"
       @clear="handleClear"
     >
       <el-pagination

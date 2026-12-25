@@ -51,7 +51,6 @@ const activeStep = ref(0); // 0: 选客户和单号, 1: 选货物, 2: 填数量�
 const showMoreSettings = ref<string[]>([]);
 const submitting = ref(false);
 const formRef = ref<FormInstance>();
-const materialStepRef = ref<InstanceType<typeof MaterialSelectStep>>();
 const fastForm = reactive<FastOutboundRequest>(initFastForm());
 type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity"> & {
   quantity?: number;
@@ -98,7 +97,6 @@ const resetFastForm = () => {
   prices.value = [];
   activeStep.value = 0;
   showMoreSettings.value = [];
-  materialStepRef.value?.resetFilters();
 };
 
 const handleCustomerSelect = (c: Customer | undefined) => {
@@ -627,7 +625,7 @@ const submit = async () => {
         </div>
       </div>
 
-      <!-- ============ 第二步：选货物（按型号/名称/规格筛选，下方仅展示已选货物） ============ -->
+      <!-- ============ 第二步：选货物 ============ -->
       <div v-show="activeStep === 1" class="step-panel">
         <div class="step-context-bar">
           <div class="context-left">
@@ -641,11 +639,10 @@ const submit = async () => {
         </div>
 
         <MaterialSelectStep
-            ref="materialStepRef"
             :selected-items="outboundMaterials"
             section-title="已选签收货物"
             picker-title="查询并选择签收货物"
-            empty-text="暂未选择货物，请在上方输入型号、名称或规格后点击「查询选货」"
+            empty-text="暂未选择货物，请点击右上方「添加货物」查询并选择"
             @toggle="toggleMaterial"
             @remove="removeById"
             @clear="clearMaterials"

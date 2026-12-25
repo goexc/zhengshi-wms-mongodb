@@ -225,7 +225,6 @@ const loadHistoryReceipts = async () => {
       type: form.type,
       supplier_id: isReturn.value ? undefined : currentPartnerId,
       customer_id: isReturn.value ? currentPartnerId : undefined,
-      include_auto_in: false,
     });
     if (seq !== historyRequestSeq) return;
     if (res.code === 200) {
@@ -778,7 +777,7 @@ const submit = async () => {
         :selected-items="lines"
         section-title="已选入库货物"
         picker-title="查询并选择入库物料（进入下一步自动带入参考价）"
-        empty-text="暂未选择入库物料，请在上方输入型号、名称或规格后点击「查询选货」"
+        empty-text="暂未选择入库物料，请点击右上方「添加货物」查询并选择"
         @toggle="toggleMaterial"
         @remove="removeById"
         @clear="clearLines"

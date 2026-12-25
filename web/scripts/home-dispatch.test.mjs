@@ -356,6 +356,11 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /常购货物|reqOutboundCustomerMaterials/,
     "Dispatch step 2 should not separate frequent vs all materials",
   );
+  assert.doesNotMatch(
+    dispatchSource,
+    /查询选货/,
+    "Dispatch step 2 should point users to 添加货物 rather than removed 查询选货",
+  );
 
   const fastOutboundSource = fs.readFileSync(
     path.join(webRoot, "src/components/Outbound/FastOutbound.vue"),
@@ -364,12 +369,17 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   assert.match(
     fastOutboundSource,
     /MaterialSelectStep/,
-    "FastOutbound step 2 should use MaterialSelectStep so selected materials appear below the filter form",
+    "FastOutbound step 2 should use MaterialSelectStep",
   );
   assert.doesNotMatch(
     fastOutboundSource,
     /material-card-grid/,
-    "FastOutbound step 2 should not render full catalog cards below the filter form",
+    "FastOutbound step 2 should not render full catalog cards inline",
+  );
+  assert.doesNotMatch(
+    fastOutboundSource,
+    /查询选货/,
+    "FastOutbound step 2 should point users to 添加货物 rather than removed 查询选货",
   );
 
   const quickInboundSource = fs.readFileSync(
@@ -384,12 +394,17 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   assert.match(
     quickInboundSource,
     /MaterialSelectStep/,
-    "QuickInbound step 2 should use MaterialSelectStep with model/name/specification filters",
+    "QuickInbound step 2 should use MaterialSelectStep",
   );
   assert.doesNotMatch(
     quickInboundSource,
     /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
     "QuickInbound should not separate frequent partner materials from all materials",
+  );
+  assert.doesNotMatch(
+    quickInboundSource,
+    /查询选货/,
+    "QuickInbound step 2 should point users to 添加货物 rather than removed 查询选货",
   );
   assert.match(
     quickInboundSource,
@@ -414,12 +429,17 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   assert.match(
     fastInboundSource,
     /MaterialSelectStep/,
-    "FastInbound step 2 should use MaterialSelectStep so selected materials appear below the filter form",
+    "FastInbound step 2 should use MaterialSelectStep",
   );
   assert.doesNotMatch(
     fastInboundSource,
     /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
     "FastInbound should not separate frequent partner materials from all materials",
+  );
+  assert.doesNotMatch(
+    fastInboundSource,
+    /查询选货/,
+    "FastInbound step 2 should point users to 添加货物 rather than removed 查询选货",
   );
   assert.match(
     fastInboundSource,
@@ -436,8 +456,32 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     path.join(webRoot, "src/components/Material/MaterialSelectStep.vue"),
     "utf8",
   );
-  assert.match(selectStepSource, /label="型号"/);
-  assert.match(selectStepSource, /label="名称"/);
-  assert.match(selectStepSource, /label="规格"/);
-  assert.match(selectStepSource, /selected-table/, "MaterialSelectStep should render selected materials table below filters");
+  assert.doesNotMatch(
+    selectStepSource,
+    /step-filter-form|查询选货|浏览全部货物并选择/,
+    "MaterialSelectStep should not render the redundant inline filter form or duplicate empty-state picker button",
+  );
+  assert.match(
+    selectStepSource,
+    /继续添加货物/,
+    "MaterialSelectStep header should show 继续添加货物 when items are already selected",
+  );
+  assert.match(
+    selectStepSource,
+    /添加货物/,
+    "MaterialSelectStep header should always show 添加货物 entry point",
+  );
+  assert.match(
+    selectStepSource,
+    /selected-table/,
+    "MaterialSelectStep should render selected materials table",
+  );
+
+  const pickerDialogSource = fs.readFileSync(
+    path.join(webRoot, "src/components/Material/MaterialPickerDialog.vue"),
+    "utf8",
+  );
+  assert.match(pickerDialogSource, /label="型号"/);
+  assert.match(pickerDialogSource, /label="名称"/);
+  assert.match(pickerDialogSource, /label="规格"/);
 });
