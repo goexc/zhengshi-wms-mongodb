@@ -1,4 +1,4 @@
-# 正时 WMS Windows 原生客户端（v3.6.1）
+# 正时 WMS Windows 原生客户端（v3.6.2）
 
 基于 **.NET 10 (LTS) + WPF + WPF-UI + CommunityToolkit.Mvvm** 打造的 Windows 原生桌面客户端，直连正时 WMS 线上 API（`https://wmsx.api.goexc.cn:1443`，支持 `ZHENGSHI_WMS_API_BASE_URL` 覆盖）。已完成与 Web 管理后台 9 大业务域、20 个业务页面的全量功能对齐。
 
@@ -24,9 +24,9 @@
   - **发票差额对账（`/finance/invoice-reconciliation`）**：支持「采购 / 进项发票（供应商）」与「销售 / 销项发票（客户）」双视角切换、经营主体与快捷日期预设筛选、5 格 KPI 与未定价告警、上下联动展示选中伙伴的按月时间轴明细、权限门控设置历史期初差额（支持正/零/负与乐观锁）与对账关账截点，并支持 **ClosedXML 双工作表（汇总表 + 按月明细表）Excel 导出**
 - **入库全生命周期与入库报表（v3.3.0 Phase 3）**
   - **入库单管理（`/inbound/receipt`，`GET /inbound/receipt`）**：全部单据 / 待财务核价（实时角标计数）/ 已核验入账三队列切换、扫码或单号速查、入库类型/定价状态/型号/供应商/客户/我方主体/入库起止日期筛选、严格价格权限隔离（无价格权限仓管完全隐藏单价/金额/入票池列与财务操作）、二维码放大与单号复制、送货单附件查看
-  - **仓库一步入库（无价，`POST/PUT /inbound/receipt`）**：适老化大字三步引导（选往来单位 → 选实收货物 → 填数量传照片），内置近 5 天高频来货供应商一键速选（`GET /inbound/receipt/recent-suppliers`）、复制历史入库单、往来单位常供/退货物料速选（`GET /inbound/receipt/partner-materials`）、拖拽/多选上传送货单照片（`scope=inbound_receipt`），未核价单支持修改并高亮展示财务退回原因，异常网络错误自动锁定防止重复建单
-  - **财务一步带价录单（`POST /inbound/receipt/fast`）**：三步带价直达已核验入账，选择往来单位自动同步默认计税方式与经营主体，进入填价步自动调用 `POST /inbound/receipt/latest-prices` 回填历史参考单价与计税方式，支持一键重拉参考价、承运商/独立运费/其他费用录入与防重提交锁定
-  - **财务左图右表核价入账（`POST /inbound/receipt/finance-approve`）与退回待改（`POST /inbound/receipt/finance-reject`）**：复用 `ImageZoomViewer`（50%–300% 缩放/拖拽/旋转/财务补传）对照右侧明细核价，自动拉取参考价与历史均量、计算采购应付/退货冲减与入开票池总额，未定价二次提醒确认，支持填原因退回仓管修改
+  - **仓库一步入库（无价，`POST/PUT /inbound/receipt`）**：适老化大字三步引导（选往来单位 → 选实收货物 → 填数量传照片），内置近 5 天高频来货供应商一键速选（`GET /inbound/receipt/recent-suppliers`）、复制历史入库单、第 2 步左右分区内置「型号 / 名称 / 规格」三项细化全库搜索与常供/常退货物切换置顶（支持整行点击选上与分页浏览）、拖拽/多选上传送货单照片（`scope=inbound_receipt`），未核价单支持修改并高亮展示财务退回原因，异常网络错误自动锁定防止重复建单
+  - **财务一步带价录单（`POST /inbound/receipt/fast`）**：三步带价直达已核验入账，选择往来单位自动同步默认计税方式与经营主体，第 2 步统一采用左右分区三项细化全库搜索与整行点选，第 3 步单价框初始留空不自动预填（支持鼠标悬停选用历史单价或手动一键带入往来参考价）、承运商/独立运费/其他费用录入与防重提交锁定
+  - **财务左图右表核价入账（`POST /inbound/receipt/finance-approve`）与退回待改（`POST /inbound/receipt/finance-reject`）**：复用 `ImageZoomViewer`（50%–300% 缩放/拖拽/旋转/财务补传）对照右侧明细核价，展示往来历史参考价与历史均量但不自动预填单价，支持悬停单价框查看并点击选用历史单价、计算采购应付/退货冲减与入开票池总额，未定价二次提醒确认，支持填原因退回仓管修改
   - **调价与计税修正（`PATCH /inbound/receipt/revise`）、原单修正（`PATCH /inbound/receipt/correct`）、锁定/解锁（`PATCH /inbound/receipt/lock`）**：保留原单号修正往来单位/日期/计税/明细并写入审计原因；复用通用 `DocumentLockWindow` 实现已对账/已开票/已回款锁定与解锁
   - **安全删除预览（`GET /inbound/receipt/remove-preview` & `DELETE /inbound/receipt`）与历史分批旧单只读追溯（`GET /inbound/receipt/receive`）**：一次性 `preview_token` 遇 409 或网络异常强制清空绝不自动重试，展示供应商应付/预付或客户应收/贷项删前后余额；历史分批旧单支持只读追溯且严格按权限隔离价格
   - **入库报表（`/inbound/report`，`GET /inbound/receipt/summary`）**：支持「供应商采购/外协」与「客户退货入库」双方向切换、按物料/按单据双视图、6 个快捷日期预设、总数量/合计金额/入开票池/人民币大写汇总，并严格执行 `canViewPrice` 权限隔离（有价 15 列 / 无价 10 列 `ClosedXML` `.xlsx` 导出；有价 13 列 / 无价 9 列原生 Win32 GDI+ A4 横向多页报表预览与直打）
