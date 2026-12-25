@@ -1,0 +1,38 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Partners.PartnerStatusWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="变更往来单位状态"
+                 Width="460"
+                 Height="310"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="TitleBarCtrl" Title="变更状态" Height="38" />
+
+        <StackPanel Grid.Row="1" Margin="22,16">
+            <TextBlock x:Name="TargetInfoText" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock Text="选择新状态" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,6" />
+            <ComboBox x:Name="StatusCombo" Height="40" FontSize="14.5" />
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelBtn" Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="96" Margin="0,0,10,0" Click="OnCancelClick" />
+                <Button x:Name="ConfirmBtn" Style="{StaticResource DensePrimaryButtonStyle}" Content="确认变更" Width="118" Click="OnConfirmClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

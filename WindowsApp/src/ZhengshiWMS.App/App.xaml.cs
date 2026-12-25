@@ -5,9 +5,13 @@ using ZhengshiWMS.App.Services;
 using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.App.Views;
 using ZhengshiWMS.Core.Api;
+using ZhengshiWMS.Core.Export;
 using ZhengshiWMS.Core.Services;
 using ZhengshiWMS.Core.Storage;
+using ZhengshiWMS.Infrastructure.Desktop;
 using ZhengshiWMS.Infrastructure.Diagnostics;
+using ZhengshiWMS.Infrastructure.Export;
+using ZhengshiWMS.Infrastructure.Files;
 using ZhengshiWMS.Infrastructure.Process;
 using ZhengshiWMS.Infrastructure.Storage;
 using ZhengshiWMS.Infrastructure.Tray;
@@ -71,6 +75,7 @@ public partial class App : Application
         finally
         {
             _exiting = true;
+            _services?.GetService<IAttachmentFileService>()?.CleanupPreviewCache();
             _trayIcon?.Dispose();
             _services?.Dispose();
             _singleInstance?.Dispose();
@@ -103,10 +108,17 @@ public partial class App : Application
         _trayIcon.LogoutRequested += () =>
             Dispatcher.BeginInvoke(async () =>
             {
-                ActivateCurrentWindow();
-                if (_activeMainVm is not null && _activeMainVm.LogoutCommand.CanExecute(null))
+                try
                 {
-                    await _activeMainVm.LogoutCommand.ExecuteAsync(null);
+                    ActivateCurrentWindow();
+                    if (_activeMainVm is not null && _activeMainVm.LogoutCommand.CanExecute(null))
+                    {
+                        await _activeMainVm.LogoutCommand.ExecuteAsync(null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.Error("托盘触发退出登录失败", ex);
                 }
             });
 
@@ -148,6 +160,20 @@ public partial class App : Application
             new WmsApiClient(
                 sp.GetRequiredService<HttpClient>(),
                 sp.GetRequiredService<IRedactedLogger>()));
+        sc.AddSingleton<IAuthApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IMasterDataApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IMaterialApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IPlanApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IAclApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IOutboundApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IInboundApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IPartnerApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IFinanceApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IMediaApiClient>(sp => sp.GetRequiredService<IWmsApiClient>());
+        sc.AddSingleton<IExcelReportExporter, ClosedXmlReportExporter>();
+        sc.AddSingleton<IAppUpdateService, AppUpdateService>();
+        sc.AddSingleton<IAttachmentFileService, AttachmentFileService>();
+        sc.AddSingleton<IClipboardService, WpfClipboardService>();
         sc.AddSingleton<SessionManager>();
         sc.AddSingleton<OutboundWorkflowService>();
         sc.AddSingleton<IDialogService, WpfDialogService>();
@@ -160,6 +186,10 @@ public partial class App : Application
         var apiClient = _services!.GetRequiredService<IWmsApiClient>();
         var workflowService = _services!.GetRequiredService<OutboundWorkflowService>();
         var dialogService = _services!.GetRequiredService<IDialogService>();
+        var updateService = _services!.GetRequiredService<IAppUpdateService>();
+        var attachmentFileService = _services!.GetRequiredService<IAttachmentFileService>();
+        var excelExporter = _services!.GetRequiredService<IExcelReportExporter>();
+        var clipboardService = _services!.GetRequiredService<IClipboardService>();
 
         string? loginNotice = null;
         var allowAutoRestore = true;
@@ -219,7 +249,16 @@ public partial class App : Application
                 session = loginWindow.AuthenticatedSession;
             }
 
-            using var mainVm = new MainViewModel(session, sessionManager, apiClient, workflowService, dialogService);
+            using var mainVm = new MainViewModel(
+                session,
+                sessionManager,
+                apiClient,
+                workflowService,
+                dialogService,
+                updateService,
+                attachmentFileService,
+                excelExporter,
+                clipboardService);
             var mainWindow = new MainWindow(mainVm, sessionManager);
             var loggedOutOrExpired = false;
 
@@ -238,6 +277,7 @@ public partial class App : Application
                 {
                     if (loggedOutOrExpired || _exiting) return;
                     loggedOutOrExpired = true;
+                    attachmentFileService.CleanupPreviewCache();
                     loginNotice = "登录状态已过期或被注销，请重新登录。";
                     mainWindow.RestoreFromTray();
                     MessageBox.Show(mainWindow, "当前登录凭证已失效，系统将安全返回登录窗口。", "登录已过期", MessageBoxButton.OK, MessageBoxImage.Warning);

@@ -1,0 +1,42 @@
+<UserControl x:Class="ZhengshiWMS.App.Controls.FilterPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontFamily}">
+    <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ContentPresenter Content="{Binding PrimaryContent, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button x:Name="ToggleAdvancedBtn"
+                            Style="{StaticResource GhostIconButtonStyle}"
+                            Content="更多筛选"
+                            Height="36"
+                            Margin="0,0,8,0"
+                            Click="OnToggleAdvancedClick" />
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}"
+                            Content="重置"
+                            Margin="0,0,8,0"
+                            Command="{Binding ResetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                            Content="查询"
+                            Command="{Binding SearchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </StackPanel>
+            </Grid>
+
+            <Border x:Name="AdvancedHost"
+                    Margin="0,12,0,0"
+                    Padding="0,12,0,0"
+                    BorderBrush="{StaticResource AppDividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Visibility="Collapsed">
+                <ContentPresenter Content="{Binding AdvancedContent, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

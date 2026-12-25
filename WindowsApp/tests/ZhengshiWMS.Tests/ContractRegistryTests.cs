@@ -13,6 +13,19 @@ public sealed partial class ContractRegistryTests
         var mainApiPath = LocateRepoFile("api", "main.api");
         var backendRoutes = ParseMainApiRoutes(File.ReadAllText(mainApiPath));
 
+        // 同步核对在 api/main.go 中手工注册的非 goctl 端点（与 scripts/verify-contracts.mjs 保持一致）
+        var mainGoPath = LocateRepoFile("api", "main.go");
+        var mainGoContent = File.ReadAllText(mainGoPath);
+        if (mainGoContent.Contains("/app/version/upload", StringComparison.Ordinal))
+        {
+            backendRoutes.Add("POST /app/version/upload");
+        }
+        if (mainGoContent.Contains("NewDownloadRouter", StringComparison.Ordinal)
+            || mainGoContent.Contains("/app/version/download", StringComparison.Ordinal))
+        {
+            backendRoutes.Add("GET /app/version/download");
+        }
+
         Assert.True(backendRoutes.Count >= 80, $"解析到的后端路由数量异常偏低：{backendRoutes.Count}");
 
         foreach (var route in ApiRoutes.RegisteredRoutes)

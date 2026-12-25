@@ -1,0 +1,227 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Finance.FinanceDocumentEditorWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
+                 xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+                 Title="{Binding WindowTitle}"
+                 Width="800"
+                 Height="760"
+                 MinWidth="680"
+                 MinHeight="600"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 Closing="OnWindowClosing">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="{Binding WindowTitle}" Height="38" />
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,14,24,18">
+            <StackPanel>
+                <Border Background="{StaticResource AppWarningBgBrush}"
+                        BorderBrush="{StaticResource AppWarningBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10"
+                        Visibility="{Binding IsUncertainLocked, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="上次提交因网络或服务异常结果未确认，表单已锁定以防重复登记。请点击下方「重试确认」沿用原防重凭证重放核验。"
+                               Foreground="{StaticResource AppWarningTextBrush}" FontWeight="Bold" FontSize="13" TextWrapping="Wrap" />
+                </Border>
+
+                <Border Background="{StaticResource AppDangerBgBrush}"
+                        BorderBrush="{StaticResource AppDangerBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10"
+                        Visibility="{Binding ErrorMessage, Converter={StaticResource StrToVis}}">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13.5" TextWrapping="Wrap" />
+                </Border>
+
+                <Border Style="{StaticResource CardBorderStyle}" Padding="18,16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <!-- 伙伴与经营主体 -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{Binding PartnerFieldLabel}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <ComboBox ItemsSource="{Binding PartnerOptions}"
+                                          SelectedValuePath="Id"
+                                          DisplayMemberPath="DisplayLabel"
+                                          SelectedValue="{Binding SelectedPartnerId}"
+                                          IsEditable="True"
+                                          IsEnabled="{Binding CanEditPartner}"
+                                          Height="38" FontSize="14" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="我方经营主体" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <ComboBox ItemsSource="{Binding OperatingEntities}"
+                                          SelectedValuePath="Id"
+                                          DisplayMemberPath="DisplayLabel"
+                                          SelectedValue="{Binding SelectedOperatingEntityId}"
+                                          IsEnabled="{Binding CanEditFields}"
+                                          Height="38" FontSize="14" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 票号 / 发票号 + 承兑金额 或 开票日期 -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{Binding NumberFieldLabel}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" MaxLength="100"
+                                         Text="{Binding DocumentNumber, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding CanEditFields}"
+                                         conv:InputHint.Placeholder="唯一号码（含作废记录不可重复）" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Visibility="{Binding IsAcceptance, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="票据金额（元，最多 2 位小数） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                         Text="{Binding AcceptanceAmountText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding CanEditFields}"
+                                         conv:InputHint.Placeholder="例如 50000.00" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Visibility="{Binding IsInvoice, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="开票日期（YYYY-MM-DD） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                         Text="{Binding InvoiceDateText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding CanEditFields}"
+                                         conv:InputHint.Placeholder="YYYY-MM-DD" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 承兑三日期 -->
+                        <Grid Margin="0,0,0,12" Visibility="{Binding IsAcceptance, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="出票日期 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding IssueDateText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="YYYY-MM-DD" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="收票日期（≥出票日） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding ReceivedDateText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="YYYY-MM-DD" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="到期日期（≥出票日） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding DueDateText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="YYYY-MM-DD" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 发票金额与税额试算区块 -->
+                        <StackPanel Visibility="{Binding IsInvoice, Converter={StaticResource BoolToVis}}">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="不含税金额（元） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding AmountExclTaxText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="0.00" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="税率（%） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding TaxRateText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="13" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <Grid Margin="0,0,0,5">
+                                        <TextBlock Text="税额（可按票面校正） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource GhostIconButtonStyle}" Content="按税率试算" Height="24" Padding="8,0" FontSize="11.5" HorizontalAlignment="Right"
+                                                Command="{Binding RecalculateTaxByRateCommand}" IsEnabled="{Binding CanEditFields}" />
+                                    </Grid>
+                                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding TaxAmountText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}" conv:InputHint.Placeholder="0.00" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 常用税率快捷 + 价税合计汇总条 -->
+                            <Grid Margin="0,0,0,12">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="常用税率：" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <ItemsControl ItemsSource="{Binding CommonTaxRates}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource GhostIconButtonStyle}" Height="26" Padding="8,0" FontSize="12" Margin="0,0,4,0"
+                                                        IsEnabled="{Binding DataContext.CanEditFields, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        Command="{Binding DataContext.SelectTaxRatePresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock><Run Text="{Binding Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <Border HorizontalAlignment="Right" Background="{StaticResource AppPrimarySoftBrush}" CornerRadius="8" Padding="14,6">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="价税合计：" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding TotalAmountDisplay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{Binding RelatedCodesLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding RelatedCodesText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditFields}"
+                                         conv:InputHint.Placeholder="例如 D-20261201-001, D-20261205-003" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- 备注 -->
+                        <StackPanel>
+                            <TextBlock Text="备注（选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                     Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding CanEditFields}"
+                                     MaxLength="{Binding MaxRemarkLength}"
+                                     Height="68" Padding="10,8" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 凭证附件管理（支持图片/PDF/OFD/Word/Excel 拖拽上传） -->
+                <ctrl:AttachmentManagerControl x:Name="AttachMgr"
+                                               HeaderTitle="凭证原件附件（最多 10 个）"
+                                               HelperText="支持拖拽或选择图片、PDF、OFD、Word、Excel 文件（单文件 ≤ 20 MB，自动隔离存放目录）"
+                                               ItemsSource="{Binding Attachments}"
+                                               IsReadOnly="{Binding CanEditFields, Converter={StaticResource InvBool}}"
+                                               UploadCommand="{Binding UploadAttachmentsCommand}"
+                                               PreviewCommand="{Binding PreviewAttachmentCommand}"
+                                               RemoveCommand="{Binding RemoveAttachmentCommand}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="100" Margin="0,0,10,0"
+                        IsEnabled="{Binding CanEditFields}" Click="OnCancelClick" />
+                <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="{Binding SubmitButtonText}" MinWidth="136"
+                        Command="{Binding SubmitCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

@@ -19,6 +19,12 @@ public sealed class CustomerItem
     [JsonPropertyName("image")]
     public string Image { get; set; } = string.Empty;
 
+    [JsonPropertyName("legal_representative")]
+    public string LegalRepresentative { get; set; } = string.Empty;
+
+    [JsonPropertyName("unified_social_credit_identifier")]
+    public string UnifiedSocialCreditIdentifier { get; set; } = string.Empty;
+
     [JsonPropertyName("address")]
     public string Address { get; set; } = string.Empty;
 
@@ -57,6 +63,162 @@ public sealed class CustomerItem
 
     [JsonPropertyName("reconciled_until_date")]
     public long ReconciledUntilDate { get; set; }
+
+    [JsonPropertyName("create_by")]
+    public string CreateBy { get; set; } = string.Empty;
+
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public long UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public string DisplayLabel => string.IsNullOrWhiteSpace(Code) ? Name : $"{Name}（{Code}）";
+}
+
+public sealed class SupplierItem
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("image")]
+    public string Image { get; set; } = string.Empty;
+
+    [JsonPropertyName("legal_representative")]
+    public string LegalRepresentative { get; set; } = string.Empty;
+
+    [JsonPropertyName("unified_social_credit_identifier")]
+    public string UnifiedSocialCreditIdentifier { get; set; } = string.Empty;
+
+    [JsonPropertyName("address")]
+    public string Address { get; set; } = string.Empty;
+
+    [JsonPropertyName("contact")]
+    public string Contact { get; set; } = string.Empty;
+
+    [JsonPropertyName("manager")]
+    public string Manager { get; set; } = string.Empty;
+
+    [JsonPropertyName("level")]
+    public int Level { get; set; }
+
+    [JsonPropertyName("email")]
+    public string Email { get; set; } = string.Empty;
+
+    [JsonPropertyName("remark")]
+    public string Remark { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("payable_balance")]
+    public decimal PayableBalance { get; set; }
+
+    [JsonPropertyName("prepaid_balance")]
+    public decimal PrepaidBalance { get; set; }
+
+    [JsonPropertyName("default_tax_mode")]
+    public string DefaultTaxMode { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
+    [JsonPropertyName("reconciled_until_date")]
+    public long ReconciledUntilDate { get; set; }
+
+    [JsonPropertyName("create_by")]
+    public string CreateBy { get; set; } = string.Empty;
+
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public long UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public string DisplayLabel => string.IsNullOrWhiteSpace(Code) ? Name : $"{Name}（{Code}）";
+}
+
+public sealed class CarrierItem
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("image")]
+    public string Image { get; set; } = string.Empty;
+
+    [JsonPropertyName("legal_representative")]
+    public string LegalRepresentative { get; set; } = string.Empty;
+
+    [JsonPropertyName("unified_social_credit_identifier")]
+    public string UnifiedSocialCreditIdentifier { get; set; } = string.Empty;
+
+    [JsonPropertyName("address")]
+    public string Address { get; set; } = string.Empty;
+
+    [JsonPropertyName("contact")]
+    public string Contact { get; set; } = string.Empty;
+
+    [JsonPropertyName("manager")]
+    public string Manager { get; set; } = string.Empty;
+
+    [JsonPropertyName("email")]
+    public string Email { get; set; } = string.Empty;
+
+    [JsonPropertyName("remark")]
+    public string Remark { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("payable_balance")]
+    public decimal PayableBalance { get; set; }
+
+    [JsonPropertyName("prepaid_balance")]
+    public decimal PrepaidBalance { get; set; }
+
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
+    [JsonPropertyName("create_by")]
+    public string CreateBy { get; set; } = string.Empty;
+
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public long UpdatedAt { get; set; }
 
     [JsonIgnore]
     public string DisplayLabel => string.IsNullOrWhiteSpace(Code) ? Name : $"{Name}（{Code}）";
@@ -113,12 +275,6 @@ public sealed class MaterialItem
     [JsonPropertyName("image")]
     public string Image { get; set; } = string.Empty;
 
-    [JsonPropertyName("category_id")]
-    public string CategoryId { get; set; } = string.Empty;
-
-    [JsonPropertyName("category_name")]
-    public string CategoryName { get; set; } = string.Empty;
-
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
@@ -145,6 +301,21 @@ public sealed class MaterialItem
 
     [JsonPropertyName("remark")]
     public string Remark { get; set; } = string.Empty;
+
+    [JsonPropertyName("prices")]
+    public List<MaterialPriceItem> Prices { get; set; } = [];
+
+    [JsonPropertyName("creator")]
+    public string Creator { get; set; } = string.Empty;
+
+    [JsonPropertyName("creator_name")]
+    public string CreatorName { get; set; } = string.Empty;
+
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public long UpdatedAt { get; set; }
 }
 
 public sealed class MaterialQueryFilters
@@ -152,7 +323,6 @@ public sealed class MaterialQueryFilters
     public string? Name { get; set; }
     public string? Model { get; set; }
     public string? Specification { get; set; }
-    public string? CategoryId { get; set; }
     public string? Material { get; set; }
     public string? SurfaceTreatment { get; set; }
     public string? StrengthGrade { get; set; }

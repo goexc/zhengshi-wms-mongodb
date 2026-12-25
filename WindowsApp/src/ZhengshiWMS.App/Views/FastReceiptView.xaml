@@ -486,7 +486,7 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBox Style="{StaticResource ElderTextBoxStyle}"
-                                             Text="{Binding Price, UpdateSourceTrigger=PropertyChanged, StringFormat=0.###}"
+                                             Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
                                              Width="112" Height="38" FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Right" />
                                     <CheckBox Content="含税" IsChecked="{Binding IsTaxIncluded, UpdateSourceTrigger=PropertyChanged}"
                                               FontSize="14.5" VerticalAlignment="Center" Margin="10,0,0,0" />

@@ -16,6 +16,7 @@ public sealed record LocalAttachmentItem(string FullPath, string FileName);
 public sealed partial class FastReceiptLineItem : ObservableObject
 {
     private bool _syncingQuantity;
+    private bool _syncingPrice;
 
     public string MaterialId { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
@@ -28,10 +29,13 @@ public sealed partial class FastReceiptLineItem : ObservableObject
     [ObservableProperty] private decimal? _quantity;
     [ObservableProperty] private string _quantityText = string.Empty;
     [ObservableProperty] private decimal _price;
+    [ObservableProperty] private string _priceText = "0";
     [ObservableProperty] private bool _isTaxIncluded = true;
     [ObservableProperty] private string _referenceHint = "暂无参考价";
     [ObservableProperty] private decimal? _referencePrice;
 
+    public bool HasInvalidQuantity { get; private set; }
+    public bool HasInvalidPrice { get; private set; }
     public string PrimaryDisplay => string.IsNullOrWhiteSpace(Model) ? Name : Model;
     public string SecondaryDisplay => string.IsNullOrWhiteSpace(Specification)
         ? Name
@@ -46,6 +50,7 @@ public sealed partial class FastReceiptLineItem : ObservableObject
             _syncingQuantity = true;
             try
             {
+                HasInvalidQuantity = false;
                 QuantityText = value.HasValue
                     ? value.Value.ToString("0.###", CultureInfo.InvariantCulture)
                     : string.Empty;
@@ -67,14 +72,17 @@ public sealed partial class FastReceiptLineItem : ObservableObject
             var trimmed = value?.Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
+                HasInvalidQuantity = false;
                 Quantity = null;
             }
-            else if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m)
+            else if (MoneyPrecision.TryParseStrictDecimal(trimmed, out var parsed) && parsed > 0m)
             {
+                HasInvalidQuantity = false;
                 Quantity = Math.Round(parsed, 3, MidpointRounding.AwayFromZero);
             }
             else
             {
+                HasInvalidQuantity = true;
                 Quantity = null;
             }
         }
@@ -84,7 +92,51 @@ public sealed partial class FastReceiptLineItem : ObservableObject
         }
     }
 
-    partial void OnPriceChanged(decimal value) => OnPropertyChanged(nameof(Subtotal));
+    partial void OnPriceChanged(decimal value)
+    {
+        if (!_syncingPrice)
+        {
+            _syncingPrice = true;
+            try
+            {
+                HasInvalidPrice = false;
+                PriceText = value.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _syncingPrice = false;
+            }
+        }
+        OnPropertyChanged(nameof(Subtotal));
+    }
+
+    partial void OnPriceTextChanged(string value)
+    {
+        if (_syncingPrice) return;
+        _syncingPrice = true;
+        try
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                HasInvalidPrice = false;
+                Price = 0m;
+            }
+            else if (MoneyPrecision.TryParseStrictDecimal(trimmed, out var parsed))
+            {
+                HasInvalidPrice = false;
+                Price = Math.Round(parsed, 4, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                HasInvalidPrice = true;
+            }
+        }
+        finally
+        {
+            _syncingPrice = false;
+        }
+    }
 }
 
 public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
@@ -102,8 +154,10 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _priceCts;
     private CancellationTokenSource? _recentCustomersCts;
     private bool _customersLoaded;
+    private Task? _customersLoadTask;
     private bool _entitiesLoaded;
     private bool _suppressDirty;
+    private bool _suppressCustomerSelectionSideEffects;
     private bool _syncingDates;
 
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
@@ -202,7 +256,19 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         if (!_entitiesLoaded) _ = ReloadOperatingEntitiesAsync();
         _ = LoadRecentCustomersAsync();
         if (_customersLoaded) return;
-        await ReloadCustomersAsync();
+        await (_customersLoadTask ??= ReloadCustomersInternalAsync());
+    }
+
+    private async Task ReloadCustomersInternalAsync()
+    {
+        try
+        {
+            await ReloadCustomersAsync();
+        }
+        finally
+        {
+            _customersLoadTask = null;
+        }
     }
 
     public async Task ReloadOperatingEntitiesAsync()
@@ -289,6 +355,13 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedCustomerChanged(CustomerItem? value)
     {
+        if (_suppressCustomerSelectionSideEffects)
+        {
+            OnPropertyChanged(nameof(HasSelectedCustomer));
+            OnPropertyChanged(nameof(SelectedCustomerName));
+            SyncRecentCustomerSelection();
+            return;
+        }
         if (value is not null && !string.IsNullOrWhiteSpace(value.DefaultTaxMode))
         {
             HeaderTaxIncluded = TaxModes.Normalize(value.DefaultTaxMode) == TaxModes.Included;
@@ -502,6 +575,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     private void ApplyCustomerFilter(string? preserveId)
     {
+        var currentSelectedId = SelectedCustomer?.Id;
         var kw = CustomerSearchText?.Trim() ?? string.Empty;
         var filtered = string.IsNullOrEmpty(kw)
             ? _allCustomers
@@ -509,13 +583,23 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
                 c.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
                 || c.Code.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        FilteredCustomers.Clear();
-        foreach (var c in filtered) FilteredCustomers.Add(c);
-
-        if (!string.IsNullOrWhiteSpace(preserveId))
+        var isSameCustomer = !string.IsNullOrWhiteSpace(preserveId)
+            && string.Equals(preserveId, currentSelectedId, StringComparison.Ordinal);
+        _suppressCustomerSelectionSideEffects = isSameCustomer;
+        try
         {
-            var match = FilteredCustomers.FirstOrDefault(c => c.Id == preserveId);
-            if (match is not null) SelectedCustomer = match;
+            FilteredCustomers.Clear();
+            foreach (var c in filtered) FilteredCustomers.Add(c);
+
+            if (!string.IsNullOrWhiteSpace(preserveId))
+            {
+                var match = FilteredCustomers.FirstOrDefault(c => c.Id == preserveId);
+                if (match is not null) SelectedCustomer = match;
+            }
+        }
+        finally
+        {
+            _suppressCustomerSelectionSideEffects = false;
         }
     }
 
@@ -826,13 +910,19 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
         for (var i = 0; i < Lines.Count; i++)
         {
-            if (Lines[i].Quantity is not > 0m)
+            if (Lines[i].HasInvalidQuantity || Lines[i].Quantity is not > 0m)
             {
                 CurrentStep = 2;
                 var msg = string.IsNullOrWhiteSpace(Lines[i].QuantityText)
                     ? $"请填写第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的数量。"
-                    : $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的数量必须大于 0。";
+                    : $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的数量必须为大于 0 的纯数字。";
                 ShowValidationAlert("请检查签收单信息", msg);
+                return;
+            }
+            if (Lines[i].HasInvalidPrice || Lines[i].Price < 0m)
+            {
+                CurrentStep = 2;
+                ShowValidationAlert("请检查签收单信息", $"第 {i + 1} 行「{Lines[i].PrimaryDisplay}（{Lines[i].Name}）」的单价格式无效（仅支持非负数字）。");
                 return;
             }
         }

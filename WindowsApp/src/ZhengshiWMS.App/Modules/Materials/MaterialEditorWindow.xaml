@@ -1,0 +1,161 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Materials.MaterialEditorWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="{Binding WindowTitle}"
+                 Width="780"
+                 Height="660"
+                 MinWidth="700"
+                 MinHeight="600"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="{Binding WindowTitle}" ShowMaximize="False" ShowMinimize="False" Height="38" />
+
+        <Grid Grid.Row="1" Margin="22,12,22,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                <Border Style="{StaticResource CardBorderStyle}" Padding="20,16">
+                    <StackPanel>
+                        <Border Style="{StaticResource ValidationAlertBannerStyle}"
+                                Visibility="{Binding ErrorMessage, Converter={StaticResource StrToVis}}"
+                                Margin="0,0,0,12">
+                            <TextBlock Text="{Binding ErrorMessage}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- 物料图片选择区 -->
+                        <Border Background="#F8FBFA" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="72" Height="72" CornerRadius="8" Background="#EEF5F3" BorderBrush="{StaticResource AppCardBorderBrush}" BorderThickness="1" Margin="0,0,14,0">
+                                    <Grid>
+                                        <TextBlock Text="无图" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding HasImage, Converter={StaticResource InvBoolToVis}}" />
+                                        <Image Source="{Binding ImagePreviewUrl}" Stretch="UniformToFill"
+                                               Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="物料图片（可选）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding ImageKey}" FontSize="12.5" Foreground="{StaticResource AppTextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"
+                                               Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock Text="可从线上素材库选择，或从本地直接上传 PNG / JPG / WebP 图片" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,3,0,0"
+                                               Visibility="{Binding HasImage, Converter={StaticResource InvBoolToVis}}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="素材库选择" Command="{Binding PickFromLibraryCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="本地上传" Command="{Binding UploadLocalImageCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="预览" Command="{Binding PreviewImageCommand}" Margin="0,0,6,0"
+                                            Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
+                                    <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="清除" Height="34" Command="{Binding ClearImageCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                            Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- 两列表单 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                                <TextBlock Text="物料名称 *" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                                <TextBlock Text="型号 *（名称+型号全局唯一）" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,12">
+                                <TextBlock Text="规格 *" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Specification, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+                                <TextBlock Text="计量单位（如 个/套/千克）" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,12">
+                                <TextBlock Text="材质" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Material, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,12">
+                                <TextBlock Text="表面处理" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding SurfaceTreatment, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
+                                <TextBlock Text="强度等级" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding StrengthGrade, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
+                                <TextBlock Text="安全库存（≥ 0）" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,12" Visibility="{Binding IsCreate, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="初始参考单价（可选，仅新增时生效）" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding InitialPriceText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,4,0,12" Background="#F3F6F5" CornerRadius="8" Padding="10,8"
+                                    Visibility="{Binding IsCreate, Converter={StaticResource InvBoolToVis}}">
+                                <TextBlock Text="客户历史单价请在列表「客户定价 · 管理」或客户新料报价中维护" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Text="备注（可选，≤ 125 字符）" FontSize="13.5" FontWeight="SemiBold" Margin="0,2,0,5" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                 Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="66"
+                                 Padding="10,8"
+                                 MaxLength="125"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取消" Command="{Binding CancelCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" Margin="0,0,10,0" />
+                <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                        Content="保存物料"
+                        Command="{Binding SaveCommand}"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                        Padding="24,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

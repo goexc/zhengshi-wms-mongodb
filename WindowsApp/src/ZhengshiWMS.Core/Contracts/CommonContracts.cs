@@ -41,3 +41,22 @@ public sealed class ImageUrlData
     [JsonPropertyName("url")]
     public string Url { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// 单据锁定/解锁请求（出库单与入库单共用，严格对齐 api/apis/inbound.api DocumentLockRequest）。
+/// </summary>
+public sealed class DocumentLockRequest
+{
+    [JsonPropertyName("ids")]
+    public List<string> Ids { get; set; } = [];
+
+    [JsonPropertyName("action")]
+    public string Action { get; set; } = "lock";
+
+    [JsonPropertyName("flags")]
+    public List<string> Flags { get; set; } = [];
+
+    [JsonPropertyName("remark")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Remark { get; set; }
+}

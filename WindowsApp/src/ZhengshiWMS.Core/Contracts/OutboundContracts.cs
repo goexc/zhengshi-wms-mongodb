@@ -455,3 +455,275 @@ public sealed class FastOutboundRequest
     [JsonPropertyName("materials")]
     public List<FastOutboundMaterialRequest> Materials { get; set; } = [];
 }
+
+public sealed class OutboundCorrectMaterial
+{
+    [JsonPropertyName("material_id")]
+    public string MaterialId { get; set; } = string.Empty;
+
+    [JsonPropertyName("price")]
+    public decimal Price { get; set; }
+
+    [JsonPropertyName("quantity")]
+    public decimal Quantity { get; set; }
+
+    [JsonPropertyName("tax_mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaxMode { get; set; }
+}
+
+public sealed class OutboundFinanceApproveRequest
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("revision_no")]
+    public long RevisionNo { get; set; }
+
+    [JsonPropertyName("type")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; set; }
+
+    [JsonPropertyName("operating_entity_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OperatingEntityId { get; set; }
+
+    [JsonPropertyName("tax_mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaxMode { get; set; }
+
+    [JsonPropertyName("receipt_time")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ReceiptTime { get; set; }
+
+    [JsonPropertyName("carrier_cost")]
+    public decimal CarrierCost { get; set; }
+
+    [JsonPropertyName("other_cost")]
+    public decimal OtherCost { get; set; }
+
+    [JsonPropertyName("annex")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Annex { get; set; }
+
+    [JsonPropertyName("remark")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Remark { get; set; }
+
+    [JsonPropertyName("materials")]
+    public List<OutboundCorrectMaterial> Materials { get; set; } = [];
+}
+
+public sealed class OutboundFinanceRejectRequest
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("revision_no")]
+    public long RevisionNo { get; set; }
+
+    [JsonPropertyName("reason")]
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class OutboundMaterialPrice
+{
+    [JsonPropertyName("material_id")]
+    public string MaterialId { get; set; } = string.Empty;
+
+    [JsonPropertyName("price")]
+    public decimal Price { get; set; }
+
+    [JsonPropertyName("tax_mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaxMode { get; set; }
+}
+
+public sealed class OutboundOrderReviseRequest
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("customer_id")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("materials_price")]
+    public List<OutboundMaterialPrice> MaterialsPrice { get; set; } = [];
+}
+
+public sealed class OutboundOrderCorrectRequest
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("revision_no")]
+    public long RevisionNo { get; set; }
+
+    [JsonPropertyName("customer_id")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OperatingEntityId { get; set; }
+
+    [JsonPropertyName("type")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; set; }
+
+    [JsonPropertyName("tax_mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaxMode { get; set; }
+
+    [JsonPropertyName("remark")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Remark { get; set; }
+
+    [JsonPropertyName("reason")]
+    public string Reason { get; set; } = string.Empty;
+
+    [JsonPropertyName("materials")]
+    public List<OutboundCorrectMaterial> Materials { get; set; } = [];
+}
+
+public sealed class OutboundRemoveInventory
+{
+    [JsonPropertyName("inventory_id")]
+    public string InventoryId { get; set; } = string.Empty;
+
+    [JsonPropertyName("material_id")]
+    public string MaterialId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("model")]
+    public string Model { get; set; } = string.Empty;
+
+    [JsonPropertyName("unit")]
+    public string Unit { get; set; } = string.Empty;
+
+    [JsonPropertyName("warehouse_name")]
+    public string WarehouseName { get; set; } = string.Empty;
+
+    [JsonPropertyName("release_locked_quantity")]
+    public decimal ReleaseLockedQuantity { get; set; }
+
+    [JsonPropertyName("restore_available_quantity")]
+    public decimal RestoreAvailableQuantity { get; set; }
+}
+
+public sealed class OutboundRemovePreview
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("customer_name")]
+    public string CustomerName { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("allowed")]
+    public bool Allowed { get; set; }
+
+    [JsonPropertyName("block_reason")]
+    public string BlockReason { get; set; } = string.Empty;
+
+    [JsonPropertyName("preview_token")]
+    public string PreviewToken { get; set; } = string.Empty;
+
+    [JsonPropertyName("transaction_count")]
+    public long TransactionCount { get; set; }
+
+    [JsonPropertyName("receivable_reduction")]
+    public decimal ReceivableReduction { get; set; }
+
+    [JsonPropertyName("receivable_before")]
+    public decimal ReceivableBefore { get; set; }
+
+    [JsonPropertyName("credit_before")]
+    public decimal CreditBefore { get; set; }
+
+    [JsonPropertyName("receivable_after")]
+    public decimal ReceivableAfter { get; set; }
+
+    [JsonPropertyName("credit_after")]
+    public decimal CreditAfter { get; set; }
+
+    [JsonPropertyName("inventorys")]
+    public List<OutboundRemoveInventory> Inventorys { get; set; } = [];
+}
+
+public sealed class OutboundSummaryQuery
+{
+    public string CustomerId { get; set; } = string.Empty;
+    public string? OperatingEntityId { get; set; }
+    public string StartDate { get; set; } = string.Empty;
+    public string EndDate { get; set; } = string.Empty;
+}
+
+public sealed class OutboundOrderRecord
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_id")]
+    public string OperatingEntityId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_name")]
+    public string OperatingEntityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("operating_entity_short_name")]
+    public string OperatingEntityShortName { get; set; } = string.Empty;
+
+    [JsonPropertyName("departure_date")]
+    public long DepartureDate { get; set; }
+
+    [JsonPropertyName("receipt_date")]
+    public long ReceiptDate { get; set; }
+
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("order_code")]
+    public string OrderCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("material_id")]
+    public string MaterialId { get; set; } = string.Empty;
+
+    [JsonPropertyName("index")]
+    public int Index { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("model")]
+    public string Model { get; set; } = string.Empty;
+
+    [JsonPropertyName("specification")]
+    public string Specification { get; set; } = string.Empty;
+
+    [JsonPropertyName("price")]
+    public decimal Price { get; set; }
+
+    [JsonPropertyName("tax_mode")]
+    public string TaxMode { get; set; } = string.Empty;
+
+    [JsonPropertyName("billable_amount")]
+    public decimal BillableAmount { get; set; }
+
+    [JsonPropertyName("quantity")]
+    public decimal Quantity { get; set; }
+
+    [JsonPropertyName("weight")]
+    public decimal Weight { get; set; }
+
+    [JsonPropertyName("unit")]
+    public string Unit { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string EffectiveOrderCode => !string.IsNullOrWhiteSpace(OrderCode) ? OrderCode : Code;
+}

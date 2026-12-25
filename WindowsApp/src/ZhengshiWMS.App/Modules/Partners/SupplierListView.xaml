@@ -1,0 +1,182 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Partners.SupplierListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
+             xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+             FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid Margin="20,14,20,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏：筛选 + 添加供应商 -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="170" Margin="0,2,8,2"
+                                 Text="{Binding FilterName, UpdateSourceTrigger=PropertyChanged}"
+                                 conv:InputHint.Placeholder="供应商名称" KeyDown="OnFilterKeyDown" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="130" Margin="0,2,8,2"
+                                 Text="{Binding FilterCode, UpdateSourceTrigger=PropertyChanged}"
+                                 conv:InputHint.Placeholder="供应商编号" KeyDown="OnFilterKeyDown" />
+                        <ComboBox ItemsSource="{Binding LevelFilterOptions}"
+                                  SelectedValuePath="Value"
+                                  DisplayMemberPath="Label"
+                                  SelectedValue="{Binding FilterLevel}"
+                                  Width="124" Height="36" FontSize="13.5" Margin="0,2,8,2" />
+                        <ComboBox ItemsSource="{Binding EntityFilterOptions}"
+                                  SelectedValuePath="Id"
+                                  DisplayMemberPath="DisplayLabel"
+                                  SelectedValue="{Binding FilterOperatingEntityId}"
+                                  Width="180" Height="36" FontSize="13.5" Margin="0,2,8,2" />
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查 询" Command="{Binding SearchCommand}" Margin="0,2,6,2" />
+                        <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重 置" Command="{Binding ResetFiltersCommand}" Margin="0,2,6,2" />
+                        <Button Style="{StaticResource GhostIconButtonStyle}" Content="{Binding MoreFiltersButtonText}" Command="{Binding ToggleMoreFiltersCommand}" Margin="0,2,6,2" />
+                    </WrapPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="+ 添加供应商" Command="{Binding AddSupplierCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding IsMoreFiltersOpen, Converter={StaticResource BoolToVis}}">
+                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="150" Margin="0,2,8,2"
+                             Text="{Binding FilterManager, UpdateSourceTrigger=PropertyChanged}"
+                             conv:InputHint.Placeholder="负责人" KeyDown="OnFilterKeyDown" />
+                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="160" Margin="0,2,8,2"
+                             Text="{Binding FilterContact, UpdateSourceTrigger=PropertyChanged}"
+                             conv:InputHint.Placeholder="联系手机号" KeyDown="OnFilterKeyDown" />
+                    <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="200" Margin="0,2,8,2"
+                             Text="{Binding FilterEmail, UpdateSourceTrigger=PropertyChanged}"
+                             conv:InputHint.Placeholder="Email" KeyDown="OnFilterKeyDown" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1"
+                Background="{StaticResource AppDangerBgBrush}"
+                BorderBrush="{StaticResource AppDangerBorderBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,0,8"
+                Visibility="{Binding ErrorMessage, Converter={StaticResource StrToVis}}">
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13" />
+        </Border>
+
+        <!-- 供应商主表 -->
+        <DataGrid Grid.Row="2"
+                  Style="{StaticResource DenseDataGridStyle}"
+                  RowHeight="50"
+                  ItemsSource="{Binding Rows}"
+                  SelectedItem="{Binding SelectedRow}"
+                  IsReadOnly="True"
+                  AutoGenerateColumns="False"
+                  HeadersVisibility="Column"
+                  CanUserAddRows="False">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="供应商信息" Width="230">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel VerticalAlignment="Center" Margin="4,2">
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                <TextBlock Text="{Binding SubMeta}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="我方主体" Binding="{Binding EntityDisplay}" Width="116" />
+                <DataGridTextColumn Header="默认计税" Binding="{Binding TaxModeLabel}" Width="76" />
+                <DataGridTemplateColumn Header="应付 / 预付余额" Width="210">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="4,2,8,2">
+                                <TextBlock Text="{Binding PayableText}" FontWeight="Bold" FontSize="14" Foreground="{StaticResource AppDangerTextBrush}" HorizontalAlignment="Right" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding HasPrepaid, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="预付 " FontSize="11.5" Foreground="{StaticResource AppSuccessTextBrush}" />
+                                    <TextBlock Text="{Binding PrepaidText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="82" />
+                <DataGridTextColumn Header="已对账截至" Binding="{Binding ReconciledUntilText}" Width="102" />
+                <DataGridTextColumn Header="负责人 / 联系" Binding="{Binding ManagerContact}" Width="166" />
+                <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" MinWidth="100" />
+                <DataGridTemplateColumn Header="业务操作" Width="320">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="+应付" Height="28" Padding="7,0" FontSize="12" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanTransaction, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.OpenAddPayableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="-结款" Height="28" Padding="7,0" FontSize="12" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanTransaction, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.OpenAddPaymentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="流水" Height="28" Padding="7,0" FontSize="12" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanTransaction, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.OpenTransactionsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="状态" Height="28" Padding="7,0" FontSize="12" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanChangeStatus, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.ChangeStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="编辑" Height="28" Padding="7,0" FontSize="12" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.EditSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="删" Height="28" Padding="7,0" FontSize="12"
+                                        Visibility="{Binding DataContext.CanDelete, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.DeleteSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- 选中供应商工商详情 -->
+        <Border Grid.Row="3"
+                Margin="0,8,0,6"
+                Style="{StaticResource CardBorderStyle}"
+                Background="#FAFDFC"
+                Padding="14,9"
+                Visibility="{Binding HasSelectedRow, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock FontSize="13" Margin="0,0,18,2"><Run Text="法定代表人：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding SelectedRow.LegalRepresentative, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                    <TextBlock FontSize="13" Margin="0,0,18,2"><Run Text="信用代码：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding SelectedRow.CreditIdentifier, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                    <TextBlock FontSize="13" Margin="0,0,18,2"><Run Text="Email：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding SelectedRow.Email, Mode=OneWay}" /></TextBlock>
+                    <TextBlock FontSize="13" Margin="0,0,18,2"><Run Text="地址：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding SelectedRow.Address, Mode=OneWay}" /></TextBlock>
+                    <TextBlock FontSize="13" Margin="0,0,18,2"><Run Text="建档/更新：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding SelectedRow.CreatedAtText, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding SelectedRow.UpdatedAtText, Mode=OneWay}" /></TextBlock>
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="查看Logo" Height="28" Padding="10,0" Margin="0,0,6,0"
+                            Visibility="{Binding SelectedRow.HasImage, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding PreviewSelectedLogoCommand}" />
+                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="设置对账截至日" Height="28" Padding="10,0"
+                            Visibility="{Binding CanSetReconciledDate, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding SetReconciledDateCommand}"
+                            CommandParameter="{Binding SelectedRow}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ctrl:PaginationBar Grid.Row="4"
+                            TotalCount="{Binding TotalCount}"
+                            Page="{Binding Page, Mode=TwoWay}"
+                            PageSize="{Binding PageSize, Mode=TwoWay}"
+                            IsBusy="{Binding IsLoading}"
+                            PageChangedCommand="{Binding LoadPageCommand}" />
+    </Grid>
+</UserControl>

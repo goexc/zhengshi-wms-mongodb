@@ -1,0 +1,235 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Materials.MaterialListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
+             Background="{StaticResource AppCanvasBrush}"
+             FontFamily="{StaticResource AppFontFamily}">
+    <Grid Margin="18,14,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 筛选与操作栏 -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="名称" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterName, UpdateSourceTrigger=PropertyChanged}" Width="140" KeyDown="OnFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="型号" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterModel, UpdateSourceTrigger=PropertyChanged}" Width="140" KeyDown="OnFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="规格" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterSpecification, UpdateSourceTrigger=PropertyChanged}" Width="135" KeyDown="OnFilterKeyDown" />
+                        </StackPanel>
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查询" Command="{Binding QueryCommand}" Margin="0,3,6,3" />
+                        <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重置" Command="{Binding ResetCommand}" Margin="0,3,6,3" />
+                        <Button Style="{StaticResource GhostIconButtonStyle}" Content="{Binding MoreFiltersButtonText}" Command="{Binding ToggleMoreFiltersCommand}" Margin="0,3,0,3" />
+                    </WrapPanel>
+
+                    <Button Grid.Column="1"
+                            Style="{StaticResource DensePrimaryButtonStyle}"
+                            Content="+ 添加物料"
+                            VerticalAlignment="Top"
+                            Margin="12,3,0,0"
+                            Command="{Binding AddCommand}" />
+                </Grid>
+
+                <!-- 展开的工艺属性精确筛选 -->
+                <WrapPanel Orientation="Horizontal"
+                           Margin="0,8,0,0"
+                           Visibility="{Binding ShowMoreFilters, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                        <TextBlock Text="材质（精确）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterMaterial, UpdateSourceTrigger=PropertyChanged}" Width="145" KeyDown="OnFilterKeyDown" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                        <TextBlock Text="表面处理（精确）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterSurfaceTreatment, UpdateSourceTrigger=PropertyChanged}" Width="145" KeyDown="OnFilterKeyDown" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,3">
+                        <TextBlock Text="强度等级（精确）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterStrengthGrade, UpdateSourceTrigger=PropertyChanged}" Width="145" KeyDown="OnFilterKeyDown" />
+                    </StackPanel>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 主物料表 -->
+        <DataGrid Grid.Row="1"
+                  Style="{StaticResource DenseDataGridStyle}"
+                  RowHeight="52"
+                  ItemsSource="{Binding Items}"
+                  SelectedItem="{Binding SelectedRow}"
+                  IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="图片" Width="68">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}"
+                                        Content="看图"
+                                        Height="28"
+                                        FontSize="12"
+                                        Padding="8,0"
+                                        Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.PreviewImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                                <TextBlock Text="—"
+                                           Foreground="{StaticResource AppTextMutedBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="{Binding HasImage, Converter={StaticResource InvBoolToVis}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="型号 / 物料名称" Width="250">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Model}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{StaticResource AppTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="规格" Binding="{Binding Specification}" Width="145" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="66" ElementStyle="{StaticResource GridCellTextStyle}" />
+
+                <DataGridTemplateColumn Header="客户定价" Width="255">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding LatestPriceText}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource AppPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding LatestPriceText}" />
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource GhostIconButtonStyle}"
+                                        Content="{Binding PriceButtonText}"
+                                        Height="26"
+                                        FontSize="12"
+                                        Padding="8,0"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding DataContext.ManagePricesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" ElementStyle="{StaticResource GridCellTextStyle}" />
+
+                <DataGridTemplateColumn Header="操作" Width="136">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}"
+                                        Content="编辑"
+                                        Height="28"
+                                        FontSize="12.5"
+                                        Padding="10,0"
+                                        Margin="0,0,6,0"
+                                        Visibility="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource ElderDangerSoftButtonStyle}"
+                                        Content="删除"
+                                        Height="28"
+                                        FontSize="12.5"
+                                        Padding="10,0"
+                                        Visibility="{Binding DataContext.CanDelete, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- 选中物料工艺属性与元信息条 -->
+        <Border Grid.Row="2"
+                Style="{StaticResource SoftBannerStyle}"
+                Padding="14,10"
+                Margin="0,10,0,0"
+                Visibility="{Binding HasSelectedRow, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,0,18,0">
+                        <Run Text="材质：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.Material, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,0,18,0">
+                        <Run Text="表面处理：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.SurfaceTreatment, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,0,18,0">
+                        <Run Text="强度等级：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.StrengthGrade, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,0,18,0">
+                        <Run Text="安全库存：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.SafetyStockText, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,18,0">
+                        <Run Text="创建人：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.CreatorName, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,18,0">
+                        <Run Text="创建：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.CreatedAtText, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}">
+                        <Run Text="更新：" FontWeight="Bold" />
+                        <Run Text="{Binding SelectedRow.UpdatedAtText, Mode=OneWay}" />
+                    </TextBlock>
+                </WrapPanel>
+                <Button Grid.Column="1"
+                        Style="{StaticResource GhostIconButtonStyle}"
+                        Content="预览原图"
+                        Height="28"
+                        FontSize="12.5"
+                        Visibility="{Binding SelectedRow.HasImage, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding PreviewImageCommand}"
+                        CommandParameter="{Binding SelectedRow}" />
+            </Grid>
+        </Border>
+
+        <!-- 分页栏 -->
+        <ctrl:PaginationBar x:Name="Pager"
+                            Grid.Row="3"
+                            Margin="0,10,0,0"
+                            TotalCount="{Binding TotalCount}"
+                            Page="{Binding CurrentPage, Mode=TwoWay}"
+                            PageSize="{Binding PageSize, Mode=TwoWay}"
+                            IsBusy="{Binding IsLoading}"
+                            PageChanged="OnPageChanged" />
+    </Grid>
+</UserControl>

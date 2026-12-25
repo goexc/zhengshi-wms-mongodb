@@ -1,0 +1,77 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Acl.AclDepartmentListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource AppCanvasBrush}"
+             FontFamily="{StaticResource AppFontFamily}">
+    <Grid Margin="18,14,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="组织部门管理" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                    <TextBlock Text="{Binding SummaryText}" FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="展开全部" Command="{Binding ExpandAllCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="折叠全部" Command="{Binding CollapseAllCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="刷新" Command="{Binding LoadCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="+ 新增部门"
+                            Visibility="{Binding CanAdd, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding AddRootCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <DataGrid Grid.Row="1"
+                  Style="{StaticResource DenseDataGridStyle}"
+                  ItemsSource="{Binding Rows}"
+                  IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="部门名称" Width="260">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="{Binding IndentMargin}" VerticalAlignment="Center">
+                                <Button Content="{Binding ExpanderText}" Width="24" Height="24" Padding="0" FontSize="13" FontWeight="Bold"
+                                        Background="Transparent" BorderThickness="0" Foreground="{StaticResource AppPrimaryBrush}"
+                                        IsEnabled="{Binding HasChildren}" Cursor="Hand"
+                                        Command="{Binding DataContext.ToggleExpandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="部门编码" Binding="{Binding Code}" Width="140" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTextColumn Header="排序" Binding="{Binding SortId}" Width="70" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTextColumn Header="备注" Binding="{Binding Remark}" Width="*" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTextColumn Header="创建时间" Binding="{Binding CreatedAtText}" Width="152" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTextColumn Header="修改时间" Binding="{Binding UpdatedAtText}" Width="152" ElementStyle="{StaticResource GridCellTextStyle}" />
+                <DataGridTemplateColumn Header="操作" Width="210">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="+子部门" Height="28" FontSize="12" Padding="7,0" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanAdd, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.AddChildCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}" Content="编辑" Height="28" FontSize="12" Padding="7,0" Margin="0,0,4,0"
+                                        Visibility="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="删除" Height="28" FontSize="12" Padding="7,0"
+                                        Visibility="{Binding DataContext.CanDelete, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

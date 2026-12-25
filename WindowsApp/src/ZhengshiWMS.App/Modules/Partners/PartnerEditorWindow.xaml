@@ -1,0 +1,176 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Partners.PartnerEditorWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+                 Title="{Binding WindowTitle}"
+                 Width="760"
+                 Height="700"
+                 MinWidth="660"
+                 MinHeight="560"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="TitleBarCtrl" Title="{Binding WindowTitle}" Height="38" />
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,14,24,18">
+            <StackPanel>
+                <Border Background="{StaticResource AppDangerBgBrush}"
+                        BorderBrush="{StaticResource AppDangerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding ErrorMessage, Converter={StaticResource StrToVis}}">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13.5" TextWrapping="Wrap" />
+                </Border>
+
+                <Border Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 行0: 类型 + 名称 -->
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                            <TextBlock Text="主体类型 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding PartnerType}" Height="38" FontSize="14" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                            <TextBlock Text="单位名称 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" conv:InputHint.Placeholder="请输入完整名称" />
+                        </StackPanel>
+
+                        <!-- 行1: 编号 + 法定代表人 -->
+                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,12">
+                            <TextBlock Text="编码（6~32位） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" conv:InputHint.Placeholder="例如 CUST-0001" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+                            <TextBlock Text="法定代表人 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding LegalRepresentative, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <!-- 行2: 统一社会信用代码/身份证 + 供应商等级 -->
+                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,12">
+                            <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5">
+                                <Run Text="{Binding CreditIdLabel, Mode=OneWay}" /><Run Text=" *" />
+                            </TextBlock>
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" MaxLength="18" Text="{Binding UnifiedSocialCreditIdentifier, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,12" Visibility="{Binding ShowLevelField, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="供应商等级 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding LevelOptions}" SelectedValuePath="Value" DisplayMemberPath="Label" SelectedValue="{Binding SupplierLevel}" Height="38" FontSize="14" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,12" Visibility="{Binding ShowOpeningReceivableField, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="期初应收账款（元，仅建档录入） *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding OpeningReceivableText, UpdateSourceTrigger=PropertyChanged}" conv:InputHint.Placeholder="0" />
+                        </StackPanel>
+
+                        <!-- 行3: 负责人 + 手机号 -->
+                        <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
+                            <TextBlock Text="负责人（选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Manager, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
+                            <TextBlock Text="联系方式（手机号，选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" MaxLength="11" Text="{Binding Contact, UpdateSourceTrigger=PropertyChanged}" conv:InputHint.Placeholder="11位手机号（选填）" />
+                        </StackPanel>
+
+                        <!-- 行4: Email + 默认我方交易主体 -->
+                        <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,12">
+                            <TextBlock Text="Email（选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,12">
+                            <TextBlock Text="默认我方交易主体" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding OperatingEntities}"
+                                      SelectedValuePath="Id"
+                                      DisplayMemberPath="DisplayLabel"
+                                      SelectedValue="{Binding SelectedOperatingEntityId}"
+                                      Height="38"
+                                      FontSize="14" />
+                        </StackPanel>
+
+                        <!-- 行5: 默认计税方式（客户/供应商） -->
+                        <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,12" Visibility="{Binding ShowTaxModeField, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="默认计价/计税方式" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding TaxModeOptions}"
+                                      SelectedValuePath="Value"
+                                      DisplayMemberPath="Label"
+                                      SelectedValue="{Binding DefaultTaxMode}"
+                                      Height="38"
+                                      FontSize="14" />
+                        </StackPanel>
+
+                        <!-- 行6: 地址 -->
+                        <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,12">
+                            <TextBlock Text="联系地址（选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <!-- 行7: Logo / 证照图片 -->
+                        <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,12">
+                            <TextBlock Text="单位图片 / Logo（选填）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Image, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True" conv:InputHint.Placeholder="尚未上传图片" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
+                                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="上传图片" Command="{Binding UploadLogoCommand}" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="预览" Command="{Binding PreviewLogoCommand}" Visibility="{Binding Image, Converter={StaticResource StrToVis}}" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="清除" Command="{Binding ClearLogoCommand}" Visibility="{Binding Image, Converter={StaticResource StrToVis}}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- 行8: 备注 -->
+                        <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3">
+                            <TextBlock Text="备注（最多 125 字）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                     Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="125"
+                                     Height="68"
+                                     Padding="10,8"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalContentAlignment="Top" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="100" Margin="0,0,10,0" Click="OnCancelClick" />
+                <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="保 存" Width="130" Command="{Binding SubmitCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

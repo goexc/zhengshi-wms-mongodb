@@ -1,0 +1,56 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Partners.PartnerReconciledDateWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+                 Title="设置已对账截至日期（关账锁）"
+                 Width="500"
+                 Height="340"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="TitleBarCtrl" Title="设置已对账截至日期" Height="38" />
+
+        <StackPanel Grid.Row="1" Margin="22,16">
+            <TextBlock x:Name="PartnerHeaderText" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,0,0,8" />
+            <Border Background="#FFFBEB" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
+                <TextBlock Text="安全说明：设置后，该伙伴业务日期早于或等于截至日期的所有出入库单据将被自动冻结（禁止编辑、调价、修正与删除）；留空保存可解除期间关账锁。"
+                           FontSize="12.5"
+                           Foreground="#92400E"
+                           TextWrapping="Wrap" />
+            </Border>
+
+            <TextBlock Text="已对账截至日期（YYYY-MM-DD，留空表示清除）" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="DateInputBox" Style="{StaticResource DenseTextBoxStyle}" conv:InputHint.Placeholder="例如 2026-12-31（留空清除）" />
+                <Button Grid.Column="1" Style="{StaticResource GhostIconButtonStyle}" Content="今天" Margin="6,0,0,0" Click="OnTodayClick" />
+                <Button Grid.Column="2" Style="{StaticResource GhostIconButtonStyle}" Content="清空" Margin="6,0,0,0" Click="OnClearClick" />
+            </Grid>
+
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelBtn" Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="96" Margin="0,0,10,0" Click="OnCancelClick" />
+                <Button x:Name="ConfirmBtn" Style="{StaticResource DensePrimaryButtonStyle}" Content="保存设置" Width="120" Click="OnConfirmClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

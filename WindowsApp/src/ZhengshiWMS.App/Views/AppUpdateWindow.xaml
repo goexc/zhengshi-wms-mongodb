@@ -1,0 +1,96 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Views.AppUpdateWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="发现新版本"
+                 Width="560"
+                 Height="500"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="正时 WMS 客户端更新" Height="38" />
+
+        <Border Grid.Row="1" Margin="20,10,20,20" Style="{StaticResource CardBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0">
+                    <TextBlock x:Name="HeadingText" Style="{StaticResource SectionTitleStyle}" FontSize="19" />
+                    <TextBlock x:Name="VersionMetaText" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+
+                <Border x:Name="ForceNoticeBanner"
+                        Grid.Row="1"
+                        Margin="0,12,0,0"
+                        Style="{StaticResource ValidationAlertBannerStyle}"
+                        Padding="12,8"
+                        Visibility="Collapsed">
+                    <TextBlock Text="当前版本低于最低兼容要求，请先升级至最新版本后再继续使用。"
+                               Foreground="{StaticResource AppDangerTextBrush}"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <Border Grid.Row="2"
+                        Margin="0,12,0,12"
+                        Background="#F8FBFA"
+                        BorderBrush="{StaticResource AppDividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14,10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="ReleaseNotesText"
+                                   FontSize="14"
+                                   Foreground="{StaticResource AppTextPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </Border>
+
+                <StackPanel Grid.Row="3" Margin="0,0,0,12">
+                    <ProgressBar x:Name="DownloadProgressBar" Height="10" Minimum="0" Maximum="100" Visibility="Collapsed" />
+                    <TextBlock x:Name="StatusText" FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Grid Grid.Row="4">
+                    <Button x:Name="BrowserDownloadBtn"
+                            HorizontalAlignment="Left"
+                            Style="{StaticResource GhostIconButtonStyle}"
+                            Content="浏览器下载"
+                            Height="40"
+                            Click="OnOpenBrowserClick" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="LaterBtn"
+                                Style="{StaticResource ElderSecondaryButtonStyle}"
+                                Content="稍后提醒"
+                                Height="40"
+                                FontSize="15"
+                                Margin="0,0,10,0"
+                                Click="OnLaterClick" />
+                        <Button x:Name="InstallBtn"
+                                Style="{StaticResource ElderPrimaryButtonStyle}"
+                                Content="下载并安装"
+                                Height="40"
+                                FontSize="15"
+                                Click="OnDownloadAndInstallClick" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

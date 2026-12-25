@@ -1,5 +1,8 @@
 using System.Net.Http;
 using Xunit;
+using ZhengshiWMS.App.Modules.Finance;
+using ZhengshiWMS.App.Modules.Partners;
+using ZhengshiWMS.App.Navigation;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.Core.Api;
@@ -13,6 +16,17 @@ namespace ZhengshiWMS.Tests;
 internal sealed class FakeDialogService : IDialogService
 {
     public bool ConfirmResult { get; set; } = true;
+    public bool ChangePasswordResult { get; set; }
+    public string? QuickSearchResult { get; set; }
+    public string? PromptTextResult { get; set; }
+    public string? PickSaveFileResult { get; set; }
+    public bool FinanceApproveResult { get; set; }
+    public bool ReviseResult { get; set; }
+    public bool CorrectResult { get; set; }
+    public bool LockResult { get; set; }
+    public bool RemoveResult { get; set; }
+    public AppVersionCheckData? ShownUpdateVersion { get; private set; }
+    public ReportPrintDocument? ShownReportPrintDoc { get; private set; }
     public IReadOnlyList<MaterialItem>? PickedMaterials { get; set; }
     public List<string> ShownInfos { get; } = [];
     public List<string> ShownWarnings { get; } = [];
@@ -23,12 +37,169 @@ internal sealed class FakeDialogService : IDialogService
     public void ShowError(string title, string message) => ShownErrors.Add($"{title}:{message}");
     public bool Confirm(string title, string message, bool warning = false) => ConfirmResult;
     public IReadOnlyList<string>? PickImageFiles(string title = "") => null;
+    public IReadOnlyList<string>? PickAttachmentFiles(string title = "") => null;
+    public string? PickSaveFile(string title, string defaultFileName, string filter) => PickSaveFileResult;
     public IReadOnlyList<MaterialItem>? PickMaterials(IReadOnlySet<string>? existingMaterialIds = null) => PickedMaterials;
     public bool ShowConfirmReceiptDialog(OutboundOrderItem order) => false;
     public void ShowDeliveryPrintPreview(DeliveryPrintDocument document) { }
     public void ShowOrderQrCode(OutboundOrderItem order, Action? onPrintRequested = null) { }
     public void ShowMaterialPriceHistory(MaterialItem material, string? customerId) { }
     public void ShowAttachments(string title, IReadOnlyList<string> references) { }
+    public bool ShowChangePasswordDialog() => ChangePasswordResult;
+    public string? ShowQuickSearchDialog(IReadOnlyList<QuickSearchEntry> entries) => QuickSearchResult;
+    public void ShowAppUpdateDialog(AppVersionCheckData versionInfo) => ShownUpdateVersion = versionInfo;
+
+    public string? LastPromptInitialValue { get; private set; }
+    public bool LastPromptIsPassword { get; private set; }
+    public bool LastPromptTrimResult { get; private set; } = true;
+    public InvoiceOpeningItem? LastExistingOpening { get; private set; }
+
+    public string? PromptText(
+        string title,
+        string prompt,
+        string? placeholder = null,
+        string confirmButtonText = "确 认",
+        bool required = true,
+        string requiredMessage = "内容不能为空",
+        int maxLength = 200,
+        string? initialValue = null,
+        bool isPassword = false,
+        bool trimResult = true)
+    {
+        LastPromptInitialValue = initialValue;
+        LastPromptIsPassword = isPassword;
+        LastPromptTrimResult = trimResult;
+        return PromptTextResult;
+    }
+    public bool ShowOutboundFinanceApproveDialog(OutboundOrderItem order) => FinanceApproveResult;
+    public bool ShowOutboundReviseDialog(OutboundOrderItem order) => ReviseResult;
+    public bool ShowOutboundCorrectDialog(OutboundOrderItem order) => CorrectResult;
+    public bool ShowDocumentLockDialog(string docLabel, IReadOnlyList<string> ids, IReadOnlyList<string> codes, bool isUnlock, Func<DocumentLockRequest, CancellationToken, Task> submitAction)
+        => LockResult;
+    public bool ShowOutboundRemoveDialog(OutboundOrderItem order) => RemoveResult;
+    public void ShowReportPrintPreview(ReportPrintDocument document) => ShownReportPrintDoc = document;
+
+    public bool InboundQuickResult { get; set; }
+    public string InboundQuickCreatedCode { get; set; } = "I-2612-001";
+    public bool InboundFastResult { get; set; }
+    public string InboundFastCreatedCode { get; set; } = "I-2612-002";
+    public bool InboundFinanceApproveResult { get; set; }
+    public bool InboundReviseResult { get; set; }
+    public bool InboundCorrectResult { get; set; }
+    public bool InboundRemoveResult { get; set; }
+    public InboundReceiptItem? ShownInboundRecordReceipt { get; private set; }
+    public bool ShownInboundRecordCanViewPrice { get; private set; }
+    public string? ShownDocumentQrCode { get; private set; }
+
+    public void ShowDocumentQrCode(string titlePrefix, string code, string metaText, Action? onPrintRequested = null)
+        => ShownDocumentQrCode = code;
+    public bool ShowInboundQuickDialog(InboundReceiptItem? editingReceipt, out string createdOrUpdatedCode)
+    {
+        createdOrUpdatedCode = InboundQuickCreatedCode;
+        return InboundQuickResult;
+    }
+    public bool ShowInboundFastDialog(out string createdCode)
+    {
+        createdCode = InboundFastCreatedCode;
+        return InboundFastResult;
+    }
+    public bool ShowInboundFinanceApproveDialog(InboundReceiptItem receipt) => InboundFinanceApproveResult;
+    public bool ShowInboundReviseDialog(InboundReceiptItem receipt) => InboundReviseResult;
+    public bool ShowInboundCorrectDialog(InboundReceiptItem receipt) => InboundCorrectResult;
+    public bool ShowInboundRemoveDialog(InboundReceiptItem receipt) => InboundRemoveResult;
+    public void ShowInboundRecordDialog(InboundReceiptItem receipt, bool canViewPrice)
+    {
+        ShownInboundRecordReceipt = receipt;
+        ShownInboundRecordCanViewPrice = canViewPrice;
+    }
+
+    // Phase 4 fake hooks
+    public bool PartnerEditorResult { get; set; }
+    public bool PartnerStatusResult { get; set; }
+    public bool PartnerReconciledDateResult { get; set; }
+    public bool PartnerTransactionResult { get; set; }
+    public bool FinanceEditorResult { get; set; }
+    public bool AcceptanceRedeemResult { get; set; }
+    public bool InvoiceOpeningResult { get; set; }
+    public List<string> OpenedAttachments { get; } = [];
+    public CustomerAcceptanceItem? ShownAcceptanceDetail { get; private set; }
+    public CustomerInvoiceItem? ShownCustomerInvoiceDetail { get; private set; }
+    public SupplierInvoiceItem? ShownSupplierInvoiceDetail { get; private set; }
+
+    public Task OpenAttachmentAsync(string reference, IReadOnlyList<string>? allReferences = null)
+    {
+        OpenedAttachments.Add(reference);
+        return Task.CompletedTask;
+    }
+
+    public bool ShowPartnerEditorDialog(PartnerKind kind, CustomerItem? editingCustomer = null, SupplierItem? editingSupplier = null, CarrierItem? editingCarrier = null)
+        => PartnerEditorResult;
+
+    public bool ShowPartnerStatusDialog(string title, string targetName, string currentStatus, IReadOnlyList<string> availableStatuses, Func<string, CancellationToken, Task> submitAction)
+        => PartnerStatusResult;
+
+    public bool ShowPartnerReconciledDateDialog(string partnerKindLabel, string partnerName, long currentReconciledDateUnix, Func<string?, CancellationToken, Task> submitAction)
+        => PartnerReconciledDateResult;
+
+    public bool ShowPartnerTransactionDialog(PartnerKind kind, string partnerId, string partnerName, decimal initialPrimaryBalance, decimal initialSecondaryBalance, bool canAddTransaction = true, string? initialPreset = null)
+        => PartnerTransactionResult;
+
+    public bool ShowFinanceDocumentEditorDialog(FinanceDocumentKind kind, CustomerAcceptanceItem? editingAcceptance = null, CustomerInvoiceItem? editingCustomerInvoice = null, SupplierInvoiceItem? editingSupplierInvoice = null, string? defaultPartnerId = null)
+        => FinanceEditorResult;
+
+    public void ShowFinanceAcceptanceDetailDialog(CustomerAcceptanceItem item) => ShownAcceptanceDetail = item;
+    public void ShowFinanceCustomerInvoiceDetailDialog(CustomerInvoiceItem item) => ShownCustomerInvoiceDetail = item;
+    public void ShowFinanceSupplierInvoiceDetailDialog(SupplierInvoiceItem item) => ShownSupplierInvoiceDetail = item;
+    public bool ShowAcceptanceRedeemDialog(CustomerAcceptanceItem target) => AcceptanceRedeemResult;
+    public bool ShowInvoiceOpeningBalanceDialog(string side, InvoiceReconciliationPartner partner, Func<InvoiceOpeningSaveRequest, CancellationToken, Task> submitAction, InvoiceOpeningItem? existingOpening = null)
+    {
+        LastExistingOpening = existingOpening;
+        return InvoiceOpeningResult;
+    }
+
+    // Phase 5 fake hooks
+    public bool MaterialEditorResult { get; set; }
+    public bool MaterialPriceManagerResult { get; set; }
+    public bool MaterialQuoteEditorResult { get; set; }
+    public bool PlanEditorResult { get; set; }
+    public IReadOnlyList<string>? PickedLibraryImages { get; set; }
+    public MaterialDeliveryRebuildTask? ShownRebuildTask { get; private set; }
+
+    public bool ShowMaterialEditorDialog(MaterialItem? editingMaterial)
+        => MaterialEditorResult;
+
+    public bool ShowMaterialPriceManagerDialog(MaterialItem material)
+        => MaterialPriceManagerResult;
+
+    public bool ShowMaterialQuoteEditorDialog(NewCustomerMaterialItem? delivery, string? existingQuoteId)
+        => MaterialQuoteEditorResult;
+
+    public void ShowRebuildTaskDialog(MaterialDeliveryRebuildTask? initialTask, Action<MaterialDeliveryRebuildTask?>? onTaskRefreshed = null)
+        => ShownRebuildTask = initialTask;
+
+    public bool ShowPlanEditorDialog(PlanItem? editingPlan)
+        => PlanEditorResult;
+
+    public IReadOnlyList<string>? ShowImageLibraryPickerDialog(string scope = "", bool multiSelect = false, int maxCount = 1)
+        => PickedLibraryImages;
+
+    // Phase 6 fake hooks
+    public string? PickedPackageFilePath { get; set; }
+    public bool AclEditorResult { get; set; }
+    public string? ShownAppVersionQrUrl { get; private set; }
+
+    public string? PickPackageFile(string title, string filter) => PickedPackageFilePath;
+    public bool ShowAclUserEditorDialog(AclUserItem? editingUser) => AclEditorResult;
+    public bool ShowAclUserRolesDialog(AclUserItem user) => AclEditorResult;
+    public bool ShowAclRoleEditorDialog(AclRoleItem? editingRole) => AclEditorResult;
+    public bool ShowRoleMenuAssignDialog(AclRoleItem role) => AclEditorResult;
+    public bool ShowRoleApiAssignDialog(AclRoleItem role) => AclEditorResult;
+    public bool ShowAclMenuEditorDialog(IReadOnlyList<MenuNode> allMenus, MenuNode? editingMenu, string? defaultParentId) => AclEditorResult;
+    public bool ShowAclApiEditorDialog(IReadOnlyList<AclApiItem> allApis, AclApiItem? editingApi, string? defaultParentId, long defaultType) => AclEditorResult;
+    public bool ShowAclDepartmentEditorDialog(IReadOnlyList<AclDepartmentItem> allDepartments, AclDepartmentItem? editingDepartment, string? defaultParentId) => AclEditorResult;
+    public bool ShowOperatingEntityEditorDialog(OperatingEntityItem? editingEntity) => AclEditorResult;
+    public bool ShowAppVersionEditorDialog(AppVersionItem? editingVersion) => AclEditorResult;
+    public void ShowAppVersionQrDialog(AppVersionItem version, string resolvedDownloadUrl) => ShownAppVersionQrUrl = resolvedDownloadUrl;
 }
 
 public sealed class ViewModelTests

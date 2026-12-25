@@ -55,13 +55,25 @@ public sealed class AppConfig
     [JsonPropertyName("window_layout")]
     public WindowLayoutConfig WindowLayout { get; set; } = new();
 
+    [JsonPropertyName("default_landing_route")]
+    public string DefaultLandingRoute { get; set; } = "/home";
+
+    [JsonPropertyName("sidebar_collapsed")]
+    public bool SidebarCollapsed { get; set; }
+
+    [JsonPropertyName("report_printer_name")]
+    public string ReportPrinterName { get; set; } = string.Empty;
+
     public static AppConfig CreateDefault() => new()
     {
         ApiBaseUrl = ClientConstants.DefaultApiBaseUrl,
         RememberUser = true,
         KeepLoggedIn = true,
         DeliveryPrint = new DeliveryPrintConfig(),
-        WindowLayout = new WindowLayoutConfig()
+        WindowLayout = new WindowLayoutConfig(),
+        DefaultLandingRoute = "/home",
+        SidebarCollapsed = false,
+        ReportPrinterName = string.Empty
     };
 
     public static string ResolveImageBaseUrl()

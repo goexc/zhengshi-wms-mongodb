@@ -1,0 +1,165 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Outbound.OutboundRemoveWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="删除出库单预览"
+                 Width="880"
+                 Height="660"
+                 MinWidth="760"
+                 MinHeight="560"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="删除出库单 · 影响预览与安全确认" Height="38" />
+
+        <Grid Grid.Row="1" Margin="20,12,20,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 警告头 -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource AppWarningBgBrush}"
+                    BorderBrush="{StaticResource AppWarningBorderBrush}"
+                    BorderThickness="1.5"
+                    CornerRadius="10"
+                    Padding="14,10"
+                    Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AppWarningTextBrush}">
+                        <Run Text="确认删除出库单 " /><Run Text="{Binding OrderCode, Mode=OneWay}" /><Run Text="？" />
+                    </TextBlock>
+                    <TextBlock Text="删除将移除该单产生的应收及核价调整流水，客户独立回款保留，并按下方预览原路恢复/释放库存。删除后不可撤销。"
+                               FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- 错误 / 禁止删除告警 -->
+            <StackPanel Grid.Row="1">
+                <Border Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource ValidationAlertBannerStyle}"
+                        Padding="12,8"
+                        Margin="0,0,0,10">
+                    <TextBlock Text="{Binding ErrorMessage}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                </Border>
+                <Border Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource ValidationAlertBannerStyle}"
+                        Padding="12,8"
+                        Margin="0,0,0,10">
+                    <TextBlock Text="{Binding BlockReasonDisplay}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
+
+            <!-- 财务影响汇总卡 -->
+            <Border Grid.Row="2"
+                    Style="{StaticResource CardBorderStyle}"
+                    Padding="16,12"
+                    Margin="0,0,0,10"
+                    Visibility="{Binding HasPreview, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <UniformGrid Columns="4">
+                        <StackPanel Margin="0,2,10,6">
+                            <TextBlock Text="出库单号" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding OrderCode}" FontSize="14.5" FontWeight="Bold" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,10,6">
+                            <TextBlock Text="当前状态" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding StatusDisplay}" FontSize="14.5" FontWeight="Bold" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,10,6">
+                            <TextBlock Text="客户名称" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding CustomerDisplay}" FontSize="14.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,0,6">
+                            <TextBlock Text="删除应收/核价流水" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding TransactionCountDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,6,10,2">
+                            <TextBlock Text="净减少应收" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding ReceivableReductionDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,6,10,2">
+                            <TextBlock Text="应收变更（前 → 后）" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock FontSize="14" FontWeight="SemiBold">
+                                <Run Text="{Binding ReceivableBeforeDisplay, Mode=OneWay}" /><Run Text=" → " /><Run Text="{Binding ReceivableAfterDisplay, Mode=OneWay}" />
+                            </TextBlock>
+                        </StackPanel>
+                        <StackPanel Margin="0,6,10,2">
+                            <TextBlock Text="当前贷项余额" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding CreditBeforeDisplay}" FontSize="14" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Margin="0,6,0,2">
+                            <TextBlock Text="删除后贷项余额" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBlock Text="{Binding CreditAfterDisplay}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <Border Visibility="{Binding ShowCreditHint, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource SoftBannerStyle}"
+                            Padding="10,6"
+                            Margin="0,8,0,0">
+                        <TextBlock Text="提示：保留的回款等贷项超过剩余应收时，差额计入客户贷项余额。删除出库单不会退款。"
+                                   FontSize="13" Foreground="{StaticResource AppPrimaryBrush}" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- 库存恢复明细 -->
+            <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="库存处理明细" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                        <TextBlock Text="（若当前无批次记录则无需恢复库存）" FontSize="13" Foreground="{StaticResource AppTextMutedBrush}" Margin="8,2,0,0" />
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="1"
+                              Style="{StaticResource DenseDataGridStyle}"
+                              ItemsSource="{Binding InventoryRows}"
+                              IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="物料名称" Binding="{Binding Name}" Width="160" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                            <DataGridTextColumn Header="型号" Binding="{Binding Model}" Width="130" ElementStyle="{StaticResource GridCellTextStyle}" />
+                            <DataGridTextColumn Header="仓库" Binding="{Binding WarehouseName}" Width="110" ElementStyle="{StaticResource GridCellTextStyle}" />
+                            <DataGridTextColumn Header="库存批次 ID" Binding="{Binding InventoryId}" Width="*" MinWidth="160" ElementStyle="{StaticResource GridCellTextStyle}" />
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="60" ElementStyle="{StaticResource GridCellTextStyle}" />
+                            <DataGridTextColumn Header="释放锁定" Binding="{Binding ReleaseLockedQuantity, StringFormat=0.###}" Width="90" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                            <DataGridTextColumn Header="恢复可用" Binding="{Binding RestoreAvailableQuantity, StringFormat=0.###}" Width="90" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+
+            <!-- 底部按钮 -->
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="96" Margin="0,0,10,0"
+                        IsEnabled="{Binding IsSubmitting, Converter={StaticResource InvBool}}"
+                        Click="OnCancelClick" />
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重新预览" Width="110" Margin="0,0,10,0"
+                        IsEnabled="{Binding CanRefresh}"
+                        Command="{Binding RefreshPreviewCommand}" />
+                <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="确认永久删除" Height="36" Padding="18,0" FontSize="14.5"
+                        IsEnabled="{Binding CanSubmit}"
+                        Command="{Binding ConfirmRemoveCommand}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

@@ -1,0 +1,352 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Home.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Background="{StaticResource AppCanvasBrush}"
+             FontFamily="{StaticResource AppFontFamily}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="26,22,26,30" MaxWidth="1280">
+
+            <!-- 可选新版本通知横幅 -->
+            <Border Margin="0,0,0,16"
+                    Background="{StaticResource AppWarningBgBrush}"
+                    BorderBrush="{StaticResource AppWarningBorderBrush}"
+                    BorderThickness="1.5"
+                    CornerRadius="10"
+                    Padding="16,10"
+                    Visibility="{Binding HasUpdateBanner, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding UpdateBannerText}"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource AppWarningTextBrush}"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <Button Grid.Column="1"
+                            Style="{StaticResource DensePrimaryButtonStyle}"
+                            Content="查看更新"
+                            Margin="14,0,0,0"
+                            Command="{Binding CheckUpdateCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- 问候与登录默认页偏好卡 -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Width="58"
+                            Height="58"
+                            CornerRadius="16"
+                            Background="{StaticResource AppPrimarySoftBrush}"
+                            BorderBrush="{StaticResource AppPrimaryBorderBrush}"
+                            BorderThickness="1.5"
+                            Margin="0,0,18,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AvatarMonogram}"
+                                   FontSize="26"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource AppPrimaryBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding GreetingTitle}" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock Text="{Binding DateSubtitle}"
+                                   FontSize="14.5"
+                                   Foreground="{StaticResource AppTextSecondaryBrush}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource GhostIconButtonStyle}"
+                                Content="{Binding DefaultLandingToggleText}"
+                                Height="38"
+                                Padding="14,0"
+                                Command="{Binding ToggleDefaultLandingCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 仓库高频作业 Hero 入口区 -->
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Margin="0,0,0,18"
+                    Visibility="{Binding HasWarehouseHero, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="高频作业直达" Style="{StaticResource SectionTitleStyle}" FontSize="18.5" />
+                            <TextBlock Text="保留原有大字适老体验与快捷键（Ctrl+1 发货单 · Ctrl+2 极速开单 · Ctrl+3 极速签收 · Ctrl+K 搜菜单）"
+                                       FontSize="13.5"
+                                       Foreground="{StaticResource AppTextMutedBrush}"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <UniformGrid Columns="3">
+                        <!-- 极速开单 -->
+                        <Button Margin="0,0,12,0"
+                                Padding="20,18"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"
+                                Cursor="Hand"
+                                Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding OpenNewDispatchCommand}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd"
+                                            Background="{StaticResource AppPrimaryBrush}"
+                                            CornerRadius="12"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AppPrimaryHoverBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <ui:SymbolIcon Symbol="DocumentAdd24" FontSize="24" Foreground="#FFFFFF" Margin="0,0,10,0" />
+                                    <TextBlock Text="极速开单" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="三步开具无价送货单，保存直连 A5 激光带码打印"
+                                           FontSize="14"
+                                           Foreground="#E6F6F3"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="快捷键 Ctrl+2  →" FontSize="13" FontWeight="SemiBold" Foreground="#CCFBF1" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- 极速签收 -->
+                        <Button Margin="0,0,12,0"
+                                Padding="20,18"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"
+                                Cursor="Hand"
+                                Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding OpenFastReceiptCommand}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd"
+                                            Background="#059669"
+                                            CornerRadius="12"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="24" Foreground="#FFFFFF" Margin="0,0,10,0" />
+                                    <TextBlock Text="极速签收" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="手写纸单一步带价补录，自动参考价 + 回读防重核验"
+                                           FontSize="14"
+                                           Foreground="#ECFDF5"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="快捷键 Ctrl+3  →" FontSize="13" FontWeight="SemiBold" Foreground="#D1FAE5" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- 发货单工作台 -->
+                        <Button Padding="20,18"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"
+                                Cursor="Hand"
+                                Visibility="{Binding HasOutboundAccess, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding OpenOutboundListCommand}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd"
+                                            Background="{StaticResource AppCardSoftBrush}"
+                                            BorderBrush="{StaticResource AppPrimaryBorderBrush}"
+                                            BorderThickness="1.5"
+                                            CornerRadius="12"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AppPrimarySoftBrush}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AppPrimaryBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <ui:SymbolIcon Symbol="DocumentTable24" FontSize="24" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,0,10,0" />
+                                    <TextBlock Text="出库单管理" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="USB 扫码枪精准查单、确认签收、补打 A5 送货单与查回单"
+                                           FontSize="14"
+                                           Foreground="{StaticResource AppTextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="快捷键 Ctrl+1  →" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
+                    <!-- 本次会话刚刚开单回执条 -->
+                    <Border Margin="0,16,0,0"
+                            Style="{StaticResource SoftBannerStyle}"
+                            Visibility="{Binding HasRecentDispatch, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}">
+                                    <Run Text="刚刚开具送货单：" />
+                                    <Run Text="{Binding RecentDispatchedCode, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,0">
+                                    <Run Text="开单时间：" />
+                                    <Run Text="{Binding RecentDispatchedTime, Mode=OneWay}" />
+                                    <Run Text=" · 可直接补打 A5 联单或查看单号二维码" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                                        Content="打印送货单 (A5)"
+                                        Margin="0,0,8,0"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                        Command="{Binding PrintRecentDispatchCommand}" />
+                                <Button Style="{StaticResource DenseSecondaryButtonStyle}"
+                                        Content="单号二维码"
+                                        Margin="0,0,8,0"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                        Command="{Binding ShowRecentDispatchQrCommand}" />
+                                <Button Style="{StaticResource GhostIconButtonStyle}"
+                                        Content="定位该单"
+                                        Height="36"
+                                        Command="{Binding LocateRecentDispatchCommand}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- 常用业务账簿直达卡片（按当前账号菜单权限动态生成） -->
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Visibility="{Binding HasQuickEntries, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="常用业务账簿" Style="{StaticResource SectionTitleStyle}" FontSize="18" />
+                            <TextBlock Text="根据当前账号授权菜单动态生成，点击直达对应业务模块"
+                                       FontSize="13.5"
+                                       Foreground="{StaticResource AppTextMutedBrush}"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding QuickEntries}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Width="280"
+                                        Margin="0,0,14,14"
+                                        Padding="16,14"
+                                        HorizontalContentAlignment="Stretch"
+                                        VerticalContentAlignment="Stretch"
+                                        Cursor="Hand"
+                                        Command="{Binding DataContext.OpenQuickEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="CardBd"
+                                                    Background="#FFFFFF"
+                                                    BorderBrush="{StaticResource AppCardBorderBrush}"
+                                                    BorderThickness="1.2"
+                                                    CornerRadius="10"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="CardBd" Property="Background" Value="#F6FBF9" />
+                                                    <Setter TargetName="CardBd" Property="BorderBrush" Value="{StaticResource AppPrimaryBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Border HorizontalAlignment="Left"
+                                                    Background="{StaticResource AppPrimarySoftBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="8,2">
+                                                <TextBlock Text="{Binding Badge}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                                            </Border>
+                                            <Border HorizontalAlignment="Right"
+                                                    CornerRadius="5"
+                                                    Padding="7,2">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#F3F4F6" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsImplemented}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource AppSuccessBgBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding PhaseLabel}" FontSize="11.5" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource AppTextMutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsImplemented}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource AppSuccessTextBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding Title}" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Description}"
+                                                   FontSize="13.5"
+                                                   Foreground="{StaticResource AppTextSecondaryBrush}"
+                                                   Margin="0,5,0,10"
+                                                   TextWrapping="Wrap"
+                                                   MinHeight="36" />
+                                        <TextBlock Text="{Binding ActionHint}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AppPrimaryBrush}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

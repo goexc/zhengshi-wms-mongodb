@@ -7,10 +7,14 @@ namespace ZhengshiWMS.Core.Services;
 
 public sealed class UserSession
 {
+    private IReadOnlyList<MenuNode>? _normalizedMenus;
+
     public required LoginData Login { get; init; }
     public required UserProfile Profile { get; init; }
     public required AccountPermissions Permissions { get; init; }
     public required string ApiBaseUrl { get; init; }
+
+    public IReadOnlyList<MenuNode> NormalizedMenus => _normalizedMenus ??= MenuNormalizer.PrepareNavigationMenus(Permissions.Menus);
 
     public string DisplayName => !string.IsNullOrWhiteSpace(Profile.Name) ? Profile.Name : Login.Name;
     public string CompanyName => !string.IsNullOrWhiteSpace(Profile.CompanyName) ? Profile.CompanyName : Login.CompanyName;

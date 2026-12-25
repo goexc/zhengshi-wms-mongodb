@@ -64,7 +64,7 @@ public sealed partial class ConfirmReceiptLineItem : ObservableObject
             {
                 ActualQuantity = null;
             }
-            else if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m)
+            else if (MoneyPrecision.TryParseStrictDecimal(trimmed, out var parsed) && parsed > 0m)
             {
                 ActualQuantity = Math.Round(parsed, 3, MidpointRounding.AwayFromZero);
             }

@@ -1,0 +1,352 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Outbound.OutboundFinanceApproveWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:ZhengshiWMS.App.Controls"
+                 Title="{Binding WindowTitle}"
+                 Width="1380"
+                 Height="840"
+                 MinWidth="1120"
+                 MinHeight="700"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="{Binding WindowTitle}" Height="38" />
+
+        <Grid Grid.Row="1" Margin="16,10,16,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="42*" MinWidth="360" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="58*" MinWidth="560" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左栏：签字回单高清核对区（ImageZoomViewer + 财务补传） -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding AnnexHeaderText}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="补传照片"
+                                    Height="30"
+                                    FontSize="12.5"
+                                    Margin="0,0,6,0"
+                                    IsEnabled="{Binding IsUploading, Converter={StaticResource InvBool}}"
+                                    Command="{Binding UploadAnnexPhotosCommand}" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="移除当前"
+                                    Height="30"
+                                    FontSize="12.5"
+                                    Foreground="{StaticResource AppDangerTextBrush}"
+                                    Click="OnRemoveCurrentAnnexClick" />
+                        </StackPanel>
+                    </Grid>
+
+                    <controls:ImageZoomViewer x:Name="ReceiptZoomViewer"
+                                              Grid.Row="1"
+                                              AllowUpload="True" />
+
+                    <TextBlock Grid.Row="2"
+                               Text="提示：滚轮可缩放 50%–300%，按住左键拖拽平移，双击快速复位，支持顺逆时针旋转核对纸质手写明细。"
+                               FontSize="12"
+                               Foreground="{StaticResource AppTextMutedBrush}"
+                               TextWrapping="Wrap"
+                               Margin="2,8,2,0" />
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" ShowsPreview="True" />
+
+            <!-- 右栏：差异比对 + 自动带价 + 核价入账 -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 1. 现场核对告警横幅 -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                    <Border Visibility="{Binding HasDeliveryMark, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource ValidationAlertBannerStyle}"
+                            Padding="12,8" Margin="0,0,0,4">
+                        <TextBlock Text="发货员标记：纸质送货单有现场涂改，请重点对照左侧照片核对数量和物料！"
+                                   FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <Border Visibility="{Binding HasDeliveryChangedOnly, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AppWarningBgBrush}" BorderBrush="{StaticResource AppWarningBorderBrush}" BorderThickness="1.5" CornerRadius="8"
+                            Padding="12,8" Margin="0,0,0,4">
+                        <TextBlock Text="现场实交明细相对仓库原单有变更，差异行已在下表标注「原发数量」或「现场新增」。"
+                                   FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppWarningTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <Border Visibility="{Binding IsDeliveryConsistent, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AppSuccessBgBrush}" BorderBrush="{StaticResource AppSuccessBorderBrush}" BorderThickness="1" CornerRadius="8"
+                            Padding="12,7" Margin="0,0,0,4">
+                        <TextBlock Text="实交明细与仓库原发单一致，已自动匹配该客户最新参考单价。"
+                                   FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppSuccessTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <Border Visibility="{Binding HasDeliveryRemark, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AppWarningBgBrush}" BorderBrush="{StaticResource AppWarningBorderBrush}" BorderThickness="1" CornerRadius="6"
+                            Padding="10,6" Margin="0,0,0,4">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource AppWarningTextBrush}" TextWrapping="Wrap">
+                            <Run Text="发货员签收备注：" FontWeight="Bold" /><Run Text="{Binding Order.DeliveryRemark, Mode=OneWay}" />
+                        </TextBlock>
+                    </Border>
+                    <Border Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource ValidationAlertBannerStyle}"
+                            Padding="12,8">
+                        <TextBlock Text="{Binding ErrorMessage}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+
+                <!-- 2. 元数据紧凑表单 -->
+                <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Margin="0,2,18,2" FontSize="13.5">
+                                <Run Text="单号：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding Order.Code, Mode=OneWay}" FontWeight="Bold" />
+                            </TextBlock>
+                            <TextBlock Margin="0,2,18,2" FontSize="13.5">
+                                <Run Text="客户：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding Order.CustomerName, Mode=OneWay}" FontWeight="Bold" />
+                            </TextBlock>
+                            <TextBlock Margin="0,2,0,2" FontSize="13.5">
+                                <Run Text="签收人：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding DeliveredByDisplay, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </WrapPanel>
+
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                                <TextBlock Text="类型" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" Width="112" Height="34" FontSize="13.5" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                                <TextBlock Text="签收日" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <DatePicker SelectedDate="{Binding ReceiptDate}" Width="132" Height="34" FontSize="13.5" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                                <TextBlock Text="我方主体" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox ItemsSource="{Binding OperatingEntityOptions}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="175" Height="34" FontSize="13.5" />
+                            </StackPanel>
+                            <CheckBox Content="含税需开票" IsChecked="{Binding HeaderTaxIncluded}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,3,12,3" />
+                            <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                                <TextBlock Text="运费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding CarrierCostText, UpdateSourceTrigger=PropertyChanged}" Width="82" Height="32" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                                <TextBlock Text="其他费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding OtherCostText, UpdateSourceTrigger=PropertyChanged}" Width="82" Height="32" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,3">
+                                <TextBlock Text="备注" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}" Width="210" Height="32" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. 明细工具栏 -->
+                <Grid Grid.Row="2" Margin="2,0,2,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="核价明细" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                        <TextBlock Text="{Binding Lines.Count, StringFormat=（共 {0} 行）}" FontSize="13.5" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Style="{StaticResource DenseSecondaryButtonStyle}"
+                            Content="+ 对照回单补加物料"
+                            Height="32"
+                            FontSize="13"
+                            Padding="12,0"
+                            Visibility="{Binding CanModifyLines, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding AddMaterialsCommand}" />
+                </Grid>
+
+                <!-- 4. 核价明细表（虚拟化 DataGrid，禁止外层 ScrollViewer） -->
+                <DataGrid Grid.Row="3"
+                          Style="{StaticResource DenseDataGridStyle}"
+                          RowHeight="56"
+                          ItemsSource="{Binding Lines}"
+                          CanUserSortColumns="False">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="物料 / 型号 / 规格" Width="*" MinWidth="170">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding TitleDisplay}" FontWeight="Bold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                            <Border Visibility="{Binding IsAddedOnSite, Converter={StaticResource BoolToVis}}"
+                                                    Background="{StaticResource AppSuccessBgBrush}" BorderBrush="{StaticResource AppSuccessBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                                <TextBlock Text="现场新增" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SubDisplay}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="实交数量" Width="145">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                                     Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding CanEditQuantity}"
+                                                     Width="82" Height="30" FontSize="13.5" HorizontalContentAlignment="Right" />
+                                            <TextBlock Text="{Binding Unit}" FontSize="12.5" VerticalAlignment="Center" Margin="5,0,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Text="{Binding DiffHintText}"
+                                                       Visibility="{Binding HasDiffHint, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="11" FontWeight="Bold" Foreground="{StaticResource AppWarningTextBrush}" Margin="0,0,6,0" />
+                                            <TextBlock Text="高于均量5倍"
+                                                       Visibility="{Binding IsQtyAnomaly, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="11" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="单价 (元)" Width="205">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
+                                                     Width="106" Height="30" FontSize="13.5" HorizontalContentAlignment="Right" Padding="6,0">
+                                                <TextBox.Style>
+                                                    <Style TargetType="TextBox" BasedOn="{StaticResource DenseTextBoxStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUnpricedWarning}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="#DC2626" />
+                                                                <Setter Property="Background" Value="#FEF2F2" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBox.Style>
+                                            </TextBox>
+                                            <TextBlock Text="{Binding PriceDeviationText}"
+                                                       Visibility="{Binding IsPriceDeviationWarning, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="11" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}"
+                                                       VerticalAlignment="Center" Margin="5,0,0,0" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ReferenceHintText}" FontSize="11" Foreground="{StaticResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="含税" Width="54">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding TaxIncluded, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTextColumn Header="小计" Binding="{Binding SubtotalText}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+
+                        <DataGridTemplateColumn Header="操作" Width="54">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="删"
+                                            Style="{StaticResource GhostIconButtonStyle}"
+                                            Height="26" Padding="6,0" FontSize="12"
+                                            Foreground="{StaticResource AppDangerTextBrush}"
+                                            Visibility="{Binding CanEditQuantity, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 5. 现场取消的原发物料区 -->
+                <Border Grid.Row="4"
+                        Visibility="{Binding HasRemovedSnapshots, Converter={StaticResource BoolToVis}}"
+                        Background="{StaticResource AppDangerBgBrush}"
+                        BorderBrush="{StaticResource AppDangerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,7"
+                        Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="现场取消的原发物料（已从实交中移除）：" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" />
+                        <ItemsControl ItemsSource="{Binding RemovedSnapshots}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock FontSize="12.5" Foreground="{StaticResource AppTextSecondaryBrush}" TextDecorations="Strikethrough">
+                                        <Run Text="{Binding Model, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" — 原发 " /><Run Text="{Binding Quantity, StringFormat=0.###, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Unit, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- 6. 底部汇总与操作栏 -->
+                <Border Grid.Row="5" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontSize="14.5" Margin="0,2,16,2">
+                                <Run Text="合计金额：" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="{Binding TotalOrderAmountText, Mode=OneWay}" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                            </TextBlock>
+                            <TextBlock FontSize="14" Margin="0,2,14,2">
+                                <Run Text="开票池：" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="{Binding TaxableAmountText, Mode=OneWay}" FontWeight="Bold" Foreground="{StaticResource AppInfoBrush}" />
+                            </TextBlock>
+                            <Border Background="{StaticResource AppPrimarySoftBrush}" BorderBrush="{StaticResource AppPrimaryBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,2,0,2">
+                                <TextBlock Text="{Binding ArPostBadgeText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" />
+                            </Border>
+                        </WrapPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取 消" Width="82" Margin="0,0,8,0"
+                                    IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                    Click="OnCancelClick" />
+                            <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="退回重签" Height="36" Padding="14,0" FontSize="14" Margin="0,0,8,0"
+                                    Visibility="{Binding CanReject, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding RejectCommand}" />
+                            <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="审核通过并入账" Padding="18,0"
+                                    IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}"
+                                    Command="{Binding ApproveCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

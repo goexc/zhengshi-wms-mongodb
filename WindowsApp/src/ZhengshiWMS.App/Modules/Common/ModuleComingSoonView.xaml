@@ -1,0 +1,70 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Common.ModuleComingSoonView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Background="{StaticResource AppCanvasBrush}"
+             FontFamily="{StaticResource AppFontFamily}">
+    <Grid Margin="28">
+        <Border Style="{StaticResource CardBorderStyle}"
+                MaxWidth="660"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="34,30">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                    <Border Background="{StaticResource AppPrimarySoftBrush}"
+                            CornerRadius="12"
+                            Width="48"
+                            Height="48"
+                            Margin="0,0,14,0">
+                        <ui:SymbolIcon Symbol="WrenchScrewdriver24" FontSize="24" Foreground="{StaticResource AppPrimaryBrush}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" FontSize="22" />
+                        <TextBlock FontSize="13.5" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,3,0,0">
+                            <Run Text="{Binding GroupTitle, Mode=OneWay}" />
+                            <Run Text=" · 路由 " />
+                            <Run Text="{Binding RoutePath, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border HorizontalAlignment="Left"
+                        Background="{StaticResource AppWarningBgBrush}"
+                        BorderBrush="{StaticResource AppWarningBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,4"
+                        Margin="0,0,0,14">
+                    <TextBlock Text="{Binding PhaseLabel}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AppWarningTextBrush}" />
+                </Border>
+
+                <TextBlock Text="{Binding Description}"
+                           FontSize="15.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource AppTextPrimaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10" />
+
+                <TextBlock Text="{Binding ScopeHint}"
+                           Style="{StaticResource HintTextStyle}"
+                           FontSize="14.5"
+                           Margin="0,0,0,22" />
+
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource ElderPrimaryButtonStyle}"
+                            Content="返回首页工作台"
+                            Height="42"
+                            FontSize="15"
+                            Margin="0,0,12,0"
+                            Command="{Binding BackToHomeCommand}" />
+                    <Button Style="{StaticResource ElderSecondaryButtonStyle}"
+                            Content="前往出库单管理"
+                            Height="42"
+                            FontSize="15"
+                            Command="{Binding GoOutboundListCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

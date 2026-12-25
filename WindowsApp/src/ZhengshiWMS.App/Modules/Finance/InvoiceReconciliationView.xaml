@@ -1,0 +1,231 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Finance.InvoiceReconciliationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+             FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid Margin="20,14,20,12">
+        <!-- 无查看权限提示 -->
+        <Border Style="{StaticResource CardBorderStyle}"
+                Padding="36"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Visibility="{Binding CanView, Converter={StaticResource InvBoolToVis}}">
+            <StackPanel HorizontalAlignment="Center">
+                <TextBlock Text="暂无查看权限" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock Text="当前账号未开通「发票差额对账」查看权限，请联系管理员在角色管理中授权。" FontSize="14" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- 主内容区 -->
+        <Grid Visibility="{Binding CanView, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="3*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="2*" />
+            </Grid.RowDefinitions>
+
+            <!-- 双视角 Tab + 筛选栏 + 导出 Excel -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton GroupName="ReconSide" Content="采购 / 进项发票（供应商）" Style="{StaticResource QueueChipStyle}"
+                                         IsChecked="{Binding IsSupplierSide, Mode=OneWay}"
+                                         Command="{Binding SwitchSideCommand}" CommandParameter="supplier" />
+                            <RadioButton GroupName="ReconSide" Content="销售 / 销项发票（客户）" Style="{StaticResource QueueChipStyle}"
+                                         IsChecked="{Binding IsCustomerSide, Mode=OneWay}"
+                                         Command="{Binding SwitchSideCommand}" CommandParameter="customer" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Style="{StaticResource GhostIconButtonStyle}" Content="本月" Margin="0,0,5,0" Command="{Binding ApplyDatePresetCommand}" CommandParameter="this_month" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}" Content="本季" Margin="0,0,5,0" Command="{Binding ApplyDatePresetCommand}" CommandParameter="this_quarter" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}" Content="本年" Margin="0,0,5,0" Command="{Binding ApplyDatePresetCommand}" CommandParameter="this_year" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}" Content="全期" Margin="0,0,10,0" Command="{Binding ApplyDatePresetCommand}" CommandParameter="all" />
+                            <Button Style="{StaticResource ElderSuccessButtonStyle}" Content="导出 Excel" Height="36" FontSize="13.5" Padding="14,0" Command="{Binding ExportExcelCommand}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="180" Margin="0,2,8,2"
+                                 Text="{Binding FilterKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                 conv:InputHint.Placeholder="伙伴名称 / 编号" KeyDown="OnFilterKeyDown" />
+                        <ComboBox ItemsSource="{Binding EntityFilterOptions}"
+                                  SelectedValuePath="Id"
+                                  DisplayMemberPath="DisplayLabel"
+                                  SelectedValue="{Binding FilterOperatingEntityId}"
+                                  SelectionChanged="OnAutoReloadFilterChanged"
+                                  Width="172" Height="36" FontSize="13.5" Margin="0,2,8,2" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="118" Margin="0,2,4,2"
+                                 Text="{Binding FilterDateStart, UpdateSourceTrigger=PropertyChanged}"
+                                 conv:InputHint.Placeholder="起 YYYY-MM-DD" KeyDown="OnFilterKeyDown" />
+                        <TextBlock Text="至" FontSize="13" VerticalAlignment="Center" Margin="2,0,6,0" Foreground="{StaticResource AppTextMutedBrush}" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Width="118" Margin="0,2,10,2"
+                                 Text="{Binding FilterDateEnd, UpdateSourceTrigger=PropertyChanged}"
+                                 conv:InputHint.Placeholder="止 YYYY-MM-DD" KeyDown="OnFilterKeyDown" />
+                        <CheckBox Content="只看有差额或未定价"
+                                  IsChecked="{Binding OnlyNonzero}"
+                                  Checked="OnOnlyNonzeroChanged"
+                                  Unchecked="OnOnlyNonzeroChanged"
+                                  FontSize="13.5" VerticalAlignment="Center" Margin="0,2,12,2" />
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查 询" Command="{Binding LoadCommand}" Margin="0,2,0,2" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 5 格 KPI 汇总 -->
+            <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,8">
+                <Border Style="{StaticResource CardBorderStyle}" Padding="12,9" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="往来单位家数" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" />
+                        <TextBlock FontSize="18" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" Margin="0,3,0,0">
+                            <Run Text="{Binding PartnerCount, Mode=OneWay}" /><Run Text=" 家" FontSize="13" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Padding="12,9" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="期初差额合计" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" />
+                        <TextBlock Text="{Binding TotalOpeningText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Padding="12,9" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding BusinessKpiLabel}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding TotalBusinessText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Padding="12,9" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding InvoiceKpiLabel}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding TotalInvoiceText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppSuccessTextBrush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Padding="12,9">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ClosingGapKpiLabel}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" />
+                        <TextBlock Text="{Binding TotalClosingGapText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- 未定价告警 & 错误横幅 -->
+            <StackPanel Grid.Row="2">
+                <Border Background="{StaticResource AppWarningBgBrush}"
+                        BorderBrush="{StaticResource AppWarningBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,0,8"
+                        Visibility="{Binding HasUnpricedWarning, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding UnpricedWarningText}" Foreground="{StaticResource AppWarningTextBrush}" FontWeight="Bold" FontSize="13" />
+                </Border>
+                <Border Background="{StaticResource AppDangerBgBrush}"
+                        BorderBrush="{StaticResource AppDangerBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,0,8"
+                        Visibility="{Binding ErrorMessage, Converter={StaticResource StrToVis}}">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AppDangerTextBrush}" FontSize="13" />
+                </Border>
+            </StackPanel>
+
+            <!-- 上表：伙伴差额汇总 -->
+            <DataGrid x:Name="PartnerSummaryGrid"
+                      Grid.Row="3"
+                      Style="{StaticResource DenseDataGridStyle}"
+                      RowHeight="42"
+                      ItemsSource="{Binding Partners}"
+                      SelectedItem="{Binding SelectedPartner}"
+                      IsReadOnly="True"
+                      AutoGenerateColumns="False"
+                      HeadersVisibility="Column"
+                      CanUserAddRows="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn x:Name="PartnerNameCol" Header="供应商" Binding="{Binding PartnerName}" Width="180" />
+                    <DataGridTextColumn Header="我方主体" Binding="{Binding EntityDisplay}" Width="108" />
+                    <DataGridTextColumn Header="默认计税" Binding="{Binding TaxModeLabel}" Width="78" />
+                    <DataGridTextColumn Header="期初截点" Binding="{Binding OpeningAsOfText}" Width="96" />
+                    <DataGridTextColumn Header="期初差额" Binding="{Binding OpeningBalanceText}" Width="116" />
+                    <DataGridTextColumn Header="本期含税业务" Binding="{Binding PeriodBusinessText}" Width="122" />
+                    <DataGridTextColumn Header="本期有效发票" Binding="{Binding PeriodInvoiceText}" Width="122" />
+                    <DataGridTemplateColumn Header="期末差额" Width="128">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding ClosingGapText}" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource AppTextPrimaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPositiveGap}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource AppDangerTextBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsNegativeGap}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource AppSuccessTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="未定价" Binding="{Binding UnpricedText}" Width="72" />
+                    <DataGridTextColumn Header="已对账截至" Binding="{Binding ReconciledUntilText}" Width="96" />
+                    <DataGridTemplateColumn x:Name="OpeningActionCol" Header="期初 / 关账" Width="164">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
+                                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="设置期初" Height="27" Padding="8,0" FontSize="12" Margin="0,0,5,0"
+                                            Command="{Binding DataContext.SetOpeningBalanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource GhostIconButtonStyle}" Content="对账关账" Height="27" Padding="8,0" FontSize="12"
+                                            Command="{Binding DataContext.SetReconciledDateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- 按月明细区标题 -->
+            <Border Grid.Row="4" Margin="0,10,0,6" Padding="10,5" Background="#FAFDFC" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="1" CornerRadius="6">
+                <TextBlock Text="{Binding MonthlyPanelTitle}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+            </Border>
+
+            <!-- 下表：选中伙伴按月时间轴明细 -->
+            <DataGrid Grid.Row="5"
+                      Style="{StaticResource DenseDataGridStyle}"
+                      RowHeight="36"
+                      ItemsSource="{Binding SelectedMonthlyRows}"
+                      IsReadOnly="True"
+                      AutoGenerateColumns="False"
+                      HeadersVisibility="Column"
+                      CanUserAddRows="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="月份" Binding="{Binding Month}" Width="120" />
+                    <DataGridTextColumn Header="当月含税业务额" Binding="{Binding BusinessAmountText}" Width="160" />
+                    <DataGridTextColumn Header="当月有效发票额" Binding="{Binding InvoiceAmountText}" Width="160" />
+                    <DataGridTextColumn Header="当月差额（业务 - 发票）" Binding="{Binding DeltaAmountText}" Width="180" />
+                    <DataGridTemplateColumn Header="累计差额" Width="170">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding CumulativeGapText}" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource AppSuccessTextBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPositiveCumulative}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource AppDangerTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="当月未定价项" Binding="{Binding UnpricedText}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -75,7 +75,10 @@ public sealed class RedactedFileLogger : IRedactedLogger
                     Directory.CreateDirectory(dir);
                 }
                 RotateIfNeeded();
-                var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} [{level}] {text}{Environment.NewLine}";
+                var sanitized = string.Equals(level, "FATAL", StringComparison.Ordinal)
+                    ? text
+                    : (text ?? string.Empty).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+                var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} [{level}] {sanitized}{Environment.NewLine}";
                 File.AppendAllText(LogFilePath, line, Encoding.UTF8);
             }
             catch

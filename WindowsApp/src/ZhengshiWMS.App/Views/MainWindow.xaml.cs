@@ -27,7 +27,19 @@ public partial class MainWindow : FluentWindow
         {
             if (_initialized) return;
             _initialized = true;
-            await _vm.InitializeAsync();
+            try
+            {
+                await _vm.InitializeAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(
+                    this,
+                    $"主工作台初始化失败：{ex.Message}",
+                    "初始化异常",
+                    System.Windows.MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         };
         Closing += OnMainWindowClosing;
     }

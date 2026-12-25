@@ -225,7 +225,22 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     {
         _ = LoadRecentCustomersAsync();
         if (_customersLoaded) return;
-        await ReloadCustomersAsync();
+        await (_customersLoadTask ??= ReloadCustomersInternalAsync());
+    }
+
+    private Task? _customersLoadTask;
+    private bool _suppressCustomerSelectionSideEffects;
+
+    private async Task ReloadCustomersInternalAsync()
+    {
+        try
+        {
+            await ReloadCustomersAsync();
+        }
+        finally
+        {
+            _customersLoadTask = null;
+        }
     }
 
     public async Task ReloadCustomersAsync()
@@ -386,6 +401,13 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
     partial void OnSelectedCustomerChanged(CustomerItem? value)
     {
+        if (_suppressCustomerSelectionSideEffects)
+        {
+            OnPropertyChanged(nameof(HasSelectedCustomer));
+            OnPropertyChanged(nameof(SelectedCustomerName));
+            SyncRecentCustomerSelection();
+            return;
+        }
         if (!_suppressDirty && value is not null && !string.IsNullOrWhiteSpace(value.OperatingEntityId))
         {
             RebuildOperatingEntityOptions(
@@ -573,13 +595,24 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
                 c.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
                 || c.Code.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        FilteredCustomers.Clear();
-        foreach (var c in filtered) FilteredCustomers.Add(c);
-
-        if (!string.IsNullOrWhiteSpace(preserveId))
+        var currentSelectedId = SelectedCustomer?.Id;
+        var isSameCustomer = !string.IsNullOrWhiteSpace(preserveId)
+            && string.Equals(preserveId, currentSelectedId, StringComparison.Ordinal);
+        _suppressCustomerSelectionSideEffects = isSameCustomer;
+        try
         {
-            var match = FilteredCustomers.FirstOrDefault(c => c.Id == preserveId);
-            if (match is not null) SelectedCustomer = match;
+            FilteredCustomers.Clear();
+            foreach (var c in filtered) FilteredCustomers.Add(c);
+
+            if (!string.IsNullOrWhiteSpace(preserveId))
+            {
+                var match = FilteredCustomers.FirstOrDefault(c => c.Id == preserveId);
+                if (match is not null) SelectedCustomer = match;
+            }
+        }
+        finally
+        {
+            _suppressCustomerSelectionSideEffects = false;
         }
     }
 

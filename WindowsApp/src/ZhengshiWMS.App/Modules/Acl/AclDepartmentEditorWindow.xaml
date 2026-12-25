@@ -1,0 +1,67 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Acl.AclDepartmentEditorWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="组织部门"
+                 Width="520"
+                 Height="450"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="WindowTitleBar" Title="组织部门" ShowMaximize="False" ShowMinimize="False" Height="38" />
+
+        <Grid Grid.Row="1" Margin="20,12,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                <StackPanel>
+                    <Border x:Name="ErrorBanner" Style="{StaticResource ValidationAlertBannerStyle}" Visibility="Collapsed" Margin="0,0,0,12">
+                        <TextBlock x:Name="ErrorText" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <TextBlock Text="上级部门" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <ComboBox x:Name="ParentCombo" DisplayMemberPath="DisplayLabel" SelectedValuePath="Id" Height="36" FontSize="13.5" Margin="0,0,0,12" />
+
+                    <TextBlock Text="部门名称 *" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <TextBox x:Name="NameBox" Style="{StaticResource DenseTextBoxStyle}" MaxLength="40" Margin="0,0,0,12" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="部门编码 *" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <TextBox x:Name="CodeBox" Style="{StaticResource DenseTextBoxStyle}" MaxLength="32" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="排序号" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <TextBox x:Name="SortBox" Style="{StaticResource DenseTextBoxStyle}" Text="0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="备注" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <TextBox x:Name="RemarkBox" Style="{StaticResource DenseTextBoxStyle}" Height="64" Padding="10,6" MaxLength="125" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取消" Click="OnCancelClick" Margin="0,0,10,0" />
+                <Button x:Name="SaveButton" Style="{StaticResource DensePrimaryButtonStyle}" Content="保存部门" Click="OnSaveClick" Padding="22,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

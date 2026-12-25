@@ -1,0 +1,155 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Media.ImageLibraryPickerWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
+                 Title="{Binding WindowTitle}"
+                 Width="960"
+                 Height="680"
+                 MinWidth="820"
+                 MinHeight="560"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="{Binding WindowTitle}" ShowMaximize="False" ShowMinimize="False" Height="38" />
+
+        <Grid Grid.Row="1" Margin="18,10,18,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="名称" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}"
+                                 Text="{Binding FilterName, UpdateSourceTrigger=PropertyChanged}"
+                                 MaxLength="20"
+                                 Width="190"
+                                 KeyDown="OnFilterKeyDown"
+                                 Margin="0,0,8,0" />
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查询" Command="{Binding QueryCommand}" Margin="0,0,6,0" />
+                        <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重置" Command="{Binding ResetCommand}" />
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource AppPrimaryBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,0,0"
+                                   Visibility="{Binding StatusMessage, Converter={StaticResource StrToVis}}" />
+                    </WrapPanel>
+
+                    <Button Grid.Column="1"
+                            Style="{StaticResource DenseSecondaryButtonStyle}"
+                            Content="+ 本地上传并选中"
+                            IsEnabled="{Binding IsUploading, Converter={StaticResource InvBool}}"
+                            Command="{Binding UploadAndSelectCommand}" />
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Width="168"
+                                    Margin="0,0,10,10"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Command="{Binding DataContext.ToggleSelectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}">
+                                <Border CornerRadius="10" Padding="8">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#FFFFFF" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource AppCardBorderBrush}" />
+                                            <Setter Property="BorderThickness" Value="1.5" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource AppPrimarySoftBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource AppPrimaryBrush}" />
+                                                    <Setter Property="BorderThickness" Value="2.5" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <Border Height="106" Background="#F4F8F7" CornerRadius="6" ClipToBounds="True">
+                                            <Grid>
+                                                <Image Source="{Binding ThumbUrl}"
+                                                       Stretch="UniformToFill"
+                                                       Visibility="{Binding IsImageFile, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="{Binding FileBadge}"
+                                                           FontSize="16"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource AppPrimaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="{Binding IsImageFile, Converter={StaticResource InvBoolToVis}}" />
+                                                <Border Background="{StaticResource AppPrimaryBrush}"
+                                                        CornerRadius="10"
+                                                        Padding="6,1"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        Margin="4"
+                                                        Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="✓ 已选" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AppTextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Key}"
+                                                   Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <ctrl:PaginationBar x:Name="Pager"
+                                Grid.Row="2"
+                                Margin="0,8,0,0"
+                                TotalCount="{Binding TotalCount}"
+                                Page="{Binding CurrentPage, Mode=TwoWay}"
+                                PageSize="{Binding PageSize, Mode=TwoWay}"
+                                IsBusy="{Binding IsLoading}"
+                                PageChanged="OnPageChanged" />
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="取消" Command="{Binding CancelCommand}" Margin="0,0,10,0" />
+                <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                        Content="{Binding ConfirmButtonText}"
+                        IsEnabled="{Binding CanConfirm}"
+                        Command="{Binding ConfirmCommand}"
+                        Padding="22,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

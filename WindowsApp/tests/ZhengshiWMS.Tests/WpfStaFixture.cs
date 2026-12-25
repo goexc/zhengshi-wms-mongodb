@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Threading;
+using Wpf.Ui.Markup;
 using Xunit;
 
 namespace ZhengshiWMS.Tests;
@@ -12,7 +13,9 @@ public sealed class WpfStaCollection : ICollectionFixture<WpfStaFixture>
 }
 
 /// <summary>
-/// 共享唯一 STA 线程与 WPF Application 实例，避免多测试并发创建 Application 导致 AppDomain 冲突。
+/// 共享唯一 STA 线程与测试专用 WPF Application 实例：
+/// 仅加载应用资源字典（主题与样式），不触发 ZhengshiWMS.App.OnStartup，
+/// 避免测试进程与本机正在托盘运行的客户端单实例互斥冲突或触发 Shutdown(0)。
 /// </summary>
 public sealed class WpfStaFixture : IDisposable
 {
@@ -33,8 +36,21 @@ public sealed class WpfStaFixture : IDisposable
                 created = Dispatcher.CurrentDispatcher;
                 if (Application.Current is null)
                 {
-                    var app = new ZhengshiWMS.App.App();
-                    app.InitializeComponent();
+                    var app = new Application
+                    {
+                        ShutdownMode = ShutdownMode.OnExplicitShutdown
+                    };
+                    var merged = app.Resources.MergedDictionaries;
+                    merged.Add(new ThemesDictionary { Theme = Wpf.Ui.Appearance.ApplicationTheme.Light });
+                    merged.Add(new ControlsDictionary());
+                    merged.Add(new ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/ZhengshiWMS;component/Styles/AppTheme.xaml", UriKind.Absolute)
+                    });
+                    merged.Add(new ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/ZhengshiWMS;component/Styles/DenseWorkspace.xaml", UriKind.Absolute)
+                    });
                 }
             }
             catch (Exception ex)

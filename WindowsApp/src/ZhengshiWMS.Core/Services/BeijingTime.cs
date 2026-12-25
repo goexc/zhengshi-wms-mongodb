@@ -73,8 +73,8 @@ public static class BeijingTime
     }
 
     public static string FormatDateTime(long unixSeconds)
-        => unixSeconds <= 0 ? "-" : FromUnix(unixSeconds).ToString("yyyy-MM-dd HH:mm");
+        => unixSeconds <= 0 ? "-" : FromUnix(unixSeconds).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     public static string CurrentMonthPrefix()
-        => Now.ToString("yyyyMM");
+        => Now.ToString("yyyyMM", CultureInfo.InvariantCulture);
 }

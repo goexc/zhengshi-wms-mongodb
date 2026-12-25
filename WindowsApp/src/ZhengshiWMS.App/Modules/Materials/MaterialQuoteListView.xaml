@@ -1,0 +1,252 @@
+<UserControl x:Class="ZhengshiWMS.App.Modules.Materials.MaterialQuoteListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
+             Background="{StaticResource AppCanvasBrush}"
+             FontFamily="{StaticResource AppFontFamily}">
+    <Grid Margin="18,14,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏模式切换 + 重建任务控制 -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource QuickActionPillStyle}"
+                            Content="客户首次交付跟踪"
+                            Height="36"
+                            FontSize="14"
+                            Tag="{Binding IsDeliveryTabActive}"
+                            Command="{Binding SwitchTabCommand}"
+                            CommandParameter="0"
+                            Margin="0,0,8,0" />
+                    <Button Style="{StaticResource QuickActionPillStyle}"
+                            Content="报价单台账"
+                            Height="36"
+                            FontSize="14"
+                            Tag="{Binding IsQuoteLedgerTabActive}"
+                            Command="{Binding SwitchTabCommand}"
+                            CommandParameter="1" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource GhostIconButtonStyle}"
+                            Content="{Binding RebuildTaskButtonText}"
+                            Visibility="{Binding HasRebuildTask, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding OpenRebuildTaskDialogCommand}"
+                            Margin="0,0,8,0" />
+                    <Button Style="{StaticResource ElderWarningSoftButtonStyle}"
+                            Content="重建首次交付记录"
+                            IsEnabled="{Binding CanTriggerRebuild}"
+                            Command="{Binding TriggerRebuildCommand}"
+                            Margin="0,0,8,0" />
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}"
+                            Content="导出报价 CSV"
+                            Visibility="{Binding IsDeliveryTabActive, Converter={StaticResource BoolToVis}}"
+                            IsEnabled="{Binding IsExporting, Converter={StaticResource InvBool}}"
+                            Command="{Binding ExportDeliveriesCsvCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Tab 0: 客户首次交付跟踪（与 Web 主视图 1:1 对齐） -->
+        <Grid Grid.Row="1" Visibility="{Binding IsDeliveryTabActive, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="客户 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding Customers}"
+                                      DisplayMemberPath="DisplayLabel"
+                                      SelectedValuePath="Id"
+                                      SelectedValue="{Binding SelectedCustomerId}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="True"
+                                      Width="230"
+                                      Height="36"
+                                      FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="首次交付日期 *" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding StartTime, UpdateSourceTrigger=PropertyChanged}" Width="116" KeyDown="OnDeliveryFilterKeyDown" />
+                            <TextBlock Text=" 至 " VerticalAlignment="Center" Foreground="{StaticResource AppTextMutedBrush}" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding EndTime, UpdateSourceTrigger=PropertyChanged}" Width="116" KeyDown="OnDeliveryFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="报价状态" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding DeliveryStatusOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding SelectedQuoteStatus}"
+                                      Width="112"
+                                      Height="36"
+                                      FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="物料名称" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterMaterialName, UpdateSourceTrigger=PropertyChanged}" Width="130" KeyDown="OnDeliveryFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                            <TextBlock Text="型号" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding FilterMaterialModel, UpdateSourceTrigger=PropertyChanged}" Width="130" KeyDown="OnDeliveryFilterKeyDown" />
+                        </StackPanel>
+                        <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查询" Command="{Binding QueryDeliveriesCommand}" Margin="0,3,6,3" />
+                        <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重置" Command="{Binding ResetDeliveryFiltersCommand}" Margin="0,3,0,3" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding DeliveryHintText}" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <DataGrid Grid.Row="1"
+                      Style="{StaticResource DenseDataGridStyle}"
+                      ItemsSource="{Binding DeliveryRows}"
+                      IsReadOnly="True">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="首次交付" Binding="{Binding FirstDeliveryDateText}" Width="105" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="客户" Binding="{Binding CustomerName}" Width="155" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="型号" Binding="{Binding MaterialModel}" Width="140" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="物料名称" Binding="{Binding MaterialName}" Width="155" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="规格" Binding="{Binding MaterialSpecification}" Width="115" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="单位" Binding="{Binding MaterialUnit}" Width="56" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="首次出库单" Binding="{Binding FirstDeliveryOrderCode}" Width="145" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="首次数量" Binding="{Binding FirstQuantityText}" Width="82" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="首次单价" Binding="{Binding FirstPriceText}" Width="96" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="报价状态" Binding="{Binding QuoteStatusLabel}" Width="84" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="最新报价单" Binding="{Binding LatestQuoteNoText}" Width="168" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="最新单价" Binding="{Binding LatestPriceText}" Width="105" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTemplateColumn Header="操作" Width="102">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                                        Content="{Binding ActionText}"
+                                        Height="28"
+                                        FontSize="12.5"
+                                        Padding="10,0"
+                                        Command="{Binding DataContext.OpenQuoteForDeliveryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <ctrl:PaginationBar x:Name="DeliveryPager"
+                                Grid.Row="2"
+                                Margin="0,10,0,0"
+                                TotalCount="{Binding DeliveryTotal}"
+                                Page="{Binding DeliveryPage, Mode=TwoWay}"
+                                PageSize="{Binding DeliveryPageSize, Mode=TwoWay}"
+                                IsBusy="{Binding IsLoadingDeliveries}"
+                                PageChanged="OnDeliveryPageChanged" />
+        </Grid>
+
+        <!-- Tab 1: 报价单台账（GET /material/quote 全量历史报价查询） -->
+        <Grid Grid.Row="1" Visibility="{Binding IsQuoteLedgerTabActive, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                        <TextBlock Text="客户" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding CustomersWithAll}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  SelectedValuePath="Id"
+                                  SelectedValue="{Binding QuoteFilterCustomerId}"
+                                  Width="210"
+                                  Height="36"
+                                  FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                        <TextBlock Text="状态" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding QuoteStatusOptions}"
+                                  DisplayMemberPath="Label"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding QuoteFilterStatus}"
+                                  Width="112"
+                                  Height="36"
+                                  FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                        <TextBlock Text="方式" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding QuoteModeOptions}"
+                                  DisplayMemberPath="Label"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding QuoteFilterMode}"
+                                  Width="112"
+                                  Height="36"
+                                  FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                        <TextBlock Text="名称" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding QuoteFilterMaterialName, UpdateSourceTrigger=PropertyChanged}" Width="125" KeyDown="OnQuoteFilterKeyDown" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
+                        <TextBlock Text="型号" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding QuoteFilterMaterialModel, UpdateSourceTrigger=PropertyChanged}" Width="125" KeyDown="OnQuoteFilterKeyDown" />
+                    </StackPanel>
+                    <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查询" Command="{Binding QueryQuotesCommand}" Margin="0,3,6,3" />
+                    <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重置" Command="{Binding ResetQuoteFiltersCommand}" Margin="0,3,0,3" />
+                </WrapPanel>
+            </Border>
+
+            <DataGrid Grid.Row="1"
+                      Style="{StaticResource DenseDataGridStyle}"
+                      ItemsSource="{Binding QuoteRows}"
+                      IsReadOnly="True">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="报价单号" Binding="{Binding QuoteNo}" Width="176" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="客户" Binding="{Binding CustomerName}" Width="155" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="型号" Binding="{Binding MaterialModel}" Width="135" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="物料名称" Binding="{Binding MaterialName}" Width="150" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="方式" Binding="{Binding ModeLabel}" Width="86" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="状态" Binding="{Binding StatusLabel}" Width="78" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="成本合计" Binding="{Binding TotalCostText}" Width="96" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="利润(率)" Binding="{Binding ProfitText}" Width="136" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="税率" Binding="{Binding TaxRateText}" Width="70" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="最终单价" Binding="{Binding FinalPriceText}" Width="104" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                    <DataGridTextColumn Header="来源状态" Binding="{Binding SourceStatusText}" Width="88" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTextColumn Header="创建时间" Binding="{Binding CreatedAtText}" Width="150" ElementStyle="{StaticResource GridCellTextStyle}" />
+                    <DataGridTemplateColumn Header="操作" Width="88">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource GhostIconButtonStyle}"
+                                        Content="查看/编辑"
+                                        Height="28"
+                                        FontSize="12"
+                                        Padding="8,0"
+                                        Command="{Binding DataContext.OpenQuoteFromLedgerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <ctrl:PaginationBar x:Name="QuotePager"
+                                Grid.Row="2"
+                                Margin="0,10,0,0"
+                                TotalCount="{Binding QuoteTotal}"
+                                Page="{Binding QuotePage, Mode=TwoWay}"
+                                PageSize="{Binding QuotePageSize, Mode=TwoWay}"
+                                IsBusy="{Binding IsLoadingQuotes}"
+                                PageChanged="OnQuotePageChanged" />
+        </Grid>
+    </Grid>
+</UserControl>

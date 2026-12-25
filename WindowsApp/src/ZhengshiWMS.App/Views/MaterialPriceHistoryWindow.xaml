@@ -34,10 +34,25 @@
             <DataGrid x:Name="PricesGrid" Grid.Row="1" Style="{StaticResource WmsDataGridStyle}" RowHeight="48" IsReadOnly="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="生效时间" Binding="{Binding SinceText}" Width="165" />
-                    <DataGridTextColumn Header="客户" Binding="{Binding CustomerName}" Width="210" />
-                    <DataGridTextColumn Header="单价(元)" Binding="{Binding PriceText}" Width="120" FontWeight="Bold" />
-                    <DataGridTextColumn Header="来源" Binding="{Binding SourceLabel}" Width="120" />
+                    <DataGridTextColumn Header="客户" Binding="{Binding CustomerName}" Width="190" />
+                    <DataGridTextColumn Header="单价(元)" Binding="{Binding PriceText}" Width="115" FontWeight="Bold" />
+                    <DataGridTextColumn Header="来源" Binding="{Binding SourceLabel}" Width="115" />
                     <DataGridTextColumn Header="状态" Binding="{Binding ValidLabel}" Width="*" />
+                    <DataGridTemplateColumn x:Name="ActionColumn" Header="操作" Width="88" Visibility="Collapsed">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource ElderDangerSoftButtonStyle}"
+                                        Content="删除"
+                                        Height="30"
+                                        FontSize="12.5"
+                                        Padding="10,0"
+                                        IsEnabled="{Binding CanDeleteRow}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="{Binding DeleteTooltip}"
+                                        Click="OnDeletePriceClick" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
 

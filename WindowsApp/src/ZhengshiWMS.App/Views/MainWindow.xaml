@@ -4,9 +4,19 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:ZhengshiWMS.App.ViewModels"
                  xmlns:views="clr-namespace:ZhengshiWMS.App.Views"
-                 Title="正时 WMS · 发货与签收"
-                 Width="1360"
-                 Height="860"
+                 xmlns:home="clr-namespace:ZhengshiWMS.App.Modules.Home"
+                 xmlns:inbound="clr-namespace:ZhengshiWMS.App.Modules.Inbound"
+                 xmlns:outbound="clr-namespace:ZhengshiWMS.App.Modules.Outbound"
+                 xmlns:partners="clr-namespace:ZhengshiWMS.App.Modules.Partners"
+                 xmlns:finance="clr-namespace:ZhengshiWMS.App.Modules.Finance"
+                 xmlns:materials="clr-namespace:ZhengshiWMS.App.Modules.Materials"
+                 xmlns:plan="clr-namespace:ZhengshiWMS.App.Modules.Plan"
+                 xmlns:media="clr-namespace:ZhengshiWMS.App.Modules.Media"
+                 xmlns:acl="clr-namespace:ZhengshiWMS.App.Modules.Acl"
+                 xmlns:common="clr-namespace:ZhengshiWMS.App.Modules.Common"
+                 Title="正时 WMS · 桌面工作台"
+                 Width="1380"
+                 Height="880"
                  MinWidth="1060"
                  MinHeight="700"
                  WindowStartupLocation="CenterScreen"
@@ -17,12 +27,20 @@
 
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCurrentCommand}" />
+        <KeyBinding Key="K" Modifiers="Control" Command="{Binding OpenQuickSearchCommand}" />
+        <KeyBinding Key="H" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.Home}" />
         <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.OutboundList}" />
         <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.FastDispatch}" />
         <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:NavSection.FastReceipt}" />
     </Window.InputBindings>
 
     <Window.Resources>
+        <DataTemplate DataType="{x:Type home:HomeViewModel}">
+            <home:HomeView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type common:ModuleComingSoonViewModel}">
+            <common:ModuleComingSoonView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:OutboundListViewModel}">
             <views:OutboundListView />
         </DataTemplate>
@@ -31,6 +49,63 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:FastReceiptViewModel}">
             <views:FastReceiptView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type outbound:OutboundReportViewModel}">
+            <outbound:OutboundReportView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type inbound:InboundListViewModel}">
+            <inbound:InboundListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type inbound:InboundReportViewModel}">
+            <inbound:InboundReportView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type partners:CustomerListViewModel}">
+            <partners:CustomerListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type partners:SupplierListViewModel}">
+            <partners:SupplierListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type partners:CarrierListViewModel}">
+            <partners:CarrierListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type finance:FinanceDocumentLedgerViewModel}">
+            <finance:FinanceDocumentLedgerView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type finance:InvoiceReconciliationViewModel}">
+            <finance:InvoiceReconciliationView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type materials:MaterialListViewModel}">
+            <materials:MaterialListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type materials:MaterialQuoteListViewModel}">
+            <materials:MaterialQuoteListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type plan:PlanListViewModel}">
+            <plan:PlanListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type media:ImageLibraryViewModel}">
+            <media:ImageLibraryView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AclUserListViewModel}">
+            <acl:AclUserListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AclRoleListViewModel}">
+            <acl:AclRoleListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AclMenuListViewModel}">
+            <acl:AclMenuListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AclApiListViewModel}">
+            <acl:AclApiListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AclDepartmentListViewModel}">
+            <acl:AclDepartmentListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:OperatingEntityListViewModel}">
+            <acl:OperatingEntityListView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type acl:AppVersionListViewModel}">
+            <acl:AppVersionListView />
         </DataTemplate>
     </Window.Resources>
 
@@ -43,144 +118,393 @@
 
         <ui:TitleBar Title="正时 WMS" Height="38" />
 
-        <!-- 清爽左导航 + 通透右工作区 -->
+        <!-- 可折叠动态二级侧边栏 + 面包屑工作区 -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="248" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- 左侧大字轻导航 -->
+            <!-- 左侧动态导航栏 -->
             <Border Grid.Column="0"
+                    Width="{Binding SidebarWidth}"
                     Background="{StaticResource AppSidebarBrush}"
                     BorderBrush="{StaticResource AppDividerBrush}"
                     BorderThickness="0,1,1,0">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                    <!-- 展开态导航栏 -->
+                    <Grid Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource InvBoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                    <!-- 企业名称与环境徽章 -->
-                    <Border Padding="18,18,18,16" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource AppPrimarySoftBrush}" Margin="0,0,10,0">
-                                    <Image Source="pack://application:,,,/ZhengshiWMS;component/Assets/logo.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" />
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding CompanyName}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="162" />
-                                    <TextBlock Text="{Binding VersionText}" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" />
-                                </StackPanel>
+                        <!-- 企业品牌头 + 折叠按钮 + 环境徽章 + Ctrl+K 快搜 -->
+                        <Border Grid.Row="0" Padding="14,14,14,12" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource AppPrimarySoftBrush}" Margin="0,0,9,0">
+                                        <Image Source="pack://application:,,,/ZhengshiWMS;component/Assets/logo.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CompanyName}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding VersionText}" FontSize="12" Foreground="{StaticResource AppTextMutedBrush}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2"
+                                            Style="{StaticResource GhostIconButtonStyle}"
+                                            Content="«"
+                                            Width="30"
+                                            Height="30"
+                                            Padding="0"
+                                            ToolTip="{Binding SidebarToggleTip}"
+                                            Command="{Binding ToggleSidebarCollapsedCommand}" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Padding="8,3" CornerRadius="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource AppPrimarySoftBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource AppWarningBgBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding EnvironmentBadge}" FontSize="12" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource AppPrimaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource AppWarningTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource GhostIconButtonStyle}"
+                                            Content="搜索功能  Ctrl+K"
+                                            Height="28"
+                                            FontSize="12.5"
+                                            Padding="8,0"
+                                            HorizontalAlignment="Stretch"
+                                            Command="{Binding OpenQuickSearchCommand}" />
+                                </Grid>
                             </StackPanel>
-                            <Border Padding="10,4" CornerRadius="6" HorizontalAlignment="Left">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{StaticResource AppPrimarySoftBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource AppWarningBgBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding EnvironmentBadge}" FontSize="13" FontWeight="Bold">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{StaticResource AppPrimaryBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsProductionEnv}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource AppWarningTextBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Border>
+                        </Border>
+
+                        <!-- 仓管高频作业常驻快捷区（保留极速开单 / 极速签收直达） -->
+                        <Border Grid.Row="1"
+                                Padding="12,10"
+                                BorderBrush="{StaticResource AppDividerBrush}"
+                                BorderThickness="0,0,0,1"
+                                Background="#FAFDFC"
+                                Visibility="{Binding HasWarehouseShortcuts, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="仓管高频快捷" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AppTextMutedBrush}" Margin="2,0,0,6" />
+                                <UniformGrid Columns="2">
+                                    <Button Style="{StaticResource QuickActionPillStyle}"
+                                            Margin="0,0,4,0"
+                                            Tag="{Binding IsFastDispatchActive}"
+                                            Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding NavigateCommand}"
+                                            CommandParameter="{x:Static vm:NavSection.FastDispatch}"
+                                            ToolTip="三步开无价送货单 (Ctrl+2)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="DocumentAdd24" FontSize="16" Margin="0,0,5,0" />
+                                            <TextBlock Text="极速开单" FontSize="13.5" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource QuickActionPillStyle}"
+                                            Margin="4,0,0,0"
+                                            Tag="{Binding IsFastReceiptActive}"
+                                            Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding NavigateCommand}"
+                                            CommandParameter="{x:Static vm:NavSection.FastReceipt}"
+                                            ToolTip="手写纸单一步补录 (Ctrl+3)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="16" Margin="0,0,5,0" />
+                                            <TextBlock Text="极速签收" FontSize="13.5" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 动态二级菜单树（对齐 Web 9 大业务域） -->
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,8,0,10">
+                            <ItemsControl ItemsSource="{Binding SidebarItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <!-- 顶级单页菜单 -->
+                                            <Button Style="{StaticResource SidebarLeafButtonStyle}"
+                                                    Visibility="{Binding IsGroup, Converter={StaticResource InvBoolToVis}}"
+                                                    Command="{Binding DataContext.ToggleSidebarGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="18" Margin="0,0,10,0" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <Border Grid.Column="2"
+                                                            Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}"
+                                                            Background="#F3F4F6"
+                                                            CornerRadius="4"
+                                                            Padding="5,1"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding BadgeText}" FontSize="10.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+
+                                            <!-- 可折叠分组菜单 -->
+                                            <StackPanel Visibility="{Binding IsGroup, Converter={StaticResource BoolToVis}}">
+                                                <Button Style="{StaticResource SidebarGroupButtonStyle}"
+                                                        Command="{Binding DataContext.ToggleSidebarGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="18" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding ChevronText}" FontSize="13" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+
+                                                <ItemsControl ItemsSource="{Binding Children}"
+                                                              Margin="14,0,0,4"
+                                                              Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Style="{StaticResource SidebarLeafButtonStyle}"
+                                                                    Height="36"
+                                                                    Margin="8,1.5,10,1.5"
+                                                                    Command="{Binding DataContext.NavigateToRouteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding RoutePath}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="15.5" Margin="0,0,8,0" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                    <Border Grid.Column="2"
+                                                                            Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}"
+                                                                            Background="#F3F4F6"
+                                                                            CornerRadius="4"
+                                                                            Padding="5,1"
+                                                                            VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding BadgeText}" FontSize="10.5" Foreground="{StaticResource AppTextMutedBrush}" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- 底部账号区：修改密码 + 检查更新 + 退出登录 -->
+                        <Border Grid.Row="3" Padding="14,12" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Background="{StaticResource AppCardSoftBrush}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding UserDisplayName}" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                                <TextBlock Text="{Binding UserMetaLine}" FontSize="12.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,2,0,10" TextTrimming="CharacterEllipsis" />
+
+                                <UniformGrid Columns="2" Margin="0,0,0,8">
+                                    <Button Style="{StaticResource GhostIconButtonStyle}"
+                                            Content="修改密码"
+                                            Height="32"
+                                            FontSize="12.5"
+                                            Margin="0,0,4,0"
+                                            Command="{Binding OpenChangePasswordCommand}" />
+                                    <Button Style="{StaticResource GhostIconButtonStyle}"
+                                            Content="检查更新"
+                                            Height="32"
+                                            FontSize="12.5"
+                                            Margin="4,0,0,0"
+                                            Command="{Binding CheckUpdateCommandActionCommand}" />
+                                </UniformGrid>
+
+                                <Button Style="{StaticResource ElderSecondaryButtonStyle}"
+                                        Content="退出登录"
+                                        Height="38"
+                                        FontSize="14.5"
+                                        Command="{Binding LogoutCommand}"
+                                        IsEnabled="{Binding IsLoggingOut, Converter={StaticResource InvBool}}"
+                                        HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- 折叠态窄图标栏（为宽表/核价页腾出空间） -->
+                    <Grid Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,12,0,10">
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="»"
+                                    Width="44"
+                                    Height="36"
+                                    Margin="0,0,0,8"
+                                    ToolTip="{Binding SidebarToggleTip}"
+                                    Command="{Binding ToggleSidebarCollapsedCommand}" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Width="44"
+                                    Height="36"
+                                    ToolTip="快速搜索功能 (Ctrl+K)"
+                                    Command="{Binding OpenQuickSearchCommand}">
+                                <ui:SymbolIcon Symbol="Search24" FontSize="18" />
+                            </Button>
                         </StackPanel>
-                    </Border>
 
-                    <!-- 三个核心大功能入口 -->
-                    <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                        <RadioButton GroupName="MainNav"
-                                     Style="{StaticResource NavButtonStyle}"
-                                     Height="64"
-                                     IsChecked="{Binding IsOutboundListActive, Mode=OneWay}"
-                                     Command="{Binding NavigateCommand}"
-                                     CommandParameter="{x:Static vm:NavSection.OutboundList}">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="DocumentTable24" FontSize="22" Margin="0,0,12,0" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="发货单列表" FontSize="17" />
-                                    <TextBlock Text="查单 · 签收 · 打印" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
-                                </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Button Style="{StaticResource QuickActionPillStyle}"
+                                        Width="46"
+                                        Height="42"
+                                        Padding="0"
+                                        Margin="0,4"
+                                        Tag="{Binding IsFastDispatchActive}"
+                                        Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="极速开单 (Ctrl+2)"
+                                        Command="{Binding NavigateCommand}"
+                                        CommandParameter="{x:Static vm:NavSection.FastDispatch}">
+                                    <ui:SymbolIcon Symbol="DocumentAdd24" FontSize="20" />
+                                </Button>
+                                <Button Style="{StaticResource QuickActionPillStyle}"
+                                        Width="46"
+                                        Height="42"
+                                        Padding="0"
+                                        Margin="0,4,0,8"
+                                        Tag="{Binding IsFastReceiptActive}"
+                                        Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="极速签收 (Ctrl+3)"
+                                        Command="{Binding NavigateCommand}"
+                                        CommandParameter="{x:Static vm:NavSection.FastReceipt}">
+                                    <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="20" />
+                                </Button>
+                                <ItemsControl ItemsSource="{Binding CollapsedRailItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource SidebarLeafButtonStyle}"
+                                                    Width="48"
+                                                    Height="42"
+                                                    Margin="0,3"
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="{Binding Title}"
+                                                    Command="{Binding DataContext.NavigateToRouteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding RoutePath}">
+                                                <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="20" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
-                        </RadioButton>
+                        </ScrollViewer>
 
-                        <RadioButton GroupName="MainNav"
-                                     Style="{StaticResource NavButtonStyle}"
-                                     Height="64"
-                                     Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
-                                     IsChecked="{Binding IsFastDispatchActive, Mode=OneWay}"
-                                     Command="{Binding NavigateCommand}"
-                                     CommandParameter="{x:Static vm:NavSection.FastDispatch}">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="DocumentAdd24" FontSize="22" Margin="0,0,12,0" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="极速开单" FontSize="17" />
-                                    <TextBlock Text="三步开无价送货单" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
-                                </StackPanel>
-                            </StackPanel>
-                        </RadioButton>
-
-                        <RadioButton GroupName="MainNav"
-                                     Style="{StaticResource NavButtonStyle}"
-                                     Height="64"
-                                     Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
-                                     IsChecked="{Binding IsFastReceiptActive, Mode=OneWay}"
-                                     Command="{Binding NavigateCommand}"
-                                     CommandParameter="{x:Static vm:NavSection.FastReceipt}">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="22" Margin="0,0,12,0" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="极速签收" FontSize="17" />
-                                    <TextBlock Text="手写纸单一步补录" FontSize="12.5" Foreground="{StaticResource AppTextMutedBrush}" FontWeight="Normal" />
-                                </StackPanel>
-                            </StackPanel>
-                        </RadioButton>
-                    </StackPanel>
-
-                    <!-- 底部当前账号与大号退出按钮 -->
-                    <Border Grid.Row="2" Padding="16,14" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0" Background="{StaticResource AppCardSoftBrush}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding UserDisplayName}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
-                            <TextBlock Text="{Binding UserMetaLine}" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,12" TextTrimming="CharacterEllipsis" />
-                            <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                    Content="退出登录"
-                                    Height="42"
-                                    FontSize="15.5"
-                                    Command="{Binding LogoutCommand}"
-                                    IsEnabled="{Binding IsLoggingOut, Converter={StaticResource InvBool}}"
-                                    HorizontalAlignment="Stretch" />
+                        <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,10,0,12">
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Width="44"
+                                    Height="38"
+                                    ToolTip="退出登录"
+                                    Command="{Binding LogoutCommand}">
+                                <ui:SymbolIcon Symbol="SignOut24" FontSize="18" />
+                            </Button>
                         </StackPanel>
-                    </Border>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <!-- 右侧内容区 -->
-            <Border Grid.Column="1" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="0,1,0,0">
-                <ContentControl Content="{Binding CurrentViewModel}" />
-            </Border>
+            <!-- 右侧顶栏面包屑 + 主内容区 -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 面包屑与全局操作条 -->
+                <Border Grid.Row="0"
+                        Background="#FFFFFF"
+                        BorderBrush="{StaticResource AppDividerBrush}"
+                        BorderThickness="0,1,0,1"
+                        Padding="20,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CurrentGroupTitle}" FontSize="14" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="  /  " FontSize="14" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CurrentPageTitle}" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="{Binding UpdateBadgeText}"
+                                    Margin="0,0,8,0"
+                                    Foreground="{StaticResource AppWarningTextBrush}"
+                                    BorderBrush="{StaticResource AppWarningBorderBrush}"
+                                    Background="{StaticResource AppWarningBgBrush}"
+                                    Visibility="{Binding HasAvailableUpdate, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding CheckUpdateCommandActionCommand}" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="快捷跳转 (Ctrl+K)"
+                                    Margin="0,0,8,0"
+                                    Command="{Binding OpenQuickSearchCommand}" />
+                            <Button Style="{StaticResource GhostIconButtonStyle}"
+                                    Content="刷新 (F5)"
+                                    Command="{Binding RefreshCurrentCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 页面内容宿主 -->
+                <ContentControl Grid.Row="1" Content="{Binding CurrentViewModel}" />
+            </Grid>
         </Grid>
 
-        <!-- 清爽底部状态提示 -->
+        <!-- 底部状态提示 -->
         <Border Grid.Row="2"
                 Background="#FFFFFF"
                 BorderBrush="{StaticResource AppDividerBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="20,8">
-            <TextBlock Text="{Binding StatusBanner}" FontSize="14" VerticalAlignment="Center">
+            <TextBlock Text="{Binding StatusBanner}" FontSize="13.5" VerticalAlignment="Center">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />

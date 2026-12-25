@@ -5,6 +5,18 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
+using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Acl;
+using ZhengshiWMS.App.Modules.Common;
+using ZhengshiWMS.App.Modules.Finance;
+using ZhengshiWMS.App.Modules.Home;
+using ZhengshiWMS.App.Modules.Inbound;
+using ZhengshiWMS.App.Modules.Materials;
+using ZhengshiWMS.App.Modules.Media;
+using ZhengshiWMS.App.Modules.Outbound;
+using ZhengshiWMS.App.Modules.Partners;
+using ZhengshiWMS.App.Modules.Plan;
+using ZhengshiWMS.App.Navigation;
 using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.App.Views;
 using ZhengshiWMS.Core.Api;
@@ -12,6 +24,8 @@ using ZhengshiWMS.Core.Configuration;
 using ZhengshiWMS.Core.Contracts;
 using ZhengshiWMS.Core.Printing;
 using ZhengshiWMS.Core.Services;
+using ZhengshiWMS.Infrastructure.Export;
+using ZhengshiWMS.Infrastructure.Files;
 
 namespace ZhengshiWMS.Tests;
 
@@ -69,8 +83,15 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
             Assert.NotNull(loginWin);
 
             using var mainVm = new MainViewModel(session, sessionManager, apiClient, workflow, dialogs);
+            Assert.Equal(RoutePaths.Home, mainVm.CurrentRoutePath);
             var mainWin = new MainWindow(mainVm, sessionManager);
             Assert.NotNull(mainWin);
+
+            var homeView = new HomeView { DataContext = mainVm.HomeVm };
+            Assert.NotNull(homeView);
+
+            var comingSoonView = new ModuleComingSoonView { DataContext = new ModuleComingSoonViewModel(RoutePaths.InboundReceipt, _ => Task.CompletedTask) };
+            Assert.NotNull(comingSoonView);
 
             var listView = new OutboundListView { DataContext = mainVm.OutboundListVm };
             Assert.NotNull(listView);
@@ -80,6 +101,39 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
 
             var receiptView = new FastReceiptView { DataContext = mainVm.FastReceiptVm };
             Assert.NotNull(receiptView);
+
+            var changePwdWin = new ChangePasswordWindow(apiClient);
+            Assert.NotNull(changePwdWin);
+
+            var quickSearchWin = new QuickSearchWindow(mainVm.BuildQuickSearchEntries());
+            Assert.NotNull(quickSearchWin);
+
+            var updateWin = new AppUpdateWindow(new AppUpdateService(apiClient), new AppVersionCheckData
+            {
+                HasUpdate = true,
+                LatestVersionName = "3.2.0",
+                Title = "测试新版本",
+                ReleaseNotes = "1. 新增出库报表"
+            });
+            Assert.NotNull(updateWin);
+
+            var paginationBar = new PaginationBar { TotalCount = 128, Page = 2, PageSize = 20 };
+            Assert.Equal(7, paginationBar.TotalPages);
+
+            var filterPanel = new FilterPanel();
+            Assert.NotNull(filterPanel);
+
+            var zoomViewer = new ImageZoomViewer();
+            zoomViewer.SetZoom(1.5);
+            zoomViewer.RotateBy(90);
+            Assert.Equal(1.5, zoomViewer.CurrentZoom);
+            Assert.Equal(90, zoomViewer.CurrentRotationAngle);
+            zoomViewer.ResetTransform();
+            Assert.Equal(1.0, zoomViewer.CurrentZoom);
+            Assert.Equal(0, zoomViewer.CurrentRotationAngle);
+
+            var attachMgr = new AttachmentManagerControl();
+            Assert.NotNull(attachMgr);
 
             var confirmWin = new ConfirmReceiptWindow(new ConfirmReceiptViewModel(apiClient, dialogs, sampleOrder));
             Assert.NotNull(confirmWin);
@@ -99,6 +153,255 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
 
             var attachWin = new AttachmentViewerWindow(apiClient, "回单", []);
             Assert.NotNull(attachWin);
+
+            // Phase 2 新增窗口与出库报表视图
+            var promptWin = new PromptTextWindow("退回重签", "请输入退回原因");
+            Assert.NotNull(promptWin);
+
+            var lockWin = new DocumentLockWindow("出库单", [sampleOrder.Id], [sampleOrder.Code], isUnlock: false, (_, _) => Task.CompletedTask);
+            Assert.NotNull(lockWin);
+
+            var approveWin = new OutboundFinanceApproveWindow(apiClient, new OutboundFinanceApproveViewModel(apiClient, dialogs, sampleOrder));
+            Assert.NotNull(approveWin);
+
+            var reviseWin = new OutboundReviseWindow(new OutboundReviseViewModel(apiClient, dialogs, sampleOrder));
+            Assert.NotNull(reviseWin);
+
+            var correctWin = new OutboundCorrectWindow(new OutboundCorrectViewModel(apiClient, dialogs, sampleOrder));
+            Assert.NotNull(correctWin);
+
+            var removeWin = new OutboundRemoveWindow(new OutboundRemoveViewModel(apiClient, sampleOrder.Id, sampleOrder.Code));
+            Assert.NotNull(removeWin);
+
+            var reportDoc = OutboundReportBuilder.BuildPrintDocument(
+                OutboundReportBuilder.Analyze([]),
+                OutboundReportViewMode.ByMaterial,
+                "双喜机械",
+                "测试客户",
+                "2026-12-01",
+                "2026-12-25");
+            var reportPrintWin = new ReportPrintPreviewWindow(new ReportPrintPreviewViewModel(sessionManager, dialogs, reportDoc));
+            Assert.NotNull(reportPrintWin);
+
+            var reportView = new OutboundReportView
+            {
+                DataContext = new OutboundReportViewModel(apiClient, session, dialogs, new ClosedXmlReportExporter(), (_, _) => { })
+            };
+            Assert.NotNull(reportView);
+
+            // Phase 3 新增入库单管理、入库报表与全流程模态窗口
+            var sampleInbound = new InboundReceiptItem
+            {
+                Id = "65f000000000000000000011",
+                Code = "I-2612-001",
+                Type = InboundTypes.Purchase,
+                Status = "已入库",
+                FinanceStatus = InboundFinanceStatuses.PendingReview,
+                SupplierId = "sup-1",
+                SupplierName = "华东钢材有限公司",
+                Materials =
+                [
+                    new InboundMaterialItem { Index = 1, Id = "m1", Name = "圆钢", Model = "Φ20", Unit = "吨", Quantity = 5m, Price = 4200m }
+                ]
+            };
+
+            var inboundListView = new InboundListView { DataContext = mainVm.InboundListVm };
+            Assert.NotNull(inboundListView);
+
+            var inboundReportView = new InboundReportView
+            {
+                DataContext = new InboundReportViewModel(apiClient, session, dialogs, new ClosedXmlReportExporter(), (_, _) => { })
+            };
+            Assert.NotNull(inboundReportView);
+
+            var inboundQuickWin = new InboundQuickWindow(new InboundQuickViewModel(apiClient, dialogs));
+            Assert.NotNull(inboundQuickWin);
+
+            var inboundFastWin = new InboundFastWindow(new InboundFastViewModel(apiClient, dialogs));
+            Assert.NotNull(inboundFastWin);
+
+            var inboundApproveWin = new InboundFinanceApproveWindow(apiClient, new InboundFinanceApproveViewModel(apiClient, dialogs, sampleInbound));
+            Assert.NotNull(inboundApproveWin);
+
+            var inboundReviseWin = new InboundReviseWindow(new InboundReviseViewModel(apiClient, sampleInbound));
+            Assert.NotNull(inboundReviseWin);
+
+            var inboundCorrectWin = new InboundCorrectWindow(new InboundCorrectViewModel(apiClient, dialogs, sampleInbound));
+            Assert.NotNull(inboundCorrectWin);
+
+            var inboundRemoveWin = new InboundRemoveWindow(new InboundRemoveViewModel(apiClient, sampleInbound.Id, sampleInbound.Code));
+            Assert.NotNull(inboundRemoveWin);
+
+            var inboundRecordWin = new InboundRecordWindow(new InboundRecordViewModel(apiClient, sampleInbound, canViewPrice: false));
+            Assert.NotNull(inboundRecordWin);
+
+            var inboundQrWin = new OrderQrCodeWindow("入库单号二维码", sampleInbound.Code, "供应商：华东钢材");
+            Assert.NotNull(inboundQrWin);
+
+            // Phase 4 新增往来管理与客户财务视图/窗口
+            var customerListView = new CustomerListView
+            {
+                DataContext = new CustomerListViewModel(apiClient, session, dialogs, (_, _) => Task.CompletedTask, (_, _) => { })
+            };
+            Assert.NotNull(customerListView);
+
+            var supplierListView = new SupplierListView
+            {
+                DataContext = new SupplierListViewModel(apiClient, session, dialogs, (_, _) => { })
+            };
+            Assert.NotNull(supplierListView);
+
+            var carrierListView = new CarrierListView
+            {
+                DataContext = new CarrierListViewModel(apiClient, session, dialogs, (_, _) => { })
+            };
+            Assert.NotNull(carrierListView);
+
+            var partnerEditorWin = new PartnerEditorWindow(new PartnerEditorViewModel(apiClient, dialogs, PartnerKind.Customer));
+            Assert.NotNull(partnerEditorWin);
+
+            var partnerStatusWin = new PartnerStatusWindow("变更客户状态", "测试客户", CustomerStatuses.Potential, CustomerStatuses.Selectable, (_, _) => Task.CompletedTask);
+            Assert.NotNull(partnerStatusWin);
+
+            var reconciledDateWin = new PartnerReconciledDateWindow("客户", "测试客户", 0, (_, _) => Task.CompletedTask);
+            Assert.NotNull(reconciledDateWin);
+
+            var partnerTxWin = new PartnerTransactionWindow(new PartnerTransactionViewModel(apiClient, dialogs, PartnerKind.Supplier, "sup-1", "华东钢材", 12000m, 0m));
+            Assert.NotNull(partnerTxWin);
+
+            var acceptanceLedgerView = new FinanceDocumentLedgerView
+            {
+                DataContext = new FinanceDocumentLedgerViewModel(apiClient, session, dialogs, FinanceDocumentKind.Acceptance, (_, _) => { })
+            };
+            Assert.NotNull(acceptanceLedgerView);
+
+            var salesInvoiceLedgerView = new FinanceDocumentLedgerView
+            {
+                DataContext = new FinanceDocumentLedgerViewModel(apiClient, session, dialogs, FinanceDocumentKind.CustomerInvoice, (_, _) => { })
+            };
+            Assert.NotNull(salesInvoiceLedgerView);
+
+            var supplierInvoiceLedgerView = new FinanceDocumentLedgerView
+            {
+                DataContext = new FinanceDocumentLedgerViewModel(apiClient, session, dialogs, FinanceDocumentKind.SupplierInvoice, (_, _) => { })
+            };
+            Assert.NotNull(supplierInvoiceLedgerView);
+
+            var sampleAcceptance = new CustomerAcceptanceItem
+            {
+                Id = "acc-1",
+                CustomerId = "cust-1",
+                CustomerName = "双喜机械",
+                BillNumber = "CD-202612-001",
+                Amount = 50000m,
+                Status = FinanceDocumentStatuses.Pending,
+                Version = 1
+            };
+            var sampleCustomerInvoice = new CustomerInvoiceItem
+            {
+                Id = "inv-1",
+                CustomerId = "cust-1",
+                CustomerName = "双喜机械",
+                InvoiceNumber = "FP-202612-001",
+                TaxRate = 13m,
+                AmountExcludingTax = 10000m,
+                TaxAmount = 1300m,
+                TotalAmount = 11300m,
+                Status = FinanceDocumentStatuses.Active,
+                Version = 1
+            };
+            var sampleSupplierInvoice = new SupplierInvoiceItem
+            {
+                Id = "sinv-1",
+                SupplierId = "sup-1",
+                SupplierName = "华东钢材",
+                InvoiceNumber = "JX-202612-001",
+                TaxRate = 13m,
+                AmountExcludingTax = 20000m,
+                TaxAmount = 2600m,
+                TotalAmount = 22600m,
+                Status = FinanceDocumentStatuses.Active,
+                Version = 1
+            };
+
+            Assert.NotNull(new FinanceDocumentEditorWindow(new FinanceDocumentEditorViewModel(apiClient, dialogs, FinanceDocumentKind.Acceptance)));
+            Assert.NotNull(new FinanceDocumentEditorWindow(new FinanceDocumentEditorViewModel(apiClient, dialogs, FinanceDocumentKind.CustomerInvoice)));
+            Assert.NotNull(new FinanceDocumentEditorWindow(new FinanceDocumentEditorViewModel(apiClient, dialogs, FinanceDocumentKind.SupplierInvoice)));
+            Assert.NotNull(new FinanceDocumentDetailWindow(dialogs, sampleAcceptance));
+            Assert.NotNull(new FinanceDocumentDetailWindow(dialogs, sampleCustomerInvoice));
+            Assert.NotNull(new FinanceDocumentDetailWindow(dialogs, sampleSupplierInvoice));
+            Assert.NotNull(new AcceptanceRedeemWindow(new AcceptanceRedeemViewModel(apiClient, dialogs, sampleAcceptance)));
+            Assert.NotNull(new InvoiceOpeningBalanceWindow(
+                FinanceDocumentStatuses.SideSupplier,
+                new InvoiceReconciliationPartner { PartnerId = "sup-1", PartnerName = "华东钢材" },
+                (_, _) => Task.CompletedTask));
+            Assert.NotNull(new InvoiceReconciliationView
+            {
+                DataContext = new InvoiceReconciliationViewModel(apiClient, session, dialogs, new ClosedXmlReportExporter(), (_, _) => { })
+            });
+
+            // Phase 5 新增物料管理、客户新料报价、计划管理与素材图库视图/窗口
+            var sampleMaterial = new MaterialItem { Id = "mat-1", Name = "内六角螺栓", Model = "M10×30", Specification = "304", Unit = "个" };
+            var sampleDelivery = new NewCustomerMaterialItem { Id = "del-1", CustomerId = "cust-1", CustomerName = "双喜机械", MaterialId = "mat-1", MaterialName = "内六角螺栓", MaterialModel = "M10×30", MaterialUnit = "个", FirstDeliveryOrderCode = "O-202612-001", QuoteStatus = NewDeliveryQuoteStatuses.Unquoted };
+            var samplePlan = new PlanItem { Id = "plan-1", Type = PlanTypes.Purchase, Status = PlanStatuses.Running, SupplierId = "sup-1", SupplierName = "华东钢材", MaterialId = "mat-1", MaterialName = "内六角螺栓", MaterialModel = "M10×30", MaterialQuantity = 500m, MaterialUnit = "个" };
+
+            Assert.NotNull(new MaterialListView
+            {
+                DataContext = new MaterialListViewModel(apiClient, session, dialogs, (_, _) => { })
+            });
+            Assert.NotNull(new MaterialEditorWindow(new MaterialEditorViewModel(apiClient, dialogs, sampleMaterial)));
+            Assert.NotNull(new MaterialPriceHistoryWindow(apiClient, sampleMaterial, null, allowDelete: true));
+
+            using var quoteListVm = new MaterialQuoteListViewModel(apiClient, dialogs, (_, _) => { });
+            Assert.NotNull(new MaterialQuoteListView { DataContext = quoteListVm });
+            Assert.NotNull(new MaterialQuoteEditorWindow(new MaterialQuoteEditorViewModel(apiClient, dialogs, sampleDelivery, null)));
+            Assert.NotNull(new RebuildTaskWindow(apiClient, new MaterialDeliveryRebuildTask { Id = "task-1", Status = RebuildTaskStatuses.Success, OrderCount = 10, DeliveryCount = 4 }));
+
+            Assert.NotNull(new PlanListView
+            {
+                DataContext = new PlanListViewModel(apiClient, session, dialogs, (_, _) => { })
+            });
+            Assert.NotNull(new PlanEditorWindow(new PlanEditorViewModel(apiClient, dialogs, samplePlan)));
+
+            Assert.NotNull(new ImageLibraryView
+            {
+                DataContext = new ImageLibraryViewModel(apiClient, dialogs, null, (_, _) => { })
+            });
+            Assert.NotNull(new ImageLibraryPickerWindow(new ImageLibraryPickerViewModel(apiClient, dialogs, scope: string.Empty)));
+
+            // Phase 6 新增权限管理与系统配置 7 个主视图 + 全部弹窗
+            var sampleUser = new AclUserItem { Id = "u-1", Name = "张三", Sex = "男", Mobile = "13800138000", DepartmentId = "d-1", DepartmentName = "管理部", RolesId = ["r-1"], RolesName = ["管理员"], Status = AclStatuses.Enabled };
+            var sampleRole = new AclRoleItem { Id = "r-1", Name = "财务专员", Status = AclStatuses.Enabled };
+            var sampleMenu = new MenuNode { Id = "m-1", Type = 1, SortId = 1, Path = "/acl", Name = "Acl", Meta = new MenuMeta { Title = "权限管理", Icon = "Setting" } };
+            var sampleApi = new AclApiItem { Id = "a-1", Type = 1, SortId = 1, Name = "用户接口" };
+            var sampleDept = new AclDepartmentItem { Id = "d-1", SortId = 1, Name = "总经办", Code = "HQ" };
+            var sampleEntity = new OperatingEntityItem { Id = "oe-1", Code = "OE-001", Name = "诸城市双喜机械有限公司", ShortName = "双喜机械", TaxpayerType = TaxpayerTypes.GeneralTaxpayer, Status = OperatingEntityStatuses.Active, IsDefault = true };
+            var sampleVersion = new AppVersionItem { Id = "v-1", Platform = AppVersionPlatforms.Android, VersionName = "2.2.0", VersionCode = 220, Title = "发现新版本 v2.2.0", ReleaseNotes = "优化体验", OriginalFileName = "ShuangxiWMS-2.2.0.apk", FileSize = 42_000_000, Sha256 = new string('a', 64), Status = AppVersionStatuses.Published };
+
+            Assert.NotNull(new AclUserListView { DataContext = new AclUserListViewModel(apiClient, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AclUserEditorWindow(apiClient, sampleUser));
+            Assert.NotNull(new AclUserRolesWindow(apiClient, sampleUser));
+
+            Assert.NotNull(new AclRoleListView { DataContext = new AclRoleListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AclRoleEditorWindow(apiClient, sampleRole));
+            Assert.NotNull(new RolePermissionTreeWindow(apiClient, sampleRole, RolePermissionTreeKind.Menus));
+            Assert.NotNull(new RolePermissionTreeWindow(apiClient, sampleRole, RolePermissionTreeKind.Apis));
+
+            Assert.NotNull(new AclMenuListView { DataContext = new AclMenuListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AclMenuEditorWindow(apiClient, [sampleMenu], sampleMenu, string.Empty));
+
+            Assert.NotNull(new AclApiListView { DataContext = new AclApiListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AclApiEditorWindow(apiClient, [sampleApi], sampleApi, string.Empty, 1));
+
+            Assert.NotNull(new AclDepartmentListView { DataContext = new AclDepartmentListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AclDepartmentEditorWindow(apiClient, [sampleDept], sampleDept, string.Empty));
+
+            Assert.NotNull(new OperatingEntityListView { DataContext = new OperatingEntityListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new OperatingEntityEditorWindow(apiClient, sampleEntity));
+
+            Assert.NotNull(new AppVersionListView { DataContext = new AppVersionListViewModel(apiClient, session, dialogs, (_, _) => { }) });
+            Assert.NotNull(new AppVersionEditorWindow(new AppVersionEditorViewModel(apiClient, dialogs, sampleVersion)));
+            Assert.NotNull(new AppVersionQrWindow(sampleVersion, "https://wmsx.api.goexc.cn:1443/app/version/download?id=v-1&v=220"));
 
             var captureDir = Environment.GetEnvironmentVariable("WMS_CAPTURE_UI_DIR");
             if (!string.IsNullOrWhiteSpace(captureDir))

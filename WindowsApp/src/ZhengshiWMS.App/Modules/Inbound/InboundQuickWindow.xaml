@@ -1,0 +1,386 @@
+<ui:FluentWindow x:Class="ZhengshiWMS.App.Modules.Inbound.InboundQuickWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:ZhengshiWMS.App.Controls"
+                 Title="{Binding WindowTitle}"
+                 Width="1180"
+                 Height="800"
+                 MinWidth="980"
+                 MinHeight="660"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 Background="{StaticResource AppCanvasBrush}"
+                 FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="{Binding WindowTitle}" Height="38" />
+
+        <Grid Grid.Row="1" Margin="20,10,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶部提示 / 退回原因 / 错误 -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                <Border Visibility="{Binding HasRejectReason, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource ValidationAlertBannerStyle}" Padding="14,10" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock Text="{Binding RejectAlertTitle}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="核对实收数量或送货单照片并保存后，单据将重新进入财务待核价队列。" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Visibility="{Binding HasRejectReason, Converter={StaticResource InvBoolToVis}}"
+                        Style="{StaticResource SoftBannerStyle}" Padding="14,9" Margin="0,0,0,6">
+                    <TextBlock Text="仓库一步入库（无价、免选仓位）：填写实际到货数量并上传送货单照片，保存后自动进入财务待核价队列。"
+                               FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" TextWrapping="Wrap" />
+                </Border>
+                <Border Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource ValidationAlertBannerStyle}" Padding="12,8" Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding ErrorMessage}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AppDangerTextBrush}" TextWrapping="Wrap" MaxWidth="920" />
+                        <Button Visibility="{Binding IsUncertainLocked, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource DenseSecondaryButtonStyle}" Content="已核对未重复，解锁提交"
+                                Margin="12,0,0,0" Command="{Binding UnlockUncertainSubmitCommand}" />
+                    </StackPanel>
+                </Border>
+                <Border Visibility="{Binding HasStatusBanner, Converter={StaticResource BoolToVis}}"
+                        Background="{StaticResource AppSuccessBgBrush}" BorderBrush="{StaticResource AppSuccessBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,7">
+                    <TextBlock Text="{Binding StatusBanner}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                </Border>
+            </StackPanel>
+
+            <!-- 大号适老三步引导条 -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,12">
+                <UniformGrid Columns="3">
+                    <RadioButton GroupName="QuickInboundStep" Content="① 选往来单位" Style="{StaticResource QueueChipStyle}" Height="42" FontSize="15.5"
+                                 IsChecked="{Binding IsStep0, Mode=OneWay}" Command="{Binding GoStepCommand}" CommandParameter="0" Margin="0,0,8,0" HorizontalContentAlignment="Center" />
+                    <RadioButton GroupName="QuickInboundStep" Content="② 选实收货物" Style="{StaticResource QueueChipStyle}" Height="42" FontSize="15.5"
+                                 IsChecked="{Binding IsStep1, Mode=OneWay}" Command="{Binding GoStepCommand}" CommandParameter="1" Margin="4,0" HorizontalContentAlignment="Center" />
+                    <RadioButton GroupName="QuickInboundStep" Content="③ 填数量传照片" Style="{StaticResource QueueChipStyle}" Height="42" FontSize="15.5"
+                                 IsChecked="{Binding IsStep2, Mode=OneWay}" Command="{Binding GoStepCommand}" CommandParameter="2" Margin="8,0,0,0" HorizontalContentAlignment="Center" />
+                </UniformGrid>
+            </Border>
+
+            <!-- Step 0: 选往来单位与日期 + 右侧高频供应商速选 -->
+            <Grid Grid.Row="2" Visibility="{Binding IsStep0, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="62*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="38*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="22,18">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="这批货是从哪儿来的？" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
+                                <TextBlock Text="选好入库类型、来货单位和日期即可，单号可留空自动生成" FontSize="14" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,4,0,16" />
+
+                                <TextBlock Text="入库类型" FontSize="15" FontWeight="Bold" Margin="0,0,0,6" />
+                                <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Height="44" FontSize="16" Margin="0,0,0,14" />
+
+                                <StackPanel Visibility="{Binding IsSupplierMode, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
+                                    <TextBlock Text="* 供应商" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,0,0,6" />
+                                    <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Height="44" FontSize="16" />
+                                </StackPanel>
+
+                                <StackPanel Visibility="{Binding IsReturn, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
+                                    <TextBlock Text="* 退货客户" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" Margin="0,0,0,6" />
+                                    <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel" IsEditable="True" Height="44" FontSize="16" />
+                                </StackPanel>
+
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="入库日期（默认今天）" FontSize="15" FontWeight="Bold" Margin="0,0,0,6" />
+                                        <DatePicker SelectedDate="{Binding ReceivingDate}" Height="44" FontSize="16" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="我方交易主体" FontSize="15" FontWeight="Bold" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Height="44" FontSize="15.5" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Expander Header="更多设置（入库单号、备注，一般不用改）" FontSize="14.5" Margin="0,4,0,0">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <TextBlock Text="入库单号（留空自动生成 I-YYMM-001）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                        <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsReadOnly="{Binding IsEdit}" Height="42" MaxLength="64" Margin="0,0,0,12" />
+                                        <TextBlock Text="备注（选填，如车牌号、送货单号、异常说明）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                        <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}" Height="42" MaxLength="500" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- 右侧：高频供应商一键速选卡 -->
+                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                                <TextBlock Text="近期高频来货供应商" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                                <TextBlock Text="点击卡片一键选中供应商并自动匹配主体" FontSize="13" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,3,0,0" />
+                            </StackPanel>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="退货入库请在左侧选择客户"
+                                               Visibility="{Binding IsReturn, Converter={StaticResource BoolToVis}}"
+                                               FontSize="14" Foreground="{StaticResource AppTextMutedBrush}" Margin="0,12,0,0" />
+                                    <ItemsControl ItemsSource="{Binding RecentSuppliers}" Visibility="{Binding HasRecentSuppliers, Converter={StaticResource BoolToVis}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource ElderSecondaryButtonStyle}"
+                                                        HorizontalContentAlignment="Left"
+                                                        Height="Auto"
+                                                        Padding="14,10"
+                                                        Margin="0,0,0,8"
+                                                        HorizontalAlignment="Stretch"
+                                                        Command="{Binding DataContext.SelectRecentSupplierCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding SupplierName}" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock FontSize="12.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,2,0,0">
+                                                            <Run Text="近 5 天入库 " /><Run Text="{Binding ReceiptCount, Mode=OneWay}" FontWeight="Bold" /><Run Text=" 单" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                    <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="取 消" Height="46" Padding="22,0" Margin="0,0,12,0" Click="OnCancelClick" />
+                    <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="下一步：选实收货物 →" Height="46" Padding="24,0"
+                            IsEnabled="{Binding CanAdvanceFromStep0}"
+                            Command="{Binding GoStepCommand}" CommandParameter="1" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Step 1: 选实收货物 -->
+            <Grid Grid.Row="2" Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontSize="15.5" Margin="0,2,14,2">
+                                <Run Text="{Binding PartnerRoleLabel, Mode=OneWay}" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="：" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="{Binding SelectedPartnerName, Mode=OneWay}" FontWeight="Bold" />
+                            </TextBlock>
+                            <Border Background="{StaticResource AppPrimarySoftBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,10,2">
+                                <TextBlock Text="{Binding SelectedType}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                            </Border>
+                            <Border Background="{StaticResource AppSuccessBgBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,0,2">
+                                <TextBlock Text="{Binding Lines.Count, StringFormat=已选 {0} 种货物}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                            </Border>
+                        </WrapPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox ItemsSource="{Binding HistoryReceipts}" SelectedItem="{Binding SelectedHistoryReceipt}" DisplayMemberPath="DisplayLabel"
+                                      Visibility="{Binding HasHistoryReceipts, Converter={StaticResource BoolToVis}}"
+                                      Width="230" Height="38" FontSize="14" Margin="0,0,8,0" ToolTip="选择上次历史入库单" />
+                            <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="复制上次的货" Height="38" FontSize="14" Padding="12,0" Margin="0,0,10,0"
+                                    Visibility="{Binding HasHistoryReceipts, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding CopyHistoryReceiptCommand}" />
+                            <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="+ 查询选货" Height="38" FontSize="14.5" Padding="16,0" Margin="0,0,8,0"
+                                    Command="{Binding PickMaterialsCommand}" />
+                            <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="清空" Height="38" FontSize="14" Padding="12,0"
+                                    Command="{Binding ClearLinesCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 往来单位常供/退货物料快捷点选 -->
+                <Border Grid.Row="1"
+                        Visibility="{Binding HasPartnerMaterials, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="该单位历史常供 / 退货物料（点击快速加入或移除）：" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,6" />
+                        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding PartnerMaterials}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource GhostIconButtonStyle}"
+                                                Height="32" Padding="10,0" FontSize="13" Margin="0,3,6,3"
+                                                Command="{Binding DataContext.TogglePartnerMaterialCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock>
+                                                <Run Text="{Binding Model, Mode=OneWay}" FontWeight="Bold" /><Run Text=" / " /><Run Text="{Binding Name, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
+                <!-- 已选物料列表（虚拟化 DataGrid） -->
+                <DataGrid Grid.Row="2"
+                          Style="{StaticResource WmsDataGridStyle}"
+                          RowHeight="46"
+                          ItemsSource="{Binding Lines}"
+                          IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="产品型号" Binding="{Binding Model}" Width="190" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
+                        <DataGridTextColumn Header="货物名称" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource GridCellTextStyle}" />
+                        <DataGridTextColumn Header="规格" Binding="{Binding Specification}" Width="*" MinWidth="180" ElementStyle="{StaticResource GridCellTextStyle}" />
+                        <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="80" ElementStyle="{StaticResource GridCellTextStyle}" />
+                        <DataGridTemplateColumn Header="操作" Width="96">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="移除" Height="32" Padding="12,0" FontSize="13.5"
+                                            Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Grid Grid.Row="3" Margin="0,14,0,0">
+                    <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="← 上一步：选往来单位" Height="46" Padding="20,0" HorizontalAlignment="Left"
+                            Command="{Binding GoStepCommand}" CommandParameter="0" />
+                    <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="下一步：填数量传照片 →" Height="46" Padding="24,0" HorizontalAlignment="Right"
+                            IsEnabled="{Binding CanAdvanceFromStep1}"
+                            Command="{Binding GoStepCommand}" CommandParameter="2" />
+                </Grid>
+            </Grid>
+
+            <!-- Step 2: 填数量并上传送货单照片 -->
+            <Grid Grid.Row="2" Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10" Background="#FAFDFC">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedPartnerName}" FontSize="16.5" FontWeight="Bold" Margin="0,2,14,2" />
+                        <Border Background="{StaticResource AppPrimarySoftBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,10,2">
+                            <TextBlock Text="{Binding SelectedType}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                        </Border>
+                        <Border Background="#F3F4F6" CornerRadius="6" Padding="10,3" Margin="0,2,10,2">
+                            <TextBlock Text="{Binding ReceivingDateDisplay}" FontSize="13.5" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Background="{StaticResource AppSuccessBgBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,10,2">
+                            <TextBlock Text="{Binding TotalQuantityText}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                        </Border>
+                        <Border Background="{StaticResource AppWarningBgBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,0,2">
+                            <TextBlock Text="{Binding AnnexSummaryText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppWarningTextBrush}" />
+                        </Border>
+                    </WrapPanel>
+                </Border>
+
+                <DataGrid Grid.Row="1"
+                          Style="{StaticResource WmsDataGridStyle}"
+                          RowHeight="56"
+                          ItemsSource="{Binding Lines}"
+                          CanUserSortColumns="False">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="货物（型号 / 名称 / 规格）" Width="*" MinWidth="260">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TitleDisplay}" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding SubDisplay}" FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="实收数量" Width="280">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="−" Width="38" Height="38" Padding="0" FontSize="18"
+                                                Command="{Binding StepQuantityCommand}" CommandParameter="-1" />
+                                        <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Width="112" Height="38" Margin="6,0" FontSize="16" FontWeight="Bold" HorizontalContentAlignment="Center" />
+                                        <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="+" Width="38" Height="38" Padding="0" FontSize="18"
+                                                Command="{Binding StepQuantityCommand}" CommandParameter="1" />
+                                        <TextBlock Text="{Binding Unit}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="操作" Width="92">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="删除" Height="34" Padding="12,0" FontSize="13.5"
+                                            Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 送货单照片上传区 -->
+                <controls:AttachmentManagerControl x:Name="AnnexManager"
+                                                   Grid.Row="2"
+                                                   Margin="0,10,0,0"
+                                                   HeaderTitle="供应商送货单 / 退货单照片（最多 10 张）"
+                                                   HelperText="供财务左图右表核价对照，支持点击上传或直接拖入照片"
+                                                   ItemsSource="{Binding Attachments}"
+                                                   UploadCommand="{Binding UploadAnnexFilesCommand}"
+                                                   PreviewCommand="{Binding PreviewAttachmentCommand}"
+                                                   RemoveCommand="{Binding RemoveAttachmentCommand}" />
+
+                <Grid Grid.Row="3" Margin="0,14,0,0">
+                    <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="← 上一步：改货物" Height="46" Padding="20,0" HorizontalAlignment="Left"
+                            Command="{Binding GoStepCommand}" CommandParameter="1" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="取 消" Height="46" Padding="20,0" Margin="0,0,10,0"
+                                IsEnabled="{Binding IsSubmitting, Converter={StaticResource InvBool}}" Click="OnCancelClick" />
+                        <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="{Binding SubmitButtonText}" Height="46" Padding="24,0"
+                                IsEnabled="{Binding CanSubmit}"
+                                Command="{Binding SubmitCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

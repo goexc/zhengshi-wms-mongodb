@@ -1,8 +1,6 @@
-using System.Diagnostics;
-using System.Net;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using ZhengshiWMS.Core.Configuration;
 using ZhengshiWMS.Core.Contracts;
 using ZhengshiWMS.Core.Storage;
@@ -11,62 +9,28 @@ namespace ZhengshiWMS.Core.Api;
 
 public sealed class WmsApiClient : IWmsApiClient
 {
-    private const int MaxResponseBytes = 4 * 1024 * 1024;
-    private const int MaxImageDownloadBytes = 25 * 1024 * 1024;
+    private readonly WmsHttpTransport _transport;
 
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(25);
-    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(35);
-    private static readonly TimeSpan ImageUploadTimeout = TimeSpan.FromSeconds(90);
-    private static readonly TimeSpan ImageDownloadTimeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan LogoutTimeout = TimeSpan.FromSeconds(2);
+    public WmsHttpTransport Transport => _transport;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    public event Action? UnauthorizedDetected
     {
-        PropertyNameCaseInsensitive = true
-    };
-
-    private readonly HttpClient _httpClient;
-    private readonly IRedactedLogger? _logger;
-    private readonly object _stateLock = new();
-    private string _baseUrl;
-    private string? _token;
-    private long _requestSeq;
-
-    public event Action? UnauthorizedDetected;
-
-    public string BaseUrl
-    {
-        get
-        {
-            lock (_stateLock)
-            {
-                return _baseUrl;
-            }
-        }
+        add => _transport.UnauthorizedDetected += value;
+        remove => _transport.UnauthorizedDetected -= value;
     }
+
+    public string BaseUrl => _transport.BaseUrl;
 
     public WmsApiClient(HttpClient httpClient, IRedactedLogger? logger = null, string? baseUrl = null)
     {
-        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _logger = logger;
-        _baseUrl = NormalizeBaseUrl(baseUrl ?? ClientConstants.DefaultApiBaseUrl);
+        _transport = new WmsHttpTransport(httpClient, logger, baseUrl);
     }
 
-    public void ConfigureBaseUrl(string baseUrl)
-    {
-        lock (_stateLock)
-        {
-            _baseUrl = NormalizeBaseUrl(baseUrl);
-        }
-    }
+    public void ConfigureBaseUrl(string baseUrl) => _transport.ConfigureBaseUrl(baseUrl);
 
-    public void SetToken(string? token)
-    {
-        lock (_stateLock)
-        {
-            _token = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
-        }
-    }
+    public void SetToken(string? token) => _transport.SetToken(token);
+
+    // ─── IAuthApiClient ───
 
     public async Task<LoginData> LoginAsync(string mobile, string password, CancellationToken ct = default)
     {
@@ -76,7 +40,7 @@ public sealed class WmsApiClient : IWmsApiClient
             Password = password,
             DeviceType = ClientConstants.DeviceType
         };
-        var result = await SendJsonAsync<LoginData>(HttpMethod.Post, ApiRoutes.AuthLogin, null, req, WriteTimeout, ct).ConfigureAwait(false);
+        var result = await _transport.SendJsonAsync<LoginData>(HttpMethod.Post, ApiRoutes.AuthLogin, null, req, WmsHttpTransport.WriteTimeout, ct, includeAuth: false).ConfigureAwait(false);
         if (result is null || string.IsNullOrWhiteSpace(result.Token))
         {
             throw new ApiBusinessException(500, "登录成功响应中缺少有效身份令牌");
@@ -86,25 +50,75 @@ public sealed class WmsApiClient : IWmsApiClient
 
     public async Task LogoutAsync(CancellationToken ct = default)
     {
-        await SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.AuthLogout, null, null, LogoutTimeout, ct).ConfigureAwait(false);
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.AuthLogout, null, null, WmsHttpTransport.LogoutTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task<UserProfile> GetProfileAsync(CancellationToken ct = default)
     {
-        return await SendJsonAsync<UserProfile>(HttpMethod.Get, ApiRoutes.AccountProfile, null, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<UserProfile>(HttpMethod.Get, ApiRoutes.AccountProfile, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? new UserProfile();
+    }
+
+    public async Task ChangePasswordAsync(string oldPassword, string newPassword, CancellationToken ct = default)
+    {
+        var req = new ChangePasswordRequest
+        {
+            OldPassword = oldPassword,
+            Password = newPassword
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.AccountPassword, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task<AccountPermissions> GetPermissionsAsync(CancellationToken ct = default)
     {
-        return await SendJsonAsync<AccountPermissions>(HttpMethod.Get, ApiRoutes.AccountMenu, null, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<AccountPermissions>(HttpMethod.Get, ApiRoutes.AccountMenu, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? new AccountPermissions();
     }
 
+    public async Task<AppVersionCheckData> CheckAppVersionAsync(string platform, long versionCode, string versionName, string appId, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["platform"] = string.IsNullOrWhiteSpace(platform) ? ClientConstants.DeviceType : platform.Trim(),
+            ["version_code"] = Math.Max(1, versionCode).ToString(),
+            ["version_name"] = versionName,
+            ["app_id"] = appId
+        };
+        return await _transport.SendJsonAsync<AppVersionCheckData>(
+            HttpMethod.Get,
+            ApiRoutes.AppVersionCheck,
+            query,
+            null,
+            WmsHttpTransport.ReadTimeout,
+            ct,
+            includeAuth: false).ConfigureAwait(false)
+            ?? new AppVersionCheckData();
+    }
+
+    // ─── IMasterDataApiClient ───
+
     public async Task<IReadOnlyList<CustomerItem>> GetCustomersAsync(CancellationToken ct = default)
     {
-        var page = await SendJsonAsync<PaginateData<CustomerItem>>(HttpMethod.Get, ApiRoutes.CustomerList, null, null, ReadTimeout, ct).ConfigureAwait(false);
+        var page = await _transport.SendJsonAsync<PaginateData<CustomerItem>>(HttpMethod.Get, ApiRoutes.CustomerList, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false);
         return page?.List ?? [];
+    }
+
+    public async Task<IReadOnlyList<SupplierItem>> GetSuppliersAsync(CancellationToken ct = default)
+    {
+        var page = await _transport.SendJsonAsync<PaginateData<SupplierItem>>(HttpMethod.Get, ApiRoutes.SupplierList, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false);
+        return page?.List ?? [];
+    }
+
+    public async Task<PaginateData<CarrierItem>> GetCarriersAsync(int page = 1, int size = 100, string? name = null, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 5, 100).ToString(),
+            ["name"] = string.IsNullOrWhiteSpace(name) ? null : name.Trim()
+        };
+        return await _transport.SendJsonAsync<PaginateData<CarrierItem>>(HttpMethod.Get, ApiRoutes.CarrierPage, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<CarrierItem>();
     }
 
     public async Task<IReadOnlyList<OperatingEntityOption>> GetOperatingEntityOptionsAsync(string status = "active", CancellationToken ct = default)
@@ -113,7 +127,7 @@ public sealed class WmsApiClient : IWmsApiClient
         {
             ["status"] = string.IsNullOrWhiteSpace(status) ? "active" : status.Trim()
         };
-        return await SendJsonAsync<List<OperatingEntityOption>>(HttpMethod.Get, ApiRoutes.OperatingEntityOptions, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<OperatingEntityOption>>(HttpMethod.Get, ApiRoutes.OperatingEntityOptions, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
     }
 
@@ -126,12 +140,11 @@ public sealed class WmsApiClient : IWmsApiClient
             ["name"] = filters?.Name,
             ["model"] = filters?.Model,
             ["specification"] = filters?.Specification,
-            ["category_id"] = filters?.CategoryId,
             ["material"] = filters?.Material,
             ["surface_treatment"] = filters?.SurfaceTreatment,
             ["strength_grade"] = filters?.StrengthGrade
         };
-        return await SendJsonAsync<PaginateData<MaterialItem>>(HttpMethod.Get, ApiRoutes.MaterialPage, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<PaginateData<MaterialItem>>(HttpMethod.Get, ApiRoutes.MaterialPage, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? new PaginateData<MaterialItem>();
     }
 
@@ -142,8 +155,19 @@ public sealed class WmsApiClient : IWmsApiClient
             ["material_id"] = materialId.Trim(),
             ["customer_id"] = customerId
         };
-        return await SendJsonAsync<List<MaterialPriceItem>>(HttpMethod.Get, ApiRoutes.MaterialPrices, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<MaterialPriceItem>>(HttpMethod.Get, ApiRoutes.MaterialPrices, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
+    }
+
+    public async Task DeleteMaterialPriceAsync(string materialId, string customerId, decimal price, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["id"] = materialId.Trim(),
+            ["customer_id"] = customerId.Trim(),
+            ["price"] = price.ToString(CultureInfo.InvariantCulture)
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.MaterialPrices, query, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<MaterialLatestPriceItem>> GetLatestMaterialPricesAsync(string customerId, IReadOnlyList<string> materialIds, CancellationToken ct = default)
@@ -165,9 +189,11 @@ public sealed class WmsApiClient : IWmsApiClient
             CustomerId = customerId.Trim(),
             MaterialIds = cleanedIds
         };
-        return await SendJsonAsync<List<MaterialLatestPriceItem>>(HttpMethod.Post, ApiRoutes.MaterialLatestPrices, null, req, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<MaterialLatestPriceItem>>(HttpMethod.Post, ApiRoutes.MaterialLatestPrices, null, req, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
     }
+
+    // ─── IOutboundApiClient ───
 
     public async Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersAsync(OutboundOrdersQuery query, CancellationToken ct = default)
     {
@@ -187,7 +213,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["start_time"] = string.IsNullOrWhiteSpace(query.StartTime) ? null : query.StartTime.Trim(),
             ["end_time"] = string.IsNullOrWhiteSpace(query.EndTime) ? null : query.EndTime.Trim()
         };
-        return await SendJsonAsync<PaginateData<OutboundOrderItem>>(HttpMethod.Get, ApiRoutes.OutboundPage, qp, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<PaginateData<OutboundOrderItem>>(HttpMethod.Get, ApiRoutes.OutboundPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? new PaginateData<OutboundOrderItem>();
     }
 
@@ -213,7 +239,7 @@ public sealed class WmsApiClient : IWmsApiClient
         {
             ["order_code"] = orderCode.Trim()
         };
-        return await SendJsonAsync<List<OutboundOrderMaterial>>(HttpMethod.Get, ApiRoutes.OutboundMaterials, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<OutboundOrderMaterial>>(HttpMethod.Get, ApiRoutes.OutboundMaterials, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
     }
 
@@ -229,7 +255,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["keyword"] = keyword,
             ["limit"] = Math.Clamp(limit, 1, 200).ToString()
         };
-        return await SendJsonAsync<List<OutboundCustomerMaterialItem>>(HttpMethod.Get, ApiRoutes.OutboundCustomerMaterials, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<OutboundCustomerMaterialItem>>(HttpMethod.Get, ApiRoutes.OutboundCustomerMaterials, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
     }
 
@@ -240,36 +266,1133 @@ public sealed class WmsApiClient : IWmsApiClient
             ["days"] = Math.Clamp(days, 1, 90).ToString(),
             ["limit"] = Math.Clamp(limit, 1, 20).ToString()
         };
-        return await SendJsonAsync<List<OutboundRecentCustomerItem>>(HttpMethod.Get, ApiRoutes.OutboundRecentCustomers, query, null, ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<List<OutboundRecentCustomerItem>>(HttpMethod.Get, ApiRoutes.OutboundRecentCustomers, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? [];
     }
 
     public async Task<OutboundDispatchData> DispatchOutboundAsync(OutboundDispatchRequest request, CancellationToken ct = default)
     {
-        return await SendJsonAsync<OutboundDispatchData>(HttpMethod.Post, ApiRoutes.OutboundDispatch, null, request, WriteTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<OutboundDispatchData>(HttpMethod.Post, ApiRoutes.OutboundDispatch, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
                ?? new OutboundDispatchData();
     }
 
     public async Task UpdateDispatchOutboundAsync(OutboundDispatchUpdateRequest request, CancellationToken ct = default)
     {
-        await SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundDispatch, null, request, WriteTimeout, ct).ConfigureAwait(false);
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundDispatch, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task ReceiptOutboundAsync(OutboundOrderReceiptRequest request, CancellationToken ct = default)
     {
-        await SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundReceipt, null, request, WriteTimeout, ct).ConfigureAwait(false);
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundReceipt, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task FastDepartureOutboundAsync(FastOutboundRequest request, CancellationToken ct = default)
     {
-        await SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.OutboundFastDeparture, null, request, WriteTimeout, ct).ConfigureAwait(false);
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.OutboundFastDeparture, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
+
+    public async Task FinanceApproveOutboundAsync(OutboundFinanceApproveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.OutboundFinanceApprove, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task FinanceRejectOutboundAsync(OutboundFinanceRejectRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.OutboundFinanceReject, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task ReviseOutboundAsync(OutboundOrderReviseRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundRevise, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task CorrectOutboundAsync(OutboundOrderCorrectRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundCorrect, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task LockOutboundAsync(DocumentLockRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OutboundLock, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<OutboundRemovePreview> GetOutboundRemovePreviewAsync(string id, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["id"] = id.Trim()
+        };
+        return await _transport.SendJsonAsync<OutboundRemovePreview>(HttpMethod.Get, ApiRoutes.OutboundRemovePreview, query, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new OutboundRemovePreview();
+    }
+
+    public async Task RemoveOutboundAsync(string id, string previewToken, CancellationToken ct = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["id"] = (id ?? string.Empty).Trim(),
+            ["preview_token"] = (previewToken ?? string.Empty).Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.OutboundRemove, query, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<OutboundOrderRecord>> GetOutboundSummaryAsync(OutboundSummaryQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["customer_id"] = query.CustomerId.Trim(),
+            ["operating_entity_id"] = string.IsNullOrWhiteSpace(query.OperatingEntityId) ? null : query.OperatingEntityId.Trim(),
+            ["start_date"] = query.StartDate.Trim(),
+            ["end_date"] = query.EndDate.Trim()
+        };
+        return await _transport.SendJsonAsync<List<OutboundOrderRecord>>(HttpMethod.Get, ApiRoutes.OutboundSummary, qp, null, WmsHttpTransport.ReportTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    // ─── IInboundApiClient ───
+
+    public async Task<PaginateData<InboundReceiptItem>> GetInboundReceiptsAsync(InboundReceiptsQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["code"] = string.IsNullOrWhiteSpace(query.Code) ? null : query.Code.Trim(),
+            ["status"] = string.IsNullOrWhiteSpace(query.Status) ? null : query.Status.Trim(),
+            ["finance_status"] = string.IsNullOrWhiteSpace(query.FinanceStatus) ? null : query.FinanceStatus.Trim(),
+            ["pending_finance"] = query.PendingFinance is > 0 ? query.PendingFinance.Value.ToString() : null,
+            ["price_status"] = string.IsNullOrWhiteSpace(query.PriceStatus) ? null : query.PriceStatus.Trim(),
+            ["type"] = string.IsNullOrWhiteSpace(query.Type) ? null : query.Type.Trim(),
+            ["model"] = string.IsNullOrWhiteSpace(query.Model) ? null : query.Model.Trim(),
+            ["supplier_id"] = string.IsNullOrWhiteSpace(query.SupplierId) ? null : query.SupplierId.Trim(),
+            ["customer_id"] = string.IsNullOrWhiteSpace(query.CustomerId) ? null : query.CustomerId.Trim(),
+            ["operating_entity_id"] = string.IsNullOrWhiteSpace(query.OperatingEntityId) ? null : query.OperatingEntityId.Trim(),
+            ["start_time"] = string.IsNullOrWhiteSpace(query.StartTime) ? null : query.StartTime.Trim(),
+            ["end_time"] = string.IsNullOrWhiteSpace(query.EndTime) ? null : query.EndTime.Trim()
+        };
+        return await _transport.SendJsonAsync<PaginateData<InboundReceiptItem>>(HttpMethod.Get, ApiRoutes.InboundReceipt, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<InboundReceiptItem>();
+    }
+
+    public async Task<InboundReceiptCreateData> AddInboundReceiptAsync(InboundReceiptAddRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<InboundReceiptCreateData>(HttpMethod.Post, ApiRoutes.InboundReceipt, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new InboundReceiptCreateData();
+    }
+
+    public async Task UpdateInboundReceiptAsync(InboundReceiptUpdateRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.InboundReceipt, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<InboundReceiptCreateData> FastAddInboundReceiptAsync(InboundFastRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<InboundReceiptCreateData>(HttpMethod.Post, ApiRoutes.InboundReceiptFast, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new InboundReceiptCreateData();
+    }
+
+    public async Task FinanceApproveInboundAsync(InboundFinanceApproveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.InboundReceiptFinanceApprove, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task FinanceRejectInboundAsync(InboundFinanceRejectRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.InboundReceiptFinanceReject, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<InboundRemovePreview> GetInboundRemovePreviewAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<InboundRemovePreview>(HttpMethod.Get, ApiRoutes.InboundReceiptRemovePreview, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new InboundRemovePreview();
+    }
+
+    public async Task RemoveInboundReceiptAsync(string id, string previewToken, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["id"] = id.Trim(),
+            ["preview_token"] = string.IsNullOrWhiteSpace(previewToken) ? null : previewToken.Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.InboundReceipt, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<InboundReceivedRecord>> GetInboundReceivedRecordsAsync(string inboundReceiptId, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["inbound_receipt_id"] = inboundReceiptId.Trim() };
+        return await _transport.SendJsonAsync<List<InboundReceivedRecord>>(HttpMethod.Get, ApiRoutes.InboundReceiptReceiveRecords, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task ReviseInboundReceiptAsync(InboundReceiptReviseRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.InboundReceiptRevise, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task CorrectInboundReceiptAsync(InboundReceiptCorrectRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.InboundReceiptCorrect, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task LockInboundReceiptsAsync(DocumentLockRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.InboundReceiptLock, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<InboundPartnerMaterialItem>> GetInboundPartnerMaterialsAsync(
+        string? type, string? supplierId, string? customerId, string? keyword = null, int limit = 60, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["type"] = string.IsNullOrWhiteSpace(type) ? null : type.Trim(),
+            ["supplier_id"] = string.IsNullOrWhiteSpace(supplierId) ? null : supplierId.Trim(),
+            ["customer_id"] = string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim(),
+            ["keyword"] = string.IsNullOrWhiteSpace(keyword) ? null : keyword.Trim(),
+            ["limit"] = Math.Clamp(limit, 1, 200).ToString()
+        };
+        return await _transport.SendJsonAsync<List<InboundPartnerMaterialItem>>(HttpMethod.Get, ApiRoutes.InboundReceiptPartnerMaterials, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task<IReadOnlyList<InboundRecentSupplierItem>> GetInboundRecentSuppliersAsync(int days = 5, int limit = 6, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["days"] = Math.Clamp(days, 1, 90).ToString(),
+            ["limit"] = Math.Clamp(limit, 1, 20).ToString()
+        };
+        return await _transport.SendJsonAsync<List<InboundRecentSupplierItem>>(HttpMethod.Get, ApiRoutes.InboundReceiptRecentSuppliers, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task<IReadOnlyList<InboundLatestPriceItem>> GetInboundLatestPricesAsync(InboundLatestPricesRequest request, CancellationToken ct = default)
+    {
+        var cleanedIds = (request.MaterialIds ?? [])
+            .Select(x => x?.Trim())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .Cast<string>()
+            .ToList();
+        if (cleanedIds.Count == 0)
+        {
+            return [];
+        }
+        var payload = new InboundLatestPricesRequest
+        {
+            Type = request.Type,
+            SupplierId = string.IsNullOrWhiteSpace(request.SupplierId) ? null : request.SupplierId.Trim(),
+            CustomerId = string.IsNullOrWhiteSpace(request.CustomerId) ? null : request.CustomerId.Trim(),
+            MaterialIds = cleanedIds
+        };
+        return await _transport.SendJsonAsync<List<InboundLatestPriceItem>>(HttpMethod.Post, ApiRoutes.InboundReceiptLatestPrices, null, payload, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task<IReadOnlyList<InboundSummaryRecord>> GetInboundSummaryAsync(InboundSummaryQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["side"] = string.IsNullOrWhiteSpace(query.Side) ? "supplier" : query.Side.Trim(),
+            ["supplier_id"] = string.IsNullOrWhiteSpace(query.SupplierId) ? null : query.SupplierId.Trim(),
+            ["customer_id"] = string.IsNullOrWhiteSpace(query.CustomerId) ? null : query.CustomerId.Trim(),
+            ["operating_entity_id"] = string.IsNullOrWhiteSpace(query.OperatingEntityId) ? null : query.OperatingEntityId.Trim(),
+            ["type"] = string.IsNullOrWhiteSpace(query.Type) ? null : query.Type.Trim(),
+            ["start_date"] = query.StartDate.Trim(),
+            ["end_date"] = query.EndDate.Trim()
+        };
+        return await _transport.SendJsonAsync<List<InboundSummaryRecord>>(HttpMethod.Get, ApiRoutes.InboundReceiptSummary, qp, null, WmsHttpTransport.ReportTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    // ─── IPartnerApiClient ───
+
+    public async Task<PaginateData<CustomerItem>> GetCustomerPageAsync(CustomerPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name),
+            ["code"] = TrimOrNull(query.Code),
+            ["manager"] = TrimOrNull(query.Manager),
+            ["contact"] = TrimOrNull(query.Contact),
+            ["email"] = TrimOrNull(query.Email),
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
+        };
+        return await _transport.SendJsonAsync<PaginateData<CustomerItem>>(HttpMethod.Get, ApiRoutes.CustomerPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<CustomerItem>();
+    }
+
+    public async Task AddCustomerAsync(CustomerSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.CustomerPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateCustomerAsync(CustomerSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.CustomerPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateCustomerStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new CustomerStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.CustomerStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task SetCustomerReconciledDateAsync(string id, string? reconciledUntilDate, CancellationToken ct = default)
+    {
+        var req = new PartnerReconciledDateRequest
+        {
+            Id = id.Trim(),
+            ReconciledUntilDate = string.IsNullOrWhiteSpace(reconciledUntilDate) ? string.Empty : reconciledUntilDate.Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.CustomerReconciledDate, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RecountCustomerReceivablesAsync(CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.CustomerRecount, null, null, WmsHttpTransport.RecountTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<CustomerTransactionItem>> GetCustomerTransactionsAsync(string customerId, int page = 1, int size = 20, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["customer_id"] = customerId.Trim(),
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 5, 100).ToString()
+        };
+        return await _transport.SendJsonAsync<PaginateData<CustomerTransactionItem>>(HttpMethod.Get, ApiRoutes.CustomerTransaction, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<CustomerTransactionItem>();
+    }
+
+    public async Task AddCustomerTransactionAsync(CustomerTransactionAddRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.CustomerTransaction, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<SupplierItem>> GetSupplierPageAsync(SupplierPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name),
+            ["code"] = TrimOrNull(query.Code),
+            ["manager"] = TrimOrNull(query.Manager),
+            ["contact"] = TrimOrNull(query.Contact),
+            ["email"] = TrimOrNull(query.Email),
+            ["level"] = query.Level is >= 1 and <= 10 ? query.Level.Value.ToString() : null,
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
+        };
+        return await _transport.SendJsonAsync<PaginateData<SupplierItem>>(HttpMethod.Get, ApiRoutes.SupplierPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<SupplierItem>();
+    }
+
+    public async Task AddSupplierAsync(SupplierSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.SupplierPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateSupplierAsync(SupplierSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.SupplierPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateSupplierStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new SupplierStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.SupplierStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task SetSupplierReconciledDateAsync(string id, string? reconciledUntilDate, CancellationToken ct = default)
+    {
+        var req = new PartnerReconciledDateRequest
+        {
+            Id = id.Trim(),
+            ReconciledUntilDate = string.IsNullOrWhiteSpace(reconciledUntilDate) ? string.Empty : reconciledUntilDate.Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.SupplierReconciledDate, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PartnerTransactionPageData> GetSupplierTransactionsAsync(string supplierId, int page = 1, int size = 20, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["supplier_id"] = supplierId.Trim(),
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 5, 100).ToString()
+        };
+        return await _transport.SendJsonAsync<PartnerTransactionPageData>(HttpMethod.Get, ApiRoutes.SupplierTransaction, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PartnerTransactionPageData();
+    }
+
+    public async Task AddSupplierTransactionAsync(SupplierTransactionAddRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.SupplierTransaction, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<CarrierItem>> GetCarrierPageAsync(CarrierPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name),
+            ["code"] = TrimOrNull(query.Code),
+            ["manager"] = TrimOrNull(query.Manager),
+            ["contact"] = TrimOrNull(query.Contact),
+            ["email"] = TrimOrNull(query.Email),
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
+        };
+        return await _transport.SendJsonAsync<PaginateData<CarrierItem>>(HttpMethod.Get, ApiRoutes.CarrierPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<CarrierItem>();
+    }
+
+    public async Task AddCarrierAsync(CarrierSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.CarrierPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateCarrierAsync(CarrierSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.CarrierPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateCarrierStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new CarrierStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.CarrierStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PartnerTransactionPageData> GetCarrierTransactionsAsync(string carrierId, int page = 1, int size = 20, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["carrier_id"] = carrierId.Trim(),
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 5, 100).ToString()
+        };
+        return await _transport.SendJsonAsync<PartnerTransactionPageData>(HttpMethod.Get, ApiRoutes.CarrierTransaction, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PartnerTransactionPageData();
+    }
+
+    public async Task AddCarrierTransactionAsync(CarrierTransactionAddRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.CarrierTransaction, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    // ─── IFinanceApiClient ───
+
+    public async Task<CustomerAcceptancePageData> GetCustomerAcceptancesAsync(CustomerDocumentPageQuery query, CancellationToken ct = default)
+    {
+        var qp = BuildCustomerDocumentQuery(query);
+        return await _transport.SendJsonAsync<CustomerAcceptancePageData>(HttpMethod.Get, ApiRoutes.CustomerAcceptance, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptancePageData();
+    }
+
+    public async Task<CustomerAcceptanceItem> GetCustomerAcceptanceDetailAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Get, ApiRoutes.CustomerAcceptanceDetail, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<CustomerAcceptanceItem> AddCustomerAcceptanceAsync(CustomerAcceptanceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Post, ApiRoutes.CustomerAcceptance, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<CustomerAcceptanceItem> UpdateCustomerAcceptanceAsync(CustomerAcceptanceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Put, ApiRoutes.CustomerAcceptance, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<CustomerAcceptanceItem> RedeemCustomerAcceptanceAsync(CustomerAcceptanceRedeemRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Post, ApiRoutes.CustomerAcceptanceRedeem, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<CustomerAcceptanceItem> ReverseCustomerAcceptanceAsync(CustomerDocumentVoidRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Post, ApiRoutes.CustomerAcceptanceReverse, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<CustomerAcceptanceItem> VoidCustomerAcceptanceAsync(CustomerDocumentVoidRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerAcceptanceItem>(HttpMethod.Post, ApiRoutes.CustomerAcceptanceVoid, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerAcceptanceItem();
+    }
+
+    public async Task<PaginateData<CustomerAcceptancePaymentItem>> GetCustomerAcceptancePaymentsAsync(string customerId, decimal amount, int page = 1, int size = 20, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["customer_id"] = customerId.Trim(),
+            ["amount"] = amount.ToString("0.00", CultureInfo.InvariantCulture),
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 1, 100).ToString()
+        };
+        return await _transport.SendJsonAsync<PaginateData<CustomerAcceptancePaymentItem>>(HttpMethod.Get, ApiRoutes.CustomerAcceptancePayments, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<CustomerAcceptancePaymentItem>();
+    }
+
+    public async Task<CustomerInvoicePageData> GetCustomerInvoicesAsync(CustomerDocumentPageQuery query, CancellationToken ct = default)
+    {
+        var qp = BuildCustomerDocumentQuery(query);
+        return await _transport.SendJsonAsync<CustomerInvoicePageData>(HttpMethod.Get, ApiRoutes.CustomerInvoice, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerInvoicePageData();
+    }
+
+    public async Task<CustomerInvoiceItem> GetCustomerInvoiceDetailAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<CustomerInvoiceItem>(HttpMethod.Get, ApiRoutes.CustomerInvoiceDetail, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerInvoiceItem();
+    }
+
+    public async Task<CustomerInvoiceItem> AddCustomerInvoiceAsync(CustomerInvoiceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerInvoiceItem>(HttpMethod.Post, ApiRoutes.CustomerInvoice, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerInvoiceItem();
+    }
+
+    public async Task<CustomerInvoiceItem> UpdateCustomerInvoiceAsync(CustomerInvoiceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerInvoiceItem>(HttpMethod.Put, ApiRoutes.CustomerInvoice, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerInvoiceItem();
+    }
+
+    public async Task<CustomerInvoiceItem> VoidCustomerInvoiceAsync(CustomerDocumentVoidRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<CustomerInvoiceItem>(HttpMethod.Post, ApiRoutes.CustomerInvoiceVoid, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new CustomerInvoiceItem();
+    }
+
+    public async Task<SupplierInvoicePageData> GetSupplierInvoicesAsync(SupplierInvoicePageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 1, 100).ToString(),
+            ["supplier_id"] = TrimOrNull(query.SupplierId),
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId),
+            ["keyword"] = TrimOrNull(query.Keyword),
+            ["status"] = TrimOrNull(query.Status),
+            ["date_start"] = TrimOrNull(query.DateStart),
+            ["date_end"] = TrimOrNull(query.DateEnd),
+            ["tax_rate"] = TrimOrNull(query.TaxRate)
+        };
+        return await _transport.SendJsonAsync<SupplierInvoicePageData>(HttpMethod.Get, ApiRoutes.SupplierInvoice, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new SupplierInvoicePageData();
+    }
+
+    public async Task<SupplierInvoiceItem> GetSupplierInvoiceDetailAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<SupplierInvoiceItem>(HttpMethod.Get, ApiRoutes.SupplierInvoiceDetail, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new SupplierInvoiceItem();
+    }
+
+    public async Task<SupplierInvoiceItem> AddSupplierInvoiceAsync(SupplierInvoiceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<SupplierInvoiceItem>(HttpMethod.Post, ApiRoutes.SupplierInvoice, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new SupplierInvoiceItem();
+    }
+
+    public async Task<SupplierInvoiceItem> UpdateSupplierInvoiceAsync(SupplierInvoiceSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<SupplierInvoiceItem>(HttpMethod.Put, ApiRoutes.SupplierInvoice, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new SupplierInvoiceItem();
+    }
+
+    public async Task<SupplierInvoiceItem> VoidSupplierInvoiceAsync(CustomerDocumentVoidRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<SupplierInvoiceItem>(HttpMethod.Post, ApiRoutes.SupplierInvoiceVoid, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new SupplierInvoiceItem();
+    }
+
+    public async Task<IReadOnlyList<InvoiceOpeningItem>> GetInvoiceOpeningsAsync(string partnerType, string? partnerId = null, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["partner_type"] = partnerType.Trim(),
+            ["partner_id"] = TrimOrNull(partnerId)
+        };
+        return await _transport.SendJsonAsync<List<InvoiceOpeningItem>>(HttpMethod.Get, ApiRoutes.FinanceInvoiceOpening, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task<InvoiceOpeningItem> SaveInvoiceOpeningAsync(InvoiceOpeningSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<InvoiceOpeningItem>(HttpMethod.Put, ApiRoutes.FinanceInvoiceOpening, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new InvoiceOpeningItem();
+    }
+
+    public async Task<InvoiceReconciliationData> GetInvoiceReconciliationAsync(InvoiceReconciliationQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["side"] = string.IsNullOrWhiteSpace(query.Side) ? "customer" : query.Side.Trim(),
+            ["partner_id"] = TrimOrNull(query.PartnerId),
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId),
+            ["keyword"] = TrimOrNull(query.Keyword),
+            ["date_start"] = TrimOrNull(query.DateStart),
+            ["date_end"] = TrimOrNull(query.DateEnd),
+            ["only_nonzero"] = query.OnlyNonzero ? "true" : null
+        };
+        return await _transport.SendJsonAsync<InvoiceReconciliationData>(HttpMethod.Get, ApiRoutes.FinanceInvoiceReconciliation, qp, null, WmsHttpTransport.ReportTimeout, ct).ConfigureAwait(false)
+               ?? new InvoiceReconciliationData();
+    }
+
+    private static Dictionary<string, string?> BuildCustomerDocumentQuery(CustomerDocumentPageQuery query)
+    {
+        return new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 1, 100).ToString(),
+            ["customer_id"] = TrimOrNull(query.CustomerId),
+            ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId),
+            ["keyword"] = TrimOrNull(query.Keyword),
+            ["status"] = TrimOrNull(query.Status),
+            ["date_start"] = TrimOrNull(query.DateStart),
+            ["date_end"] = TrimOrNull(query.DateEnd),
+            ["due_start"] = TrimOrNull(query.DueStart),
+            ["due_end"] = TrimOrNull(query.DueEnd),
+            ["redemption_start"] = TrimOrNull(query.RedemptionStart),
+            ["redemption_end"] = TrimOrNull(query.RedemptionEnd),
+            ["tax_rate"] = TrimOrNull(query.TaxRate),
+            ["due_state"] = TrimOrNull(query.DueState)
+        };
+    }
+
+    private static string? TrimOrNull(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    // ─── IMaterialApiClient ───
+
+    public async Task<MaterialItem> GetMaterialInfoAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<MaterialItem>(HttpMethod.Get, ApiRoutes.MaterialInfo, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialItem();
+    }
+
+    public async Task AddMaterialAsync(MaterialSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.MaterialPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateMaterialAsync(MaterialSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.MaterialPage, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveMaterialAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.MaterialPage, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<NewCustomerMaterialItem>> GetNewCustomerMaterialsAsync(NewCustomerMaterialQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["customer_id"] = query.CustomerId.Trim(),
+            ["start_time"] = query.StartTime.Trim(),
+            ["end_time"] = query.EndTime.Trim(),
+            ["quote_status"] = TrimOrNull(query.QuoteStatus),
+            ["material_name"] = TrimOrNull(query.MaterialName),
+            ["material_model"] = TrimOrNull(query.MaterialModel)
+        };
+        return await _transport.SendJsonAsync<PaginateData<NewCustomerMaterialItem>>(HttpMethod.Get, ApiRoutes.MaterialNewDelivery, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<NewCustomerMaterialItem>();
+    }
+
+    public Task<BinaryDownloadResult> ExportNewDeliveryQuotesAsync(NewCustomerMaterialExportRequest request, CancellationToken ct = default)
+    {
+        return _transport.SendJsonForDownloadAsync(
+            HttpMethod.Post,
+            ApiRoutes.MaterialNewDeliveryQuoteExport,
+            null,
+            request,
+            WmsHttpTransport.ReportTimeout,
+            ct: ct);
+    }
+
+    public async Task<MaterialDeliveryRebuildTask> TriggerMaterialDeliveryRebuildAsync(CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<MaterialDeliveryRebuildTask>(
+            HttpMethod.Post,
+            ApiRoutes.MaterialNewDeliveryRebuild,
+            null,
+            new { },
+            WmsHttpTransport.WriteTimeout,
+            ct).ConfigureAwait(false)
+            ?? new MaterialDeliveryRebuildTask();
+    }
+
+    public async Task<MaterialDeliveryRebuildTask?> GetLatestMaterialDeliveryRebuildTaskAsync(CancellationToken ct = default)
+    {
+        var task = await _transport.SendJsonAsync<MaterialDeliveryRebuildTask>(
+            HttpMethod.Get,
+            ApiRoutes.MaterialNewDeliveryRebuildLatest,
+            null,
+            null,
+            WmsHttpTransport.ReadTimeout,
+            ct).ConfigureAwait(false);
+        return task is null || string.IsNullOrWhiteSpace(task.Id) ? null : task;
+    }
+
+    public async Task<PaginateData<MaterialDeliveryRebuildTask>> GetMaterialDeliveryRebuildTasksAsync(int page = 1, int size = 20, string? status = null, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, page).ToString(),
+            ["size"] = Math.Clamp(size, 5, 100).ToString(),
+            ["status"] = TrimOrNull(status)
+        };
+        return await _transport.SendJsonAsync<PaginateData<MaterialDeliveryRebuildTask>>(HttpMethod.Get, ApiRoutes.MaterialNewDeliveryRebuildTasks, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<MaterialDeliveryRebuildTask>();
+    }
+
+    public async Task<PaginateData<MaterialQuoteItem>> GetMaterialQuotesAsync(MaterialQuotePageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["customer_id"] = TrimOrNull(query.CustomerId),
+            ["material_id"] = TrimOrNull(query.MaterialId),
+            ["delivery_id"] = TrimOrNull(query.DeliveryId),
+            ["status"] = TrimOrNull(query.Status),
+            ["quote_mode"] = TrimOrNull(query.QuoteMode),
+            ["material_name"] = TrimOrNull(query.MaterialName),
+            ["material_model"] = TrimOrNull(query.MaterialModel)
+        };
+        return await _transport.SendJsonAsync<PaginateData<MaterialQuoteItem>>(HttpMethod.Get, ApiRoutes.MaterialQuote, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<MaterialQuoteItem>();
+    }
+
+    public async Task<MaterialQuoteItem> GetMaterialQuoteInfoAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        return await _transport.SendJsonAsync<MaterialQuoteItem>(HttpMethod.Get, ApiRoutes.MaterialQuoteInfo, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialQuoteItem();
+    }
+
+    public async Task<MaterialQuoteItem> AddMaterialQuoteAsync(MaterialQuoteSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<MaterialQuoteItem>(HttpMethod.Post, ApiRoutes.MaterialQuote, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialQuoteItem();
+    }
+
+    public async Task<MaterialQuoteItem> UpdateMaterialQuoteAsync(MaterialQuoteSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<MaterialQuoteItem>(HttpMethod.Put, ApiRoutes.MaterialQuote, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialQuoteItem();
+    }
+
+    public async Task<MaterialQuoteItem> SubmitMaterialQuoteAsync(string id, CancellationToken ct = default)
+    {
+        var req = new MaterialQuoteIdRequest { Id = id.Trim() };
+        return await _transport.SendJsonAsync<MaterialQuoteItem>(HttpMethod.Post, ApiRoutes.MaterialQuoteSubmit, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialQuoteItem();
+    }
+
+    public Task<BinaryDownloadResult> ExportMaterialQuoteAsync(string id, CancellationToken ct = default)
+    {
+        var req = new MaterialQuoteIdRequest { Id = id.Trim() };
+        return _transport.SendJsonForDownloadAsync(
+            HttpMethod.Post,
+            ApiRoutes.MaterialQuoteExport,
+            null,
+            req,
+            WmsHttpTransport.ReportTimeout,
+            ct: ct);
+    }
+
+    public async Task<MaterialQuoteItem> PriceMaterialQuoteAsync(MaterialQuotePriceRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<MaterialQuoteItem>(HttpMethod.Post, ApiRoutes.MaterialQuotePrice, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new MaterialQuoteItem();
+    }
+
+    public async Task VoidMaterialQuoteAsync(string id, CancellationToken ct = default)
+    {
+        var req = new MaterialQuoteIdRequest { Id = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.MaterialQuoteVoid, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    // ─── IPlanApiClient ───
+
+    public async Task<PaginateData<PlanItem>> GetPlansAsync(PlanPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 50).ToString(),
+            ["status"] = TrimOrNull(query.Status)
+        };
+        return await _transport.SendJsonAsync<PaginateData<PlanItem>>(HttpMethod.Get, ApiRoutes.Plan, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<PlanItem>();
+    }
+
+    public async Task AddPlanAsync(PlanAddRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.Plan, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdatePlanAsync(PlanUpdateRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.Plan, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdatePlanStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new PlanStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.PlanStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemovePlanAsync(string id, CancellationToken ct = default)
+    {
+        // 后端 DELETE /plan 参数绑定 json:"id"，必须通过 JSON Request Body 传递
+        var req = new PlanIdRequest { Id = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.Plan, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    // ─── IAclApiClient ───
+
+    public async Task<PaginateData<AclUserItem>> GetUsersAsync(AclUserPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name),
+            ["mobile"] = TrimOrNull(query.Mobile)
+        };
+        return await _transport.SendJsonAsync<PaginateData<AclUserItem>>(HttpMethod.Get, ApiRoutes.User, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<AclUserItem>();
+    }
+
+    public async Task AddUserAsync(AclUserAddRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.User, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateUserAsync(AclUserUpdateRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.User, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task ResetUserPasswordAsync(string id, string newPassword, CancellationToken ct = default)
+    {
+        var req = new AclUserResetPasswordRequest { Id = id.Trim(), Password = newPassword };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.UserPassword, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateUsersStatusAsync(IReadOnlyList<string> ids, string status, CancellationToken ct = default)
+    {
+        var req = new AclUserStatusRequest
+        {
+            Id = ids.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList(),
+            Status = status.Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.UserStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateUserRolesAsync(string id, IReadOnlyList<string> roleIds, CancellationToken ct = default)
+    {
+        var req = new AclUserRolesRequest
+        {
+            Id = id.Trim(),
+            RolesId = roleIds.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.UserRoles, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveUserHardAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.User, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<AclRoleItem>> GetRolesPageAsync(AclRolePageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 1, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name)
+        };
+        return await _transport.SendJsonAsync<PaginateData<AclRoleItem>>(HttpMethod.Get, ApiRoutes.Role, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<AclRoleItem>();
+    }
+
+    public async Task<IReadOnlyList<AclRoleItem>> GetRolesListAsync(string? name = null, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["name"] = TrimOrNull(name) };
+        var data = await _transport.SendJsonAsync<PaginateData<AclRoleItem>>(HttpMethod.Get, ApiRoutes.RoleList, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false);
+        return data?.List ?? [];
+    }
+
+    public async Task AddRoleAsync(AclRoleSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.Role, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateRoleAsync(AclRoleSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.Role, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateRolesStatusAsync(IReadOnlyList<string> ids, string status, CancellationToken ct = default)
+    {
+        var req = new AclRoleStatusRequest
+        {
+            Id = ids.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList(),
+            Status = status.Trim()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.RoleStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveRoleHardAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.Role, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<string>> GetRoleMenusAsync(string roleId, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = roleId.Trim() };
+        return await _transport.SendJsonAsync<List<string>>(HttpMethod.Get, ApiRoutes.RoleMenus, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task AssignRoleMenusAsync(string roleId, IReadOnlyList<string> menuIds, CancellationToken ct = default)
+    {
+        var req = new AclRoleMenusRequest
+        {
+            Id = roleId.Trim(),
+            MenusId = menuIds.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.RoleMenus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<string>> GetRoleApisAsync(string roleId, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = roleId.Trim() };
+        return await _transport.SendJsonAsync<List<string>>(HttpMethod.Get, ApiRoutes.RoleApis, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task AssignRoleApisAsync(string roleId, IReadOnlyList<string> apiIds, CancellationToken ct = default)
+    {
+        var req = new AclRoleApisRequest
+        {
+            Id = roleId.Trim(),
+            ApisId = apiIds.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList()
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.RoleApis, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<MenuNode>> GetAllMenusAsync(CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<List<MenuNode>>(HttpMethod.Get, ApiRoutes.MenuList, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task AddMenuAsync(MenuNode request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.Menu, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateMenuAsync(MenuNode request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.Menu, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveMenuAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.Menu, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AclApiItem>> GetAllApisAsync(CancellationToken ct = default)
+    {
+        var list = await _transport.SendJsonAsync<List<AclApiItem>>(HttpMethod.Get, ApiRoutes.ApiCatalog, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+                   ?? [];
+        return Services.AclDomainHelper.SortApiTree(list);
+    }
+
+    public async Task AddApiAsync(AclApiSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.ApiCatalog, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateApiAsync(AclApiSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.ApiCatalog, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveApiAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.ApiCatalog, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AclDepartmentItem>> GetAllDepartmentsAsync(CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<List<AclDepartmentItem>>(HttpMethod.Get, ApiRoutes.Department, null, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
+    public async Task AddDepartmentAsync(AclDepartmentSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Post, ApiRoutes.Department, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateDepartmentAsync(AclDepartmentSaveRequest request, CancellationToken ct = default)
+    {
+        await _transport.SendJsonAsync<object>(HttpMethod.Put, ApiRoutes.Department, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveDepartmentAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.Department, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PaginateData<OperatingEntityItem>> GetOperatingEntitiesAsync(OperatingEntityPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["keyword"] = TrimOrNull(query.Keyword),
+            ["status"] = TrimOrNull(query.Status),
+            ["taxpayer_type"] = TrimOrNull(query.TaxpayerType)
+        };
+        return await _transport.SendJsonAsync<PaginateData<OperatingEntityItem>>(HttpMethod.Get, ApiRoutes.OperatingEntity, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<OperatingEntityItem>();
+    }
+
+    public async Task<OperatingEntityItem> AddOperatingEntityAsync(OperatingEntitySaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<OperatingEntityItem>(HttpMethod.Post, ApiRoutes.OperatingEntity, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new OperatingEntityItem();
+    }
+
+    public async Task<OperatingEntityItem> UpdateOperatingEntityAsync(OperatingEntitySaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<OperatingEntityItem>(HttpMethod.Put, ApiRoutes.OperatingEntity, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new OperatingEntityItem();
+    }
+
+    public async Task UpdateOperatingEntityStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new OperatingEntityStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OperatingEntityStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task SetDefaultOperatingEntityAsync(string id, CancellationToken ct = default)
+    {
+        var req = new OperatingEntityDefaultRequest { Id = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.OperatingEntityDefault, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveOperatingEntityAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.OperatingEntity, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<AppVersionPageData> GetAppVersionsAsync(AppVersionPageQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["platform"] = TrimOrNull(query.Platform),
+            ["status"] = TrimOrNull(query.Status),
+            ["keyword"] = TrimOrNull(query.Keyword)
+        };
+        return await _transport.SendJsonAsync<AppVersionPageData>(HttpMethod.Get, ApiRoutes.AppVersion, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new AppVersionPageData();
+    }
+
+    public async Task<AppVersionItem> AddAppVersionAsync(AppVersionSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<AppVersionItem>(HttpMethod.Post, ApiRoutes.AppVersion, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new AppVersionItem();
+    }
+
+    public async Task<AppVersionItem> UpdateAppVersionAsync(AppVersionSaveRequest request, CancellationToken ct = default)
+    {
+        return await _transport.SendJsonAsync<AppVersionItem>(HttpMethod.Put, ApiRoutes.AppVersion, null, request, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false)
+               ?? new AppVersionItem();
+    }
+
+    public async Task UpdateAppVersionStatusAsync(string id, string status, CancellationToken ct = default)
+    {
+        var req = new AppVersionStatusRequest { Id = id.Trim(), Status = status.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.AppVersionStatus, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task RemoveAppVersionAsync(string id, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["id"] = id.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.AppVersion, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task<AppVersionUploadData> UploadAppVersionPackageAsync(string filePath, string platform, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            throw new FileNotFoundException("待上传安装包文件不存在", filePath);
+        }
+
+        // platform 通过 URL Query String 传递，multipart 字段名为 "file"，流式上传支持 5 分钟超时与进度汇报
+        var qp = new Dictionary<string, string?>
+        {
+            ["platform"] = string.IsNullOrWhiteSpace(platform) ? AppVersionPlatforms.Android : platform.Trim()
+        };
+
+        await using var stream = File.OpenRead(filePath);
+        using var form = new MultipartFormDataContent();
+        var fileContent = new WmsHttpTransport.ProgressStreamContent(stream, progress);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(WmsHttpTransport.GuessMimeType(filePath));
+        form.Add(fileContent, "file", Path.GetFileName(filePath));
+
+        var result = await _transport.SendCoreAsync<AppVersionUploadData>(
+            HttpMethod.Post,
+            ApiRoutes.AppVersionUpload,
+            qp,
+            form,
+            WmsHttpTransport.PackageUploadTimeout,
+            ct).ConfigureAwait(false);
+        if (result is null || string.IsNullOrWhiteSpace(result.FileName))
+        {
+            throw new ApiBusinessException(500, "安装包上传响应缺少有效文件名");
+        }
+        return result;
+    }
+
+    // ─── IMediaApiClient ───
 
     public async Task<string> UploadScopedImageAsync(string filePath, string scope, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
-            throw new FileNotFoundException("待上传图片文件不存在", filePath);
+            throw new FileNotFoundException("待上传文件不存在", filePath);
         }
 
         await using var stream = File.OpenRead(filePath);
@@ -280,298 +1403,69 @@ public sealed class WmsApiClient : IWmsApiClient
         }
 
         var fileContent = new StreamContent(stream);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue(GuessImageMimeType(filePath));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(WmsHttpTransport.GuessMimeType(filePath));
         form.Add(fileContent, "files", Path.GetFileName(filePath));
 
-        var result = await SendCoreAsync<ImageUrlData>(HttpMethod.Post, ApiRoutes.ImagesUpload, null, form, ImageUploadTimeout, ct).ConfigureAwait(false);
+        var result = await _transport.SendCoreAsync<ImageUrlData>(HttpMethod.Post, ApiRoutes.ImagesUpload, null, form, WmsHttpTransport.UploadTimeout, ct).ConfigureAwait(false);
         if (result is null || string.IsNullOrWhiteSpace(result.Url))
         {
-            throw new ApiBusinessException(500, "图片上传响应缺少有效链接");
+            throw new ApiBusinessException(500, "文件上传响应缺少有效链接");
         }
         return result.Url;
     }
 
-    public async Task<byte[]> DownloadImageAsync(string imageReference, CancellationToken ct = default)
+    public async Task<PaginateData<ImageLibraryItem>> GetImagesAsync(ImageLibraryQuery query, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, query.Page).ToString(),
+            ["size"] = Math.Clamp(query.Size, 5, 100).ToString(),
+            ["name"] = TrimOrNull(query.Name),
+            ["scope"] = TrimOrNull(query.Scope)
+        };
+        return await _transport.SendJsonAsync<PaginateData<ImageLibraryItem>>(HttpMethod.Get, ApiRoutes.ImagesUpload, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? new PaginateData<ImageLibraryItem>();
+    }
+
+    public async Task RemoveImageAsync(string key, CancellationToken ct = default)
+    {
+        var qp = new Dictionary<string, string?> { ["key"] = key.Trim() };
+        await _transport.SendJsonAsync<object>(HttpMethod.Delete, ApiRoutes.ImagesUpload, qp, null, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public string BuildImageUrl(string reference, string? thumbSuffix = null)
+        => Services.MaterialQuoteCalculator.BuildImageUrl(AppConfig.ResolveImageBaseUrl(), reference, thumbSuffix);
+
+    public Task<byte[]> DownloadImageAsync(string imageReference, CancellationToken ct = default)
     {
         var resolved = ResolveImageUrl(AppConfig.ResolveImageBaseUrl(), imageReference);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(ImageDownloadTimeout);
+        return _transport.DownloadBytesAsync(
+            resolved,
+            "image/*",
+            WmsHttpTransport.MaxAttachmentDownloadBytes,
+            WmsHttpTransport.DownloadTimeout,
+            progress: null,
+            ct);
+    }
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, resolved);
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("image/*"));
+    public Task<byte[]> DownloadAttachmentAsync(string reference, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        var resolved = ResolveImageUrl(AppConfig.ResolveImageBaseUrl(), reference);
+        return _transport.DownloadBytesAsync(
+            resolved,
+            "*/*",
+            WmsHttpTransport.MaxAttachmentDownloadBytes,
+            WmsHttpTransport.DownloadTimeout,
+            progress,
+            ct);
+    }
 
-        HttpResponseMessage resp;
-        try
-        {
-            resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (OperationCanceledException ex)
-        {
-            throw new ApiTransportException("下载图片超时，请重试。", ex, isTimeout: true);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new ApiTransportException($"下载图片失败：{ex.Message}", ex);
-        }
-
-        using (resp)
-        {
-            if (!resp.IsSuccessStatusCode)
-            {
-                throw new ApiBusinessException((int)resp.StatusCode, $"下载图片失败（HTTP {(int)resp.StatusCode}）");
-            }
-
-            await using var stream = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
-            using var ms = new MemoryStream();
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await stream.ReadAsync(buffer, cts.Token).ConfigureAwait(false)) > 0)
-            {
-                if (ms.Length + read > MaxImageDownloadBytes)
-                {
-                    throw new ApiBusinessException(413, "图片文件超过 25 MB，无法预览");
-                }
-                ms.Write(buffer, 0, read);
-            }
-
-            if (ms.Length == 0)
-            {
-                throw new ApiBusinessException(500, "图片文件内容为空");
-            }
-            return ms.ToArray();
-        }
+    public Task DownloadFileAsync(string absoluteOrRelativeUrl, string destinationFilePath, long maxBytes = 250 * 1024 * 1024, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        var resolved = WmsHttpTransport.ResolveAssetUrl(BaseUrl, absoluteOrRelativeUrl);
+        return _transport.DownloadToFileAsync(resolved, destinationFilePath, maxBytes, TimeSpan.FromMinutes(5), progress, ct);
     }
 
     public static string ResolveImageUrl(string imageBaseUrl, string reference)
-    {
-        var trimmed = reference?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmed))
-        {
-            throw new ArgumentException("图片地址为空", nameof(reference));
-        }
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs))
-        {
-            if (!string.Equals(abs.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(abs.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException($"不支持的图片协议：{abs.Scheme}", nameof(reference));
-            }
-            return abs.AbsoluteUri;
-        }
-
-        var normalizedBase = imageBaseUrl.Trim().TrimEnd('/') + "/";
-        if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out var baseUri))
-        {
-            throw new ArgumentException("图片服务基础地址无效", nameof(imageBaseUrl));
-        }
-        return new Uri(baseUri, trimmed.TrimStart('/')).AbsoluteUri;
-    }
-
-    private Task<T?> SendJsonAsync<T>(HttpMethod method, string path, IDictionary<string, string?>? query, object? payload, TimeSpan timeout, CancellationToken ct)
-    {
-        HttpContent? content = null;
-        if (payload is not null)
-        {
-            var json = JsonSerializer.Serialize(payload, payload.GetType(), JsonOptions);
-            content = new StringContent(json, Encoding.UTF8, "application/json");
-        }
-        return SendCoreAsync<T>(method, path, query, content, timeout, ct);
-    }
-
-    private async Task<T?> SendCoreAsync<T>(HttpMethod method, string path, IDictionary<string, string?>? query, HttpContent? content, TimeSpan timeout, CancellationToken ct)
-    {
-        string baseUrl;
-        string? token;
-        lock (_stateLock)
-        {
-            baseUrl = _baseUrl;
-            token = _token;
-        }
-
-        var targetUrl = BuildUrl(baseUrl, path, query);
-        var requestId = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{Interlocked.Increment(ref _requestSeq)}";
-        var sw = Stopwatch.StartNew();
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeout);
-
-        using var req = new HttpRequestMessage(method, targetUrl) { Content = content };
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (!string.IsNullOrWhiteSpace(token))
-        {
-            // 服务端要求原始 JWT 字符串，不带 Bearer 前缀
-            req.Headers.TryAddWithoutValidation("Authorization", token);
-        }
-
-        HttpResponseMessage resp;
-        try
-        {
-            resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            _logger?.RecordRequest(requestId, method.Method, path, null, null, sw.ElapsedMilliseconds, "cancelled");
-            throw;
-        }
-        catch (OperationCanceledException ex)
-        {
-            _logger?.RecordRequest(requestId, method.Method, path, null, null, sw.ElapsedMilliseconds, "timeout");
-            throw new ApiTransportException("连接线上服务超时，服务端状态未知，请刷新核对后再操作。", ex, isTimeout: true);
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger?.RecordRequest(requestId, method.Method, path, null, null, sw.ElapsedMilliseconds, "network_error");
-            throw new ApiTransportException($"网络请求失败：{ex.Message}", ex);
-        }
-
-        using (resp)
-        {
-            byte[] rawBytes;
-            try
-            {
-                rawBytes = await ReadBoundedBytesAsync(resp.Content, MaxResponseBytes, cts.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                _logger?.RecordRequest(requestId, method.Method, path, (int)resp.StatusCode, null, sw.ElapsedMilliseconds, "cancelled");
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger?.RecordRequest(requestId, method.Method, path, (int)resp.StatusCode, null, sw.ElapsedMilliseconds, "read_error");
-                throw new ApiTransportException("读取服务端响应中断，状态未知。", ex, isTimeout: ex is OperationCanceledException);
-            }
-
-            if (resp.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                var msg = "登录已过期，请重新登录";
-                if (TryDeserializeEnvelope(rawBytes, out var unauthEnv) && !string.IsNullOrWhiteSpace(unauthEnv?.Msg))
-                {
-                    msg = unauthEnv.Msg;
-                }
-                _logger?.RecordRequest(requestId, method.Method, path, 401, 401, sw.ElapsedMilliseconds, "unauthorized");
-                if (!string.Equals(path, ApiRoutes.AuthLogin, StringComparison.Ordinal))
-                {
-                    UnauthorizedDetected?.Invoke();
-                }
-                throw new ApiBusinessException(401, msg);
-            }
-
-            if (!TryDeserializeEnvelope(rawBytes, out var env) || env is null)
-            {
-                _logger?.RecordRequest(requestId, method.Method, path, (int)resp.StatusCode, null, sw.ElapsedMilliseconds, "invalid_json");
-                throw new ApiTransportException($"服务端返回了无法识别的响应（HTTP {(int)resp.StatusCode}）");
-            }
-
-            _logger?.RecordRequest(requestId, method.Method, path, (int)resp.StatusCode, env.Code, sw.ElapsedMilliseconds, env.Code == 200 ? "ok" : "business_error");
-
-            if (env.Code != 200)
-            {
-                if (env.Code == 401 && !string.Equals(path, ApiRoutes.AuthLogin, StringComparison.Ordinal))
-                {
-                    UnauthorizedDetected?.Invoke();
-                }
-                throw new ApiBusinessException(env.Code, env.Msg);
-            }
-
-            if (typeof(T) == typeof(object)
-                || env.Data.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
-            {
-                return default;
-            }
-
-            try
-            {
-                return env.Data.Deserialize<T>(JsonOptions);
-            }
-            catch (JsonException ex)
-            {
-                throw new ApiTransportException($"响应数据解析失败：{ex.Message}", ex);
-            }
-        }
-    }
-
-    private static bool TryDeserializeEnvelope(byte[] rawBytes, out RawApiEnvelope? envelope)
-    {
-        envelope = null;
-        if (rawBytes.Length == 0)
-        {
-            return false;
-        }
-        try
-        {
-            envelope = JsonSerializer.Deserialize<RawApiEnvelope>(rawBytes, JsonOptions);
-            return envelope is not null;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static async Task<byte[]> ReadBoundedBytesAsync(HttpContent content, int maxBytes, CancellationToken ct)
-    {
-        await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var ms = new MemoryStream();
-        var buffer = new byte[16384];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-        {
-            if (ms.Length + read > maxBytes)
-            {
-                throw new IOException("响应体超过允许上限");
-            }
-            ms.Write(buffer, 0, read);
-        }
-        return ms.ToArray();
-    }
-
-    private static string BuildUrl(string baseUrl, string path, IDictionary<string, string?>? query)
-    {
-        var sb = new StringBuilder();
-        sb.Append(baseUrl);
-        if (!path.StartsWith('/'))
-        {
-            sb.Append('/');
-        }
-        sb.Append(path);
-
-        if (query is { Count: > 0 })
-        {
-            var first = true;
-            foreach (var (key, value) in query)
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                {
-                    continue;
-                }
-                sb.Append(first ? '?' : '&');
-                first = false;
-                sb.Append(Uri.EscapeDataString(key));
-                sb.Append('=');
-                sb.Append(Uri.EscapeDataString(value.Trim()));
-            }
-        }
-        return sb.ToString();
-    }
-
-    private static string NormalizeBaseUrl(string url)
-        => string.IsNullOrWhiteSpace(url) ? ClientConstants.DefaultApiBaseUrl : url.Trim().TrimEnd('/');
-
-    private static string GuessImageMimeType(string filePath)
-    {
-        return Path.GetExtension(filePath).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".bmp" => "image/bmp",
-            ".gif" => "image/gif",
-            ".webp" => "image/webp",
-            _ => "application/octet-stream"
-        };
-    }
+        => WmsHttpTransport.ResolveAssetUrl(imageBaseUrl, reference);
 }

@@ -89,12 +89,24 @@ public static class AtomicFileStore
 
     public static void DeleteWithBackup(string filePath)
     {
+        Exception? firstError = null;
         foreach (var candidate in new[] { filePath, filePath + BackupSuffix })
         {
-            if (File.Exists(candidate))
+            try
             {
-                File.Delete(candidate);
+                if (File.Exists(candidate))
+                {
+                    File.Delete(candidate);
+                }
             }
+            catch (Exception ex)
+            {
+                firstError ??= ex;
+            }
+        }
+        if (firstError is not null)
+        {
+            throw firstError;
         }
     }
 
