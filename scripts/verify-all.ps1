@@ -6,7 +6,7 @@
 按顺序执行以下 5 项校验：
   1. Go 后端 (api/): go vet / go build / go test（传入 -MongoTestUri 时自动跑副本集事务集成测试）
   2. Web 管理后台 (web/): ESLint / Node 单测 / TypeScript 类型检查 / Vite 生产构建
-  3. Windows 桌面端 (WindowsApp/): go vet / go build / go test
+  3. Windows 桌面端 (WindowsApp/): dotnet build / dotnet test (.NET 10 WPF)
   4. 移动端 App (App/): UTS 静态校验 / SFC 校验 / 路由集成校验 / Node 单测
   5. 跨端契约校检 (scripts/verify-contracts.mjs)
 
@@ -78,11 +78,9 @@ try {
     }
 
     Invoke-Step -Title "[3/5] Windows Client (WindowsApp/)" -WorkDir (Join-Path $repoRoot "WindowsApp") -Action {
-        go vet ./...
+        dotnet build ZhengshiWMS.sln -c Release --nologo
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        go build ./...
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        go test -p 2 ./... -count=1
+        dotnet test ZhengshiWMS.sln -c Release --no-build --nologo --verbosity minimal
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
