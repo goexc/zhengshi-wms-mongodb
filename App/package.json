@@ -1,6 +1,6 @@
 {
   "name": "zhengshi-wms-app",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "license": "MIT",
   "scripts": {
     "validate:uts": "node ./scripts/validate-uts-syntax.mjs",
