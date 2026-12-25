@@ -3,7 +3,9 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.Services;
+using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
 using ZhengshiWMS.Core.Contracts;
@@ -171,7 +173,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
 /// 财务一步带价录单 ViewModel（直达已核验并入账，1:1 对齐 web/src/views/inbound/receipt/components/FastInbound.vue）。
 /// 含参考单价自动带入与不确定网络错误锁定防重机制。
 /// </summary>
-public sealed partial class InboundFastViewModel : ObservableObject
+public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 {
     private readonly IWmsApiClient _apiClient;
     private readonly IDialogService _dialogs;
@@ -187,6 +189,7 @@ public sealed partial class InboundFastViewModel : ObservableObject
     public ObservableCollection<InboundRecentSupplierItem> RecentSuppliers { get; } = [];
     public ObservableCollection<HistoryReceiptOption> HistoryReceipts { get; } = [];
     public ObservableCollection<InboundPartnerMaterialItem> PartnerMaterials { get; } = [];
+    public OutboundMaterialSearchViewModel MaterialSearch { get; }
     public ObservableCollection<FastInboundLineVm> Lines { get; } = [];
     public ObservableCollection<AttachmentItemModel> Attachments { get; } = [];
 
@@ -226,6 +229,8 @@ public sealed partial class InboundFastViewModel : ObservableObject
     public bool IsStep2 => ActiveStep == 2;
     public bool CanAdvanceFromStep0 => HasPartner;
     public bool CanAdvanceFromStep1 => Lines.Count > 0;
+    public int LinesCount => Lines.Count;
+    public string NextToStep2Text => Lines.Count > 0 ? $"下一步：填数量和单价（已选 {Lines.Count} 种）→" : "请先选至少 1 种货物";
     public bool CanSubmit => !IsSubmitting && !IsUploading && !IsUncertainLocked;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBanner);
@@ -246,6 +251,22 @@ public sealed partial class InboundFastViewModel : ObservableObject
     {
         _apiClient = apiClient;
         _dialogs = dialogs;
+
+        MaterialSearch = new OutboundMaterialSearchViewModel(
+            _apiClient,
+            id => Lines.Any(l => string.Equals(l.MaterialId, id, StringComparison.Ordinal)),
+            ToggleMaterialOption)
+        {
+            FrequentLabel = IsReturn ? "常退货物" : "常供货物"
+        };
+
+        Lines.CollectionChanged += (_, _) =>
+        {
+            SyncMaterialSearchPickedFlags();
+            OnPropertyChanged(nameof(LinesCount));
+            OnPropertyChanged(nameof(NextToStep2Text));
+            NotifySummary();
+        };
     }
 
     public async Task InitializeAsync()
@@ -309,6 +330,7 @@ public sealed partial class InboundFastViewModel : ObservableObject
         OnPropertyChanged(nameof(IsStep0));
         OnPropertyChanged(nameof(IsStep1));
         OnPropertyChanged(nameof(IsStep2));
+        MaterialSearch.SetStepActive(value == 1);
     }
 
     partial void OnSelectedTypeChanged(string value)
@@ -317,6 +339,7 @@ public sealed partial class InboundFastViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSupplierMode));
         OnPropertyChanged(nameof(PartnerRoleLabel));
         OnPropertyChanged(nameof(HasRecentSuppliers));
+        MaterialSearch.FrequentLabel = IsReturn ? "常退货物" : "常供货物";
         if (!_initializing)
         {
             if (IsReturn) SelectedSupplier = null;
@@ -368,9 +391,23 @@ public sealed partial class InboundFastViewModel : ObservableObject
     partial void OnReceivingDateChanged(DateTime? value) => OnPropertyChanged(nameof(ReceivingDateDisplay));
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusBannerChanged(string value) => OnPropertyChanged(nameof(HasStatusBanner));
-    partial void OnIsSubmittingChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
-    partial void OnIsUploadingChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
-    partial void OnIsUncertainLockedChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
+    partial void OnIsSubmittingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
+
+    partial void OnIsUploadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
+
+    partial void OnIsUncertainLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
 
     private void ResetAutoFetchedPrices()
     {
@@ -456,8 +493,13 @@ public sealed partial class InboundFastViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPartnerMaterials));
 
         var pid = SelectedPartnerId;
-        if (string.IsNullOrWhiteSpace(pid)) return;
+        if (string.IsNullOrWhiteSpace(pid))
+        {
+            MaterialSearch.ClearForNoCustomer();
+            return;
+        }
 
+        MaterialSearch.BeginCustomerFrequentLoad();
         try
         {
             var histTask = _apiClient.GetInboundReceiptsAsync(new InboundReceiptsQuery
@@ -472,7 +514,7 @@ public sealed partial class InboundFastViewModel : ObservableObject
                 SelectedType,
                 IsReturn ? null : pid,
                 IsReturn ? pid : null,
-                limit: 30);
+                limit: 80);
 
             await Task.WhenAll(histTask, matTask);
             if (seq != _historySeq) return;
@@ -484,15 +526,26 @@ public sealed partial class InboundFastViewModel : ObservableObject
                 HistoryReceipts.Add(new HistoryReceiptOption(r, $"{r.Code}（{d} · {r.Materials.Count} 项）"));
             }
 
-            foreach (var pm in await matTask) PartnerMaterials.Add(pm);
+            var partnerMats = await matTask;
+            foreach (var pm in partnerMats) PartnerMaterials.Add(pm);
+            MaterialSearch.CompletePartnerFrequentLoad(partnerMats, succeeded: true);
 
             OnPropertyChanged(nameof(HasHistoryReceipts));
             OnPropertyChanged(nameof(HasPartnerMaterials));
         }
         catch
         {
-            // ignore auxiliary load failure
+            if (seq == _historySeq)
+            {
+                MaterialSearch.CompletePartnerFrequentLoad([], succeeded: false);
+            }
         }
+    }
+
+    private void SyncMaterialSearchPickedFlags()
+    {
+        var pickedIds = Lines.Select(l => l.MaterialId).ToHashSet(StringComparer.Ordinal);
+        MaterialSearch.SyncPickedFlags(pickedIds);
     }
 
     [RelayCommand]
@@ -547,19 +600,23 @@ public sealed partial class InboundFastViewModel : ObservableObject
         return true;
     }
 
-    [RelayCommand]
-    private void PickMaterials()
+    private void ToggleMaterialOption(FrequentMaterialOptionVm? option)
     {
-        var existing = Lines.Select(l => l.MaterialId).ToHashSet(StringComparer.Ordinal);
-        var picked = _dialogs.PickMaterials(existing);
-        if (picked is null || picked.Count == 0) return;
-
-        foreach (var m in picked)
+        if (option is null || !CanSubmit) return;
+        var existing = Lines.FirstOrDefault(l => string.Equals(l.MaterialId, option.MaterialId, StringComparison.Ordinal));
+        if (existing is not null)
         {
-            if (existing.Contains(m.Id)) continue;
-            Lines.Add(new FastInboundLineVm(m.Id, m.Name, m.Model, m.Specification, m.Unit, null, 0m, HeaderTaxIncluded, NotifySummary));
+            Lines.Remove(existing);
+            StatusBanner = $"已取消选择「{option.Name}」。";
         }
-        NotifySummary();
+        else
+        {
+            Lines.Add(new FastInboundLineVm(option.MaterialId, option.Name, option.Model, option.Specification, option.Unit, null, 0m, HeaderTaxIncluded, NotifySummary));
+            ErrorMessage = string.Empty;
+            StatusBanner = string.IsNullOrWhiteSpace(option.Model)
+                ? $"已选上「{option.Name}」。"
+                : $"已选上「{option.Name}（{option.Model}）」。";
+        }
     }
 
     [RelayCommand]
@@ -935,4 +992,6 @@ public sealed partial class InboundFastViewModel : ObservableObject
         }
         return MoneyPrecision.TryParseStrictDecimal(trimmed, out value);
     }
+
+    public void Dispose() => MaterialSearch.Dispose();
 }

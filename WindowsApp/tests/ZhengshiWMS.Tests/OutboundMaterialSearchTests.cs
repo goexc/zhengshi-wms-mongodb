@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Xunit;
+using ZhengshiWMS.App.Modules.Inbound;
 using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.App.Views;
@@ -437,6 +438,8 @@ public sealed class OutboundMaterialSearchTests
         // 确认旧弹窗入口已彻底移除
         Assert.Null(typeof(FastDispatchViewModel).GetProperty("PickMaterialsCommand"));
         Assert.Null(typeof(FastReceiptViewModel).GetProperty("PickMaterialsCommand"));
+        Assert.Null(typeof(InboundQuickViewModel).GetProperty("PickMaterialsCommand"));
+        Assert.Null(typeof(InboundFastViewModel).GetProperty("PickMaterialsCommand"));
     }
 }
 
@@ -507,6 +510,54 @@ public sealed class OutboundMaterialSearchUiTests(WpfStaFixture wpf)
                 expectedLineCountAfterPick: () => receiptVm.Lines.Count,
                 expectedFirstMaterialId: () => receiptVm.Lines[0].MaterialId,
                 expectedOption: receiptVm.MaterialSearch.Items[0]);
+
+            // 3) 验证入库 · 仓库一步入库第 2 步
+            var supplier = new SupplierItem { Id = "s1", Name = "华东钢材", Code = "S01" };
+            using var quickInboundVm = new InboundQuickViewModel(client, new FakeDialogService());
+            quickInboundVm.Suppliers.Add(supplier);
+            quickInboundVm.SelectedSupplier = supplier;
+            quickInboundVm.MaterialSearch.CompletePartnerFrequentLoad(
+            [
+                new InboundPartnerMaterialItem { MaterialId = "m3", Model = "Φ20", Name = "热轧圆钢", Specification = "Q235B", Unit = "吨", InboundCount = 9 }
+            ]);
+            quickInboundVm.GoStepCommand.Execute("1");
+            Assert.Equal("常供货物 (1)", quickInboundVm.MaterialSearch.FrequentTabText);
+
+            var quickInboundWin = new InboundQuickWindow(quickInboundVm);
+            var quickRoot = Assert.IsAssignableFrom<FrameworkElement>(quickInboundWin.Content);
+            quickInboundWin.Content = null;
+            quickRoot.DataContext = quickInboundVm;
+            LayoutElement(quickRoot, 1120, 760);
+
+            VerifyStep2PanelAndRowClick(
+                quickRoot,
+                expectedLineCountAfterPick: () => quickInboundVm.Lines.Count,
+                expectedFirstMaterialId: () => quickInboundVm.Lines[0].MaterialId,
+                expectedOption: quickInboundVm.MaterialSearch.Items[0]);
+
+            // 4) 验证入库 · 财务一步录单第 2 步（切换退货类型后常拿标签自动切换为「常退货物」）
+            using var fastInboundVm = new InboundFastViewModel(client, new FakeDialogService());
+            fastInboundVm.SelectedType = InboundTypes.Return;
+            fastInboundVm.Customers.Add(customer);
+            fastInboundVm.SelectedCustomer = customer;
+            fastInboundVm.MaterialSearch.CompletePartnerFrequentLoad(
+            [
+                new InboundPartnerMaterialItem { MaterialId = "m4", Model = "DN50", Name = "无缝管", Specification = "304", Unit = "根", InboundCount = 4 }
+            ]);
+            fastInboundVm.GoStepCommand.Execute("1");
+            Assert.Equal("常退货物 (1)", fastInboundVm.MaterialSearch.FrequentTabText);
+
+            var fastInboundWin = new InboundFastWindow(fastInboundVm);
+            var fastRoot = Assert.IsAssignableFrom<FrameworkElement>(fastInboundWin.Content);
+            fastInboundWin.Content = null;
+            fastRoot.DataContext = fastInboundVm;
+            LayoutElement(fastRoot, 1120, 760);
+
+            VerifyStep2PanelAndRowClick(
+                fastRoot,
+                expectedLineCountAfterPick: () => fastInboundVm.Lines.Count,
+                expectedFirstMaterialId: () => fastInboundVm.Lines[0].MaterialId,
+                expectedOption: fastInboundVm.MaterialSearch.Items[0]);
         });
     }
 

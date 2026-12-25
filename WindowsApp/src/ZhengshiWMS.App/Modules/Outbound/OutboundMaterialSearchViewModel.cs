@@ -33,6 +33,7 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
     [ObservableProperty] private string _filterModel = string.Empty;
     [ObservableProperty] private string _filterName = string.Empty;
     [ObservableProperty] private string _filterSpecification = string.Empty;
+    [ObservableProperty] private string _frequentLabel = "客户常拿";
     [ObservableProperty] private bool _isFullCatalogMode;
     [ObservableProperty] private int _currentPage = 1;
     [ObservableProperty] private long _totalCount;
@@ -47,7 +48,7 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
 
     public int FrequentCount => _allFrequent.Count;
     public bool HasFrequentMaterials => _allFrequent.Count > 0;
-    public string FrequentTabText => FrequentCount > 0 ? $"客户常拿 ({FrequentCount})" : "客户常拿";
+    public string FrequentTabText => FrequentCount > 0 ? $"{FrequentLabel} ({FrequentCount})" : FrequentLabel;
     public bool IsFrequentMode => !IsFullCatalogMode;
 
     public int TotalPages => TotalCount <= 0 ? 1 : (int)Math.Ceiling((double)TotalCount / DefaultPageSize);
@@ -69,7 +70,7 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
         {
             if (IsLoading)
             {
-                return IsFullCatalogMode ? "正在全库查找货物…" : "正在加载客户常拿货物…";
+                return IsFullCatalogMode ? "正在全库查找货物…" : $"正在加载{FrequentLabel}…";
             }
             if (HasError)
             {
@@ -78,15 +79,15 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
             if (!IsFullCatalogMode)
             {
                 return FrequentCount > 0
-                    ? $"客户常拿的货（{FrequentCount} 种）· 输入型号、名称或规格直接搜全库，点行即可选上"
-                    : "该客户暂无常拿记录 · 输入型号、名称或规格可搜索全库货物";
+                    ? $"{FrequentLabel}（{FrequentCount} 种）· 输入型号、名称或规格直接搜全库，点行即可选上"
+                    : $"暂无{FrequentLabel}记录 · 输入型号、名称或规格可搜索全库货物";
             }
             if (HasFilter)
             {
                 return $"全库查找结果 · 共 {TotalCount} 条 · 点击明细行或「+ 选上」直接加入右侧";
             }
             return FrequentCount == 0 && _hasLoadedFrequentForCustomer
-                ? $"该客户暂无历史发货记录，已展示全库货物 · 共 {TotalCount} 条 · 点行即可选上"
+                ? $"暂无{FrequentLabel}记录，已展示全库货物 · 共 {TotalCount} 条 · 点行即可选上"
                 : $"全库货物 · 共 {TotalCount} 条 · 点击明细行或「+ 选上」直接加入右侧";
         }
     }
@@ -101,7 +102,7 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
             }
             return IsFullCatalogMode
                 ? "全库暂无货物档案"
-                : "该客户暂无历史常拿货物\n可点击上方「全库货物」或直接输入型号、名称、规格查找";
+                : $"暂无{FrequentLabel}记录\n可点击上方「全库货物」或直接输入型号、名称、规格查找";
         }
     }
 
@@ -122,6 +123,12 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
     partial void OnFilterModelChanged(string value) => HandleFilterTextChanged();
     partial void OnFilterNameChanged(string value) => HandleFilterTextChanged();
     partial void OnFilterSpecificationChanged(string value) => HandleFilterTextChanged();
+
+    partial void OnFrequentLabelChanged(string value)
+    {
+        NotifyFrequentMeta();
+        NotifyNavigationAndHints();
+    }
 
     partial void OnIsFullCatalogModeChanged(bool value)
     {
@@ -180,6 +187,24 @@ public sealed partial class OutboundMaterialSearchViewModel : ObservableObject, 
         NotifyFrequentMeta();
         NotifyNavigationAndHints();
         NotifyDisplayOverlays();
+    }
+
+    public void CompletePartnerFrequentLoad(IReadOnlyList<InboundPartnerMaterialItem> items, bool succeeded = true)
+    {
+        var converted = items.Select(pm => new OutboundCustomerMaterialItem
+        {
+            MaterialId = pm.MaterialId,
+            Name = pm.Name,
+            Model = pm.Model,
+            Specification = pm.Specification,
+            Unit = pm.Unit,
+            Material = pm.Material,
+            SurfaceTreatment = pm.SurfaceTreatment,
+            StrengthGrade = pm.StrengthGrade,
+            LastDeliveryTime = pm.LastInboundTime,
+            DeliveryCount = pm.InboundCount
+        }).ToList();
+        CompleteCustomerFrequentLoad(converted, succeeded);
     }
 
     public void CompleteCustomerFrequentLoad(IReadOnlyList<OutboundCustomerMaterialItem> items, bool succeeded = true)

@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:controls="clr-namespace:ZhengshiWMS.App.Controls"
+                 xmlns:outbound="clr-namespace:ZhengshiWMS.App.Modules.Outbound"
                  Title="{Binding WindowTitle}"
                  Width="1180"
                  Height="800"
@@ -184,105 +185,127 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Step 1: 选实收货物 -->
+            <!-- Step 1: 选实收货物（与极速签收第 2 步统一的左右分区与三项细化检索） -->
             <Grid Grid.Row="2" Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <Border Grid.Row="0" Style="{StaticResource SoftBannerStyle}" Margin="0,0,0,12">
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock FontSize="15.5" Margin="0,2,14,2">
-                                <Run Text="{Binding PartnerRoleLabel, Mode=OneWay}" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="：" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="{Binding SelectedPartnerName, Mode=OneWay}" FontWeight="Bold" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <Run Text="{Binding PartnerRoleLabel, Mode=OneWay}" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="：" Foreground="{StaticResource AppTextSecondaryBrush}" /><Run Text="{Binding SelectedPartnerName, Mode=OneWay}" FontSize="17.5" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
                             </TextBlock>
-                            <Border Background="{StaticResource AppPrimarySoftBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,10,2">
-                                <TextBlock Text="{Binding SelectedType}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                            <Border Background="#FFFFFF" BorderBrush="{StaticResource AppPrimaryBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SelectedType}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" />
                             </Border>
-                            <Border Background="{StaticResource AppSuccessBgBrush}" CornerRadius="6" Padding="10,3" Margin="0,2,0,2">
-                                <TextBlock Text="{Binding Lines.Count, StringFormat=已选 {0} 种货物}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppSuccessTextBrush}" />
+                            <Border Background="{StaticResource AppPrimaryBrush}" CornerRadius="8" Padding="12,4" VerticalAlignment="Center">
+                                <TextBlock FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF">
+                                    <Run Text="已选 " /><Run Text="{Binding LinesCount, Mode=OneWay}" /><Run Text=" 种货物" />
+                                </TextBlock>
                             </Border>
-                        </WrapPanel>
+                        </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox ItemsSource="{Binding HistoryReceipts}" SelectedItem="{Binding SelectedHistoryReceipt}" DisplayMemberPath="DisplayLabel"
-                                      Visibility="{Binding HasHistoryReceipts, Converter={StaticResource BoolToVis}}"
-                                      Width="230" Height="38" FontSize="14" Margin="0,0,8,0" ToolTip="选择上次历史入库单" />
-                            <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="复制上次的货" Height="38" FontSize="14" Padding="12,0" Margin="0,0,10,0"
-                                    Visibility="{Binding HasHistoryReceipts, Converter={StaticResource BoolToVis}}"
-                                    Command="{Binding CopyHistoryReceiptCommand}" />
-                            <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="+ 查询选货" Height="38" FontSize="14.5" Padding="16,0" Margin="0,0,8,0"
-                                    Command="{Binding PickMaterialsCommand}" />
-                            <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="清空" Height="38" FontSize="14" Padding="12,0"
-                                    Command="{Binding ClearLinesCommand}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasHistoryReceipts, Converter={StaticResource BoolToVis}}" Margin="0,0,10,0">
+                                <ComboBox ItemsSource="{Binding HistoryReceipts}" SelectedItem="{Binding SelectedHistoryReceipt}" DisplayMemberPath="DisplayLabel"
+                                          Width="215" Height="38" FontSize="14" Margin="0,0,6,0" ToolTip="选择上次历史入库单" />
+                                <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="复制上次的货" Height="38" FontSize="14.5" Padding="12,0"
+                                        Command="{Binding CopyHistoryReceiptCommand}" />
+                            </StackPanel>
+                            <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="改抬头" Height="38" FontSize="14.5" Padding="14,0"
+                                    Command="{Binding GoStepCommand}" CommandParameter="0" />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- 往来单位常供/退货物料快捷点选 -->
-                <Border Grid.Row="1"
-                        Visibility="{Binding HasPartnerMaterials, Converter={StaticResource BoolToVis}}"
-                        Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
-                    <StackPanel>
-                        <TextBlock Text="该单位历史常供 / 退货物料（点击快速加入或移除）：" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,0,0,6" />
-                        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding PartnerMaterials}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource GhostIconButtonStyle}"
-                                                Height="32" Padding="10,0" FontSize="13" Margin="0,3,6,3"
-                                                Command="{Binding DataContext.TogglePartnerMaterialCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}">
-                                            <TextBlock>
-                                                <Run Text="{Binding Model, Mode=OneWay}" FontWeight="Bold" /><Run Text=" / " /><Run Text="{Binding Name, Mode=OneWay}" />
-                                            </TextBlock>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </StackPanel>
-                </Border>
+                <!-- 左：型号/名称/规格三项细化查找 | 右：已选好的实收货物 -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="4*" />
+                    </Grid.ColumnDefinitions>
 
-                <!-- 已选物料列表（虚拟化 DataGrid） -->
-                <DataGrid Grid.Row="2"
-                          Style="{StaticResource WmsDataGridStyle}"
-                          RowHeight="46"
-                          ItemsSource="{Binding Lines}"
-                          IsReadOnly="True">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="产品型号" Binding="{Binding Model}" Width="190" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                        <DataGridTextColumn Header="货物名称" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource GridCellTextStyle}" />
-                        <DataGridTextColumn Header="规格" Binding="{Binding Specification}" Width="*" MinWidth="180" ElementStyle="{StaticResource GridCellTextStyle}" />
-                        <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="80" ElementStyle="{StaticResource GridCellTextStyle}" />
-                        <DataGridTemplateColumn Header="操作" Width="96">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource ElderDangerSoftButtonStyle}" Content="移除" Height="32" Padding="12,0" FontSize="13.5"
-                                            Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
+                    <outbound:OutboundMaterialSearchPanel Grid.Column="0"
+                                                          DataContext="{Binding MaterialSearch}" />
 
-                <Grid Grid.Row="3" Margin="0,14,0,0">
+                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <TextBlock Text="已选好的实收货物" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource ElderDangerSoftButtonStyle}"
+                                        Content="全部清空"
+                                        Command="{Binding ClearLinesCommand}"
+                                        Visibility="{Binding LinesCount, Converter={StaticResource NonZeroToVis}}"
+                                        Height="34" FontSize="14"
+                                        HorizontalAlignment="Right" />
+                            </Grid>
+
+                            <Border Grid.Row="1"
+                                    Background="#FFFFFF"
+                                    BorderBrush="{StaticResource AppCardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <ListBox ItemsSource="{Binding Lines}"
+                                             BorderThickness="0"
+                                             Background="Transparent"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                <Setter Property="Padding" Value="12,8" />
+                                                <Setter Property="BorderBrush" Value="#ECF2F0" />
+                                                <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TitleDisplay}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding SubDisplay}" FontSize="13.5" Foreground="{StaticResource AppTextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1"
+                                                            Style="{StaticResource ElderDangerSoftButtonStyle}"
+                                                            Content="移除"
+                                                            Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Height="34" Margin="8,0,0,0" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <TextBlock Text="还没有选货物&#x0a;请在左边按型号、名称或规格查找，点击明细行即可选上"
+                                               Visibility="{Binding LinesCount, Converter={StaticResource ZeroToVis}}"
+                                               FontSize="15.5" Foreground="{StaticResource AppTextMutedBrush}"
+                                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="16" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="2" Margin="0,12,0,0">
                     <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="← 上一步：选往来单位" Height="46" Padding="20,0" HorizontalAlignment="Left"
                             Command="{Binding GoStepCommand}" CommandParameter="0" />
-                    <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="下一步：填数量传照片 →" Height="46" Padding="24,0" HorizontalAlignment="Right"
+                    <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="{Binding NextToStep2Text}" Height="46" Padding="24,0" HorizontalAlignment="Right"
                             IsEnabled="{Binding CanAdvanceFromStep1}"
                             Command="{Binding GoStepCommand}" CommandParameter="2" />
                 </Grid>

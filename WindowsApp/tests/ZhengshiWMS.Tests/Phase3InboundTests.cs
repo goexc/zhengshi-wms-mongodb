@@ -311,6 +311,22 @@ public sealed class Phase3InboundTests
             {
                 return StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 0, list = Array.Empty<object>() } });
             }
+            if (path == ApiRoutes.MaterialPage)
+            {
+                return StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new
+                    {
+                        total = 1,
+                        list = new[]
+                        {
+                            new { id = "m1", name = "无缝管", model = "DN50", specification = "Sch40", unit = "吨" }
+                        }
+                    }
+                });
+            }
             return StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = Array.Empty<object>() });
         });
 
@@ -329,11 +345,14 @@ public sealed class Phase3InboundTests
         Assert.False(vm.HeaderTaxIncluded); // 从供应商默认 tax_excluded 自动同步
         Assert.Equal("ent-2", vm.SelectedOperatingEntity?.Id);
 
-        vm.PickMaterialsCommand.Execute(null);
+        vm.MaterialSearch.FilterModel = "DN50";
+        await vm.MaterialSearch.SearchCommand.ExecuteAsync(null);
+        Assert.Single(vm.MaterialSearch.Items);
+        vm.MaterialSearch.ToggleItemCommand.Execute(vm.MaterialSearch.Items[0]);
         Assert.Single(vm.Lines);
         vm.Lines[0].Quantity = 2m;
-        await vm.FetchReferencePricesAsync(manual: false);
 
+        await vm.FetchReferencePricesAsync(manual: false);
         Assert.Equal(3850.5m, vm.Lines[0].Price);
         Assert.True(vm.Lines[0].TaxIncluded); // 参考价携带 tax_included
         Assert.Equal(7701.0m, vm.TotalAmount);

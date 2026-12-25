@@ -58,6 +58,7 @@ public partial class InboundQuickWindow : FluentWindow
         _isClosed = true;
         AnnexManager.FilesDropped -= OnFilesDropped;
         _vm.SavedSucceeded -= OnSavedSucceeded;
+        _vm.Dispose();
     }
 
     protected override void OnClosing(CancelEventArgs e)

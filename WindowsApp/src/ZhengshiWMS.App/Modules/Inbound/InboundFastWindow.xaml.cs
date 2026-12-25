@@ -78,6 +78,7 @@ public partial class InboundFastWindow : FluentWindow
         FastAnnexManager.FilesDropped -= OnFilesDropped;
         _vm.SavedSucceeded -= OnSavedSucceeded;
         _vm.PropertyChanged -= OnVmPropertyChanged;
+        _vm.Dispose();
     }
 
     private void OnPriceInputMouseEnter(object sender, MouseEventArgs e)

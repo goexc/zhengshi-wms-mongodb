@@ -3,7 +3,9 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.Services;
+using ZhengshiWMS.App.ViewModels;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
 using ZhengshiWMS.Core.Contracts;
@@ -95,7 +97,7 @@ public sealed record HistoryReceiptOption(InboundReceiptItem Receipt, string Dis
 /// 仓库一步入库（无价、免选仓位 · 适老化三步引导）与修改未核价入库单 ViewModel
 /// （1:1 对齐 web/src/views/inbound/receipt/components/QuickInbound.vue）。
 /// </summary>
-public sealed partial class InboundQuickViewModel : ObservableObject
+public sealed partial class InboundQuickViewModel : ObservableObject, IDisposable
 {
     private readonly IWmsApiClient _apiClient;
     private readonly IDialogService _dialogs;
@@ -111,6 +113,7 @@ public sealed partial class InboundQuickViewModel : ObservableObject
     public ObservableCollection<InboundRecentSupplierItem> RecentSuppliers { get; } = [];
     public ObservableCollection<HistoryReceiptOption> HistoryReceipts { get; } = [];
     public ObservableCollection<InboundPartnerMaterialItem> PartnerMaterials { get; } = [];
+    public OutboundMaterialSearchViewModel MaterialSearch { get; }
     public ObservableCollection<QuickInboundLineVm> Lines { get; } = [];
     public ObservableCollection<AttachmentItemModel> Attachments { get; } = [];
 
@@ -149,6 +152,8 @@ public sealed partial class InboundQuickViewModel : ObservableObject
     public bool IsStep2 => ActiveStep == 2;
     public bool CanAdvanceFromStep0 => HasPartner;
     public bool CanAdvanceFromStep1 => Lines.Count > 0;
+    public int LinesCount => Lines.Count;
+    public string NextToStep2Text => Lines.Count > 0 ? $"下一步：填数量传照片（已选 {Lines.Count} 种）→" : "请先选至少 1 种货物";
     public bool CanSubmit => !IsSubmitting && !IsUploading && !IsUncertainLocked;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBanner);
@@ -167,11 +172,28 @@ public sealed partial class InboundQuickViewModel : ObservableObject
         _dialogs = dialogs;
         _editingReceipt = editingReceipt;
 
+        MaterialSearch = new OutboundMaterialSearchViewModel(
+            _apiClient,
+            id => Lines.Any(l => string.Equals(l.MaterialId, id, StringComparison.Ordinal)),
+            ToggleMaterialOption)
+        {
+            FrequentLabel = IsReturn ? "常退货物" : "常供货物"
+        };
+
+        Lines.CollectionChanged += (_, _) =>
+        {
+            SyncMaterialSearchPickedFlags();
+            OnPropertyChanged(nameof(LinesCount));
+            OnPropertyChanged(nameof(NextToStep2Text));
+            NotifySummary();
+        };
+
         if (IsEdit && editingReceipt is not null)
         {
             _selectedType = InboundTypes.Creatable.Contains(editingReceipt.Type, StringComparer.Ordinal)
                 ? editingReceipt.Type
                 : InboundTypes.Purchase;
+            MaterialSearch.FrequentLabel = IsReturn ? "常退货物" : "常供货物";
             _code = editingReceipt.Code ?? string.Empty;
             _remark = editingReceipt.Remark ?? string.Empty;
             _receivingDate = editingReceipt.ReceivingDate > 0
@@ -297,6 +319,7 @@ public sealed partial class InboundQuickViewModel : ObservableObject
         OnPropertyChanged(nameof(IsStep0));
         OnPropertyChanged(nameof(IsStep1));
         OnPropertyChanged(nameof(IsStep2));
+        MaterialSearch.SetStepActive(value == 1);
     }
 
     partial void OnSelectedTypeChanged(string value)
@@ -305,6 +328,7 @@ public sealed partial class InboundQuickViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSupplierMode));
         OnPropertyChanged(nameof(PartnerRoleLabel));
         OnPropertyChanged(nameof(HasRecentSuppliers));
+        MaterialSearch.FrequentLabel = IsReturn ? "常退货物" : "常供货物";
         if (!_initializing)
         {
             if (IsReturn) SelectedSupplier = null;
@@ -337,9 +361,23 @@ public sealed partial class InboundQuickViewModel : ObservableObject
     partial void OnReceivingDateChanged(DateTime? value) => OnPropertyChanged(nameof(ReceivingDateDisplay));
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
     partial void OnStatusBannerChanged(string value) => OnPropertyChanged(nameof(HasStatusBanner));
-    partial void OnIsSubmittingChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
-    partial void OnIsUploadingChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
-    partial void OnIsUncertainLockedChanged(bool value) => OnPropertyChanged(nameof(CanSubmit));
+    partial void OnIsSubmittingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
+
+    partial void OnIsUploadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
+
+    partial void OnIsUncertainLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        MaterialSearch.CanInteract = CanSubmit;
+    }
 
     private void NotifyPartnerChanged()
     {
@@ -409,8 +447,13 @@ public sealed partial class InboundQuickViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPartnerMaterials));
 
         var pid = SelectedPartnerId;
-        if (string.IsNullOrWhiteSpace(pid)) return;
+        if (string.IsNullOrWhiteSpace(pid))
+        {
+            MaterialSearch.ClearForNoCustomer();
+            return;
+        }
 
+        MaterialSearch.BeginCustomerFrequentLoad();
         try
         {
             var histTask = _apiClient.GetInboundReceiptsAsync(new InboundReceiptsQuery
@@ -425,7 +468,7 @@ public sealed partial class InboundQuickViewModel : ObservableObject
                 SelectedType,
                 IsReturn ? null : pid,
                 IsReturn ? pid : null,
-                limit: 30);
+                limit: 80);
 
             await Task.WhenAll(histTask, matTask);
             if (seq != _historySeq) return;
@@ -438,18 +481,29 @@ public sealed partial class InboundQuickViewModel : ObservableObject
                 HistoryReceipts.Add(new HistoryReceiptOption(r, $"{r.Code}（{d} · {r.Materials.Count} 项）"));
             }
 
-            foreach (var pm in await matTask)
+            var partnerMats = await matTask;
+            foreach (var pm in partnerMats)
             {
                 PartnerMaterials.Add(pm);
             }
+            MaterialSearch.CompletePartnerFrequentLoad(partnerMats, succeeded: true);
 
             OnPropertyChanged(nameof(HasHistoryReceipts));
             OnPropertyChanged(nameof(HasPartnerMaterials));
         }
         catch
         {
-            // 辅助历史拉取失败不阻断录单
+            if (seq == _historySeq)
+            {
+                MaterialSearch.CompletePartnerFrequentLoad([], succeeded: false);
+            }
         }
+    }
+
+    private void SyncMaterialSearchPickedFlags()
+    {
+        var pickedIds = Lines.Select(l => l.MaterialId).ToHashSet(StringComparer.Ordinal);
+        MaterialSearch.SyncPickedFlags(pickedIds);
     }
 
     [RelayCommand]
@@ -498,19 +552,23 @@ public sealed partial class InboundQuickViewModel : ObservableObject
         return true;
     }
 
-    [RelayCommand]
-    private void PickMaterials()
+    private void ToggleMaterialOption(FrequentMaterialOptionVm? option)
     {
-        var existing = Lines.Select(l => l.MaterialId).ToHashSet(StringComparer.Ordinal);
-        var picked = _dialogs.PickMaterials(existing);
-        if (picked is null || picked.Count == 0) return;
-
-        foreach (var m in picked)
+        if (option is null || !CanSubmit) return;
+        var existing = Lines.FirstOrDefault(l => string.Equals(l.MaterialId, option.MaterialId, StringComparison.Ordinal));
+        if (existing is not null)
         {
-            if (existing.Contains(m.Id)) continue;
-            Lines.Add(new QuickInboundLineVm(m.Id, m.Name, m.Model, m.Specification, m.Unit, null, NotifySummary));
+            Lines.Remove(existing);
+            StatusBanner = $"已取消选择「{option.Name}」。";
         }
-        NotifySummary();
+        else
+        {
+            Lines.Add(new QuickInboundLineVm(option.MaterialId, option.Name, option.Model, option.Specification, option.Unit, null, NotifySummary));
+            ErrorMessage = string.Empty;
+            StatusBanner = string.IsNullOrWhiteSpace(option.Model)
+                ? $"已选上「{option.Name}」。"
+                : $"已选上「{option.Name}（{option.Model}）」。";
+        }
     }
 
     [RelayCommand]
@@ -743,4 +801,6 @@ public sealed partial class InboundQuickViewModel : ObservableObject
             IsSubmitting = false;
         }
     }
+
+    public void Dispose() => MaterialSearch.Dispose();
 }
