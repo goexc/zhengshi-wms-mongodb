@@ -13,8 +13,15 @@ import {
 } from "@/api/material";
 import { Sizes, Types } from "@/utils/enum.ts";
 import { DateFormat, TimeFormat } from "@/utils/time.ts";
+import { formatQuantity } from "@/utils/number.ts";
 import { nameEncrypt } from "@/utils/name_encrypt.ts";
+import {
+  buildMaterialQrFilename,
+  canGenerateMaterialModelQrCode,
+  normalizeMaterialModelForQr,
+} from "@/utils/materialQr.ts";
 import Item from "./components/Item.vue";
+import MaterialModelQrCode from "./components/MaterialModelQrCode.vue";
 
 const oss_domain = ref<string>(import.meta.env.VITE_OSS_DOMAIN as string);
 
@@ -23,7 +30,6 @@ const initMaterialsForm = () => {
     page: 1,
     size: 10,
     name: "",
-    category_id: "",
     image: "",
     model: "",
     material: "",
@@ -77,13 +83,14 @@ const reset = async () => {
 const title = ref<string>("");
 const visible = ref<boolean>(false);
 const action = ref<string>("");
+const qrVisible = ref<boolean>(false);
+const activeQrMaterial = ref<Material | null>(null);
+const activeQrDataUrl = ref<string>("");
 
 const initMaterial = () => {
   return <Material>{
     id: "",
     name: "",
-    category_id: "",
-    category_name: "",
     image: "",
     model: "",
     material: "",
@@ -133,13 +140,24 @@ const sortedPrices = (row: Material) => {
   return list.sort((a, b) => (b.since || 0) - (a.since || 0));
 };
 
+const formatPriceCustomer = (customerName?: string) => {
+  const raw = String(customerName ?? "").trim();
+  if (!raw) return "";
+  return nameEncrypt(raw) || raw;
+};
+
 const removeMaterialPrice = async (
   item: Material,
   customer_id: string,
   price: number,
+  customer_name?: string,
 ) => {
+  const customerLabel = formatPriceCustomer(customer_name);
+  const confirmTarget = customerLabel
+    ? `[${item.model}] ${customerLabel}`
+    : `[${item.model}]`;
   const result = await ElMessageBox.confirm(
-    `确认删除 [${item.model}] 单价：¥ ${price}？`,
+    `确认删除 ${confirmTarget} 单价：¥ ${price}？`,
     "删除客户单价",
     {
       confirmButtonText: "确认删除",
@@ -155,7 +173,7 @@ const removeMaterialPrice = async (
   const res = await reqRemoveMaterialPrice(item.id, customer_id, price);
   if (res.code === 200) {
     ElMessage.success(res.msg);
-    item.prices = item.prices.filter(
+    item.prices = (item.prices ?? []).filter(
       (p) => !(p.customer_id === customer_id && p.price === price),
     );
   } else {
@@ -168,6 +186,53 @@ const handleSuccess = () => {
   visible.value = false;
 };
 
+const openQrCode = (item: Material) => {
+  if (!canGenerateMaterialModelQrCode(item.model)) {
+    return;
+  }
+  activeQrMaterial.value = item;
+  activeQrDataUrl.value = "";
+  qrVisible.value = true;
+};
+
+const copyModelCode = async (model?: string) => {
+  const clean = normalizeMaterialModelForQr(model);
+  if (!clean) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(clean);
+      ElMessage.success(`已复制型号 ${clean}`);
+      return;
+    }
+  } catch {
+    // fallback below
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = clean;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand("copy");
+    ElMessage.success(`已复制型号 ${clean}`);
+  } catch {
+    ElMessage.info(`型号：${clean}`);
+  } finally {
+    document.body.removeChild(textarea);
+  }
+};
+
+const saveQrImage = () => {
+  if (!activeQrDataUrl.value || !activeQrMaterial.value) return;
+  const link = document.createElement("a");
+  link.href = activeQrDataUrl.value;
+  link.download = buildMaterialQrFilename(activeQrMaterial.value.model);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+};
+
 onMounted(() => {
   void getMaterials();
 });
@@ -178,7 +243,6 @@ onMounted(() => {
     <ListPage>
       <template #filter>
         <el-form inline :model="form" @submit.prevent="handleSearch">
-          <MaterialCategoryListItem :form="form" />
           <el-form-item label="名称" prop="name">
             <el-input v-model.trim="form.name" clearable placeholder="输入物料名称" style="width: 170px" />
           </el-form-item>
@@ -217,44 +281,16 @@ onMounted(() => {
         <el-button type="primary" icon="CirclePlus" @click="add">添加物料</el-button>
       </template>
 
-      <template #toolbar-right>
-        <span class="toolbar-meta">展开行可查看材质、表面处理、强度等级与大图</span>
-      </template>
-
       <el-table v-loading="loading" border stripe :data="materials" row-key="id">
         <template #empty>
           <el-empty description="暂无符合条件的物料" :image-size="68" />
         </template>
 
-        <el-table-column type="expand" width="44">
+        <el-table-column label="型号 / 物料名称" min-width="220" fixed>
           <template #default="{ row }">
-            <div class="material-expand">
-              <div v-if="row.image" class="expand-thumb-box">
-                <el-image
-                  class="expand-thumb"
-                  fit="contain"
-                  :src="row.image.endsWith('.svg') ? `${oss_domain}${row.image}` : `${oss_domain}${row.image}_148x148`"
-                  :preview-src-list="[`${oss_domain}${row.image}`]"
-                  hide-on-click-modal
-                  preview-teleported
-                />
-              </div>
-              <el-descriptions :column="3" size="small" border class="expand-desc">
-                <el-descriptions-item label="材质">{{ row.material || "—" }}</el-descriptions-item>
-                <el-descriptions-item label="表面处理">{{ row.surface_treatment || "—" }}</el-descriptions-item>
-                <el-descriptions-item label="强度等级">{{ row.strength_grade || "—" }}</el-descriptions-item>
-                <el-descriptions-item label="安全库存">
-                  <span class="zs-num">{{ row.quantity ?? 0 }} {{ row.unit }}</span>
-                </el-descriptions-item>
-                <el-descriptions-item label="创建人">{{ row.creator_name || "—" }}</el-descriptions-item>
-                <el-descriptions-item label="备注">{{ row.remark || "—" }}</el-descriptions-item>
-                <el-descriptions-item label="创建时间">
-                  <span class="zs-num">{{ TimeFormat(row.created_at) }}</span>
-                </el-descriptions-item>
-                <el-descriptions-item label="修改时间" :span="2">
-                  <span class="zs-num">{{ TimeFormat(row.updated_at) }}</span>
-                </el-descriptions-item>
-              </el-descriptions>
+            <div class="mat-main-cell">
+              <div class="mat-model zs-num" :title="row.model">{{ row.model || "—" }}</div>
+              <div class="mat-name" :title="row.name">{{ row.name || "—" }}</div>
             </div>
           </template>
         </el-table-column>
@@ -274,12 +310,18 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="型号 / 物料名称" min-width="220" fixed>
+        <el-table-column label="二维码" width="84" align="center">
           <template #default="{ row }">
-            <div class="mat-main-cell">
-              <div class="mat-model zs-num" :title="row.model">{{ row.model || "—" }}</div>
-              <div class="mat-name" :title="row.name">{{ row.name || "—" }}</div>
-            </div>
+            <button
+              v-if="canGenerateMaterialModelQrCode(row.model)"
+              type="button"
+              class="row-qr-btn"
+              :title="`点击放大查看型号二维码：${normalizeMaterialModelForQr(row.model)}`"
+              @click="openQrCode(row)"
+            >
+              <MaterialModelQrCode :model="row.model" :size="44" :margin="1" />
+            </button>
+            <span v-else class="text-gray-500">—</span>
           </template>
         </el-table-column>
 
@@ -287,67 +329,82 @@ onMounted(() => {
           <template #default="{ row }">{{ row.specification || "—" }}</template>
         </el-table-column>
 
-        <el-table-column label="分类" prop="category_name" width="110" align="center" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-tag v-if="row.category_name" type="info" effect="plain" size="small">
-              {{ row.category_name }}
-            </el-tag>
-            <span v-else class="text-gray-500">—</span>
-          </template>
+        <el-table-column label="单位" prop="unit" width="72" align="center">
+          <template #default="{ row }">{{ row.unit || "—" }}</template>
         </el-table-column>
 
-        <el-table-column label="单位" prop="unit" width="72" align="center" />
-
-        <el-table-column label="客户定价" min-width="230">
+        <el-table-column label="客户定价" min-width="320">
           <template #default="{ row }">
-            <div v-if="sortedPrices(row).length > 0" class="price-cell">
-              <div class="price-latest">
-                <MoneyText :value="sortedPrices(row)[0].price" :precision="3" tone="primary" bold />
-                <span class="price-customer">
-                  {{ nameEncrypt(sortedPrices(row)[0].customer_name) }}
-                </span>
-              </div>
-              <el-popover placement="left" :width="380" trigger="click">
-                <template #reference>
-                  <button type="button" class="price-count-btn">
-                    共 {{ sortedPrices(row).length }} 条客户价 · 管理
-                  </button>
-                </template>
-                <div class="price-popover">
-                  <div class="price-popover-head">
-                    <strong>{{ row.model }}</strong>
-                    <span>历史客户定价（最新优先）</span>
-                  </div>
-                  <div class="price-popover-list">
-                    <div
-                      v-for="(one, idx) in sortedPrices(row)"
-                      :key="`${one.customer_id}-${one.price}-${idx}`"
-                      class="price-popover-item"
-                    >
-                      <div class="price-item-info">
-                        <MoneyText :value="one.price" :precision="3" tone="primary" bold />
-                        <span class="price-item-customer">{{ nameEncrypt(one.customer_name) }}</span>
-                        <span class="price-item-date zs-num">{{ DateFormat(one.since) }}</span>
-                      </div>
-                      <el-button
-                        link
-                        type="danger"
-                        size="small"
-                        @click="removeMaterialPrice(row, one.customer_id, one.price)"
-                      >
-                        删除
-                      </el-button>
-                    </div>
-                  </div>
+            <div v-if="Array.isArray(row.prices) && row.prices.length > 0" class="price-list">
+              <div
+                v-for="(one, idx) in sortedPrices(row)"
+                :key="`${one.customer_id}-${one.price}-${one.since}-${idx}`"
+                class="price-list-item"
+              >
+                <div class="price-item-info">
+                  <MoneyText :value="one.price" :precision="3" tone="primary" bold />
+                  <span
+                    v-if="formatPriceCustomer(one.customer_name)"
+                    class="price-item-customer"
+                    :title="one.customer_name"
+                  >
+                    {{ formatPriceCustomer(one.customer_name) }}
+                  </span>
+                  <span v-if="one.since > 0" class="price-item-date zs-num">
+                    {{ DateFormat(one.since) }}
+                  </span>
                 </div>
-              </el-popover>
+                <el-button
+                  link
+                  type="danger"
+                  size="small"
+                  class="price-item-del"
+                  @click="removeMaterialPrice(row, one.customer_id, one.price, one.customer_name)"
+                >
+                  删除
+                </el-button>
+              </div>
             </div>
             <span v-else class="text-gray-500">暂无定价</span>
           </template>
         </el-table-column>
 
+        <el-table-column label="材质" prop="material" min-width="110" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.material || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="表面处理" prop="surface_treatment" min-width="110" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.surface_treatment || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="强度等级" prop="strength_grade" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.strength_grade || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="安全库存" prop="quantity" width="100" align="right">
+          <template #default="{ row }">
+            <span class="zs-num">{{ formatQuantity(row.quantity ?? 0) }}</span>
+          </template>
+        </el-table-column>
+
         <el-table-column label="备注" prop="remark" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="创建人" prop="creator_name" width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.creator_name || "—" }}</template>
+        </el-table-column>
+
+        <el-table-column label="创建时间" prop="created_at" width="165" align="center">
+          <template #default="{ row }">
+            <span class="zs-num">{{ TimeFormat(row.created_at) }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="修改时间" prop="updated_at" width="165" align="center">
+          <template #default="{ row }">
+            <span class="zs-num">{{ TimeFormat(row.updated_at) }}</span>
+          </template>
         </el-table-column>
 
         <el-table-column label="操作" fixed="right" width="130">
@@ -412,6 +469,46 @@ onMounted(() => {
         @cancel="visible = false"
       />
     </el-dialog>
+
+    <el-dialog
+      v-model="qrVisible"
+      title="型号二维码"
+      draggable
+      destroy-on-close
+      width="380px"
+      :close-on-click-modal="false"
+    >
+      <div v-if="qrVisible && activeQrMaterial" class="qr-dialog-body">
+        <div class="qr-dialog-frame">
+          <MaterialModelQrCode
+            :model="activeQrMaterial.model"
+            :size="220"
+            :margin="2"
+            @generated="activeQrDataUrl = $event"
+          />
+        </div>
+        <div class="qr-dialog-model zs-num">
+          {{ normalizeMaterialModelForQr(activeQrMaterial.model) }}
+        </div>
+        <div v-if="activeQrMaterial.name" class="qr-dialog-meta">
+          {{ activeQrMaterial.name }}
+          <span v-if="activeQrMaterial.specification">
+            · {{ activeQrMaterial.specification }}
+          </span>
+        </div>
+        <div class="qr-dialog-actions">
+          <el-button @click="copyModelCode(activeQrMaterial.model)">复制型号</el-button>
+          <el-button
+            type="primary"
+            :disabled="!activeQrDataUrl"
+            @click="saveQrImage"
+          >
+            保存二维码
+          </el-button>
+          <el-button @click="qrVisible = false">关闭</el-button>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -442,38 +539,6 @@ onMounted(() => {
   border-radius: 999px;
 }
 
-.toolbar-meta {
-  font-size: 12px;
-  color: var(--zs-ink-muted);
-}
-
-.material-expand {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  padding: 12px 16px;
-  background-color: var(--zs-surface-subtle);
-}
-
-.expand-thumb-box {
-  flex-shrink: 0;
-  padding: 6px;
-  background-color: var(--zs-surface);
-  border: 1px solid var(--zs-border);
-  border-radius: var(--zs-radius-sm);
-}
-
-.expand-thumb {
-  display: block;
-  width: 84px;
-  height: 84px;
-}
-
-.expand-desc {
-  flex: 1;
-  min-width: 0;
-}
-
 .row-thumb {
   display: block;
   width: 44px;
@@ -482,6 +547,64 @@ onMounted(() => {
   background-color: var(--zs-surface-subtle);
   border: 1px solid var(--zs-border);
   border-radius: 4px;
+}
+
+.row-qr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  margin: 0 auto;
+  vertical-align: middle;
+  cursor: pointer;
+  background-color: #fff;
+  border: 1px solid var(--zs-border);
+  border-radius: 4px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+
+  &:hover {
+    border-color: var(--zs-brand);
+    box-shadow: 0 0 0 2px var(--zs-brand-soft);
+  }
+}
+
+.qr-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+}
+
+.qr-dialog-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background-color: #fff;
+  border: 1px solid var(--zs-border);
+  border-radius: var(--zs-radius-md);
+}
+
+.qr-dialog-model {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--zs-ink);
+  word-break: break-all;
+}
+
+.qr-dialog-meta {
+  font-size: 12.5px;
+  color: var(--zs-ink-secondary);
+  word-break: break-all;
+}
+
+.qr-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
 }
 
 .mat-main-cell {
@@ -508,72 +631,18 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.price-cell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.price-latest {
-  display: inline-flex;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.price-customer {
-  font-size: 12px;
-  color: var(--zs-ink-secondary);
-}
-
-.price-count-btn {
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--zs-brand);
-  cursor: pointer;
-  background-color: var(--zs-brand-soft);
-  border: 1px solid var(--zs-brand-border);
-  border-radius: var(--zs-radius-sm);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-
-  &:hover {
-    border-color: var(--zs-brand);
-  }
-}
-
-.price-popover-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--zs-ink-muted);
-  border-bottom: 1px solid var(--zs-border);
-
-  strong {
-    font-family: var(--zs-font-num);
-    font-size: 13.5px;
-    color: var(--zs-ink);
-  }
-}
-
-.price-popover-list {
+.price-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 260px;
-  overflow-y: auto;
+  gap: 4px;
 }
 
-.price-popover-item {
+.price-list-item {
   display: flex;
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px;
+  padding: 3px 8px;
   background-color: var(--zs-surface-subtle);
   border: 1px solid var(--zs-border);
   border-radius: var(--zs-radius-sm);
@@ -581,19 +650,31 @@ onMounted(() => {
 
 .price-item-info {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 2px 8px;
   align-items: baseline;
+  min-width: 0;
   font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .price-item-customer {
   color: var(--zs-ink);
+  word-break: break-all;
 }
 
 .price-item-date {
   font-size: 11.5px;
   color: var(--zs-ink-muted);
+  white-space: nowrap;
+}
+
+.price-item-del {
+  flex-shrink: 0;
+  height: auto;
+  padding: 0 2px;
+  font-size: 12px;
 }
 
 .ops-links {

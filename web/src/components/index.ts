@@ -4,7 +4,6 @@ import Pagination from "@/components/Pagination/index.vue";
 import PermsButton from "@/components/PermsButton/index.vue";
 import PermsLink from "@/components/PermsLink/index.vue";
 import ImageUpload from "@/components/ImageUpload/index.vue";
-import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 import SupplierPageItem from "@/components/Supplier/SupplierPageItem.vue";
 import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
@@ -20,7 +19,6 @@ const allGlobalComponent: Record<string, Component> = {
   PermsButton,
   PermsLink,
   ImageUpload,
-  MaterialCategoryListItem,
   SupplierPageItem,
   SupplierListItem,
   CarrierPageItem,

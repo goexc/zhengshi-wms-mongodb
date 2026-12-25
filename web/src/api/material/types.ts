@@ -26,8 +26,6 @@ export interface MaterialPaginate {
 export interface Material {
   id: string;
   name: string;//物料名称
-  category_id: string; //物料分类id
-  category_name: string; //物料分类名称
   image: string;//图片
   model: string;//型号：用于唯一标识和区分不同种类的钢材。
   material: string;//材质：碳钢、不锈钢、合金钢等。
@@ -47,7 +45,6 @@ export interface Material {
 //添加与修改物料
 export interface MaterialRequest {
   id: string;
-  category_id: string; //物料分类id
   name: string;//物料名称
   image: string;//物料图片
   material: string;//材质：碳钢、不锈钢、合金钢等。
@@ -63,48 +60,6 @@ export interface MaterialRequest {
 
 //删除物料
 export interface MaterialIdRequest {
-  id: string;
-}
-
-//物料分类列表
-export interface MaterialCategorysResponse {
-  code: number;
-  msg: string;
-  // data: MaterialCategoryPaginate;
-  data: MaterialCategory[];
-}
-
-// export interface MaterialCategoryPaginate {
-//   total: number;
-//   list: MaterialCategory[];
-// }
-
-export interface MaterialCategory {
-  id: string; //
-  parent_id: string; //上级物料分类id
-  sort_id: number; //排序
-  name: string; //物料分类名称
-  image: string; //物料图片
-  status: string; //状态：启用、停用
-  remark: string; //备注
-  creator_name: string; //创建人
-  created_at: number; //
-  updated_at: number; //
-  children?: MaterialCategory[]; //
-}
-
-//添加与修改物料分类
-export interface MaterialCategoryRequest {
-  id: string; //物料分类Id
-  parent_id: string; //上级物料分类Id
-  sort_id: number; //排序
-  name: string; //物料分类名称
-  status: string; //状态：启用 停用
-  remark: string; //备注
-}
-
-//删除物料分类
-export interface MaterialCategoryIdRequest {
   id: string;
 }
 

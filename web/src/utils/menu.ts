@@ -25,7 +25,6 @@ const pageTitles: Record<string, string> = {
   "/finance/supplier-invoice": "进项发票记录",
   "/finance/invoice-reconciliation": "发票差额对账",
   "/material": "物料管理",
-  "/material/category": "物料分类",
   "/material/list": "物料管理",
   "/material/quote": "客户新增物料报价",
   "/inbound": "入库管理",
@@ -87,11 +86,11 @@ export function prepareNavigationMenus(menuList: Menu[]): Menu[] {
 }
 
 const RETIRED_MODULE_PATH_RE =
-  /^\/(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
+  /^\/(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|material\/category|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
 const RETIRED_MODULE_COMPONENT_RE =
-  /^\/?(?:src\/views\/)?(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
-const RETIRED_ACCOUNT_CENTER_PERMS_RE =
-  /^(?:account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)/i;
+  /^\/?(?:src\/views\/)?(?:supplier|warehouse(?:_(?:zone|rack|bin))?|inventory|product|screen|material\/category|account(?:[-_]?center)?|acl\/account|profile|personal|user[-_]?center)(?:\/|$)/i;
+const RETIRED_MODULE_PERMS_RE =
+  /^(?:material:category|account(?:[-_]?center)?|profile|personal|user[-_]?center)(?::|$)/i;
 const RETIRED_ACCOUNT_CENTER_LABELS = new Set([
   "账户中心",
   "账号中心",
@@ -100,7 +99,7 @@ const RETIRED_ACCOUNT_CENTER_LABELS = new Set([
 const RETIRED_ACCOUNT_CENTER_NAME_RE =
   /^(?:account(?:[-_]?center)?|profile|personal(?:[-_]?center)?|user[-_]?center)$/i;
 
-/** 过滤已退役页面入口（旧供应商、仓储管理、库存管理、产品管理、数据大屏、账户中心），兼容数据库中尚未清理的动态菜单。 */
+/** 过滤已退役页面入口（旧供应商、仓储管理、库存管理、产品管理、数据大屏、物料分类、账户中心），兼容数据库中尚未清理的动态菜单。 */
 export function filterRetiredMenus(menuList: Menu[]): Menu[] {
   const isRetiredPath = (value: string) => RETIRED_MODULE_PATH_RE.test(value.trim());
   const isRetiredComponent = (value: string) => RETIRED_MODULE_COMPONENT_RE.test(value.trim());
@@ -112,7 +111,7 @@ export function filterRetiredMenus(menuList: Menu[]): Menu[] {
       RETIRED_ACCOUNT_CENTER_LABELS.has(title) ||
       RETIRED_ACCOUNT_CENTER_LABELS.has(name) ||
       RETIRED_ACCOUNT_CENTER_NAME_RE.test(name) ||
-      RETIRED_ACCOUNT_CENTER_PERMS_RE.test(perms)
+      RETIRED_MODULE_PERMS_RE.test(perms)
     );
   };
 

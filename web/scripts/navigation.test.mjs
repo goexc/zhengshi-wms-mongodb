@@ -69,8 +69,12 @@ test('nested roots and restricted menus do not invent, reparent or reveal entrie
     menu('/warehouse', 1, { children: [menu('/warehouse/warehouse'), menu('/warehouse/zone'), menu('/warehouse/rack'), menu('/warehouse/bin')] }),
     menu('/inventory', 2, { children: [menu('/inventory/record')] }),
     menu('/product', 3, { children: [menu('/product/spu'), menu('/product/sku')] }),
+    menu('/material', 4, { children: [menu('/material/category'), menu('/material/list')] }),
     menu('/business_partner/supplier'),
-  ]).map(item => item.path)), ['/business_partner/supplier']);
+  ]).map(item => item.path)), ['/business_partner/supplier', '/material']);
+  assert.deepEqual(plain(prepareNavigationMenus([
+    menu('/material', 4, { children: [menu('/material/category', 1), menu('/material/list', 2), menu('/material/quote', 3)] }),
+  ])[0].children.map(item => item.path)), ['/material/list', '/material/quote']);
 });
 
 test('authorized menu loading uses the same normalized titles for dynamic routes without changing permissions', async () => {
@@ -105,7 +109,7 @@ test('actual router guard shows Chinese browser titles while keeping route names
     '@/utils/menu.ts': navigation,
     '@/utils/authSession.ts': { registerSessionHandlers() {} },
   }, { document: browserDocument });
-  for (const [path, name, expected] of [['/finance/acceptance', 'Finance_acceptance', '客户承兑'], ['/finance/invoice', 'Finance_invoice', '销售开票记录'], ['/material/category', 'MaterialCategory', '物料分类']]) {
+  for (const [path, name, expected] of [['/finance/acceptance', 'Finance_acceptance', '客户承兑'], ['/finance/invoice', 'Finance_invoice', '销售开票记录'], ['/material/list', 'MaterialList', '物料管理']]) {
     await guard({ path, name, meta: { title: 'English' } }, {});
     assert.equal(browserDocument.title, `${expected} - 正时 WMS`);
     assert.equal(routeNames.at(-1), name);

@@ -3,7 +3,6 @@ import {nextTick, ref, reactive} from "vue";
 import {ElMessage, FormInstance, FormRules} from "element-plus";
 import { MaterialRequest} from "@/api/material/types.ts";
 import {reqAddOrUpdateMaterial} from "@/api/material";
-import MaterialCategoryListItem from "@/components/MaterialCategory/MaterialCategoryListItem.vue";
 
 defineOptions({
   name: "Item"
@@ -14,7 +13,6 @@ const props = defineProps(['material'])
 
 const form = ref<MaterialRequest>({
   id: props.material.id,
-  category_id: props.material.category_id,
   name: props.material.name,
   image: props.material.image,
   material: props.material.material,
@@ -43,14 +41,6 @@ const handleRemove = (image: string) => {
 }
 
 const rules = reactive<FormRules>({
-  category_id: [
-    {
-      required: true,
-      message: '请选择物料分类',
-      type: 'string',
-      trigger: ['blur', 'change'],
-    }
-  ],
   name: [
     {
       required: true,
@@ -159,7 +149,6 @@ const submit = async () => {
 
   const res = await reqAddOrUpdateMaterial(<MaterialRequest>{
     id: form.value.id,
-    category_id: form.value.category_id,
     name: form.value.name,
     model: form.value.model,
     image: form.value.image,
@@ -221,9 +210,6 @@ const submit = async () => {
           style="width: 148px;height: 148px;"
       ></el-image>
     </el-form-item>
-    <MaterialCategoryListItem
-      :form="form"
-      />
     <el-form-item label="物料名称" prop="name">
       <el-input v-model.trim="form.name" clearable/>
     </el-form-item>
