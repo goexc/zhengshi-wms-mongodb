@@ -48,6 +48,8 @@ func TestDeletePreviewUsesDeletePermissionOnly(t *testing.T) {
 		{"/outbound/remove-preview", http.MethodPost, "/outbound/remove-preview", http.MethodPost},
 		{"/outbound/recent-customers", http.MethodGet, "/customer/list", http.MethodGet},
 		{"/inbound/receipt/recent-suppliers", http.MethodGet, "/supplier/list", http.MethodGet},
+		{"/inbound/receipt/price-history", http.MethodGet, "/inbound/receipt", http.MethodGet},
+		{"/inbound/receipt/price-history", http.MethodPost, "/inbound/receipt/price-history", http.MethodPost},
 		{"/outbound/page", http.MethodGet, "/outbound/page", http.MethodGet},
 		{"/outbound", http.MethodDelete, "/outbound", http.MethodDelete},
 	} {

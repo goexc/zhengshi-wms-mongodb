@@ -41,6 +41,7 @@ public interface IInboundApiClient
     Task<IReadOnlyList<InboundPartnerMaterialItem>> GetInboundPartnerMaterialsAsync(string? type, string? supplierId, string? customerId, string? keyword = null, int limit = 60, CancellationToken ct = default);
     Task<IReadOnlyList<InboundRecentSupplierItem>> GetInboundRecentSuppliersAsync(int days = 5, int limit = 6, CancellationToken ct = default);
     Task<IReadOnlyList<InboundLatestPriceItem>> GetInboundLatestPricesAsync(InboundLatestPricesRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<InboundPriceHistoryItem>> GetInboundPriceHistoryAsync(string type, string materialId, string? supplierId, string? customerId, CancellationToken ct = default);
     Task<IReadOnlyList<InboundSummaryRecord>> GetInboundSummaryAsync(InboundSummaryQuery query, CancellationToken ct = default);
 }
 

@@ -786,6 +786,33 @@ public sealed class InboundLatestPriceItem
     public long Count { get; set; }
 }
 
+public sealed class InboundPriceHistoryItem
+{
+    [JsonPropertyName("price")]
+    public decimal Price { get; set; }
+
+    [JsonPropertyName("since")]
+    public long Since { get; set; }
+
+    [JsonPropertyName("partner_id")]
+    public string PartnerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("partner_name")]
+    public string PartnerName { get; set; } = string.Empty;
+
+    [JsonPropertyName("source_type")]
+    public string SourceType { get; set; } = string.Empty;
+
+    [JsonPropertyName("tax_mode")]
+    public string TaxMode { get; set; } = string.Empty;
+
+    [JsonPropertyName("order_code")]
+    public string OrderCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("can_delete")]
+    public bool CanDelete { get; set; }
+}
+
 public sealed class InboundSummaryQuery
 {
     public string Side { get; set; } = "supplier";

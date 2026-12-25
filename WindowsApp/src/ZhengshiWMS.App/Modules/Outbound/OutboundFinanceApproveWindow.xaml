@@ -20,6 +20,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <controls:PriceHistoryHoverPopover x:Name="PricePopover" />
+
         <ui:TitleBar Title="{Binding WindowTitle}" Height="38" />
 
         <Grid Grid.Row="1" Margin="16,10,16,14">
@@ -241,7 +243,10 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBox Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
-                                                     Width="106" Height="30" FontSize="13.5" HorizontalContentAlignment="Right" Padding="6,0">
+                                                     Width="106" Height="30" FontSize="13.5" HorizontalContentAlignment="Right" Padding="6,0"
+                                                     MouseEnter="OnPriceInputMouseEnter"
+                                                     MouseLeave="OnPriceInputMouseLeave"
+                                                     PreviewKeyDown="OnPriceInputPreviewKeyDown">
                                                 <TextBox.Style>
                                                     <Style TargetType="TextBox" BasedOn="{StaticResource DenseTextBoxStyle}">
                                                         <Style.Triggers>

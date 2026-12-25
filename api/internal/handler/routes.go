@@ -583,6 +583,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: inboundreceipt.PartnerMaterialsHandler(serverCtx),
 			},
 			{
+				// 查询入库物料历史单价列表
+				Method:  http.MethodGet,
+				Path:    "/price-history",
+				Handler: inboundreceipt.PriceHistoryHandler(serverCtx),
+			},
+			{
 				// 历史批次入库记录（只读兼容）
 				Method:  http.MethodGet,
 				Path:    "/receive",

@@ -29,5 +29,8 @@ func Target(path, method string) (string, string) {
 	if path == "/inbound/receipt/latest-prices" && method == http.MethodPost {
 		return "/inbound/receipt", http.MethodGet
 	}
+	if path == "/inbound/receipt/price-history" && method == http.MethodGet {
+		return "/inbound/receipt", http.MethodGet
+	}
 	return path, method
 }

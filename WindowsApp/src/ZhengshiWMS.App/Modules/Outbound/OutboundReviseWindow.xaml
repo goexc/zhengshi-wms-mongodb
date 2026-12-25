@@ -2,6 +2,7 @@
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:ZhengshiWMS.App.Controls"
                  Title="{Binding WindowTitle}"
                  Width="1120"
                  Height="720"
@@ -18,6 +19,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <controls:PriceHistoryHoverPopover x:Name="PricePopover" />
 
         <ui:TitleBar Title="{Binding WindowTitle}" Height="38" />
 
@@ -113,7 +116,10 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBox Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
-                                             Width="112" Height="32" FontSize="14" HorizontalContentAlignment="Right" Padding="8,0">
+                                             Width="112" Height="32" FontSize="14" HorizontalContentAlignment="Right" Padding="8,0"
+                                             MouseEnter="OnPriceInputMouseEnter"
+                                             MouseLeave="OnPriceInputMouseLeave"
+                                             PreviewKeyDown="OnPriceInputPreviewKeyDown">
                                         <TextBox.Style>
                                             <Style TargetType="TextBox" BasedOn="{StaticResource DenseTextBoxStyle}">
                                                 <Style.Triggers>

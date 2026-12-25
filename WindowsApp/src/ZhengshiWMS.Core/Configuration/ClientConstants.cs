@@ -6,8 +6,8 @@ public static class ClientConstants
     public const string ApiBaseUrlEnv = "ZHENGSHI_WMS_API_BASE_URL";
     public const string DefaultImageBaseUrl = "https://wms.file.goexc.cn/images/";
     public const string ImageBaseUrlEnv = "ZHENGSHI_WMS_IMAGE_BASE_URL";
-    public const string AppVersion = "3.6.0";
-    public const long VersionCode = 30600;
+    public const string AppVersion = "3.6.1";
+    public const long VersionCode = 30601;
     public const string AppId = "zhengshi-wms-windows";
     public const string SingleInstanceMutexName = @"Local\ZhengshiWMS.WindowsApp";
     public const string SingleInstancePipeName = "ZhengshiWMS.WindowsApp.Activate";

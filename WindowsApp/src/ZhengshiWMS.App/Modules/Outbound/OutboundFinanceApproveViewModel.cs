@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -124,6 +125,18 @@ public sealed partial class FinanceApproveLineVm : ObservableObject
             _syncing = false;
         }
         NotifyComputed();
+    }
+
+    public void SetPrice(decimal newPrice)
+    {
+        _syncing = true;
+        HasInvalidPrice = false;
+        Price = newPrice;
+        PriceText = newPrice.ToString("0.###", CultureInfo.InvariantCulture);
+        AutoFilled = false;
+        _syncing = false;
+        NotifyComputed();
+        _onChanged();
     }
 
     public void NotifyTypeChanged() => NotifyComputed();
@@ -439,6 +452,53 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
         catch
         {
             // 参考价拉取失败不阻断人工核价
+        }
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        FinanceApproveLineVm? line,
+        CancellationToken ct = default)
+    {
+        if (line is null || string.IsNullOrWhiteSpace(Order.CustomerId))
+        {
+            return [];
+        }
+        var list = await _apiClient.GetMaterialPricesAsync(line.MaterialId, Order.CustomerId, ct);
+        return OutboundDomainHelper.SortPricesForDisplay(list)
+            .Select(PriceHistoryTagItem.FromMaterialPrice)
+            .ToList();
+    }
+
+    public void ApplyHistoricalPrice(FinanceApproveLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
+    }
+
+    public async Task<bool> DeleteHistoricalPriceAsync(FinanceApproveLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null || !tag.CanDelete || string.IsNullOrWhiteSpace(Order.CustomerId))
+        {
+            return false;
+        }
+        var customerId = !string.IsNullOrWhiteSpace(tag.PartnerId) ? tag.PartnerId : Order.CustomerId;
+        var priceStr = OutboundDomainHelper.FormatMoney3(tag.Price);
+        if (!_dialogs.Confirm("删除价格确认", $"确认永久删除物料「{line.Name}」的历史单价 ¥{priceStr} 吗？", warning: true))
+        {
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        try
+        {
+            await _apiClient.DeleteMaterialPriceAsync(line.MaterialId, customerId, tag.Price);
+            _ = FetchLatestPricesAsync([line.MaterialId], fillZeroLines: false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+            return false;
         }
     }
 

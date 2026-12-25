@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using Wpf.Ui.Controls;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 
@@ -46,9 +48,48 @@ public partial class OutboundFinanceApproveWindow : FluentWindow
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _isClosed = true;
+        PricePopover.Close();
         ReceiptZoomViewer.UploadRequested -= OnUploadRequested;
         _vm.AnnexListChanged -= OnAnnexListChanged;
         _vm.CompletedSucceeded -= OnCompletedSucceeded;
+    }
+
+    private void OnPriceInputMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (_isClosed
+            || _vm.IsBusy
+            || string.IsNullOrWhiteSpace(_vm.Order.CustomerId)
+            || sender is not FrameworkElement target
+            || target.DataContext is not FinanceApproveLineVm line)
+        {
+            return;
+        }
+
+        var req = new PriceHistoryHoverRequest(
+            CacheKey: $"outbound:{_vm.Order.CustomerId}:{line.MaterialId}",
+            Title: $"[{line.Name}] 历史价格与报价：",
+            LineContext: line,
+            LoadAsync: ct => _vm.LoadLinePriceHistoryAsync(line, ct),
+            OnSelect: (ctx, tag) => _vm.ApplyHistoricalPrice((FinanceApproveLineVm)ctx, tag),
+            OnDeleteAsync: (ctx, tag) => _vm.DeleteHistoricalPriceAsync((FinanceApproveLineVm)ctx, tag));
+        PricePopover.BeginHover(target, req);
+    }
+
+    private void OnPriceInputMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (sender is FrameworkElement target)
+        {
+            PricePopover.EndHover(target);
+        }
+    }
+
+    private void OnPriceInputPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && PricePopover.IsOpen)
+        {
+            PricePopover.Close();
+            e.Handled = true;
+        }
     }
 
     protected override void OnClosing(CancelEventArgs e)

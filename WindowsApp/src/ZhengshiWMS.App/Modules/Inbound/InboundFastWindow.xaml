@@ -20,6 +20,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <controls:PriceHistoryHoverPopover x:Name="PricePopover" />
+
         <ui:TitleBar Title="财务一步带价录单（直达已核验并入账）" Height="38" />
 
         <Grid Grid.Row="1" Margin="20,10,20,16">
@@ -337,7 +339,7 @@
                     <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="一键带入往来参考价"
                             IsEnabled="{Binding IsLoadingPrices, Converter={StaticResource InvBool}}"
                             Command="{Binding FetchReferencePricesManualCommand}" Margin="0,0,12,0" />
-                    <TextBlock Text="提示：进入本步已自动尝试带入最近一次参考单价，仍为空的行可手工录入或点击按钮重新带入。"
+                    <TextBlock Text="提示：进入本步已自动尝试带入最近一次参考单价；把鼠标移到单价输入框上可查看并点击选用历史单价。"
                                FontSize="13" Foreground="{StaticResource AppTextMutedBrush}" VerticalAlignment="Center" />
                 </StackPanel>
 
@@ -368,7 +370,10 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBox Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
-                                             Width="122" Height="32" HorizontalContentAlignment="Right" Padding="6,0">
+                                             Width="122" Height="32" HorizontalContentAlignment="Right" Padding="6,0"
+                                             MouseEnter="OnPriceInputMouseEnter"
+                                             MouseLeave="OnPriceInputMouseLeave"
+                                             PreviewKeyDown="OnPriceInputPreviewKeyDown">
                                         <TextBox.Style>
                                             <Style TargetType="TextBox" BasedOn="{StaticResource DenseTextBoxStyle}">
                                                 <Style.Triggers>

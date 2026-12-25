@@ -75,6 +75,16 @@ public sealed partial class FastInboundLineVm : ObservableObject
         }
     }
 
+    public void SetPrice(decimal newPrice)
+    {
+        _syncing = true;
+        HasInvalidPrice = false;
+        Price = newPrice;
+        PriceText = newPrice.ToString("0.###", CultureInfo.InvariantCulture);
+        _syncing = false;
+        Notify();
+    }
+
     partial void OnQuantityChanged(decimal? value)
     {
         if (!_syncing)
@@ -668,6 +678,65 @@ public sealed partial class InboundFastViewModel : ObservableObject
         finally
         {
             if (seq == _priceSeq) IsLoadingPrices = false;
+        }
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        FastInboundLineVm? line,
+        CancellationToken ct = default)
+    {
+        if (line is null || !HasPartner)
+        {
+            return [];
+        }
+        var list = await _apiClient.GetInboundPriceHistoryAsync(
+            SelectedType,
+            line.MaterialId,
+            IsReturn ? null : SelectedSupplier?.Id,
+            IsReturn ? SelectedCustomer?.Id : null,
+            ct);
+        return list.Select(PriceHistoryTagItem.FromInboundPrice).ToList();
+    }
+
+    public void ApplyHistoricalPrice(FastInboundLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (!CanSubmit || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
+        ErrorMessage = string.Empty;
+        StatusBanner = $"已将「{line.Name}」入库单价设为 ¥{OutboundDomainHelper.FormatMoney3(tag.Price)}。";
+    }
+
+    public async Task<bool> DeleteHistoricalPriceAsync(FastInboundLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (!CanSubmit || line is null || tag is null || !tag.CanDelete || !IsReturn)
+        {
+            return false;
+        }
+        var customerId = !string.IsNullOrWhiteSpace(tag.PartnerId)
+            ? tag.PartnerId
+            : (SelectedCustomer?.Id ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            return false;
+        }
+
+        var priceStr = OutboundDomainHelper.FormatMoney3(tag.Price);
+        if (!_dialogs.Confirm("删除价格确认", $"确认永久删除物料「{line.Name}」的历史单价 ¥{priceStr} 吗？", warning: true))
+        {
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        try
+        {
+            await _apiClient.DeleteMaterialPriceAsync(line.MaterialId, customerId, tag.Price);
+            StatusBanner = $"已删除「{line.Name}」的历史单价 ¥{priceStr}。";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+            return false;
         }
     }
 

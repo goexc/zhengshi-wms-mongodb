@@ -2,7 +2,7 @@ param(
     [ValidateSet("amd64", "arm64")]
     [string]$Architecture = "amd64",
     [ValidatePattern("^\d+\.\d+\.\d+$")]
-    [string]$Version = "3.6.0",
+    [string]$Version = "3.6.1",
     [switch]$PackageInstaller
 )
 

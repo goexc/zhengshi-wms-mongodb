@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -10,32 +11,6 @@ using ZhengshiWMS.Core.Printing;
 using ZhengshiWMS.Core.Services;
 
 namespace ZhengshiWMS.App.ViewModels;
-
-public sealed partial class FrequentMaterialOptionVm : ObservableObject
-{
-    public OutboundCustomerMaterialItem Item { get; }
-
-    [ObservableProperty] private bool _isPicked;
-
-    public string MaterialId => Item.MaterialId;
-    public string Name => Item.Name;
-    public string Model => Item.Model;
-    public string Specification => Item.Specification;
-    public string Unit => Item.Unit;
-    public long DeliveryCount => Item.DeliveryCount;
-    public string SubLine => string.IsNullOrWhiteSpace(Specification)
-        ? $"{Name} · 历史发货 {DeliveryCount} 次"
-        : $"{Name} · {Specification} · 历史 {DeliveryCount} 次";
-    public string ActionText => IsPicked ? "✓ 已选" : "+ 选上";
-
-    partial void OnIsPickedChanged(bool value) => OnPropertyChanged(nameof(ActionText));
-
-    public FrequentMaterialOptionVm(OutboundCustomerMaterialItem item, bool isPicked)
-    {
-        Item = item;
-        _isPicked = isPicked;
-    }
-}
 
 public sealed partial class DispatchLineItem : ObservableObject
 {
@@ -110,7 +85,6 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
     private List<CustomerItem> _allCustomers = [];
     private List<OperatingEntityOption> _allOperatingEntities = [];
-    private List<OutboundCustomerMaterialItem> _allFrequentMaterials = [];
     private CancellationTokenSource? _frequentCts;
     private CancellationTokenSource? _recentCustomersCts;
     private OutboundOrderItem? _editingOrder;
@@ -121,7 +95,8 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
     public ObservableCollection<RecentCustomerOptionVm> RecentCustomers { get; } = [];
     public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
-    public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
+    public OutboundMaterialSearchViewModel MaterialSearch { get; }
+    public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials => MaterialSearch.Items;
     public ObservableCollection<OutboundOrderItem> HistoryOrders { get; } = [];
     public ObservableCollection<DispatchLineItem> Lines { get; } = [];
 
@@ -135,7 +110,6 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _orderCode = string.Empty;
     [ObservableProperty] private DateTime _departureDate = BeijingTime.Today;
     [ObservableProperty] private string _remark = string.Empty;
-    [ObservableProperty] private string _frequentKeyword = string.Empty;
     [ObservableProperty] private OutboundOrderItem? _selectedHistoryOrder;
 
     [ObservableProperty] private bool _isEditMode;
@@ -196,6 +170,11 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         _onCancelled = onCancelled;
         _onNotify = onNotify;
 
+        MaterialSearch = new OutboundMaterialSearchViewModel(
+            _apiClient,
+            id => Lines.Any(x => x.MaterialId == id),
+            ToggleFrequentMaterial);
+
         Lines.CollectionChanged += (_, _) =>
         {
             RenumberLines();
@@ -212,7 +191,10 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(IsStep0));
         OnPropertyChanged(nameof(IsStep1));
         OnPropertyChanged(nameof(IsStep2));
+        MaterialSearch.SetStepActive(value == 1);
     }
+
+    partial void OnIsBusyChanged(bool value) => MaterialSearch.CanInteract = !value;
 
     partial void OnIsEditModeChanged(bool value)
     {
@@ -337,11 +319,9 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         DepartureDate = BeijingTime.Today;
         Remark = string.Empty;
         CustomerSearchText = string.Empty;
-        FrequentKeyword = string.Empty;
         Lines.Clear();
         HistoryOrders.Clear();
-        FrequentMaterials.Clear();
-        _allFrequentMaterials.Clear();
+        MaterialSearch.ClearForNoCustomer();
         SelectedCustomer = null;
         SelectedHistoryOrder = null;
         RebuildOperatingEntityOptions(null);
@@ -397,7 +377,6 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     }
 
     partial void OnCustomerSearchTextChanged(string value) => ApplyCustomerFilter(SelectedCustomer?.Id);
-    partial void OnFrequentKeywordChanged(string value) => ApplyFrequentFilter();
 
     partial void OnSelectedCustomerChanged(CustomerItem? value)
     {
@@ -575,7 +554,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         StatusMessage = CurrentStep switch
         {
             0 => "第一步：确认发货客户和出库类型。",
-            1 => "第二步：点选客户常拿的货，或点「去全库找货」挑选。",
+            1 => "第二步：可按型号、名称、规格搜索全库货物，点击明细行或「+ 选上」即可加入右侧。",
             _ => "第三步：点“− / +”或直接打字核对数量，无误后点右下角按钮即可。"
         };
     }
@@ -621,16 +600,20 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         _frequentCts?.Cancel();
         _frequentCts?.Dispose();
         _frequentCts = null;
-        FrequentMaterials.Clear();
-        _allFrequentMaterials.Clear();
         HistoryOrders.Clear();
         SelectedHistoryOrder = null;
 
-        if (string.IsNullOrWhiteSpace(customerId)) return;
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            MaterialSearch.ClearForNoCustomer();
+            IsLoadingFrequent = false;
+            return;
+        }
 
         _frequentCts = new CancellationTokenSource();
         var ct = _frequentCts.Token;
         IsLoadingFrequent = true;
+        MaterialSearch.BeginCustomerFrequentLoad();
 
         try
         {
@@ -645,8 +628,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
             await Task.WhenAll(freqTask, histTask);
             if (ct.IsCancellationRequested) return;
 
-            _allFrequentMaterials = freqTask.Result.ToList();
-            ApplyFrequentFilter();
+            MaterialSearch.CompleteCustomerFrequentLoad(freqTask.Result, succeeded: true);
 
             foreach (var h in histTask.Result.List)
             {
@@ -662,7 +644,11 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
         catch (Exception ex)
         {
-            _onNotify($"加载客户常购物料失败：{ApiErrorFormatter.Format(ex)}", true);
+            if (!ct.IsCancellationRequested)
+            {
+                MaterialSearch.CompleteCustomerFrequentLoad([], succeeded: false);
+                _onNotify($"加载客户常购物料失败：{ApiErrorFormatter.Format(ex)}", true);
+            }
         }
         finally
         {
@@ -670,31 +656,10 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private void ApplyFrequentFilter()
-    {
-        var kw = FrequentKeyword?.Trim() ?? string.Empty;
-        var filtered = string.IsNullOrEmpty(kw)
-            ? _allFrequentMaterials
-            : _allFrequentMaterials.Where(m =>
-                m.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                || m.Model.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                || m.Specification.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        FrequentMaterials.Clear();
-        foreach (var item in filtered)
-        {
-            FrequentMaterials.Add(new FrequentMaterialOptionVm(item, pickedIds.Contains(item.MaterialId)));
-        }
-    }
-
     private void SyncFrequentPickedFlags()
     {
         var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        foreach (var opt in FrequentMaterials)
-        {
-            opt.IsPicked = pickedIds.Contains(opt.MaterialId);
-        }
+        MaterialSearch.SyncPickedFlags(pickedIds);
     }
 
     [RelayCommand]
@@ -712,7 +677,9 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
         {
             AddOrUpdateLine(option.MaterialId, option.Name, option.Model, option.Specification, option.Unit, null, incrementIfExists: false);
             HasError = false;
-            StatusMessage = $"已选上「{option.Name}（{option.Model}）」。";
+            StatusMessage = string.IsNullOrWhiteSpace(option.Model)
+                ? $"已选上「{option.Name}」。"
+                : $"已选上「{option.Name}（{option.Model}）」。";
         }
     }
 
@@ -721,22 +688,6 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
     {
         if (item is null || IsBusy) return;
         AddOrUpdateLine(item.MaterialId, item.Name, item.Model, item.Specification, item.Unit, null, incrementIfExists: true);
-    }
-
-    [RelayCommand]
-    private void PickMaterials()
-    {
-        if (IsBusy) return;
-        var existing = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        var picked = _dialogs.PickMaterials(existing);
-        if (picked is null || picked.Count == 0) return;
-
-        foreach (var m in picked)
-        {
-            AddOrUpdateLine(m.Id, m.Name, m.Model, m.Specification, m.Unit, null, incrementIfExists: false);
-        }
-        HasError = false;
-        StatusMessage = $"已新选 {picked.Count} 种货物。";
     }
 
     [RelayCommand]
@@ -1001,6 +952,7 @@ public sealed partial class FastDispatchViewModel : ObservableObject, IDisposabl
 
     public void Dispose()
     {
+        MaterialSearch.Dispose();
         _frequentCts?.Cancel();
         _frequentCts?.Dispose();
         _recentCustomersCts?.Cancel();

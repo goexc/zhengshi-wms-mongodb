@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -42,6 +44,23 @@ public sealed partial class FastReceiptLineItem : ObservableObject
         : $"{Name} · {Specification}";
     public decimal Subtotal => Math.Round((Quantity ?? 0m) * Price, 3, MidpointRounding.AwayFromZero);
     public string TaxMode => IsTaxIncluded ? TaxModes.Included : TaxModes.Excluded;
+
+    public void SetPrice(decimal newPrice)
+    {
+        var rounded = Math.Round(newPrice, 4, MidpointRounding.AwayFromZero);
+        _syncingPrice = true;
+        try
+        {
+            HasInvalidPrice = false;
+            Price = rounded;
+            PriceText = rounded.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _syncingPrice = false;
+        }
+        OnPropertyChanged(nameof(Subtotal));
+    }
 
     partial void OnQuantityChanged(decimal? value)
     {
@@ -149,7 +168,6 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     private List<CustomerItem> _allCustomers = [];
     private List<OperatingEntityOption> _allOperatingEntities = [];
-    private List<OutboundCustomerMaterialItem> _allFrequent = [];
     private CancellationTokenSource? _frequentCts;
     private CancellationTokenSource? _priceCts;
     private CancellationTokenSource? _recentCustomersCts;
@@ -163,7 +181,8 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     public ObservableCollection<CustomerItem> FilteredCustomers { get; } = [];
     public ObservableCollection<RecentCustomerOptionVm> RecentCustomers { get; } = [];
     public ObservableCollection<OperatingEntityOption> OperatingEntityOptions { get; } = [];
-    public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials { get; } = [];
+    public OutboundMaterialSearchViewModel MaterialSearch { get; }
+    public ObservableCollection<FrequentMaterialOptionVm> FrequentMaterials => MaterialSearch.Items;
     public ObservableCollection<FastReceiptLineItem> Lines { get; } = [];
     public ObservableCollection<LocalAttachmentItem> Attachments { get; } = [];
 
@@ -177,7 +196,6 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
     [ObservableProperty] private bool _headerTaxIncluded = true;
     [ObservableProperty] private string _remark = string.Empty;
-    [ObservableProperty] private string _frequentKeyword = string.Empty;
 
     [ObservableProperty] private DateTime _unifiedDate = BeijingTime.Today;
     [ObservableProperty] private bool _useAdvancedDates;
@@ -236,6 +254,11 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         _onSubmitted = onSubmitted;
         _onNotify = onNotify;
 
+        MaterialSearch = new OutboundMaterialSearchViewModel(
+            _apiClient,
+            id => Lines.Any(x => x.MaterialId == id),
+            ToggleFrequentMaterial);
+
         Lines.CollectionChanged += (_, _) =>
         {
             RenumberLines();
@@ -249,6 +272,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsStep0));
         OnPropertyChanged(nameof(IsStep1));
         OnPropertyChanged(nameof(IsStep2));
+        MaterialSearch.SetStepActive(value == 1);
     }
 
     public async Task EnsureCustomersLoadedAsync()
@@ -348,10 +372,19 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanEditForm));
-    partial void OnIsLockedChanged(bool value) => OnPropertyChanged(nameof(CanEditForm));
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditForm));
+        MaterialSearch.CanInteract = CanEditForm;
+    }
+
+    partial void OnIsLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditForm));
+        MaterialSearch.CanInteract = CanEditForm;
+    }
+
     partial void OnCustomerSearchTextChanged(string value) => ApplyCustomerFilter(SelectedCustomer?.Id);
-    partial void OnFrequentKeywordChanged(string value) => ApplyFrequentFilter();
 
     partial void OnSelectedCustomerChanged(CustomerItem? value)
     {
@@ -557,7 +590,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         StatusMessage = CurrentStep switch
         {
             0 => "第一步：确认客户、单号与发货日期。",
-            1 => "第二步：点选客户常拿的货，或点「去全库找货」挑选。",
+            1 => "第二步：可按型号、名称、规格搜索全库货物，点击明细行或「+ 选上」即可加入右侧。",
             _ => "第三步：核对数量、单价和总金额，无误后点右下角「确认极速签收」。"
         };
 
@@ -608,26 +641,33 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         _frequentCts?.Cancel();
         _frequentCts?.Dispose();
         _frequentCts = null;
-        FrequentMaterials.Clear();
-        _allFrequent.Clear();
 
-        if (string.IsNullOrWhiteSpace(customerId)) return;
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            MaterialSearch.ClearForNoCustomer();
+            IsLoadingFrequent = false;
+            return;
+        }
 
         _frequentCts = new CancellationTokenSource();
         var ct = _frequentCts.Token;
         IsLoadingFrequent = true;
+        MaterialSearch.BeginCustomerFrequentLoad();
         try
         {
             var items = await _apiClient.GetCustomerMaterialsAsync(customerId, null, 80, ct);
             if (ct.IsCancellationRequested) return;
-            _allFrequent = items.ToList();
-            ApplyFrequentFilter();
+            MaterialSearch.CompleteCustomerFrequentLoad(items, succeeded: true);
         }
         catch (OperationCanceledException)
         {
         }
         catch
         {
+            if (!ct.IsCancellationRequested)
+            {
+                MaterialSearch.CompleteCustomerFrequentLoad([], succeeded: false);
+            }
         }
         finally
         {
@@ -635,31 +675,10 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ApplyFrequentFilter()
-    {
-        var kw = FrequentKeyword?.Trim() ?? string.Empty;
-        var filtered = string.IsNullOrEmpty(kw)
-            ? _allFrequent
-            : _allFrequent.Where(m =>
-                m.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                || m.Model.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                || m.Specification.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        FrequentMaterials.Clear();
-        foreach (var m in filtered)
-        {
-            FrequentMaterials.Add(new FrequentMaterialOptionVm(m, pickedIds.Contains(m.MaterialId)));
-        }
-    }
-
     private void SyncFrequentPickedFlags()
     {
         var pickedIds = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        foreach (var opt in FrequentMaterials)
-        {
-            opt.IsPicked = pickedIds.Contains(opt.MaterialId);
-        }
+        MaterialSearch.SyncPickedFlags(pickedIds);
     }
 
     [RelayCommand]
@@ -682,18 +701,12 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         }
         else
         {
-            var mat = new MaterialItem
-            {
-                Id = option.MaterialId,
-                Name = option.Name,
-                Model = option.Model,
-                Specification = option.Specification,
-                Unit = option.Unit
-            };
-            if (AddLine(mat))
+            if (AddLine(option.MaterialSnapshot))
             {
                 HasError = false;
-                StatusMessage = $"已选上「{option.Name}（{option.Model}）」。";
+                StatusMessage = string.IsNullOrWhiteSpace(option.Model)
+                    ? $"已选上「{option.Name}」。"
+                    : $"已选上「{option.Name}（{option.Model}）」。";
                 _ = RefreshBatchReferencePricesAsync();
             }
         }
@@ -709,28 +722,15 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
             Name = item.Name,
             Model = item.Model,
             Specification = item.Specification,
-            Unit = item.Unit
+            Unit = item.Unit,
+            Material = item.Material,
+            SurfaceTreatment = item.SurfaceTreatment,
+            StrengthGrade = item.StrengthGrade
         };
         if (AddLine(mat))
         {
             _ = RefreshBatchReferencePricesAsync();
         }
-    }
-
-    [RelayCommand]
-    private void PickMaterials()
-    {
-        if (!CanEditForm) return;
-        var existing = Lines.Select(x => x.MaterialId).ToHashSet(StringComparer.Ordinal);
-        var picked = _dialogs.PickMaterials(existing);
-        if (picked is null || picked.Count == 0) return;
-
-        var addedAny = false;
-        foreach (var m in picked)
-        {
-            if (AddLine(m)) addedAny = true;
-        }
-        if (addedAny) _ = RefreshBatchReferencePricesAsync();
     }
 
     [RelayCommand]
@@ -760,6 +760,59 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
     {
         if (line is null) return;
         _dialogs.ShowMaterialPriceHistory(line.MaterialSnapshot, SelectedCustomer?.Id);
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        FastReceiptLineItem? line,
+        CancellationToken ct = default)
+    {
+        if (line is null || !HasSelectedCustomer)
+        {
+            return [];
+        }
+        var list = await _apiClient.GetMaterialPricesAsync(line.MaterialId, SelectedCustomer!.Id, ct);
+        return OutboundDomainHelper.SortPricesForDisplay(list)
+            .Select(PriceHistoryTagItem.FromMaterialPrice)
+            .ToList();
+    }
+
+    public void ApplyHistoricalPrice(FastReceiptLineItem? line, PriceHistoryTagItem? tag)
+    {
+        if (!CanEditForm || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
+        NotifySummaries();
+        MarkDirty();
+        HasError = false;
+        StatusMessage = $"已将「{line.Name}」单价设为 ¥{OutboundDomainHelper.FormatMoney3(tag.Price)}。";
+    }
+
+    public async Task<bool> DeleteHistoricalPriceAsync(FastReceiptLineItem? line, PriceHistoryTagItem? tag)
+    {
+        if (!CanEditForm || line is null || tag is null || !tag.CanDelete || !HasSelectedCustomer)
+        {
+            return false;
+        }
+        var customerId = !string.IsNullOrWhiteSpace(tag.PartnerId) ? tag.PartnerId : SelectedCustomer!.Id;
+        var priceStr = OutboundDomainHelper.FormatMoney3(tag.Price);
+        if (!_dialogs.Confirm("删除价格确认", $"确认永久删除物料「{line.Name}」的历史单价 ¥{priceStr} 吗？", warning: true))
+        {
+            return false;
+        }
+
+        try
+        {
+            await _apiClient.DeleteMaterialPriceAsync(line.MaterialId, customerId, tag.Price);
+            HasError = false;
+            StatusMessage = $"已删除「{line.Name}」的历史单价 ¥{priceStr}。";
+            _ = RefreshBatchReferencePricesAsync();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            HasError = true;
+            StatusMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+            return false;
+        }
     }
 
     [RelayCommand]
@@ -896,6 +949,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
         _syncingDates = false;
         Lines.Clear();
         Attachments.Clear();
+        MaterialSearch.ResetFiltersToDefault();
         HasError = false;
         StatusMessage = "第一步：先选客户并核对纸单单号与日期。";
         IsDirty = false;
@@ -1109,6 +1163,7 @@ public sealed partial class FastReceiptViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        MaterialSearch.Dispose();
         _frequentCts?.Cancel();
         _frequentCts?.Dispose();
         _priceCts?.Cancel();

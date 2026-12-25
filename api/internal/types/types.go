@@ -842,6 +842,30 @@ type InboundPartnerMaterialsResponse struct {
 	Data []InboundPartnerMaterialItem `json:"data"`
 }
 
+type InboundPriceHistoryItem struct {
+	Price       float64 `json:"price"`
+	Since       int64   `json:"since"`
+	PartnerId   string  `json:"partner_id"`
+	PartnerName string  `json:"partner_name"`
+	SourceType  string  `json:"source_type"`
+	TaxMode     string  `json:"tax_mode"`
+	OrderCode   string  `json:"order_code"`
+	CanDelete   bool    `json:"can_delete"`
+}
+
+type InboundPriceHistoryRequest struct {
+	Type       string `form:"type,optional" validate:"required,oneof=采购入库 外协入库 退货入库" comment:"入库类型"`
+	MaterialId string `form:"material_id,optional" validate:"required,mongodb" comment:"物料"`
+	SupplierId string `form:"supplier_id,optional" validate:"omitempty,mongodb" comment:"供应商"`
+	CustomerId string `form:"customer_id,optional" validate:"omitempty,mongodb" comment:"客户"`
+}
+
+type InboundPriceHistoryResponse struct {
+	Code int                       `json:"code"`
+	Msg  string                    `json:"msg"`
+	Data []InboundPriceHistoryItem `json:"data"`
+}
+
 type InboundPricedMaterial struct {
 	MaterialId string  `json:"material_id,optional" validate:"required,mongodb" comment:"物料"`
 	Quantity   float64 `json:"quantity,optional" validate:"required,number,gt=0" comment:"实收数量"`

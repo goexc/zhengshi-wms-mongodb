@@ -573,6 +573,10 @@ service main {
 	@handler latestPrices
 	post /latest-prices (InboundLatestPricesRequest) returns (InboundLatestPricesResponse)
 
+	@doc "查询入库物料历史单价列表"
+	@handler priceHistory
+	get /price-history (InboundPriceHistoryRequest) returns (InboundPriceHistoryResponse)
+
 	@doc "入库对账汇总报表"
 	@handler summary
 	get /summary (InboundSummaryRequest) returns (InboundSummaryResponse)

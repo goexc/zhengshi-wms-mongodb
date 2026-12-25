@@ -118,6 +118,7 @@ public static class ApiRoutes
     public const string InboundReceiptPartnerMaterials = "/inbound/receipt/partner-materials";
     public const string InboundReceiptRecentSuppliers = "/inbound/receipt/recent-suppliers";
     public const string InboundReceiptLatestPrices = "/inbound/receipt/latest-prices";
+    public const string InboundReceiptPriceHistory = "/inbound/receipt/price-history";
     public const string InboundReceiptSummary = "/inbound/receipt/summary";
 
     // 出库业务
@@ -302,6 +303,7 @@ public static class ApiRoutes
         new("GET", InboundReceiptPartnerMaterials),
         new("GET", InboundReceiptRecentSuppliers),
         new("POST", InboundReceiptLatestPrices),
+        new("GET", InboundReceiptPriceHistory),
         new("GET", InboundReceiptSummary),
 
         // 出库业务

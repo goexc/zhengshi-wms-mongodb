@@ -437,11 +437,18 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
                 mainVm.FastDispatchVm.SelectedCustomer = demoCustomer;
                 CaptureElement(mainRoot, 1360, 820, Path.Combine(captureDir, "03_dispatch_step1.png"));
 
-                var demoFreq = new FrequentMaterialOptionVm(new OutboundCustomerMaterialItem
-                {
-                    MaterialId = "m1", Model = "M12×40", Name = "内六角圆柱头螺栓", Specification = "304不锈钢", Unit = "个", DeliveryCount = 18
-                }, false);
-                mainVm.FastDispatchVm.FrequentMaterials.Add(demoFreq);
+                mainVm.FastDispatchVm.MaterialSearch.CompleteCustomerFrequentLoad(
+                [
+                    new OutboundCustomerMaterialItem
+                    {
+                        MaterialId = "m1", Model = "M12×40", Name = "内六角圆柱头螺栓", Specification = "304不锈钢", Unit = "个", DeliveryCount = 18
+                    },
+                    new OutboundCustomerMaterialItem
+                    {
+                        MaterialId = "m2", Model = "M10×30", Name = "外六角全牙螺栓", Specification = "8.8级发黑", Unit = "套", DeliveryCount = 6
+                    }
+                ]);
+                var demoFreq = mainVm.FastDispatchVm.FrequentMaterials[0];
                 mainVm.FastDispatchVm.ToggleFrequentMaterialCommand.Execute(demoFreq);
                 mainVm.FastDispatchVm.GoToStepCommand.Execute("1");
                 CaptureElement(mainRoot, 1360, 820, Path.Combine(captureDir, "04_dispatch_step2.png"));
@@ -453,7 +460,21 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
                 mainVm.FastReceiptVm.FilteredCustomers.Add(demoCustomer);
                 mainVm.FastReceiptVm.SelectedCustomer = demoCustomer;
                 mainVm.FastReceiptVm.OrderCode = "O-202612-088";
+                mainVm.FastReceiptVm.MaterialSearch.CompleteCustomerFrequentLoad(
+                [
+                    demoFreq.Item
+                ]);
+                mainVm.FastReceiptVm.MaterialSearch.IsFullCatalogMode = true;
+                mainVm.FastReceiptVm.MaterialSearch.TotalCount = 46;
+                mainVm.FastReceiptVm.MaterialSearch.Items.Clear();
+                mainVm.FastReceiptVm.MaterialSearch.Items.Add(new FrequentMaterialOptionVm(demoFreq.Item, true));
+                mainVm.FastReceiptVm.MaterialSearch.Items.Add(new FrequentMaterialOptionVm(new MaterialItem
+                {
+                    Id = "m3", Model = "M12×60", Name = "内六角圆柱头螺栓", Specification = "304不锈钢", Material = "SUS304", Unit = "个"
+                }, false));
                 mainVm.FastReceiptVm.AddFrequentMaterialCommand.Execute(demoFreq.Item);
+                mainVm.FastReceiptVm.GoToStepCommand.Execute("1");
+                CaptureElement(mainRoot, 1360, 820, Path.Combine(captureDir, "05b_fast_receipt_step2.png"));
                 mainVm.FastReceiptVm.Lines[0].Quantity = 500;
                 mainVm.FastReceiptVm.Lines[0].Price = 2.40m;
                 mainVm.FastReceiptVm.Lines[0].ReferenceHint = "历史价 ¥2.4";

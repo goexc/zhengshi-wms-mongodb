@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Controls;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -157,6 +158,7 @@ public sealed partial class OutboundReviseViewModel : ObservableObject
         : $"[{SelectedLine.Name} / {SelectedLine.Model}] 历史价格与报价（点击即可填入单价）：";
 
     public event Action? SavedSucceeded;
+    public event Action<string>? PriceHistoryInvalidated;
 
     public OutboundReviseViewModel(IWmsApiClient apiClient, IDialogService dialogs, OutboundOrderItem order)
     {
@@ -270,11 +272,65 @@ public sealed partial class OutboundReviseViewModel : ObservableObject
         {
             await _apiClient.DeleteMaterialPriceAsync(SelectedLine.MaterialId, Order.CustomerId, tag.Raw.Price);
             StatusBanner = $"已删除历史单价 ¥{priceStr}。";
+            PriceHistoryInvalidated?.Invoke(SelectedLine.MaterialId);
             await LoadPricesForSelectedLineAsync(SelectedLine);
         }
         catch (Exception ex)
         {
             ErrorMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+        }
+    }
+
+    public async Task<IReadOnlyList<PriceHistoryTagItem>> LoadLinePriceHistoryAsync(
+        ReviseLineVm? line,
+        CancellationToken ct = default)
+    {
+        if (line is null || string.IsNullOrWhiteSpace(Order.CustomerId))
+        {
+            return [];
+        }
+        var list = await _apiClient.GetMaterialPricesAsync(line.MaterialId, Order.CustomerId, ct);
+        return OutboundDomainHelper.SortPricesForDisplay(list)
+            .Select(PriceHistoryTagItem.FromMaterialPrice)
+            .ToList();
+    }
+
+    public void ApplyHistoricalPriceToLine(ReviseLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null) return;
+        line.SetPrice(tag.Price);
+        StatusBanner = $"已将「{line.Name}」单价设为 ¥{OutboundDomainHelper.FormatMoney3(tag.Price)}。";
+    }
+
+    public async Task<bool> DeleteHistoricalPriceForLineAsync(ReviseLineVm? line, PriceHistoryTagItem? tag)
+    {
+        if (IsBusy || line is null || tag is null || !tag.CanDelete || string.IsNullOrWhiteSpace(Order.CustomerId))
+        {
+            return false;
+        }
+        var customerId = !string.IsNullOrWhiteSpace(tag.PartnerId) ? tag.PartnerId : Order.CustomerId;
+        var priceStr = OutboundDomainHelper.FormatMoney3(tag.Price);
+        if (!_dialogs.Confirm("删除价格确认", $"确认永久删除物料「{line.Name}」的历史单价 ¥{priceStr} 吗？", warning: true))
+        {
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        try
+        {
+            await _apiClient.DeleteMaterialPriceAsync(line.MaterialId, customerId, tag.Price);
+            StatusBanner = $"已删除历史单价 ¥{priceStr}。";
+            PriceHistoryInvalidated?.Invoke(line.MaterialId);
+            if (SelectedLine is not null && string.Equals(SelectedLine.MaterialId, line.MaterialId, StringComparison.Ordinal))
+            {
+                await LoadPricesForSelectedLineAsync(SelectedLine);
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"删除历史单价失败：{ApiErrorFormatter.Format(ex)}";
+            return false;
         }
     }
 

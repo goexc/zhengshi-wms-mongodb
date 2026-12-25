@@ -489,6 +489,29 @@ public sealed class WmsApiClient : IWmsApiClient
                ?? [];
     }
 
+    public async Task<IReadOnlyList<InboundPriceHistoryItem>> GetInboundPriceHistoryAsync(
+        string type,
+        string materialId,
+        string? supplierId,
+        string? customerId,
+        CancellationToken ct = default)
+    {
+        var trimmedMaterial = materialId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(trimmedMaterial))
+        {
+            return [];
+        }
+        var qp = new Dictionary<string, string?>
+        {
+            ["type"] = type.Trim(),
+            ["material_id"] = trimmedMaterial,
+            ["supplier_id"] = string.IsNullOrWhiteSpace(supplierId) ? null : supplierId.Trim(),
+            ["customer_id"] = string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim()
+        };
+        return await _transport.SendJsonAsync<List<InboundPriceHistoryItem>>(HttpMethod.Get, ApiRoutes.InboundReceiptPriceHistory, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+               ?? [];
+    }
+
     public async Task<IReadOnlyList<InboundSummaryRecord>> GetInboundSummaryAsync(InboundSummaryQuery query, CancellationToken ct = default)
     {
         var qp = new Dictionary<string, string?>
