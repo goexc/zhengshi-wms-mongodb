@@ -7,6 +7,7 @@ import { InboundReceiptTypes } from "@/enums/inbound.ts";
 import {
   reqFastInboundReceipt,
   reqInboundLatestPrices,
+  reqInboundPartnerMaterials,
   reqInboundReceipts,
 } from "@/api/inbound";
 import type { InboundReceipt, InboundRecentSupplierItem, TaxMode } from "@/api/inbound/types.ts";
@@ -19,7 +20,9 @@ import SupplierListItem from "@/components/Supplier/SupplierListItem.vue";
 import RecentFrequentSuppliersCard from "@/components/Supplier/RecentFrequentSuppliersCard.vue";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import CarrierPageItem from "@/components/Carrier/CarrierPageItem.vue";
-import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
+import MaterialSelectStep, {
+  type FrequentMaterialSourceItem,
+} from "@/components/Material/MaterialSelectStep.vue";
 import { beijingStartOfDayUnix, DateFormat } from "@/utils/time.ts";
 
 defineOptions({ name: "FastInbound" });
@@ -211,6 +214,56 @@ const handleTypeChange = () => {
   }
 };
 
+const frequentMaterials = ref<FrequentMaterialSourceItem[]>([]);
+const frequentLoading = ref(false);
+const frequentLoaded = ref(false);
+let frequentRequestSeq = 0;
+
+const loadPartnerMaterials = async () => {
+  const seq = ++frequentRequestSeq;
+  frequentMaterials.value = [];
+  frequentLoaded.value = false;
+  const currentPartnerId = partnerId.value;
+  if (!currentPartnerId) {
+    frequentLoading.value = false;
+    return;
+  }
+
+  frequentLoading.value = true;
+  try {
+    const res = await reqInboundPartnerMaterials({
+      type: form.type,
+      supplier_id: isReturn.value ? undefined : currentPartnerId,
+      customer_id: isReturn.value ? currentPartnerId : undefined,
+      limit: 80,
+    });
+    if (seq !== frequentRequestSeq) return;
+    if (res.code === 200) {
+      frequentMaterials.value = (res.data || []).map((item) => ({
+        material_id: item.material_id,
+        name: item.name,
+        model: item.model,
+        specification: item.specification,
+        unit: item.unit,
+        material: item.material,
+        surface_treatment: item.surface_treatment,
+        strength_grade: item.strength_grade,
+        history_count: item.inbound_count,
+      }));
+      frequentLoaded.value = true;
+    }
+  } catch {
+    if (seq === frequentRequestSeq) {
+      frequentMaterials.value = [];
+      frequentLoaded.value = false;
+    }
+  } finally {
+    if (seq === frequentRequestSeq) {
+      frequentLoading.value = false;
+    }
+  }
+};
+
 const loadHistoryReceipts = async () => {
   const seq = ++historyRequestSeq;
   historyReceipts.value = [];
@@ -250,6 +303,7 @@ watch(
       l.priceAutoFetched = false;
     });
     void loadHistoryReceipts();
+    void loadPartnerMaterials();
   },
 );
 
@@ -775,9 +829,14 @@ const submit = async () => {
 
       <MaterialSelectStep
         :selected-items="lines"
-        section-title="已选入库货物"
-        picker-title="查询并选择入库物料（进入下一步自动带入参考价）"
-        empty-text="暂未选择入库物料，请点击右上方「添加货物」查询并选择"
+        :frequent-items="frequentMaterials"
+        :frequent-loading="frequentLoading"
+        :frequent-loaded="frequentLoaded"
+        :frequent-label="isReturn ? '常退货物' : '常供货物'"
+        :active="activeStep === 1"
+        :partner-key="`${form.type}:${partnerId}`"
+        section-title="已选好的入库货物"
+        empty-text="还没有选货物&#10;请在左边按型号、名称或规格查找，点击明细行即可选上"
         @toggle="toggleMaterial"
         @remove="removeById"
         @clear="clearLines"

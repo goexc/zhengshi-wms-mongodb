@@ -1,17 +1,19 @@
 <!-- 极速签收（过渡期手写纸单补录 · 适老化三步引导） -->
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import NP from "number-precision";
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
-import { reqFastDepartureOutboundOrder } from "@/api/outbound";
+import { reqFastDepartureOutboundOrder, reqOutboundCustomerMaterials } from "@/api/outbound";
 import { FastOutboundRequest, OutboundOrderMaterial, OutboundRecentCustomerItem } from "@/api/outbound/types.ts";
 import { Material, MaterialPrice } from "@/api/material/types.ts";
 import { reqMaterialLatestPrices, reqMaterialPrices, reqRemoveMaterialPrice } from "@/api/material";
 import type { Customer } from "@/api/customer/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import RecentFrequentCustomersCard from "@/components/Customer/RecentFrequentCustomersCard.vue";
-import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
+import MaterialSelectStep, {
+  type FrequentMaterialSourceItem,
+} from "@/components/Material/MaterialSelectStep.vue";
 import {
   DateFormat,
   beijingMonthCode,
@@ -58,6 +60,10 @@ type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity"> & {
 
 const selectedCustomerName = ref("");
 const outboundMaterials = ref<FastOutboundRow[]>([]);
+const frequentMaterials = ref<FrequentMaterialSourceItem[]>([]);
+const frequentLoading = ref(false);
+const frequentLoaded = ref(false);
+let frequentRequestSeq = 0;
 let priceRequestSeq = 0;
 const prices = ref<MaterialPrice[]>([]);
 
@@ -90,10 +96,59 @@ const openDialog = () => {
   dialogVisible.value = true;
 };
 
+const loadFrequentMaterials = async (customerId: string) => {
+  const seq = ++frequentRequestSeq;
+  frequentMaterials.value = [];
+  frequentLoaded.value = false;
+  if (!customerId) {
+    frequentLoading.value = false;
+    return;
+  }
+  frequentLoading.value = true;
+  try {
+    const res = await reqOutboundCustomerMaterials({ customer_id: customerId, limit: 80 });
+    if (seq !== frequentRequestSeq) return;
+    if (res.code === 200) {
+      frequentMaterials.value = (res.data || []).map((item) => ({
+        material_id: item.material_id,
+        name: item.name,
+        model: item.model,
+        specification: item.specification,
+        unit: item.unit,
+        material: item.material,
+        surface_treatment: item.surface_treatment,
+        strength_grade: item.strength_grade,
+        history_count: item.delivery_count,
+      }));
+      frequentLoaded.value = true;
+    }
+  } catch {
+    if (seq === frequentRequestSeq) {
+      frequentMaterials.value = [];
+      frequentLoaded.value = false;
+    }
+  } finally {
+    if (seq === frequentRequestSeq) {
+      frequentLoading.value = false;
+    }
+  }
+};
+
+watch(
+  () => fastForm.customer_id,
+  (val) => {
+    void loadFrequentMaterials(val || "");
+  },
+);
+
 const resetFastForm = () => {
   Object.assign(fastForm, initFastForm());
   selectedCustomerName.value = "";
   outboundMaterials.value = [];
+  frequentMaterials.value = [];
+  frequentLoaded.value = false;
+  frequentLoading.value = false;
+  ++frequentRequestSeq;
   prices.value = [];
   activeStep.value = 0;
   showMoreSettings.value = [];
@@ -640,9 +695,14 @@ const submit = async () => {
 
         <MaterialSelectStep
             :selected-items="outboundMaterials"
-            section-title="已选签收货物"
-            picker-title="查询并选择签收货物"
-            empty-text="暂未选择货物，请点击右上方「添加货物」查询并选择"
+            :frequent-items="frequentMaterials"
+            :frequent-loading="frequentLoading"
+            :frequent-loaded="frequentLoaded"
+            frequent-label="客户常拿"
+            :active="activeStep === 1"
+            :partner-key="fastForm.customer_id"
+            section-title="已选好的签收货物"
+            empty-text="还没有选货物&#10;请在左边按型号、名称或规格查找，点击明细行即可选上"
             @toggle="toggleMaterial"
             @remove="removeById"
             @clear="clearMaterials"

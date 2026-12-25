@@ -351,15 +351,15 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     "utf8",
   );
   assert.match(dispatchSource, /MaterialSelectStep/, "Dispatch step 2 should use MaterialSelectStep");
-  assert.doesNotMatch(
+  assert.match(
     dispatchSource,
-    /常购货物|reqOutboundCustomerMaterials/,
-    "Dispatch step 2 should not separate frequent vs all materials",
+    /reqOutboundCustomerMaterials/,
+    "Dispatch step 2 should feed customer frequent materials into MaterialSelectStep",
   );
   assert.doesNotMatch(
     dispatchSource,
-    /查询选货/,
-    "Dispatch step 2 should point users to 添加货物 rather than removed 查询选货",
+    /查询选货|去全库找更多货物/,
+    "Dispatch step 2 should use inline 3-field search rather than legacy modal picker buttons",
   );
 
   const fastOutboundSource = fs.readFileSync(
@@ -371,15 +371,15 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /MaterialSelectStep/,
     "FastOutbound step 2 should use MaterialSelectStep",
   );
-  assert.doesNotMatch(
+  assert.match(
     fastOutboundSource,
-    /material-card-grid/,
-    "FastOutbound step 2 should not render full catalog cards inline",
+    /reqOutboundCustomerMaterials/,
+    "FastOutbound step 2 should feed customer frequent materials into MaterialSelectStep",
   );
   assert.doesNotMatch(
     fastOutboundSource,
-    /查询选货/,
-    "FastOutbound step 2 should point users to 添加货物 rather than removed 查询选货",
+    /material-card-grid|查询选货|去全库找更多货物/,
+    "FastOutbound step 2 should use unified split-panel MaterialSelectStep",
   );
 
   const quickInboundSource = fs.readFileSync(
@@ -396,15 +396,15 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /MaterialSelectStep/,
     "QuickInbound step 2 should use MaterialSelectStep",
   );
-  assert.doesNotMatch(
+  assert.match(
     quickInboundSource,
-    /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
-    "QuickInbound should not separate frequent partner materials from all materials",
+    /reqInboundPartnerMaterials/,
+    "QuickInbound step 2 should feed partner frequent materials into MaterialSelectStep",
   );
   assert.doesNotMatch(
     quickInboundSource,
-    /查询选货/,
-    "QuickInbound step 2 should point users to 添加货物 rather than removed 查询选货",
+    /查询选货|去全库找更多货物/,
+    "QuickInbound step 2 should use inline 3-field search rather than legacy modal picker buttons",
   );
   assert.match(
     quickInboundSource,
@@ -431,15 +431,15 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
     /MaterialSelectStep/,
     "FastInbound step 2 should use MaterialSelectStep",
   );
-  assert.doesNotMatch(
+  assert.match(
     fastInboundSource,
-    /历史常供物料|客户常购物料|reqInboundPartnerMaterials/,
-    "FastInbound should not separate frequent partner materials from all materials",
+    /reqInboundPartnerMaterials/,
+    "FastInbound step 2 should feed partner frequent materials into MaterialSelectStep",
   );
   assert.doesNotMatch(
     fastInboundSource,
-    /查询选货/,
-    "FastInbound step 2 should point users to 添加货物 rather than removed 查询选货",
+    /查询选货|去全库找更多货物/,
+    "FastInbound step 2 should use inline 3-field search rather than legacy modal picker buttons",
   );
   assert.match(
     fastInboundSource,
@@ -458,24 +458,20 @@ test("home view, dynamic router, and DeliveryPrint wire dispatch flow, home fall
   );
   assert.doesNotMatch(
     selectStepSource,
-    /step-filter-form|查询选货|浏览全部货物并选择/,
-    "MaterialSelectStep should not render the redundant inline filter form or duplicate empty-state picker button",
+    /MaterialPickerDialog|去全库找更多货物|添加货物/,
+    "MaterialSelectStep should replace modal picker dialog with inline left/right split 3-field search",
   );
+  assert.match(selectStepSource, /search-pane/, "MaterialSelectStep should render left search pane");
+  assert.match(selectStepSource, /selected-pane/, "MaterialSelectStep should render right selected pane");
+  assert.match(selectStepSource, /filters\.model/, "MaterialSelectStep should have model search input");
+  assert.match(selectStepSource, /filters\.name/, "MaterialSelectStep should have name search input");
+  assert.match(selectStepSource, /filters\.specification/, "MaterialSelectStep should have specification search input");
   assert.match(
     selectStepSource,
-    /继续添加货物/,
-    "MaterialSelectStep header should show 继续添加货物 when items are already selected",
+    /class="material-row"[\s\S]*@click="handleToggleRow\(row\)"/,
+    "MaterialSelectStep should toggle selection when clicking anywhere on a search result row",
   );
-  assert.match(
-    selectStepSource,
-    /添加货物/,
-    "MaterialSelectStep header should always show 添加货物 entry point",
-  );
-  assert.match(
-    selectStepSource,
-    /selected-table/,
-    "MaterialSelectStep should render selected materials table",
-  );
+  assert.match(selectStepSource, /全库货物/, "MaterialSelectStep should support switching to full catalog browse");
 
   const pickerDialogSource = fs.readFileSync(
     path.join(webRoot, "src/components/Material/MaterialPickerDialog.vue"),

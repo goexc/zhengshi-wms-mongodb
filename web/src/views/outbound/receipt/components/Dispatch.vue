@@ -4,6 +4,7 @@ import { ElMessage, FormInstance, FormRules } from "element-plus";
 import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
 import {
   reqDispatchOutboundOrder,
+  reqOutboundCustomerMaterials,
   reqOutboundOrderMaterials,
   reqOutboundOrders,
   reqUpdateDispatchOutboundOrder,
@@ -18,7 +19,9 @@ import type { OperatingEntityOption } from "@/api/operating_entity/types.ts";
 import type { Material } from "@/api/material/types.ts";
 import CustomerListItem from "@/components/Customer/CustomerListItem.vue";
 import RecentFrequentCustomersCard from "@/components/Customer/RecentFrequentCustomersCard.vue";
-import MaterialSelectStep from "@/components/Material/MaterialSelectStep.vue";
+import MaterialSelectStep, {
+  type FrequentMaterialSourceItem,
+} from "@/components/Material/MaterialSelectStep.vue";
 import OrderQrCode from "./OrderQrCode.vue";
 import {
   beijingStartOfDayUnix,
@@ -176,6 +179,49 @@ function handleRecentCustomerSelect(item: OutboundRecentCustomerItem) {
   formRef.value?.clearValidate("customer_id");
 }
 
+const frequentMaterials = ref<FrequentMaterialSourceItem[]>([]);
+const frequentLoading = ref(false);
+const frequentLoaded = ref(false);
+let frequentRequestSeq = 0;
+
+async function loadFrequentMaterials(customerId: string) {
+  const seq = ++frequentRequestSeq;
+  frequentMaterials.value = [];
+  frequentLoaded.value = false;
+  if (!customerId) {
+    frequentLoading.value = false;
+    return;
+  }
+  frequentLoading.value = true;
+  try {
+    const res = await reqOutboundCustomerMaterials({ customer_id: customerId, limit: 80 });
+    if (seq !== frequentRequestSeq) return;
+    if (res.code === 200) {
+      frequentMaterials.value = (res.data || []).map((item) => ({
+        material_id: item.material_id,
+        name: item.name,
+        model: item.model,
+        specification: item.specification,
+        unit: item.unit,
+        material: item.material,
+        surface_treatment: item.surface_treatment,
+        strength_grade: item.strength_grade,
+        history_count: item.delivery_count,
+      }));
+      frequentLoaded.value = true;
+    }
+  } catch {
+    if (seq === frequentRequestSeq) {
+      frequentMaterials.value = [];
+      frequentLoaded.value = false;
+    }
+  } finally {
+    if (seq === frequentRequestSeq) {
+      frequentLoading.value = false;
+    }
+  }
+}
+
 async function loadHistoryOrders(customerId: string) {
   historyOrders.value = [];
   historyOrderCode.value = "";
@@ -201,6 +247,7 @@ watch(
   (val) => {
     if (!val) selectedCustomerName.value = "";
     void loadHistoryOrders(val);
+    void loadFrequentMaterials(val);
   },
 );
 
@@ -612,9 +659,14 @@ onMounted(async () => {
 
       <MaterialSelectStep
         :selected-items="rows"
-        section-title="已选发货物料"
-        picker-title="查询并选择发货物料"
-        empty-text="暂未选择发货物料，请点击右上方「添加货物」查询并选择"
+        :frequent-items="frequentMaterials"
+        :frequent-loading="frequentLoading"
+        :frequent-loaded="frequentLoaded"
+        frequent-label="客户常拿"
+        :active="activeStep === 1"
+        :partner-key="form.customer_id"
+        section-title="已选好的发货货物"
+        empty-text="还没有选货物&#10;请在左边按型号、名称或规格查找，点击明细行即可选上"
         @toggle="toggleMaterial"
         @remove="removeById"
         @clear="clearRows"
