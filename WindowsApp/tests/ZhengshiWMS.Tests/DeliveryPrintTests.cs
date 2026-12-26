@@ -168,4 +168,24 @@ public sealed class DeliveryPrintTests
         var legacyOrder = new OutboundOrderItem();
         Assert.Equal("默认企业", DeliveryPrintTitleResolver.Resolve(legacyOrder, "默认企业"));
     }
+
+    [Fact]
+    public void DeliveryTableColumnsMatchExpectedLayoutAndSumTo100()
+    {
+        var cols = DeliveryTableColumns.Default;
+        Assert.Equal(8, cols.Count);
+        Assert.Equal(100, cols.Sum(c => c.WidthPercent));
+        Assert.Equal(
+            [
+                ("index", "序号", 6),
+                ("name", "物料名称", 16),
+                ("model", "型号", 19),
+                ("specification", "规格", 25),
+                ("unit", "单位", 5),
+                ("quantity", "发货数量", 10),
+                ("actual_quantity", "实收(改)", 10),
+                ("remark", "备注", 9)
+            ],
+            cols.Select(c => (c.Key, c.Title, c.WidthPercent)).ToArray());
+    }
 }

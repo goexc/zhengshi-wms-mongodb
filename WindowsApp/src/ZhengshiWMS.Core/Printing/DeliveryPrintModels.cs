@@ -84,6 +84,23 @@ public sealed record DeliveryPaperSpec(
     bool TwoUpOnA4,
     string GuideText);
 
+public sealed record DeliveryTableColumnSpec(string Key, string Title, int WidthPercent);
+
+public static class DeliveryTableColumns
+{
+    public static readonly IReadOnlyList<DeliveryTableColumnSpec> Default =
+    [
+        new("index", "序号", 6),
+        new("name", "物料名称", 16),
+        new("model", "型号", 19),
+        new("specification", "规格", 25),
+        new("unit", "单位", 5),
+        new("quantity", "发货数量", 10),
+        new("actual_quantity", "实收(改)", 10),
+        new("remark", "备注", 9)
+    ];
+}
+
 public sealed record DeliverySheetPage(
     int CopyIndex,
     string CopyLabel,

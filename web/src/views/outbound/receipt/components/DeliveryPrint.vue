@@ -12,6 +12,7 @@ import {
   buildDeliveryPrintHtml,
   DELIVERY_PAPER_PRESETS,
   DELIVERY_PAPER_SPECS,
+  DELIVERY_TABLE_COLUMNS,
   groupSheetsForA4TwoUp,
   loadDeliveryPrintPreferences,
   resolveDeliveryCompanyName,
@@ -156,15 +157,18 @@ async function initPrintData() {
 
 function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): string {
   const { copyLabel, page } = sheet;
+  const headerCellsHtml = DELIVERY_TABLE_COLUMNS.map(
+    (col) => `<th style="width: ${col.widthPct}%">${escapeHtml(col.label)}</th>`,
+  ).join("");
   const rowsHtml = page.items
     .map(
       (m, idx) => `
       <tr>
-        <td class="c">${page.startIndex + idx}</td>
+        <td class="c col-compact">${page.startIndex + idx}</td>
         <td>${escapeHtml(m.name)}</td>
         <td>${escapeHtml(m.model)}</td>
         <td>${escapeHtml(m.specification)}</td>
-        <td class="c">${escapeHtml(m.unit)}</td>
+        <td class="c col-compact">${escapeHtml(m.unit)}</td>
         <td class="r b">${escapeHtml(m.quantity)}</td>
         <td class="c"></td>
         <td></td>
@@ -215,14 +219,7 @@ function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): s
     <table>
       <thead>
         <tr>
-          <th style="width: 6%">序</th>
-          <th style="width: 22%">物料名称</th>
-          <th style="width: 19%">型号</th>
-          <th style="width: 17%">规格</th>
-          <th style="width: 7%">单位</th>
-          <th style="width: 10%">发货数量</th>
-          <th style="width: 10%">实收(改)</th>
-          <th style="width: 9%">备注</th>
+          ${headerCellsHtml}
         </tr>
       </thead>
       <tbody>
@@ -469,23 +466,22 @@ onBeforeUnmount(() => {
               <table class="sheet-table">
                 <thead>
                   <tr>
-                    <th style="width: 6%">序</th>
-                    <th style="width: 22%">物料名称</th>
-                    <th style="width: 19%">型号</th>
-                    <th style="width: 17%">规格</th>
-                    <th style="width: 7%">单位</th>
-                    <th style="width: 10%">发货数量</th>
-                    <th style="width: 10%">实收(改)</th>
-                    <th style="width: 9%">备注</th>
+                    <th
+                      v-for="col in DELIVERY_TABLE_COLUMNS"
+                      :key="col.key"
+                      :style="{ width: `${col.widthPct}%` }"
+                    >
+                      {{ col.label }}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(m, idx) in slot.page.items" :key="`${slotIdx}-${m.id || m.material_id}-${idx}`">
-                    <td class="c">{{ slot.page.startIndex + idx }}</td>
+                    <td class="c col-compact">{{ slot.page.startIndex + idx }}</td>
                     <td>{{ m.name }}</td>
                     <td>{{ m.model }}</td>
                     <td>{{ m.specification }}</td>
-                    <td class="c">{{ m.unit }}</td>
+                    <td class="c col-compact">{{ m.unit }}</td>
                     <td class="r b">{{ m.quantity }}</td>
                     <td class="c"></td>
                     <td></td>
@@ -557,14 +553,13 @@ onBeforeUnmount(() => {
         <table class="sheet-table">
           <thead>
             <tr>
-              <th style="width: 6%">序</th>
-              <th style="width: 22%">物料名称</th>
-              <th style="width: 19%">型号</th>
-              <th style="width: 17%">规格</th>
-              <th style="width: 7%">单位</th>
-              <th style="width: 10%">发货数量</th>
-              <th style="width: 10%">实收(改)</th>
-              <th style="width: 9%">备注</th>
+              <th
+                v-for="col in DELIVERY_TABLE_COLUMNS"
+                :key="col.key"
+                :style="{ width: `${col.widthPct}%` }"
+              >
+                {{ col.label }}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -572,11 +567,11 @@ onBeforeUnmount(() => {
               v-for="(m, idx) in activeSingleSheet.page.items"
               :key="`${m.id || m.material_id}-${idx}`"
             >
-              <td class="c">{{ activeSingleSheet.page.startIndex + idx }}</td>
+              <td class="c col-compact">{{ activeSingleSheet.page.startIndex + idx }}</td>
               <td>{{ m.name }}</td>
               <td>{{ m.model }}</td>
               <td>{{ m.specification }}</td>
-              <td class="c">{{ m.unit }}</td>
+              <td class="c col-compact">{{ m.unit }}</td>
               <td class="r b">{{ m.quantity }}</td>
               <td class="c"></td>
               <td></td>
@@ -847,9 +842,14 @@ onBeforeUnmount(() => {
   }
 
   th {
+    padding: 3.5px 1.5px;
     font-weight: 700;
     text-align: center;
     background: #f3f4f6;
+  }
+
+  .col-compact {
+    padding: 3.5px 2px;
   }
 
   .summary-row td {

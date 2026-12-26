@@ -20,6 +20,31 @@ export interface DeliveryPaperSpec {
   browserHint: string;
 }
 
+export interface DeliveryTableColumnSpec {
+  key:
+    | "index"
+    | "name"
+    | "model"
+    | "specification"
+    | "unit"
+    | "quantity"
+    | "actual_quantity"
+    | "remark";
+  label: string;
+  widthPct: number;
+}
+
+export const DELIVERY_TABLE_COLUMNS: readonly DeliveryTableColumnSpec[] = [
+  { key: "index", label: "序号", widthPct: 6 },
+  { key: "name", label: "物料名称", widthPct: 16 },
+  { key: "model", label: "型号", widthPct: 19 },
+  { key: "specification", label: "规格", widthPct: 25 },
+  { key: "unit", label: "单位", widthPct: 5 },
+  { key: "quantity", label: "发货数量", widthPct: 10 },
+  { key: "actual_quantity", label: "实收(改)", widthPct: 10 },
+  { key: "remark", label: "备注", widthPct: 9 },
+];
+
 export interface DeliveryPrintPreferences {
   paperPreset: DeliveryPaperPreset;
   copyPreset: DeliveryCopyPreset;
@@ -320,7 +345,8 @@ export function buildDeliveryPrintHtml(params: {
   thead { display: table-header-group; }
   tr { page-break-inside: avoid; }
   th, td { border: 1px solid #1f2937; padding: 3px 4px; font-size: 10.5px; word-break: break-all; line-height: 1.28; }
-  th { font-weight: 700; text-align: center; background: #f3f4f6; }
+  th { font-weight: 700; text-align: center; background: #f3f4f6; padding: 3px 1.5px; }
+  td.col-compact { padding: 3px 2px; }
   .c { text-align: center; }
   .r { text-align: right; }
   .b { font-weight: 700; }

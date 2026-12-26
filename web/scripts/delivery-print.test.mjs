@@ -142,6 +142,25 @@ test("resolveDeliveryCompanyName prefers order operating entity full name, then 
   assert.equal(resolveDeliveryCompanyName(null, ""), "");
 });
 
+test("DELIVERY_TABLE_COLUMNS keeps 100% total width with widened specification and renamed index header", async () => {
+  const { DELIVERY_TABLE_COLUMNS } = await loadDeliveryPrintHelpers();
+  assert.deepEqual(
+    DELIVERY_TABLE_COLUMNS.map((c) => [c.key, c.label, c.widthPct]),
+    [
+      ["index", "序号", 6],
+      ["name", "物料名称", 16],
+      ["model", "型号", 19],
+      ["specification", "规格", 25],
+      ["unit", "单位", 5],
+      ["quantity", "发货数量", 10],
+      ["actual_quantity", "实收(改)", 10],
+      ["remark", "备注", 9],
+    ],
+  );
+  const sum = DELIVERY_TABLE_COLUMNS.reduce((acc, c) => acc + c.widthPct, 0);
+  assert.equal(sum, 100);
+});
+
 test("DeliveryPrint.vue uses srcdoc + afterprint lifecycle instead of post-close onload and 1000ms timeout removal", () => {
   const vueSource = fs.readFileSync(
     path.join(webRoot, "src/views/outbound/receipt/components/DeliveryPrint.vue"),
@@ -151,4 +170,6 @@ test("DeliveryPrint.vue uses srcdoc + afterprint lifecycle instead of post-close
   assert.match(vueSource, /iframe\.srcdoc\s*=\s*html/);
   assert.match(vueSource, /afterprint/);
   assert.doesNotMatch(vueSource, /doc\.write\(html\)/);
+  assert.match(vueSource, /DELIVERY_TABLE_COLUMNS/);
+  assert.doesNotMatch(vueSource, /<th[^>]*>\s*序\s*<\/th>/);
 });

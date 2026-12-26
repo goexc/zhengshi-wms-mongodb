@@ -565,21 +565,21 @@ public static class DeliveryGdiPrintEngine
         var footerHeight = footerNoteH + footerGap + footerSignH + MmToPx(2, dpiY);
         var tableBottomLimit = bottom - footerHeight;
 
-        int[] colPct = [6, 22, 19, 17, 7, 10, 10, 9];
-        string[] colTitles = ["序", "物料名称", "型号", "规格", "单位", "发货数量", "实收(改)", "备注"];
-        var colLeft = new int[colPct.Length];
-        var colRight = new int[colPct.Length];
+        var columns = DeliveryTableColumns.Default;
+        var colTitles = columns.Select(c => c.Title).ToArray();
+        var colLeft = new int[columns.Count];
+        var colRight = new int[columns.Count];
         var curX = left;
-        for (var i = 0; i < colPct.Length; i++)
+        for (var i = 0; i < columns.Count; i++)
         {
             colLeft[i] = curX;
-            if (i == colPct.Length - 1)
+            if (i == columns.Count - 1)
             {
                 colRight[i] = right;
             }
             else
             {
-                curX += totalWidth * colPct[i] / 100;
+                curX += totalWidth * columns[i].WidthPercent / 100;
                 colRight[i] = curX;
             }
         }
@@ -604,6 +604,7 @@ public static class DeliveryGdiPrintEngine
         try
         {
             var cellPad = MmToPx(1.2, dpiX);
+            var centerPad = MmToPx(0.4, dpiX);
 
             void DrawRow(string[] cells, int rowH, bool bold, uint[] aligns, IntPtr fill)
             {
@@ -627,8 +628,9 @@ public static class DeliveryGdiPrintEngine
                 var weight = bold ? FW_BOLD : FW_NORMAL;
                 for (var i = 0; i < cells.Length; i++)
                 {
+                    var pad = aligns[i] == DT_CENTER ? centerPad : cellPad;
                     var fmt = aligns[i] | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
-                    DrawBoxText(hdc, dpiY, colLeft[i] + cellPad, rowTop, colRight[i] - cellPad, rowBottom, cells[i], ScaledPt(8.5), weight, inkDark, fmt);
+                    DrawBoxText(hdc, dpiY, colLeft[i] + pad, rowTop, colRight[i] - pad, rowBottom, cells[i], ScaledPt(8.5), weight, inkDark, fmt);
                 }
                 y = rowBottom;
             }
