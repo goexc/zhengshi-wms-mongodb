@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "3.6.2"
+  #define MyAppVersion "3.7.0"
 #endif
 #ifndef MyAppArch
   #define MyAppArch "amd64"
