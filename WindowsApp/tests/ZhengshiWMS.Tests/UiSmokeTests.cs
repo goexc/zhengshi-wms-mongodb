@@ -606,4 +606,74 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
             }
         }
     }
+
+    [Fact]
+    public void PrintPreviewWindowsEnforceMinWidthSoPrinterPropertiesButtonNeverWraps()
+    {
+        wpf.Run(() =>
+        {
+            var handler = new StubHttpMessageHandler((_, _) =>
+                Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = Array.Empty<object>() })));
+            using var http = new HttpClient(handler);
+            var apiClient = new WmsApiClient(http);
+            var sessionManager = new SessionManager(apiClient, new InMemoryConfigStore(), new InMemorySessionStore());
+            var dialogs = new FakeDialogService();
+            var sampleOrder = new OutboundOrderItem
+            {
+                Id = "65f000000000000000000001",
+                Code = "O-202612-001",
+                Type = "销售出库",
+                Status = OutboundStatuses.Dispatched,
+                CustomerName = "诸城机械客户"
+            };
+
+            static void AssertToolbarSingleRowAtMinSize(Window window, string windowName)
+            {
+                Assert.True(window.Width >= window.MinWidth, $"{windowName}: Width ({window.Width}) 应不小于 MinWidth ({window.MinWidth})");
+                Assert.True(window.Height >= window.MinHeight, $"{windowName}: Height ({window.Height}) 应不小于 MinHeight ({window.MinHeight})");
+
+                var toolbar = Assert.IsType<WrapPanel>(window.FindName("SettingsToolbarPanel"));
+                var propsBtn = Assert.IsType<Button>(window.FindName("PrinterPropertiesButton"));
+                var root = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
+                window.Content = null;
+
+                // 扣除 16px 模拟 Win32 非客户区边框后按 MinWidth 排版，确认「打印机属性…」按钮与首项处于同一行不换行
+                var clientWidth = Math.Max(320d, window.MinWidth - 16d);
+                var clientHeight = Math.Max(320d, window.MinHeight - 16d);
+                var host = new Grid { Width = clientWidth, Height = clientHeight };
+                host.Children.Add(root);
+                host.Measure(new Size(clientWidth, clientHeight));
+                host.Arrange(new Rect(0, 0, clientWidth, clientHeight));
+                host.UpdateLayout();
+
+                var firstItem = Assert.IsAssignableFrom<FrameworkElement>(toolbar.Children[0]);
+
+                var firstTop = firstItem.TranslatePoint(new Point(0, 0), toolbar).Y;
+                var btnTop = propsBtn.TranslatePoint(new Point(0, 0), toolbar).Y;
+                var btnRight = propsBtn.TranslatePoint(new Point(propsBtn.ActualWidth, 0), toolbar).X;
+
+                Assert.True(
+                    Math.Abs(btnTop - firstTop) <= 4d,
+                    $"{windowName} 在最小宽度 {window.MinWidth}（客户区 {clientWidth}）下「打印机属性…」按钮发生换行：firstTop={firstTop:F1}, btnTop={btnTop:F1}, toolbarWidth={toolbar.ActualWidth:F1}");
+                Assert.True(
+                    btnRight <= toolbar.ActualWidth + 1d,
+                    $"{windowName} 「打印机属性…」按钮超出工具栏右边界：btnRight={btnRight:F1}, toolbarWidth={toolbar.ActualWidth:F1}");
+            }
+
+            var doc = new DeliveryPrintDocument(sampleOrder, [], "双喜机械");
+            var deliveryWin = new DeliveryPrintPreviewWindow(new DeliveryPrintPreviewViewModel(sessionManager, dialogs, doc));
+            Assert.True(deliveryWin.MinWidth >= 1220d);
+            AssertToolbarSingleRowAtMinSize(deliveryWin, nameof(DeliveryPrintPreviewWindow));
+
+            var reportDoc = OutboundReportBuilder.BuildPrintDocument(
+                OutboundReportBuilder.Analyze([]),
+                OutboundReportViewMode.ByMaterial,
+                "双喜机械",
+                "测试客户",
+                "2026-12-01",
+                "2026-12-25");
+            var reportWin = new ReportPrintPreviewWindow(new ReportPrintPreviewViewModel(sessionManager, dialogs, reportDoc));
+            AssertToolbarSingleRowAtMinSize(reportWin, nameof(ReportPrintPreviewWindow));
+        });
+    }
 }

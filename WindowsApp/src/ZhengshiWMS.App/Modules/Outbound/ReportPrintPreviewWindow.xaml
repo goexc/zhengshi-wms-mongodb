@@ -30,14 +30,15 @@
 
             <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,12">
                 <StackPanel>
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <WrapPanel x:Name="SettingsToolbarPanel" Orientation="Horizontal" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Margin="0,3,16,3">
                             <TextBlock Text="报表打印机" Style="{StaticResource FieldLabelStyle}" FontSize="14.5" />
                             <ComboBox ItemsSource="{Binding Printers}" SelectedItem="{Binding SelectedPrinter}"
                                       IsEnabled="{Binding IsPrinting, Converter={StaticResource InvBool}}"
                                       Width="320" Height="38" FontSize="14.5" />
                         </StackPanel>
-                        <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="打印机属性…"
+                        <Button x:Name="PrinterPropertiesButton"
+                                Style="{StaticResource DenseSecondaryButtonStyle}" Content="打印机属性…"
                                 IsEnabled="{Binding CanPrint}"
                                 Click="OnOpenPrinterPropertiesClick"
                                 Margin="0,3,0,3" />
