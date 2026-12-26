@@ -665,4 +665,173 @@ public sealed class Phase2OutboundTests
         Assert.NotNull(dialogs.ShownReportPrintDoc);
         Assert.Contains("按单据汇总", dialogs.ShownReportPrintDoc!.ReportSubtitle);
     }
+
+    [Fact]
+    public async Task OutboundListViewModelDefaultsToAllQueueAndSwitchesQueuesAccurately()
+    {
+        var page2Queries = new List<string>();
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == ApiRoutes.OutboundPage2)
+            {
+                page2Queries.Add(req.RequestUri.Query);
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new
+                    {
+                        total = 2,
+                        list = new object[]
+                        {
+                            new
+                            {
+                                id = "1",
+                                code = "O-ALL-1",
+                                status = OutboundStatuses.Dispatched,
+                                type = OutboundTypes.Sale,
+                                customer_name = "客户A",
+                                operating_entity_short_name = "双喜机械",
+                                departure_time = 1797955200L,
+                                creator_name = "张仓管",
+                                materials = new[]
+                                {
+                                    new { index = 1, material_id = "m1", name = "六角螺栓", model = "M12×40", specification = "304", unit = "个", quantity = 100m, price = 0m }
+                                }
+                            },
+                            new
+                            {
+                                id = "2",
+                                code = "O-ALL-2",
+                                status = OutboundStatuses.Signed,
+                                finance_status = "pending_review",
+                                type = OutboundTypes.Sale,
+                                tax_mode = TaxModes.Included,
+                                customer_name = "客户B",
+                                operating_entity_short_name = "双喜机械",
+                                departure_time = 1797955200L,
+                                receipt_time = 1798041600L,
+                                total_amount = 250.5m,
+                                delivery_changed = true,
+                                delivery_remark = "现场少收10个并新增垫片",
+                                dispatch_materials = new[]
+                                {
+                                    new { index = 1, material_id = "m1", name = "六角螺栓", model = "M12×40", specification = "304", unit = "个", quantity = 100m }
+                                },
+                                materials = new[]
+                                {
+                                    new { index = 1, material_id = "m1", name = "六角螺栓", model = "M12×40", specification = "304", unit = "个", quantity = 90m, price = 2.5m },
+                                    new { index = 2, material_id = "m2", name = "平垫片", model = "M12", specification = "304", unit = "个", quantity = 51m, price = 0.5m }
+                                }
+                            }
+                        }
+                    }
+                }));
+            }
+            if (path == ApiRoutes.OutboundPage)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 1, list = Array.Empty<object>() } }));
+            }
+            if (path == ApiRoutes.CustomerList)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 0, list = Array.Empty<object>() } }));
+            }
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = Array.Empty<object>() }));
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var dialogs = new FakeDialogService();
+        var session = new UserSession
+        {
+            ApiBaseUrl = ClientConstants.DefaultApiBaseUrl,
+            Login = new LoginData { Name = "财务员", Mobile = "13900002222", Token = "t" },
+            Profile = new UserProfile { Name = "财务员", CompanyName = "双喜机械" },
+            Permissions = new AccountPermissions
+            {
+                Buttons =
+                [
+                    new ButtonPermission { Perms = PermissionCodes.OutboundDispatch },
+                    new ButtonPermission { Perms = PermissionCodes.OutboundReceipt },
+                    new ButtonPermission { Perms = PermissionCodes.OutboundFinanceApprove },
+                    new ButtonPermission { Perms = PermissionCodes.OutboundDelete }
+                ]
+            }
+        };
+
+        using var vm = new OutboundListViewModel(apiClient, session, dialogs, () => { }, _ => { }, () => { }, (_, _) => { });
+        Assert.Equal(OutboundListViewModel.QueueAllIndex, vm.QueueIndex);
+        Assert.True(vm.IsQueueAll);
+        Assert.False(vm.IsQueuePendingSign);
+        Assert.False(vm.IsQueuePendingFinance);
+        Assert.False(vm.IsQueueSigned);
+        Assert.True(vm.ShowPriceStatusFilter);
+
+        await vm.InitializeAsync();
+        Assert.Single(page2Queries);
+        Assert.DoesNotContain("status=", page2Queries[0]);
+        Assert.DoesNotContain("pending_finance=", page2Queries[0]);
+
+        // 验证一体化纸单直接内嵌物料明细、差异标记、印章与逐单按钮
+        Assert.Equal(2, vm.Orders.Count);
+        var dispatchedVoucher = vm.Orders[0];
+        Assert.Equal("已出库·待签收", dispatchedVoucher.StampText);
+        Assert.Single(dispatchedVoucher.MaterialRows);
+        Assert.True(dispatchedVoucher.ShowEditButton);
+        Assert.True(dispatchedVoucher.ShowReceiptButton);
+        Assert.False(dispatchedVoucher.ShowFinanceApproveButton);
+        Assert.True(dispatchedVoucher.ShowDeleteButton);
+
+        var signedVoucher = vm.Orders[1];
+        Assert.Equal("待财务核价", signedVoucher.StampText);
+        Assert.Equal(2, signedVoucher.MaterialRows.Count);
+        Assert.Equal("原发 100", signedVoucher.MaterialRows[0].DispatchDiffText);
+        Assert.Equal("现场新增", signedVoucher.MaterialRows[1].DispatchDiffText);
+        Assert.True(signedVoucher.MaterialRows[1].IsAddedOnSite);
+        Assert.Equal("141", signedVoucher.TotalQuantityText);
+        Assert.Equal("¥250.500", signedVoucher.TotalAmountCurrencyText);
+        Assert.Contains("贰佰伍拾元伍角整", signedVoucher.ChineseUpperText);
+        Assert.True(signedVoucher.ShowFinanceApproveButton);
+        Assert.False(signedVoucher.ShowReviseButton);
+        Assert.True(signedVoucher.ShowCorrectButton);
+        Assert.True(signedVoucher.ShowLockButton);
+        Assert.Contains(signedVoucher.ToolbarFlags, f => f.Text == "现场有改数");
+
+        // 快捷筛选芯片：出库类型与定价状态立即触发查询
+        await vm.SelectOrderTypeCommand.ExecuteAsync(OutboundTypes.Sale);
+        Assert.True(vm.IsTypeSale);
+        Assert.Contains("type=", page2Queries[^1]);
+
+        await vm.SelectPriceStatusCommand.ExecuteAsync("has_unpriced");
+        Assert.True(vm.IsPriceUnpriced);
+        Assert.Contains("price_status=has_unpriced", page2Queries[^1]);
+
+        // 切至待签收：自动重置定价筛选并隐藏定价筛选项，查询 status=已出库
+        await vm.SwitchQueueCommand.ExecuteAsync("1");
+        Assert.True(vm.IsQueuePendingSign);
+        Assert.False(vm.ShowPriceStatusFilter);
+        Assert.Equal("", vm.SelectedPriceStatus.Value);
+        Assert.Contains("status=%E5%B7%B2%E5%87%BA%E5%BA%93", page2Queries[^1]);
+        Assert.DoesNotContain("pending_finance=", page2Queries[^1]);
+
+        // 切至待财务核价：status=已签收 & pending_finance=1
+        await vm.SwitchQueueCommand.ExecuteAsync("2");
+        Assert.True(vm.IsQueuePendingFinance);
+        Assert.True(vm.ShowPriceStatusFilter);
+        Assert.Contains("status=%E5%B7%B2%E7%AD%BE%E6%94%B6", page2Queries[^1]);
+        Assert.Contains("pending_finance=1", page2Queries[^1]);
+
+        // 切至已签收：status=已签收 & 无 pending_finance
+        await vm.SwitchQueueCommand.ExecuteAsync("3");
+        Assert.True(vm.IsQueueSigned);
+        Assert.Contains("status=%E5%B7%B2%E7%AD%BE%E6%94%B6", page2Queries[^1]);
+        Assert.DoesNotContain("pending_finance=", page2Queries[^1]);
+
+        // 切回全部：无 status / pending_finance 过滤
+        await vm.SwitchQueueCommand.ExecuteAsync("0");
+        Assert.True(vm.IsQueueAll);
+        Assert.DoesNotContain("status=", page2Queries[^1]);
+        Assert.DoesNotContain("pending_finance=", page2Queries[^1]);
+    }
 }

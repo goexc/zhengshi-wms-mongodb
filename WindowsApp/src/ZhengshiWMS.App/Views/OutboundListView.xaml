@@ -3,310 +3,1015 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:conv="clr-namespace:ZhengshiWMS.App.Converters"
+             xmlns:ctrl="clr-namespace:ZhengshiWMS.App.Controls"
              FontFamily="{StaticResource AppFontFamily}">
 
-    <Grid Margin="24,18,24,16">
+    <Grid Margin="20,14,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 顶栏：大号扫码查单 + 两个主要入口 -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
+        <!-- 1. 顶部工作队列栏 + 右侧主操作按钮（对齐 Web status-tabs-bar） -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Background="#FFFFFF"
-                        BorderBrush="{StaticResource AppPrimaryBrush}"
-                        BorderThickness="2"
-                        CornerRadius="10"
-                        Padding="12,0"
-                        Margin="0,0,10,0">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <RadioButton GroupName="OutboundQueue"
+                             Content="全部单据"
+                             Style="{StaticResource QueueChipStyle}"
+                             Height="40"
+                             FontSize="15"
+                             IsChecked="{Binding IsQueueAll, Mode=OneWay}"
+                             Command="{Binding SwitchQueueCommand}"
+                             CommandParameter="0" />
+
+                <RadioButton GroupName="OutboundQueue"
+                             Style="{StaticResource QueueChipStyle}"
+                             Height="40"
+                             FontSize="15"
+                             IsChecked="{Binding IsQueuePendingSign, Mode=OneWay}"
+                             Command="{Binding SwitchQueueCommand}"
+                             CommandParameter="1">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="QrCode24" Foreground="{StaticResource AppPrimaryBrush}" FontSize="22" Margin="0,0,8,0" />
-                        <TextBox x:Name="ScanInputBox"
-                                 Style="{StaticResource ElderTextBoxStyle}"
-                                 conv:InputHint.Placeholder="扫二维码或输单号按回车"
-                                 Text="{Binding ScanCode, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="280"
-                                 Height="42"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 FontSize="16"
-                                 KeyDown="OnScanKeyDown" />
+                        <TextBlock Text="待签收（已出库）" VerticalAlignment="Center" />
+                        <Border Background="#D97706"
+                                CornerRadius="9"
+                                Padding="6,1"
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasPendingReceiptBadge, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding PendingReceiptCount}"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFF" />
+                        </Border>
                     </StackPanel>
-                </Border>
-                <Button Style="{StaticResource ElderPrimaryButtonStyle}"
-                        Content="扫码查单"
-                        Command="{Binding ScanLookupCommand}"
-                        Height="46"
-                        Padding="18,0" />
-            </StackPanel>
+                </RadioButton>
+
+                <RadioButton GroupName="OutboundQueue"
+                             Style="{StaticResource QueueChipStyle}"
+                             Height="40"
+                             FontSize="15"
+                             Visibility="{Binding CanFinanceApprove, Converter={StaticResource BoolToVis}}"
+                             IsChecked="{Binding IsQueuePendingFinance, Mode=OneWay}"
+                             Command="{Binding SwitchQueueCommand}"
+                             CommandParameter="2">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="待核价" VerticalAlignment="Center" />
+                        <Border Background="#DC2626"
+                                CornerRadius="9"
+                                Padding="6,1"
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasPendingFinanceBadge, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding PendingFinanceCount}"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFF" />
+                        </Border>
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton GroupName="OutboundQueue"
+                             Content="已签收"
+                             Style="{StaticResource QueueChipStyle}"
+                             Height="40"
+                             FontSize="15"
+                             IsChecked="{Binding IsQueueSigned, Mode=OneWay}"
+                             Command="{Binding SwitchQueueCommand}"
+                             CommandParameter="3" />
+            </WrapPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource ElderPrimaryButtonStyle}"
+                <Button Style="{StaticResource ElderSuccessButtonStyle}"
                         Content="+ 极速开单"
                         Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVis}}"
                         Command="{Binding NewDispatchCommand}"
-                        Height="46"
-                        Padding="22,0"
-                        Margin="0,0,10,0" />
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                        Content="手写极速签收"
+                        Height="40"
+                        FontSize="14.5"
+                        Padding="18,0"
+                        Margin="0,0,8,0" />
+                <Button Style="{StaticResource ElderPrimaryButtonStyle}"
+                        Content="极速签收"
                         Visibility="{Binding CanFastOutbound, Converter={StaticResource BoolToVis}}"
                         Command="{Binding OpenFastReceiptCommand}"
-                        Height="46"
+                        Height="40"
+                        FontSize="14.5"
                         Padding="18,0" />
             </StackPanel>
         </Grid>
 
-        <!-- 状态队列切换（含实时角标） + 可折叠筛选开关 -->
-        <Grid Grid.Row="1" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <!-- 2. 主滚动区：统一卡片容器（筛选栏 + 顶部分页 + 经典黄底蓝线纸单流 + 底部分页） -->
+        <ScrollViewer x:Name="PageScrollViewer"
+                      Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource CardBorderStyle}" Padding="16,14" MinWidth="960">
+                <StackPanel>
+                    <!-- 查询筛选区（对齐 Web search-form：顶层快捷单选行 + 4 列紧凑筛选栅格） -->
+                    <Border Background="{StaticResource AppCardSoftBrush}"
+                            BorderBrush="{StaticResource AppCardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12"
+                            Margin="0,0,0,12">
+                        <StackPanel>
+                            <!-- 快捷筛选行：出库类型 + 定价状态 -->
+                            <Border BorderBrush="{StaticResource AppDividerBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="0,0,0,10"
+                                    Margin="0,0,0,10">
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,22,2" VerticalAlignment="Center">
+                                        <TextBlock Text="出库类型"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AppTextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0" />
+                                        <RadioButton GroupName="OutboundTypeFilter" Content="全部" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsTypeAll, Mode=OneWay}" Command="{Binding SelectOrderTypeCommand}" CommandParameter="全部" />
+                                        <RadioButton GroupName="OutboundTypeFilter" Content="销售出库" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsTypeSale, Mode=OneWay}" Command="{Binding SelectOrderTypeCommand}" CommandParameter="销售出库" />
+                                        <RadioButton GroupName="OutboundTypeFilter" Content="样品出库" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsTypeSample, Mode=OneWay}" Command="{Binding SelectOrderTypeCommand}" CommandParameter="样品出库" />
+                                        <RadioButton GroupName="OutboundTypeFilter" Content="赠品出库" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsTypeGift, Mode=OneWay}" Command="{Binding SelectOrderTypeCommand}" CommandParameter="赠品出库" />
+                                    </StackPanel>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <RadioButton GroupName="OutboundQueue" Content="{Binding PendingSignQueueLabel}" Style="{StaticResource QueueChipStyle}" IsChecked="{Binding IsQueuePendingSign, Mode=OneWay}" Command="{Binding SwitchQueueCommand}" CommandParameter="0" />
-                <RadioButton GroupName="OutboundQueue" Content="{Binding PendingFinanceQueueLabel}" Style="{StaticResource QueueChipStyle}" Visibility="{Binding CanFinanceApprove, Converter={StaticResource BoolToVis}}" IsChecked="{Binding IsQueuePendingFinance, Mode=OneWay}" Command="{Binding SwitchQueueCommand}" CommandParameter="1" />
-                <RadioButton GroupName="OutboundQueue" Content="已签收" Style="{StaticResource QueueChipStyle}" IsChecked="{Binding IsQueueSigned, Mode=OneWay}" Command="{Binding SwitchQueueCommand}" CommandParameter="2" />
-                <RadioButton GroupName="OutboundQueue" Content="全部" Style="{StaticResource QueueChipStyle}" IsChecked="{Binding IsQueueAll, Mode=OneWay}" Command="{Binding SwitchQueueCommand}" CommandParameter="3" />
-                <TextBlock Text="{Binding ScanHint}" Style="{StaticResource HintTextStyle}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="360" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
+                                    <StackPanel Orientation="Horizontal"
+                                                Margin="0,2,0,2"
+                                                VerticalAlignment="Center"
+                                                Visibility="{Binding ShowPriceStatusFilter, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="定价状态"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AppTextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0" />
+                                        <RadioButton GroupName="OutboundPriceFilter" Content="全部" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsPriceAll, Mode=OneWay}" Command="{Binding SelectPriceStatusCommand}" CommandParameter="" />
+                                        <RadioButton GroupName="OutboundPriceFilter" Content="含未定价物料" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsPriceUnpriced, Mode=OneWay}" Command="{Binding SelectPriceStatusCommand}" CommandParameter="has_unpriced" />
+                                        <RadioButton GroupName="OutboundPriceFilter" Content="已全部定价" Style="{StaticResource VoucherQuickChipStyle}" IsChecked="{Binding IsPriceFullyPriced, Mode=OneWay}" Command="{Binding SelectPriceStatusCommand}" CommandParameter="fully_priced" />
+                                    </StackPanel>
+                                </WrapPanel>
+                            </Border>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                        Content="{Binding FilterToggleText}"
-                        Command="{Binding ToggleAdvancedFilterCommand}"
-                        Height="40"
-                        FontSize="15"
-                        Padding="14,0"
-                        Margin="0,0,8,0" />
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                        Content="刷新"
-                        Command="{Binding QueryCommand}"
-                        Height="40"
-                        FontSize="15"
-                        Padding="14,0" />
-            </StackPanel>
-        </Grid>
+                            <!-- 4 列结构化筛选栅格 -->
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="10" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
 
-        <!-- 可折叠高级筛选区（含定价状态、客户、主体、类型、型号、签收日期） -->
-        <Border Grid.Row="2"
-                Style="{StaticResource CardBorderStyle}"
-                Padding="16,14"
-                Margin="0,0,0,12"
-                Visibility="{Binding IsAdvancedFilterOpen, Converter={StaticResource BoolToVis}}">
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="单号" Style="{StaticResource FieldLabelStyle}" />
-                    <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding FilterCode, UpdateSourceTrigger=PropertyChanged}" Width="180" Height="40" KeyDown="OnFilterKeyDown" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="客户" Style="{StaticResource FieldLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding CustomerFilterOptions}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel" Width="220" Height="40" FontSize="15" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="我方主体" Style="{StaticResource FieldLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding OperatingEntityFilterOptions}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="190" Height="40" FontSize="15" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="类型" Style="{StaticResource FieldLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" Width="125" Height="40" FontSize="15" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4" Visibility="{Binding ShowPriceStatusFilter, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="定价" Style="{StaticResource FieldLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding PriceStatusOptions}" SelectedItem="{Binding SelectedPriceStatus}" DisplayMemberPath="Label" Width="150" Height="40" FontSize="15" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="型号" Style="{StaticResource FieldLabelStyle}" />
-                    <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding FilterModel, UpdateSourceTrigger=PropertyChanged}" Width="145" Height="40" KeyDown="OnFilterKeyDown" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,4">
-                    <TextBlock Text="签收日期" Style="{StaticResource FieldLabelStyle}" />
-                    <DatePicker SelectedDate="{Binding StartDate}" Width="138" Height="40" FontSize="15" />
-                    <TextBlock Text="至" Margin="8,0" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource AppTextSecondaryBrush}" />
-                    <DatePicker SelectedDate="{Binding EndDate}" Width="138" Height="40" FontSize="15" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
-                    <Button Style="{StaticResource ElderPrimaryButtonStyle}" Content="查 询" Command="{Binding QueryCommand}" Height="40" Padding="18,0" Margin="0,0,8,0" />
-                    <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="重 置" Command="{Binding ResetFiltersCommand}" Height="40" Padding="16,0" />
-                </StackPanel>
-            </WrapPanel>
-        </Border>
+                                <!-- Row 0 Col 0: 出库单号（支持 USB 扫码枪回车定位） -->
+                                <Grid Grid.Row="0" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="出库单号" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox x:Name="ScanInputBox"
+                                             Grid.Column="1"
+                                             Style="{StaticResource DenseTextBoxStyle}"
+                                             conv:InputHint.Placeholder="扫码或输送货单号回车"
+                                             Text="{Binding FilterCode, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnScanKeyDown" />
+                                </Grid>
 
-        <!-- 主从单据区 -->
-        <Grid Grid.Row="3">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="3*" MinHeight="200" />
-                <RowDefinition Height="12" />
-                <RowDefinition Height="2*" MinHeight="190" />
-            </Grid.RowDefinitions>
+                                <!-- Row 0 Col 2: 物料型号 -->
+                                <Grid Grid.Row="0" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="物料型号" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1"
+                                             Style="{StaticResource DenseTextBoxStyle}"
+                                             conv:InputHint.Placeholder="型号关键字"
+                                             Text="{Binding FilterModel, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnFilterKeyDown" />
+                                </Grid>
 
-            <!-- 发货单主表 -->
-            <DataGrid Grid.Row="0"
-                      Style="{StaticResource WmsDataGridStyle}"
-                      ItemsSource="{Binding Orders}"
-                      SelectedItem="{Binding SelectedOrder}"
-                      IsReadOnly="True">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="送货单号" Binding="{Binding Code}" Width="190" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                    <DataGridTemplateColumn Header="状态" Width="100">
-                        <DataGridTemplateColumn.CellTemplate>
+                                <!-- Row 0 Col 4: 客户 -->
+                                <Grid Grid.Row="0" Grid.Column="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="客户" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding CustomerFilterOptions}"
+                                              SelectedItem="{Binding SelectedCustomer}"
+                                              DisplayMemberPath="DisplayLabel"
+                                              IsEditable="True"
+                                              Height="36"
+                                              FontSize="14" />
+                                </Grid>
+
+                                <!-- Row 0 Col 6: 我方主体 -->
+                                <Grid Grid.Row="0" Grid.Column="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="我方主体" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding OperatingEntityFilterOptions}"
+                                              SelectedItem="{Binding SelectedOperatingEntity}"
+                                              DisplayMemberPath="DisplayLabel"
+                                              Height="36"
+                                              FontSize="14" />
+                                </Grid>
+
+                                <!-- Row 2 Col 0: 签收开始 -->
+                                <Grid Grid.Row="2" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="签收开始" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <DatePicker Grid.Column="1" SelectedDate="{Binding StartDate}" Height="36" FontSize="14" />
+                                </Grid>
+
+                                <!-- Row 2 Col 2: 签收结束 -->
+                                <Grid Grid.Row="2" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="签收结束" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AppTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <DatePicker Grid.Column="1" SelectedDate="{Binding EndDate}" Height="36" FontSize="14" />
+                                </Grid>
+
+                                <!-- Row 2 Col 4-6: 扫码反馈 + 查询/重置按钮 -->
+                                <Grid Grid.Row="2" Grid.Column="4" Grid.ColumnSpan="3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding ScanHint}"
+                                               Visibility="{Binding HasScanHint, Converter={StaticResource BoolToVis}}"
+                                               FontSize="13"
+                                               Foreground="{StaticResource AppPrimaryBrush}"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding ScanHint}"
+                                               Margin="0,0,10,0" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Style="{StaticResource DensePrimaryButtonStyle}"
+                                                Content="查 询"
+                                                Command="{Binding QueryCommand}"
+                                                Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource DenseSecondaryButtonStyle}"
+                                                Content="重 置"
+                                                Command="{Binding ResetFiltersCommand}"
+                                                Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource DenseSecondaryButtonStyle}"
+                                                Content="扫码定位"
+                                                Command="{Binding ScanLookupCommand}"
+                                                ToolTip="自动切至全部单据并精准定位单号" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 顶部分页条 -->
+                    <ctrl:PaginationBar x:Name="TopPager"
+                                        Margin="0,0,0,16"
+                                        TotalCount="{Binding TotalCount}"
+                                        Page="{Binding CurrentPage, Mode=TwoWay}"
+                                        PageSize="{Binding PageSize, Mode=TwoWay}"
+                                        PageSizeOptions="{Binding PageSizeOptions}"
+                                        IsBusy="{Binding IsLoading}"
+                                        PageChanged="OnPageChanged" />
+
+                    <!-- 加载提示条 -->
+                    <Border Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource SoftBannerStyle}"
+                            Margin="0,0,0,14">
+                        <TextBlock Text="{Binding SummaryText}"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource AppPrimaryBrush}" />
+                    </Border>
+
+                    <!-- 空视图 -->
+                    <Border Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource VoucherPaperTopBrush}"
+                            BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="24,42"
+                            Margin="0,0,0,16">
+                        <TextBlock Text="当前视图暂无出库单"
+                                   FontSize="15.5"
+                                   Foreground="{StaticResource VoucherInkMutedBrush}"
+                                   HorizontalAlignment="Center" />
+                    </Border>
+
+                    <!-- 经典黄底蓝线黑字 · 一体化出库纸单列表（不再拆分主表与详情区） -->
+                    <ItemsControl ItemsSource="{Binding Orders}">
+                        <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border CornerRadius="6" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                        Background="{Binding Status, Converter={StaticResource StatusToBg}}">
-                                    <TextBlock Text="{Binding Status}" FontSize="14.5" FontWeight="Bold"
-                                               Foreground="{Binding Status, Converter={StaticResource StatusToFg}}" />
+                                <Border Background="{StaticResource VoucherPaperBgBrush}"
+                                        BorderBrush="{StaticResource VoucherBlueBrush}"
+                                        BorderThickness="1.5"
+                                        CornerRadius="3"
+                                        Margin="0,0,0,22">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Color="#1B56A8" Opacity="0.12" />
+                                    </Border.Effect>
+
+                                    <StackPanel>
+                                        <!-- A. 顶部撕边虚线工具栏（左侧异常/锁定标签 + 右侧逐单操作按钮） -->
+                                        <Border Background="{StaticResource VoucherPaperTopBrush}" Padding="16,9">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <ItemsControl Grid.Column="0"
+                                                              ItemsSource="{Binding ToolbarFlags}"
+                                                              VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{Binding Background}"
+                                                                    BorderBrush="{Binding Border}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="4"
+                                                                    Padding="8,2"
+                                                                    Margin="0,2,6,2">
+                                                                <TextBlock Text="{Binding Text}"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{Binding Foreground}" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <WrapPanel Grid.Column="1"
+                                                           Orientation="Horizontal"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource VoucherToolbarPlainBtnStyle}"
+                                                            Content="打印 A5"
+                                                            Command="{Binding DataContext.PrintOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarPlainBtnStyle}"
+                                                            Content="放大二维码"
+                                                            Command="{Binding DataContext.ShowOrderQrCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <!-- 已出库（待签收）操作 -->
+                                                    <Button Style="{StaticResource VoucherToolbarPrimaryPlainBtnStyle}"
+                                                            Content="修改单据"
+                                                            Visibility="{Binding ShowEditButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.EditOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarSuccessBtnStyle}"
+                                                            Content="现场签收"
+                                                            Visibility="{Binding ShowReceiptButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.ConfirmReceiptOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <!-- 已签收操作 -->
+                                                    <Button Style="{StaticResource VoucherToolbarPrimaryBtnStyle}"
+                                                            Content="核价入账"
+                                                            Visibility="{Binding ShowFinanceApproveButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.FinanceApproveOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarPrimaryPlainBtnStyle}"
+                                                            Content="调整单价"
+                                                            Visibility="{Binding ShowReviseButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.ReviseOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarPlainBtnStyle}"
+                                                            Content="原单修正"
+                                                            Visibility="{Binding ShowCorrectButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.CorrectOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarWarningPlainBtnStyle}"
+                                                            Content="锁定"
+                                                            Visibility="{Binding ShowLockButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.LockOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarInfoPlainBtnStyle}"
+                                                            Content="解锁"
+                                                            Visibility="{Binding ShowUnlockButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.UnlockOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource VoucherToolbarDangerPlainBtnStyle}"
+                                                            Content="删除"
+                                                            Margin="0,2,0,2"
+                                                            Visibility="{Binding ShowDeleteButton, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.DeleteOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                </WrapPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- 蓝虚线撕边分隔线 -->
+                                        <Rectangle Height="1.5"
+                                                   HorizontalAlignment="Stretch"
+                                                   Stroke="{StaticResource VoucherBlueLineBrush}"
+                                                   StrokeThickness="1.5"
+                                                   StrokeDashArray="4 3" />
+
+                                        <!-- B. 纸质出库单本体 + 右侧竖排联次边注 -->
+                                        <Grid Margin="18,14,10,16">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="26" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <!-- B1. 三列单据抬头区 -->
+                                                <Grid Margin="0,0,0,12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- 左侧：纸单芯片 + 倾斜印章 -->
+                                                    <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                        <ItemsControl ItemsSource="{Binding MastheadChips}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Background="{Binding Background}"
+                                                                            BorderBrush="{Binding Border}"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="2"
+                                                                            Padding="7,2"
+                                                                            Margin="0,0,6,6">
+                                                                        <TextBlock Text="{Binding Text}"
+                                                                                   FontSize="12"
+                                                                                   FontWeight="SemiBold"
+                                                                                   Foreground="{Binding Foreground}" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <!-- 仿真倾斜印章 -->
+                                                        <Border BorderBrush="{Binding StampBrush}"
+                                                                BorderThickness="2"
+                                                                CornerRadius="4"
+                                                                Padding="2"
+                                                                HorizontalAlignment="Left"
+                                                                Opacity="0.92"
+                                                                Margin="2,2,0,0">
+                                                            <Border.RenderTransform>
+                                                                <RotateTransform Angle="-3.5" />
+                                                            </Border.RenderTransform>
+                                                            <Border BorderBrush="{Binding StampBrush}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="2"
+                                                                    Padding="8,2">
+                                                                <TextBlock Text="{Binding StampText}"
+                                                                           FontFamily="{StaticResource VoucherSerifFontFamily}"
+                                                                           FontSize="13"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="{Binding StampBrush}" />
+                                                            </Border>
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <!-- 中央：双下划线纸单大标题 -->
+                                                    <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <StackPanel HorizontalAlignment="Center">
+                                                            <TextBlock Text="出  库  单"
+                                                                       FontFamily="{StaticResource VoucherSerifFontFamily}"
+                                                                       FontSize="26"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{StaticResource VoucherBlueDeepBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       Margin="8,0,8,3" />
+                                                            <Border Height="1.5" Background="{StaticResource VoucherBlueBrush}" Margin="0,0,0,2" />
+                                                            <Border Height="1" Background="{StaticResource VoucherBlueBrush}" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding VoucherSubtitle}"
+                                                                   FontSize="12"
+                                                                   Foreground="{StaticResource VoucherBlueBrush}"
+                                                                   Opacity="0.9"
+                                                                   HorizontalAlignment="Center"
+                                                                   Margin="0,5,0,0" />
+                                                    </StackPanel>
+
+                                                    <!-- 右侧：单据编号 + 可点击二维码 -->
+                                                    <StackPanel Grid.Column="2"
+                                                                Orientation="Horizontal"
+                                                                HorizontalAlignment="Right"
+                                                                VerticalAlignment="Center">
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                            <TextBlock Text="单据编号"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource VoucherBlueBrush}"
+                                                                       HorizontalAlignment="Right" />
+                                                            <TextBlock Text="{Binding SerialCodeText}"
+                                                                       FontFamily="{StaticResource VoucherNumFontFamily}"
+                                                                       FontSize="15.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{StaticResource VoucherStampRedBrush}"
+                                                                       HorizontalAlignment="Right"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                        <Button Style="{StaticResource VoucherQrButtonStyle}"
+                                                                ToolTip="点击放大单号二维码"
+                                                                Command="{Binding DataContext.ShowOrderQrCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}">
+                                                            <StackPanel HorizontalAlignment="Center">
+                                                                <Image Source="{Binding QrBitmap}"
+                                                                       Width="58"
+                                                                       Height="58"
+                                                                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                                                <TextBlock Text="扫码查单"
+                                                                           FontSize="10.5"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource VoucherBlueDeepBrush}"
+                                                                           HorizontalAlignment="Center"
+                                                                           Margin="0,2,0,0" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- B2. 蓝线主票据框（元数据 + 嵌入式明细表 + 备注 + 签认栏） -->
+                                                <Border Background="{StaticResource VoucherPaperFrameBrush}"
+                                                        BorderBrush="{StaticResource VoucherBlueBrush}"
+                                                        BorderThickness="2">
+                                                    <StackPanel>
+                                                        <!-- 蓝线表头元数据区（3 列栅格） -->
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="1.8*" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <!-- Row 0 -->
+                                                            <Border Grid.Row="0" Grid.Column="0" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,1,1" Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="购货单位（客户）：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding CustomerName}" Style="{StaticResource VoucherMetaStrongStyle}" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                            <Border Grid.Row="0" Grid.Column="1" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,1,1" Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="出库日期：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding DepartureDateText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                            <Border Grid.Row="0" Grid.Column="2" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="签收日期：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding ReceiptDateText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="{StaticResource VoucherInkBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsReceiptPending}" Value="True">
+                                                                                        <Setter Property="Foreground" Value="{StaticResource VoucherStampAmberBrush}" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                </WrapPanel>
+                                                            </Border>
+
+                                                            <!-- Row 1 -->
+                                                            <Border Grid.Row="1" Grid.Column="0" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,1,1" Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="我方交易主体：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding OperatingEntityDisplayName}" Style="{StaticResource VoucherMetaValueStyle}" ToolTip="{Binding Raw.OperatingEntityName}" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                            <Border Grid.Row="1" Grid.Column="1" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,1,1" Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="承运商：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding CarrierName}" Style="{StaticResource VoucherMetaValueStyle}" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                            <!-- Row 1 Col 2：有价权限显示运费/其他费用，无价权限直接显示单据状态 -->
+                                                            <Border Grid.Row="1" Grid.Column="2"
+                                                                    Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}"
+                                                                    BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                    BorderThickness="0,0,0,1"
+                                                                    Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="运费 / 其他费用：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding CostDisplay}" FontFamily="{StaticResource VoucherNumFontFamily}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                            <Border Grid.Row="1" Grid.Column="2"
+                                                                    Visibility="{Binding CanViewPrice, Converter={StaticResource InvBoolToVis}}"
+                                                                    BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                    BorderThickness="0,0,0,1"
+                                                                    Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="单据状态：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding Status}" Style="{StaticResource VoucherMetaStrongStyle}" />
+                                                                    <TextBlock Text="{Binding SignedSubStatusText}"
+                                                                               Visibility="{Binding HasSignedSubStatus, Converter={StaticResource BoolToVis}}"
+                                                                               FontSize="12.5"
+                                                                               Foreground="{StaticResource VoucherInkMutedBrush}"
+                                                                               VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                            </Border>
+
+                                                            <!-- Row 2（有价权限跨全行展示单据状态） -->
+                                                            <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                                                                    Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}"
+                                                                    BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                    BorderThickness="0,0,0,1"
+                                                                    Padding="10,7">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="单据状态：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding Status}" Style="{StaticResource VoucherMetaStrongStyle}" />
+                                                                    <TextBlock Text="{Binding SignedSubStatusText}"
+                                                                               Visibility="{Binding HasSignedSubStatus, Converter={StaticResource BoolToVis}}"
+                                                                               FontSize="12.5"
+                                                                               Foreground="{StaticResource VoucherInkMutedBrush}"
+                                                                               VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <!-- 嵌入式蓝线黑字物料明细表 -->
+                                                        <!-- 表头 -->
+                                                        <Grid Background="{StaticResource VoucherPaperHeadBrush}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="52" />
+                                                                <ColumnDefinition Width="1.6*" />
+                                                                <ColumnDefinition Width="1.3*" />
+                                                                <ColumnDefinition Width="1.3*" />
+                                                                <ColumnDefinition Width="56" />
+                                                                <ColumnDefinition Width="118" />
+                                                                <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=122}" />
+                                                                <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=126}" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <Border Grid.Column="0" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,0,1" Padding="6,8">
+                                                                <TextBlock Text="序号" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="1" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="产品名称" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="2" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="型号" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="3" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="规格" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="4" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="6,8">
+                                                                <TextBlock Text="单位" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="5" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="数量" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="6" Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="单价(元)" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                            <Border Grid.Column="7" Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,8">
+                                                                <TextBlock Text="金额(元)" Style="{StaticResource VoucherTableHeaderTextStyle}" />
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <!-- 无明细空行 -->
+                                                        <Border Visibility="{Binding HasMaterials, Converter={StaticResource InvBoolToVis}}"
+                                                                Background="{StaticResource VoucherPaperRowBrush}"
+                                                                BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                BorderThickness="0,0,0,1"
+                                                                Padding="10,16">
+                                                            <TextBlock Text="暂无发货物料明细"
+                                                                       FontSize="13.5"
+                                                                       Foreground="{StaticResource VoucherInkMutedBrush}"
+                                                                       HorizontalAlignment="Center" />
+                                                        </Border>
+
+                                                        <!-- 物料明细行 -->
+                                                        <ItemsControl ItemsSource="{Binding MaterialRows}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Grid>
+                                                                        <Grid.Style>
+                                                                            <Style TargetType="Grid">
+                                                                                <Setter Property="Background" Value="{StaticResource VoucherPaperRowBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsEvenRow}" Value="True">
+                                                                                        <Setter Property="Background" Value="{StaticResource VoucherPaperStripeBrush}" />
+                                                                                    </DataTrigger>
+                                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                                        <Setter Property="Background" Value="#FFFBE6" />
+                                                                                    </Trigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Grid.Style>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="52" />
+                                                                            <ColumnDefinition Width="1.6*" />
+                                                                            <ColumnDefinition Width="1.3*" />
+                                                                            <ColumnDefinition Width="1.3*" />
+                                                                            <ColumnDefinition Width="56" />
+                                                                            <ColumnDefinition Width="118" />
+                                                                            <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=122}" />
+                                                                            <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=126}" />
+                                                                        </Grid.ColumnDefinitions>
+
+                                                                        <Border Grid.Column="0" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,0,1" Padding="6,7">
+                                                                            <TextBlock Text="{Binding DisplayIndex}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="13.5" Foreground="{StaticResource VoucherInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <Border Grid.Column="1" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,7">
+                                                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource VoucherInkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <Border Grid.Column="2" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,7">
+                                                                            <TextBlock Text="{Binding Model}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource VoucherInkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <Border Grid.Column="3" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,7">
+                                                                            <TextBlock Text="{Binding Specification}" FontSize="13.5" Foreground="{StaticResource VoucherInkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <Border Grid.Column="4" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="6,7">
+                                                                            <TextBlock Text="{Binding Unit}" FontSize="13.5" Foreground="{StaticResource VoucherInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <Border Grid.Column="5" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,7">
+                                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                                <TextBlock Text="{Binding QuantityText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                                                <Border Visibility="{Binding HasDispatchDiff, Converter={StaticResource BoolToVis}}"
+                                                                                        CornerRadius="2"
+                                                                                        Padding="4,1"
+                                                                                        Margin="5,0,0,0"
+                                                                                        VerticalAlignment="Center">
+                                                                                    <Border.Style>
+                                                                                        <Style TargetType="Border">
+                                                                                            <Setter Property="Background" Value="#FFFBEB" />
+                                                                                            <Setter Property="BorderBrush" Value="#F59E0B" />
+                                                                                            <Setter Property="BorderThickness" Value="1" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsAddedOnSite}" Value="True">
+                                                                                                    <Setter Property="Background" Value="#FEF2F2" />
+                                                                                                    <Setter Property="BorderBrush" Value="#EF4444" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </Border.Style>
+                                                                                    <TextBlock Text="{Binding DispatchDiffText}" FontSize="10.5" FontWeight="Bold">
+                                                                                        <TextBlock.Style>
+                                                                                            <Style TargetType="TextBlock">
+                                                                                                <Setter Property="Foreground" Value="#B45309" />
+                                                                                                <Style.Triggers>
+                                                                                                    <DataTrigger Binding="{Binding IsAddedOnSite}" Value="True">
+                                                                                                        <Setter Property="Foreground" Value="#C62828" />
+                                                                                                    </DataTrigger>
+                                                                                                </Style.Triggers>
+                                                                                            </Style>
+                                                                                        </TextBlock.Style>
+                                                                                    </TextBlock>
+                                                                                </Border>
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <Border Grid.Column="6"
+                                                                                Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}"
+                                                                                BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                                BorderThickness="1,0,0,1"
+                                                                                Padding="8,7">
+                                                                            <Border.Style>
+                                                                                <Style TargetType="Border">
+                                                                                    <Setter Property="Background" Value="Transparent" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsUnpriced}" Value="True">
+                                                                                            <Setter Property="Background" Value="{StaticResource VoucherUnpricedRowBgBrush}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Border.Style>
+                                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                                <TextBlock Text="{Binding UnitPriceText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="13.5" VerticalAlignment="Center">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock">
+                                                                                            <Setter Property="Foreground" Value="{StaticResource VoucherInkBrush}" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsUnpriced}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{StaticResource VoucherStampRedBrush}" />
+                                                                                                    <Setter Property="FontWeight" Value="Bold" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                                <Border Visibility="{Binding IsUnpriced, Converter={StaticResource BoolToVis}}"
+                                                                                        Background="{StaticResource VoucherUnpricedPillBgBrush}"
+                                                                                        BorderBrush="{StaticResource VoucherUnpricedPillBorderBrush}"
+                                                                                        BorderThickness="1"
+                                                                                        CornerRadius="2"
+                                                                                        Padding="4,0"
+                                                                                        Margin="5,0,0,0"
+                                                                                        VerticalAlignment="Center">
+                                                                                    <TextBlock Text="未定价" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource VoucherStampRedBrush}" />
+                                                                                </Border>
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <Border Grid.Column="7"
+                                                                                Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}"
+                                                                                BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                                                BorderThickness="1,0,0,1"
+                                                                                Padding="8,7">
+                                                                            <TextBlock Text="{Binding LineAmountText}"
+                                                                                       FontFamily="{StaticResource VoucherNumFontFamily}"
+                                                                                       FontSize="14"
+                                                                                       FontWeight="Bold"
+                                                                                       Foreground="{StaticResource VoucherInkBrush}"
+                                                                                       HorizontalAlignment="Right"
+                                                                                       VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <!-- 合计行 -->
+                                                        <Border BorderBrush="{StaticResource VoucherBlueBrush}" BorderThickness="0,1.5,0,0" Background="{StaticResource VoucherPaperHeadBrush}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="52" />
+                                                                    <ColumnDefinition Width="4.2*" />
+                                                                    <ColumnDefinition Width="56" />
+                                                                    <ColumnDefinition Width="118" />
+                                                                    <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=122}" />
+                                                                    <ColumnDefinition Width="{Binding CanViewPrice, Converter={StaticResource BoolToGridLen}, ConverterParameter=126}" />
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <Border Grid.Column="0" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,0,1" Padding="6,9">
+                                                                    <TextBlock Text="合 计" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource VoucherBlueDeepBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <Border Grid.Column="1" Grid.ColumnSpan="2" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="10,9">
+                                                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding MaterialCountText}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource VoucherBlueDeepBrush}" VerticalAlignment="Center" />
+                                                                        <StackPanel Orientation="Horizontal" Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
+                                                                            <TextBlock Text="｜" Foreground="{StaticResource VoucherBlueLineBrush}" Margin="8,0" VerticalAlignment="Center" />
+                                                                            <TextBlock Text="大写金额：" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource VoucherBlueDeepBrush}" VerticalAlignment="Center" />
+                                                                            <TextBlock Text="{Binding ChineseUpperText}" FontFamily="{StaticResource VoucherSerifFontFamily}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                                        </StackPanel>
+                                                                    </WrapPanel>
+                                                                </Border>
+                                                                <Border Grid.Column="3" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,9">
+                                                                    <TextBlock Text="{Binding TotalQuantityText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource VoucherInkBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <Border Grid.Column="4" Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,9">
+                                                                    <TextBlock Text="—" Foreground="{StaticResource VoucherBlueLineBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <Border Grid.Column="5" Visibility="{Binding CanViewPrice, Converter={StaticResource BoolToVis}}" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1,0,0,1" Padding="8,9">
+                                                                    <TextBlock Text="{Binding TotalAmountCurrencyText}" FontFamily="{StaticResource VoucherNumFontFamily}" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource VoucherStampRedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <!-- 纸单备注栏 -->
+                                                        <Border BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
+                                                            <WrapPanel Orientation="Horizontal">
+                                                                <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                                                                    <TextBlock Text="开单备注：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding RemarkDisplay}" Style="{StaticResource VoucherMetaValueStyle}" />
+                                                                </StackPanel>
+                                                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasDeliveryRemark, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="现场交付说明：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                    <TextBlock Text="{Binding DeliveryRemark}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource VoucherStampAmberBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </WrapPanel>
+                                                        </Border>
+
+                                                        <!-- 纸单底部签认栏 -->
+                                                        <Grid Background="{StaticResource VoucherPaperSignBrush}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <WrapPanel Grid.Column="0" Orientation="Horizontal" Margin="10,7">
+                                                                <TextBlock Text="制单 / 开单人：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                <TextBlock Text="{Binding CreatorNameDisplay}" FontSize="13" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+                                                            <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="10,7">
+                                                                <TextBlock Text="签收提交：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                <TextBlock Text="{Binding DeliveredByDisplay}" FontSize="13" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+                                                            <WrapPanel Grid.Column="2" Orientation="Horizontal" Margin="10,7">
+                                                                <TextBlock Text="财务核验：" Style="{StaticResource VoucherMetaLabelStyle}" />
+                                                                <TextBlock Text="{Binding ApprovedByDisplay}" FontSize="13" Foreground="{StaticResource VoucherInkBrush}" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- B3. 签收回单附件缩略图区 -->
+                                                <Border Visibility="{Binding HasAnnex, Converter={StaticResource BoolToVis}}"
+                                                        Background="{StaticResource VoucherPaperAnnexBrush}"
+                                                        BorderBrush="{StaticResource VoucherBlueLineBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="3"
+                                                        Padding="12,10"
+                                                        Margin="0,10,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding AnnexHeading}"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{StaticResource VoucherBlueDeepBrush}"
+                                                                   Margin="0,0,0,8" />
+                                                        <ItemsControl ItemsSource="{Binding AnnexThumbs}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Style="{StaticResource VoucherAnnexThumbBtnStyle}"
+                                                                            ToolTip="点击查看大图"
+                                                                            Command="{Binding DataContext.PreviewAnnexCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                            CommandParameter="{Binding}">
+                                                                        <Grid>
+                                                                            <Image Source="{Binding ThumbUrl}"
+                                                                                   Stretch="UniformToFill"
+                                                                                   Visibility="{Binding IsImageFile, Converter={StaticResource BoolToVis}}" />
+                                                                            <TextBlock Text="{Binding FileBadge}"
+                                                                                       FontSize="14"
+                                                                                       FontWeight="Bold"
+                                                                                       Foreground="{StaticResource VoucherBlueDeepBrush}"
+                                                                                       HorizontalAlignment="Center"
+                                                                                       VerticalAlignment="Center"
+                                                                                       Visibility="{Binding IsImageFile, Converter={StaticResource InvBoolToVis}}" />
+                                                                        </Grid>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- 右侧传统多联单竖排联次边注 -->
+                                            <Border Grid.Column="1"
+                                                    BorderBrush="{StaticResource VoucherStubDividerBrush}"
+                                                    BorderThickness="1,0,0,0"
+                                                    Padding="4,0,0,0">
+                                                <TextBlock Text="{Binding VerticalStubText}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VoucherBlueBrush}"
+                                                           Opacity="0.78"
+                                                           LineHeight="15"
+                                                           TextAlignment="Center"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
                                 </Border>
                             </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="客户名称" Binding="{Binding CustomerName}" Width="200" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                    <DataGridTextColumn Header="我方交易主体" Binding="{Binding OperatingEntityDisplayName}" Width="130" ElementStyle="{StaticResource GridCellTextStyle}" />
-                    <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="96" ElementStyle="{StaticResource GridCellTextStyle}" />
-                    <DataGridTextColumn x:Name="AmountColumn" Header="金额(元)" Binding="{Binding AmountText}" Width="118" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                    <DataGridTextColumn Header="承运商" Binding="{Binding CarrierName}" Width="105" ElementStyle="{StaticResource GridCellTextStyle}" />
-                    <DataGridTextColumn Header="出库时间" Binding="{Binding DepartureText}" Width="148" ElementStyle="{StaticResource GridCellTextStyle}" />
-                    <DataGridTextColumn Header="进度与锁定说明" Binding="{Binding ProgressBadge}" Width="*" MinWidth="175" ElementStyle="{StaticResource GridCellTextStyle}" />
-                </DataGrid.Columns>
-            </DataGrid>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
-            <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ShowsPreview="True" />
-
-            <!-- 底部选中单据完整操作条 + 承运/锁定摘要 + 货物清单 -->
-            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="16,12">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- 操作条（按权限与状态精准互斥展示） -->
-                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="单据操作：" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" Margin="0,2,10,2" />
-
-                        <!-- 已出库操作 -->
-                        <Button Style="{StaticResource ElderSuccessButtonStyle}"
-                                Content="✓ 确认签收"
-                                Command="{Binding ConfirmReceiptSelectedCommand}"
-                                IsEnabled="{Binding CanReceiptSelected}"
-                                Visibility="{Binding CanReceipt, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="14,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="修改单据"
-                                Command="{Binding EditSelectedCommand}"
-                                IsEnabled="{Binding CanEditSelected}"
-                                Visibility="{Binding CanEditUnsigned, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-
-                        <!-- 已签收财务操作 -->
-                        <Button Style="{StaticResource ElderPrimaryButtonStyle}"
-                                Content="核价入账"
-                                Command="{Binding FinanceApproveSelectedCommand}"
-                                IsEnabled="{Binding CanFinanceApproveSelected}"
-                                Visibility="{Binding ShowFinanceApproveButton, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="14,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="调整单价"
-                                Command="{Binding ReviseSelectedCommand}"
-                                IsEnabled="{Binding CanReviseSelected}"
-                                Visibility="{Binding ShowReviseButton, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="原单修正"
-                                Command="{Binding CorrectSelectedCommand}"
-                                IsEnabled="{Binding CanCorrectSelected}"
-                                Visibility="{Binding CanFinanceApprove, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="锁定"
-                                Command="{Binding LockSelectedCommand}"
-                                IsEnabled="{Binding CanLockSelected}"
-                                Visibility="{Binding ShowLockButton, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="解锁"
-                                Command="{Binding UnlockSelectedCommand}"
-                                IsEnabled="{Binding CanUnlockSelected}"
-                                Visibility="{Binding ShowUnlockButton, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-
-                        <!-- 打印 / 二维码 / 附件 / 删除 -->
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="打印 A5"
-                                Command="{Binding PrintSelectedCommand}"
-                                IsEnabled="{Binding CanPrintOrQr}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="二维码"
-                                Command="{Binding ShowQrCodeCommand}"
-                                IsEnabled="{Binding CanPrintOrQr}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderSecondaryButtonStyle}"
-                                Content="回单照"
-                                Command="{Binding ViewAttachmentsCommand}"
-                                IsEnabled="{Binding CanViewAttachments}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,8,2" />
-                        <Button Style="{StaticResource ElderDangerSoftButtonStyle}"
-                                Content="删除"
-                                Command="{Binding DeleteSelectedCommand}"
-                                IsEnabled="{Binding CanDeleteSelected}"
-                                Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}"
-                                Height="38" FontSize="14.5" Padding="12,0" Margin="0,2,0,2" />
-                    </WrapPanel>
-
-                    <!-- 选中单据摘要（承运商/运费/锁单状态） -->
-                    <TextBlock Grid.Row="1"
-                               Text="{Binding SelectedMetaSummary}"
-                               Visibility="{Binding HasSelectedOrder, Converter={StaticResource BoolToVis}}"
-                               FontSize="13.5"
-                               Foreground="{StaticResource AppTextSecondaryBrush}"
-                               Margin="0,0,0,8"
-                               TextTrimming="CharacterEllipsis" />
-
-                    <DataGrid Grid.Row="2"
-                              Style="{StaticResource WmsDataGridStyle}"
-                              RowHeight="44"
-                              ItemsSource="{Binding SelectedMaterials}"
-                              IsReadOnly="True">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="序号" Binding="{Binding Index}" Width="62" ElementStyle="{StaticResource GridCellTextStyle}" />
-                            <DataGridTextColumn Header="型号" Binding="{Binding Model}" Width="165" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                            <DataGridTextColumn Header="货物名称" Binding="{Binding Name}" Width="210" ElementStyle="{StaticResource GridCellTextStyle}" />
-                            <DataGridTextColumn Header="规格" Binding="{Binding Specification}" Width="*" MinWidth="160" ElementStyle="{StaticResource GridCellTextStyle}" />
-                            <DataGridTextColumn Header="数量" Binding="{Binding Quantity, StringFormat=0.###}" Width="100" ElementStyle="{StaticResource GridCellBoldTextStyle}" />
-                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="72" ElementStyle="{StaticResource GridCellTextStyle}" />
-                            <DataGridTextColumn x:Name="PriceColumn" Header="单价(元)" Binding="{Binding Price, StringFormat=0.000}" Width="115" ElementStyle="{StaticResource GridCellTextStyle}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
+                    <!-- 底部分页条 -->
+                    <ctrl:PaginationBar x:Name="BottomPager"
+                                        Margin="0,4,0,0"
+                                        TotalCount="{Binding TotalCount}"
+                                        Page="{Binding CurrentPage, Mode=TwoWay}"
+                                        PageSize="{Binding PageSize, Mode=TwoWay}"
+                                        PageSizeOptions="{Binding PageSizeOptions}"
+                                        IsBusy="{Binding IsLoading}"
+                                        PageChanged="OnPageChanged" />
+                </StackPanel>
             </Border>
-        </Grid>
-
-        <!-- 清晰大号分页栏 -->
-        <Grid Grid.Row="4" Margin="0,12,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding SummaryText}" VerticalAlignment="Center" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="15" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource AppTextPrimaryBrush}" FontWeight="SemiBold" FontSize="15" Margin="0,0,14,0" />
-                <ComboBox ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding PageSize}" Width="78" Height="38" FontSize="15" Margin="0,0,10,0" ToolTip="每页显示条数" />
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="上一页" Command="{Binding PreviousPageCommand}" Height="38" FontSize="15" Padding="14,0" Margin="0,0,8,0" />
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="下一页" Command="{Binding NextPageCommand}" Height="38" FontSize="15" Padding="14,0" Margin="0,0,10,0" />
-                <TextBox Style="{StaticResource ElderTextBoxStyle}" Text="{Binding JumpPageText, UpdateSourceTrigger=PropertyChanged}" Width="56" Height="38" FontSize="15" HorizontalContentAlignment="Center" Margin="0,0,6,0" />
-                <Button Style="{StaticResource ElderSecondaryButtonStyle}" Content="跳页" Command="{Binding JumpToPageCommand}" Height="38" FontSize="15" Padding="12,0" />
-            </StackPanel>
-        </Grid>
+        </ScrollViewer>
     </Grid>
 </UserControl>

@@ -195,7 +195,13 @@ public sealed class WmsApiClient : IWmsApiClient
 
     // ─── IOutboundApiClient ───
 
-    public async Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersAsync(OutboundOrdersQuery query, CancellationToken ct = default)
+    public Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersAsync(OutboundOrdersQuery query, CancellationToken ct = default)
+        => GetOutboundOrdersCoreAsync(ApiRoutes.OutboundPage, query, ct);
+
+    public Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersWithMaterialsAsync(OutboundOrdersQuery query, CancellationToken ct = default)
+        => GetOutboundOrdersCoreAsync(ApiRoutes.OutboundPage2, query, ct);
+
+    private async Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersCoreAsync(string route, OutboundOrdersQuery query, CancellationToken ct)
     {
         var qp = new Dictionary<string, string?>
         {
@@ -213,7 +219,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["start_time"] = string.IsNullOrWhiteSpace(query.StartTime) ? null : query.StartTime.Trim(),
             ["end_time"] = string.IsNullOrWhiteSpace(query.EndTime) ? null : query.EndTime.Trim()
         };
-        return await _transport.SendJsonAsync<PaginateData<OutboundOrderItem>>(HttpMethod.Get, ApiRoutes.OutboundPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
+        return await _transport.SendJsonAsync<PaginateData<OutboundOrderItem>>(HttpMethod.Get, route, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
                ?? new PaginateData<OutboundOrderItem>();
     }
 

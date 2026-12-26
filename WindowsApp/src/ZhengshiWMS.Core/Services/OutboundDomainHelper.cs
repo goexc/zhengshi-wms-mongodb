@@ -33,6 +33,95 @@ public static class OutboundDomainHelper
         return order.UnpricedLineCount > 0;
     }
 
+    public static int GetUnpricedCount(OutboundOrderItem? order)
+    {
+        if (order is null || !IsReceivableType(order.Type))
+        {
+            return 0;
+        }
+        if (order.UnpricedLineCount > 0)
+        {
+            return order.UnpricedLineCount;
+        }
+        return order.Materials?.Count(m => m.Price <= 0m) ?? 0;
+    }
+
+    public static List<OutboundOrderMaterial> SortedMaterials(OutboundOrderItem? order)
+    {
+        if (order?.Materials is not { Count: > 0 }) return [];
+        return order.Materials.OrderBy(m => m.Index).ToList();
+    }
+
+    public static decimal SumQuantity(IEnumerable<OutboundOrderMaterial>? materials)
+        => materials is null ? 0m : materials.Sum(m => m.Quantity);
+
+    /// <summary>
+    /// 对比现场签收数量与原始开单快照数量（对齐 web/src/views/outbound/receipt/index.vue originalDispatchQty）：
+    /// 返回 null 表示未变更或无快照；返回 -1 表示现场新增；返回正数表示原始发货数量。
+    /// </summary>
+    public static decimal? GetOriginalDispatchQty(OutboundOrderItem? order, OutboundOrderMaterial? row)
+    {
+        if (order is null || row is null || !order.DeliveryChanged || order.DispatchMaterials is not { Count: > 0 })
+        {
+            return null;
+        }
+        var snap = order.DispatchMaterials.FirstOrDefault(s =>
+            !string.IsNullOrWhiteSpace(row.MaterialId) &&
+            string.Equals(s.MaterialId, row.MaterialId, StringComparison.Ordinal));
+        if (snap is null)
+        {
+            return -1m;
+        }
+        return snap.Quantity != row.Quantity ? snap.Quantity : null;
+    }
+
+    public static (string Text, string Tone) GetStampInfo(OutboundOrderItem? order)
+    {
+        if (order is null) return ("已出库·待签收", "pending");
+        if (string.Equals(order.Status, OutboundStatuses.Signed, StringComparison.Ordinal))
+        {
+            if (string.Equals(order.FinanceStatus, "pending_review", StringComparison.Ordinal) || HasUnpricedMaterial(order))
+            {
+                return ("待财务核价", "review");
+            }
+            return ("已签收·已核验", "verified");
+        }
+        if (!string.IsNullOrWhiteSpace(order.RejectReason))
+        {
+            return ("财务退回重签", "rejected");
+        }
+        return ("已出库·待签收", "pending");
+    }
+
+    public static string GetSignedSubStatusText(OutboundOrderItem? order)
+    {
+        if (order is null || !string.Equals(order.Status, OutboundStatuses.Signed, StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+        if (string.Equals(order.FinanceStatus, "pending_review", StringComparison.Ordinal))
+        {
+            return "（待财务核价）";
+        }
+        if (HasUnpricedMaterial(order))
+        {
+            return "（含未定价项）";
+        }
+        return "（财务已核验）";
+    }
+
+    public static string FormatUnitPrice(decimal value)
+    {
+        var normalized = value == 0m ? 0m : value;
+        var raw = normalized.ToString("0.######", CultureInfo.InvariantCulture);
+        var dot = raw.IndexOf('.');
+        if (dot >= 0 && raw.Length - dot - 1 > 3)
+        {
+            return raw;
+        }
+        return normalized.ToString("0.000", CultureInfo.InvariantCulture);
+    }
+
     public static bool NeedsFinanceApprove(OutboundOrderItem? order)
     {
         if (order is null || !string.Equals(order.Status, OutboundStatuses.Signed, StringComparison.Ordinal))

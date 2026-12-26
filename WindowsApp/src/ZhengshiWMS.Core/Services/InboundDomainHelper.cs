@@ -57,21 +57,44 @@ public static class InboundDomainHelper
     };
 
     public static string StatusBadgeText(InboundReceiptItem receipt, bool canViewPrice)
+        => GetStampInfo(receipt, canViewPrice).Text;
+
+    public static (string Text, string Tone) GetStampInfo(InboundReceiptItem? receipt, bool canViewPrice)
     {
+        if (receipt is null) return ("待财务核价", "pending");
         if (!string.IsNullOrWhiteSpace(receipt.RejectReason))
         {
-            return "已退回待改";
+            return ("已退回待改", "rejected");
         }
         if (IsPendingFinance(receipt))
         {
-            return "待财务核价";
+            return ("待财务核价", "pending");
         }
         if (canViewPrice && HasUnpricedMaterial(receipt))
         {
-            return "已核验·待补价";
+            return ("已核验·待补价", "review");
         }
-        return "已核验入账";
+        return ("已核验入账", "verified");
     }
+
+    public static string GetPartnerLabel(InboundReceiptItem? receipt)
+        => receipt is not null && IsReturnType(receipt.Type) ? "退货客户：" : "供货单位（供应商）：";
+
+    public static string GetVoucherSubtitle(InboundReceiptItem? receipt, bool canViewPrice)
+    {
+        if (receipt is not null && IsReturnType(receipt.Type))
+        {
+            return canViewPrice ? "客户退货凭证 · 财务核验联" : "客户退货凭证 · 仓库验收联";
+        }
+        return canViewPrice ? "收货入库凭证 · 财务核验联" : "仓库收货凭证 · 无价验收联";
+    }
+
+    public static string GetLedgerTone(string? status) => (status ?? string.Empty).Trim() switch
+    {
+        "posted" or "adjusted" => "green",
+        "pending" => "amber",
+        _ => "muted"
+    };
 
     public static decimal SumQuantity(IEnumerable<InboundMaterialItem>? materials)
         => materials is null ? 0m : materials.Sum(m => m.EffectiveQuantity);

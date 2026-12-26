@@ -123,6 +123,7 @@ public static class ApiRoutes
 
     // 出库业务
     public const string OutboundPage = "/outbound/page";
+    public const string OutboundPage2 = "/outbound/page2";
     public const string OutboundMaterials = "/outbound/materials";
     public const string OutboundCustomerMaterials = "/outbound/customer-materials";
     public const string OutboundRecentCustomers = "/outbound/recent-customers";
@@ -308,6 +309,7 @@ public static class ApiRoutes
 
         // 出库业务
         new("GET", OutboundPage),
+        new("GET", OutboundPage2),
         new("GET", OutboundMaterials),
         new("GET", OutboundCustomerMaterials),
         new("GET", OutboundRecentCustomers),

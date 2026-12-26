@@ -39,7 +39,8 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
         {
             var handler = new StubHttpMessageHandler((req, _) =>
             {
-                if (req.RequestUri!.AbsolutePath == ApiRoutes.OutboundPage || req.RequestUri.AbsolutePath == ApiRoutes.CustomerList)
+                var p = req.RequestUri!.AbsolutePath;
+                if (p == ApiRoutes.OutboundPage || p == ApiRoutes.OutboundPage2 || p == ApiRoutes.CustomerList)
                 {
                     return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 0, list = Array.Empty<object>() } }));
                 }
@@ -86,6 +87,10 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
             Assert.Equal(RoutePaths.Home, mainVm.CurrentRoutePath);
             var mainWin = new MainWindow(mainVm, sessionManager);
             Assert.NotNull(mainWin);
+            Assert.True(mainWin.MinWidth >= MainWindowSizing.AbsoluteFloorWidth);
+            Assert.True(mainWin.MinHeight >= MainWindowSizing.AbsoluteFloorHeight);
+            Assert.True(mainWin.Width >= mainWin.MinWidth);
+            Assert.True(mainWin.Height >= mainWin.MinHeight);
 
             var homeView = new HomeView { DataContext = mainVm.HomeVm };
             Assert.NotNull(homeView);
@@ -95,6 +100,23 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
 
             var listView = new OutboundListView { DataContext = mainVm.OutboundListVm };
             Assert.NotNull(listView);
+            listView.Measure(new Size(1280, 720));
+            listView.Arrange(new Rect(0, 0, 1280, 720));
+            listView.UpdateLayout();
+            var queueButtons = FindLogicalChildren<RadioButton>(listView)
+                .Where(b => b.GroupName == "OutboundQueue")
+                .ToList();
+            Assert.Equal(4, queueButtons.Count);
+            Assert.Equal("全部单据", queueButtons[0].Content?.ToString());
+            Assert.Equal("0", queueButtons[0].CommandParameter?.ToString());
+            Assert.True(queueButtons[0].IsChecked);
+            Assert.Equal("1", queueButtons[1].CommandParameter?.ToString());
+            Assert.Equal("2", queueButtons[2].CommandParameter?.ToString());
+            Assert.Equal("3", queueButtons[3].CommandParameter?.ToString());
+            Assert.Equal("已签收", queueButtons[3].Content?.ToString());
+            // 一体化纸单视图，不再包含主从拆分控件
+            Assert.Empty(FindLogicalChildren<GridSplitter>(listView));
+            Assert.Empty(FindLogicalChildren<DataGrid>(listView));
 
             var dispatchView = new FastDispatchView { DataContext = mainVm.FastDispatchVm };
             Assert.NotNull(dispatchView);
@@ -207,6 +229,18 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
 
             var inboundListView = new InboundListView { DataContext = mainVm.InboundListVm };
             Assert.NotNull(inboundListView);
+            inboundListView.Measure(new Size(1280, 720));
+            inboundListView.Arrange(new Rect(0, 0, 1280, 720));
+            inboundListView.UpdateLayout();
+            var inboundQueueButtons = FindLogicalChildren<RadioButton>(inboundListView)
+                .Where(b => b.GroupName == "InboundQueue")
+                .ToList();
+            Assert.Equal(3, inboundQueueButtons.Count);
+            Assert.Equal("全部单据", inboundQueueButtons[0].Content?.ToString());
+            Assert.True(inboundQueueButtons[0].IsChecked);
+            // 一体化纸单视图，不再包含主从拆分控件
+            Assert.Empty(FindLogicalChildren<GridSplitter>(inboundListView));
+            Assert.Empty(FindLogicalChildren<DataGrid>(inboundListView));
 
             var inboundReportView = new InboundReportView
             {
@@ -417,19 +451,70 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
                 mainRoot.DataContext = mainVm;
                 mainRoot.Resources = mainWin.Resources;
 
-                // 填充演示数据用于视觉检查
-                mainVm.OutboundListVm.Orders.Add(new OutboundOrderRowVm(sampleOrder));
-                mainVm.OutboundListVm.Orders.Add(new OutboundOrderRowVm(new OutboundOrderItem
+                // 填充演示数据用于一体化纸单视觉检查
+                mainVm.Navigate(NavSection.OutboundList);
+                var demoOutbound1 = new OutboundOrderItem
+                {
+                    Id = "1", Code = "D-20261224-001", Status = OutboundStatuses.Dispatched, Type = OutboundTypes.Sale,
+                    CustomerName = "诸城市双喜机械有限公司", OperatingEntityShortName = "双喜机械",
+                    TotalAmount = 340m, DepartureTime = 1797955200, CreatorName = "张仓管", Remark = "送货前电话联系门卫",
+                    Materials =
+                    [
+                        new OutboundOrderMaterial { Index = 1, MaterialId = "m1", Model = "M12×40", Name = "内六角圆柱头螺栓", Specification = "304不锈钢", Quantity = 200, Unit = "个", Price = 1.25m },
+                        new OutboundOrderMaterial { Index = 2, MaterialId = "m2", Model = "M12", Name = "六角法兰面螺母", Specification = "304不锈钢", Quantity = 200, Unit = "个", Price = 0.45m }
+                    ]
+                };
+                var demoOutbound2 = new OutboundOrderItem
                 {
                     Id = "2", Code = "D-20261224-002", Status = OutboundStatuses.Signed, Type = OutboundTypes.Sale,
-                    CustomerName = "山东正时机械制造有限公司", TotalAmount = 3280.50m, DepartureTime = 1797955200, FinanceStatus = "pending_review"
-                }));
-                mainVm.OutboundListVm.SelectedOrder = mainVm.OutboundListVm.Orders[0];
-                mainVm.OutboundListVm.SelectedMaterials.Add(new OutboundOrderMaterial
+                    TaxMode = TaxModes.Included, CustomerName = "山东正时机械制造有限公司", OperatingEntityShortName = "双喜机械",
+                    CarrierName = "顺丰快运", CarrierCost = 45m, OtherCost = 0m,
+                    TotalAmount = 3280.50m, DepartureTime = 1797955200, ReceiptTime = 1798041600,
+                    FinanceStatus = "pending_review", DeliveryChanged = true, DeliveryRemark = "现场少收 10 件",
+                    CreatorName = "张仓管", DeliveredBy = "李司机",
+                    DispatchMaterials = [new OutboundDispatchSnapshot { Index = 1, MaterialId = "m3", Name = "传动轴套", Model = "ZT-80", Specification = "45#钢调质", Unit = "套", Quantity = 60 }],
+                    Materials =
+                    [
+                        new OutboundOrderMaterial { Index = 1, MaterialId = "m3", Model = "ZT-80", Name = "传动轴套", Specification = "45#钢调质", Quantity = 50, Unit = "套", Price = 65.61m }
+                    ]
+                };
+                var demoOutPerms = new OutboundVoucherPermissions(true, true, true, true, true);
+                mainVm.OutboundListVm.Orders.Add(new OutboundOrderRowVm(demoOutbound1, true, demoOutPerms));
+                mainVm.OutboundListVm.Orders.Add(new OutboundOrderRowVm(demoOutbound2, true, demoOutPerms));
+                mainVm.OutboundListVm.TotalCount = 2;
+                CaptureElement(mainRoot, 1480, 920, Path.Combine(captureDir, "02_outbound_list.png"));
+                CaptureElement(mainRoot, 1280, 760, Path.Combine(captureDir, "02_outbound_min_1280x760.png"));
+
+                var demoInPerms = new InboundVoucherPermissions(true, true, true, true, true, true, true, true);
+                mainVm.InboundListVm.Receipts.Add(new InboundReceiptRowVm(new InboundReceiptItem
                 {
-                    Index = 1, Model = "M12×40", Name = "内六角圆柱头螺栓", Specification = "304不锈钢", Quantity = 200, Unit = "个", Price = 1.25m
-                });
-                CaptureElement(mainRoot, 1360, 820, Path.Combine(captureDir, "02_outbound_list.png"));
+                    Id = "in-1", Code = "I-2612-001", Status = "已入库", Type = InboundTypes.Purchase,
+                    SupplierName = "华东钢材有限公司", OperatingEntityShortName = "双喜机械",
+                    ReceivingDate = 1798041600, FinanceStatus = InboundFinanceStatuses.PendingReview,
+                    CreatorName = "王仓管", CreatedAt = 1798041600, Remark = "质检合格入库",
+                    Materials =
+                    [
+                        new InboundMaterialItem { Index = 1, Id = "m1", Name = "热轧圆钢", Model = "Φ20", Specification = "45# 6米定尺", Unit = "吨", Quantity = 5m, Price = 0m }
+                    ]
+                }, true, demoInPerms));
+                mainVm.InboundListVm.Receipts.Add(new InboundReceiptRowVm(new InboundReceiptItem
+                {
+                    Id = "in-2", Code = "I-2612-002", Status = "已入库", Type = InboundTypes.Purchase,
+                    SupplierName = "青岛精密轴承厂", OperatingEntityShortName = "双喜机械",
+                    CarrierName = "德邦物流", CarrierCost = 120m, OtherCost = 0m,
+                    ReceivingDate = 1797955200, FinanceStatus = InboundFinanceStatuses.Approved,
+                    TaxMode = TaxModes.Included, LedgerStatus = "posted", TotalAmount = 12450.00m,
+                    LockFlags = ["reconciled"], CreatorName = "王仓管", CreatedAt = 1797955200,
+                    ApprovedBy = "赵会计", ApprovedAt = 1798041600,
+                    Materials =
+                    [
+                        new InboundMaterialItem { Index = 1, Id = "m2", Name = "深沟球轴承", Model = "6205-2RS", Specification = "P5级", Unit = "套", Quantity = 300m, Price = 41.5m, TaxMode = TaxModes.Included }
+                    ]
+                }, true, demoInPerms));
+                mainVm.InboundListVm.Total = 2;
+                var inboundPreview = new InboundListView { DataContext = mainVm.InboundListVm };
+                CaptureElement(inboundPreview, 1224, 806, Path.Combine(captureDir, "02b_inbound_list.png"));
+                CaptureElement(inboundPreview, 1024, 646, Path.Combine(captureDir, "02b_inbound_min_1280x760.png"));
 
                 mainVm.Navigate(NavSection.FastDispatch);
                 var demoCustomer = new CustomerItem { Id = "c1", Name = "诸城市双喜机械有限公司", Code = "C001", DefaultTaxMode = TaxModes.Included };
@@ -502,5 +587,23 @@ public sealed class UiSmokeTests(WpfStaFixture wpf)
         encoder.Frames.Add(BitmapFrame.Create(rtb));
         using var fs = File.Create(outputPath);
         encoder.Save(fs);
+    }
+
+    private static IEnumerable<T> FindLogicalChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(parent))
+        {
+            if (child is T match)
+            {
+                yield return match;
+            }
+            if (child is DependencyObject dep)
+            {
+                foreach (var descendant in FindLogicalChildren<T>(dep))
+                {
+                    yield return descendant;
+                }
+            }
+        }
     }
 }

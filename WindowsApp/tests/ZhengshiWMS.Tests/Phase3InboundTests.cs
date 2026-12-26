@@ -840,8 +840,9 @@ public sealed class Phase3InboundTests
         Assert.Equal(3, listVm.PendingFinanceCount);
         Assert.Contains("待财务核价 (3)", listVm.PendingFinanceTabLabel);
 
-        // 第一张待核价单：显示 修改 + 核价入账 + 锁定 + 删除，不显示 调价/原单修正
-        listVm.SelectedRow = listVm.Receipts[0];
+        // 第一张待核价单：显示 修改 + 核价入账 + 锁定 + 删除，不显示 调价/原单修正（且逐单纸单模型自带内嵌明细与逐单按钮）
+        var pendingVoucher = listVm.Receipts[0];
+        listVm.SelectedRow = pendingVoucher;
         Assert.True(listVm.ShowEditButton);
         Assert.True(listVm.ShowFinanceApproveButton);
         Assert.False(listVm.ShowReviseButton);
@@ -849,8 +850,20 @@ public sealed class Phase3InboundTests
         Assert.True(listVm.ShowLockButton);
         Assert.True(listVm.ShowDeleteButton);
 
+        Assert.True(pendingVoucher.ShowEditButton);
+        Assert.True(pendingVoucher.ShowFinanceApproveButton);
+        Assert.False(pendingVoucher.ShowReviseButton);
+        Assert.False(pendingVoucher.ShowCorrectButton);
+        Assert.True(pendingVoucher.ShowLockButton);
+        Assert.True(pendingVoucher.ShowDeleteButton);
+        Assert.Single(pendingVoucher.MaterialRows);
+        Assert.Equal("待核价", pendingVoucher.MaterialRows[0].PriceText);
+        Assert.Equal("待核价", pendingVoucher.TotalAmountCurrencyText);
+        Assert.Equal("待财务核价", pendingVoucher.StampText);
+
         // 第二张已锁定 + 历史分批旧单：显示 解锁 + 历史批次，禁止 调价/原单修正/删除
-        listVm.SelectedRow = listVm.Receipts[1];
+        var lockedVoucher = listVm.Receipts[1];
+        listVm.SelectedRow = lockedVoucher;
         Assert.False(listVm.ShowEditButton);
         Assert.False(listVm.ShowFinanceApproveButton);
         Assert.False(listVm.ShowReviseButton);
@@ -859,6 +872,20 @@ public sealed class Phase3InboundTests
         Assert.True(listVm.ShowUnlockButton);
         Assert.True(listVm.ShowRecordButton);
         Assert.False(listVm.ShowDeleteButton);
+
+        Assert.False(lockedVoucher.ShowEditButton);
+        Assert.False(lockedVoucher.ShowFinanceApproveButton);
+        Assert.False(lockedVoucher.ShowReviseButton);
+        Assert.False(lockedVoucher.ShowCorrectButton);
+        Assert.False(lockedVoucher.ShowLockButton);
+        Assert.True(lockedVoucher.ShowUnlockButton);
+        Assert.True(lockedVoucher.ShowRecordButton);
+        Assert.False(lockedVoucher.ShowDeleteButton);
+        Assert.Single(lockedVoucher.MaterialRows);
+        Assert.Equal("¥12,000.000", lockedVoucher.TotalAmountCurrencyText);
+        Assert.Contains("壹万贰仟元整", lockedVoucher.ChineseUpperText);
+        Assert.Contains(lockedVoucher.ToolbarFlags, f => f.Text == "已开票");
+        Assert.Contains(lockedVoucher.ToolbarFlags, f => f.Text == "历史分批旧单");
 
         // 切到入库报表路由（DisposeOnLeave）
         await mainVm.NavigateToRouteAsync(RoutePaths.InboundReport);

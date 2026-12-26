@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ZhengshiWMS.App.Modules.Common;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -12,29 +15,139 @@ namespace ZhengshiWMS.App.ViewModels;
 
 public sealed record PriceStatusFilterOption(string Value, string Label);
 
+public sealed record OutboundVoucherPermissions(
+    bool CanViewPrice,
+    bool CanEditUnsigned,
+    bool CanReceipt,
+    bool CanFinanceApprove,
+    bool CanDelete)
+{
+    public static readonly OutboundVoucherPermissions Default = new(true, false, false, false, false);
+}
+
+public sealed class OutboundVoucherMaterialRowVm
+{
+    public int DisplayIndex { get; }
+    public string Name { get; }
+    public string Model { get; }
+    public string Specification { get; }
+    public string Unit { get; }
+    public string QuantityText { get; }
+    public string? DispatchDiffText { get; }
+    public bool IsAddedOnSite { get; }
+    public bool HasDispatchDiff => !string.IsNullOrEmpty(DispatchDiffText);
+    public bool CanViewPrice { get; }
+    public string UnitPriceText { get; }
+    public bool IsUnpriced { get; }
+    public string LineAmountText { get; }
+    public bool IsEvenRow { get; }
+
+    public OutboundVoucherMaterialRowVm(
+        OutboundOrderItem order,
+        OutboundOrderMaterial row,
+        int rowPosition,
+        bool canViewPrice)
+    {
+        DisplayIndex = row.Index > 0 ? row.Index : rowPosition + 1;
+        Name = string.IsNullOrWhiteSpace(row.Name) ? "-" : row.Name;
+        Model = string.IsNullOrWhiteSpace(row.Model) ? "-" : row.Model;
+        Specification = string.IsNullOrWhiteSpace(row.Specification) ? "-" : row.Specification;
+        Unit = string.IsNullOrWhiteSpace(row.Unit) ? "-" : row.Unit;
+        QuantityText = OutboundDomainHelper.FormatQty(row.Quantity);
+
+        var origQty = OutboundDomainHelper.GetOriginalDispatchQty(order, row);
+        if (origQty == -1m)
+        {
+            IsAddedOnSite = true;
+            DispatchDiffText = "现场新增";
+        }
+        else if (origQty.HasValue)
+        {
+            DispatchDiffText = $"原发 {OutboundDomainHelper.FormatQty(origQty.Value)}";
+        }
+
+        CanViewPrice = canViewPrice;
+        IsUnpriced = canViewPrice && OutboundDomainHelper.IsReceivableType(order.Type) && row.Price <= 0m;
+        UnitPriceText = canViewPrice ? OutboundDomainHelper.FormatUnitPrice(row.Price) : string.Empty;
+        LineAmountText = canViewPrice ? OutboundDomainHelper.FormatMoney3(row.Quantity * row.Price) : string.Empty;
+        IsEvenRow = rowPosition % 2 == 1;
+    }
+}
+
 public sealed class OutboundOrderRowVm
 {
-    private readonly bool _canViewPrice;
+    private readonly OutboundVoucherPermissions _perms;
+    private BitmapSource? _qrBitmap;
 
     public OutboundOrderItem Raw { get; }
+    public bool CanViewPrice { get; }
 
     public string Code => Raw.Code;
     public string Type => Raw.Type;
     public string Status => Raw.Status;
-    public string CustomerName => Raw.CustomerName;
+    public string CustomerName => string.IsNullOrWhiteSpace(Raw.CustomerName) ? "-" : Raw.CustomerName;
     public string OperatingEntityDisplayName => string.IsNullOrWhiteSpace(Raw.OperatingEntityDisplayName) ? "-" : Raw.OperatingEntityDisplayName;
     public string CarrierName => string.IsNullOrWhiteSpace(Raw.CarrierName) ? "-" : Raw.CarrierName;
-    public string CostDisplay => _canViewPrice
+    public string CostDisplay => CanViewPrice
         ? $"¥{OutboundDomainHelper.FormatMoney3(Raw.CarrierCost)} / ¥{OutboundDomainHelper.FormatMoney3(Raw.OtherCost)}"
         : "-";
-    public string AmountText => _canViewPrice ? OutboundDomainHelper.FormatMoney3(Raw.TotalAmount) : "—";
+    public string AmountText => CanViewPrice ? OutboundDomainHelper.FormatMoney3(Raw.TotalAmount) : "—";
+    public string TotalAmountCurrencyText => CanViewPrice ? $"¥{OutboundDomainHelper.FormatMoney3(Raw.TotalAmount)}" : "—";
+    public string ChineseUpperText => CanViewPrice ? $"人民币{MoneyPrecision.ToChineseUpper(Raw.TotalAmount)}" : string.Empty;
     public string DepartureText => BeijingTime.FormatDateTime(Raw.DepartureTime);
+    public string DepartureDateText => Raw.DepartureTime > 0 ? BeijingTime.FormatDate(Raw.DepartureTime) : "-";
     public string ReceiptText => BeijingTime.FormatDateTime(Raw.ReceiptTime);
+    public string ReceiptDateText => Raw.ReceiptTime > 0 ? BeijingTime.FormatDate(Raw.ReceiptTime) : "待签收";
+    public bool IsReceiptPending => Raw.ReceiptTime <= 0;
     public string Remark => Raw.Remark;
+    public string RemarkDisplay => string.IsNullOrWhiteSpace(Raw.Remark) ? "无" : Raw.Remark;
+    public string DeliveryRemark => Raw.DeliveryRemark;
+    public bool HasDeliveryRemark => !string.IsNullOrWhiteSpace(Raw.DeliveryRemark);
+    public string CreatorNameDisplay => string.IsNullOrWhiteSpace(Raw.CreatorName) ? "—" : Raw.CreatorName;
+    public string DeliveredByDisplay => string.IsNullOrWhiteSpace(Raw.DeliveredBy) ? "—" : Raw.DeliveredBy;
+    public string ApprovedByDisplay => string.IsNullOrWhiteSpace(Raw.ApprovedBy)
+        ? "—"
+        : (Raw.ApprovedAt > 0
+            ? $"{Raw.ApprovedBy}（{BeijingTime.FormatDateTime(Raw.ApprovedAt)}）"
+            : Raw.ApprovedBy);
+
     public int AnnexCount => Raw.Annex?.Count ?? 0;
+    public bool HasAnnex => AnnexThumbs.Count > 0;
+    public string AnnexHeading => $"签收回单附件（{AnnexThumbs.Count} 张，点击查看大图）";
     public bool HasLockFlags => Raw.LockFlags is { Count: > 0 };
-    public string LockFlagsText => _canViewPrice ? OutboundDomainHelper.FormatLockFlagsSummary(Raw.LockFlags) : string.Empty;
-    public bool HasUnpriced => _canViewPrice && OutboundDomainHelper.HasUnpricedMaterial(Raw);
+    public string LockFlagsText => CanViewPrice ? OutboundDomainHelper.FormatLockFlagsSummary(Raw.LockFlags) : string.Empty;
+    public bool HasUnpriced => CanViewPrice && OutboundDomainHelper.HasUnpricedMaterial(Raw);
+    public string SerialCodeText => $"No. {Raw.Code}";
+    public string VoucherSubtitle => CanViewPrice ? "销货发货凭证 · 财务核验联" : "仓库发货凭证 · 无价随货联";
+    public string SignedSubStatusText => OutboundDomainHelper.GetSignedSubStatusText(Raw);
+    public bool HasSignedSubStatus => !string.IsNullOrEmpty(SignedSubStatusText);
+
+    public string StampText { get; }
+    public Brush StampBrush { get; }
+    public string VerticalStubText { get; }
+
+    public IReadOnlyList<VoucherBadgeVm> ToolbarFlags { get; }
+    public IReadOnlyList<VoucherBadgeVm> MastheadChips { get; }
+    public IReadOnlyList<OutboundVoucherMaterialRowVm> MaterialRows { get; }
+    public bool HasMaterials => MaterialRows.Count > 0;
+    public int MaterialCount => MaterialRows.Count;
+    public string MaterialCountText => $"共 {MaterialRows.Count} 项";
+    public string TotalQuantityText { get; }
+    public IReadOnlyList<VoucherAnnexThumbVm> AnnexThumbs { get; }
+
+    public BitmapSource? QrBitmap => _qrBitmap ??= VoucherVisualHelper.GetOrCreateQrBitmap(Raw.Code);
+
+    // 纸单顶部逐单精准互斥操作按钮可见性（1:1 对齐 web/src/views/outbound/receipt/index.vue）
+    public bool IsDispatched => string.Equals(Raw.Status, OutboundStatuses.Dispatched, StringComparison.Ordinal);
+    public bool IsSigned => string.Equals(Raw.Status, OutboundStatuses.Signed, StringComparison.Ordinal);
+    public bool ShowEditButton => IsDispatched && _perms.CanEditUnsigned && !Raw.InventoryDeducted;
+    public bool ShowReceiptButton => IsDispatched && _perms.CanReceipt;
+    public bool ShowFinanceApproveButton => IsSigned && _perms.CanFinanceApprove && OutboundDomainHelper.NeedsFinanceApprove(Raw);
+    public bool ShowReviseButton => IsSigned && _perms.CanFinanceApprove && !OutboundDomainHelper.NeedsFinanceApprove(Raw);
+    public bool ShowCorrectButton => IsSigned && _perms.CanFinanceApprove && !Raw.InventoryDeducted;
+    public bool ShowLockButton => IsSigned && _perms.CanFinanceApprove && !HasLockFlags;
+    public bool ShowUnlockButton => IsSigned && _perms.CanFinanceApprove && HasLockFlags;
+    public bool ShowDeleteButton => _perms.CanDelete;
 
     public string ProgressBadge
     {
@@ -60,10 +173,69 @@ public sealed class OutboundOrderRowVm
         }
     }
 
-    public OutboundOrderRowVm(OutboundOrderItem raw, bool canViewPrice = true)
+    public OutboundOrderRowVm(
+        OutboundOrderItem raw,
+        bool canViewPrice = true,
+        OutboundVoucherPermissions? perms = null,
+        IWmsApiClient? apiClient = null)
     {
         Raw = raw;
-        _canViewPrice = canViewPrice;
+        CanViewPrice = canViewPrice;
+        _perms = perms ?? OutboundVoucherPermissions.Default with { CanViewPrice = canViewPrice };
+
+        var (stampText, stampTone) = OutboundDomainHelper.GetStampInfo(raw);
+        StampText = stampText;
+        StampBrush = VoucherVisualHelper.StampBrush(stampTone);
+        VerticalStubText = VoucherVisualHelper.ToVerticalStub(
+            canViewPrice ? "黄联 · 仓库出库 / 财务核验凭证" : "黄联 · 仓库发货 / 现场签收凭证");
+
+        var flags = new List<VoucherBadgeVm>();
+        if (raw.DeliveryHasMark)
+        {
+            flags.Add(VoucherVisualHelper.DangerSolidTag("纸单有涂改"));
+        }
+        else if (raw.DeliveryChanged)
+        {
+            flags.Add(VoucherVisualHelper.WarningSolidTag("现场有改数"));
+        }
+        if (HasUnpriced)
+        {
+            var cnt = OutboundDomainHelper.GetUnpricedCount(raw);
+            flags.Add(VoucherVisualHelper.DangerPlainTag(cnt > 0 ? $"含未定价产品（{cnt} 项）" : "含未定价产品"));
+        }
+        if (!string.IsNullOrWhiteSpace(raw.RejectReason))
+        {
+            flags.Add(VoucherVisualHelper.DangerPlainTag($"退回原因：{raw.RejectReason}"));
+        }
+        if (canViewPrice && raw.LockFlags is { Count: > 0 })
+        {
+            foreach (var f in raw.LockFlags)
+            {
+                flags.Add(VoucherVisualHelper.WarningPlainTag(OutboundDomainHelper.LockFlagLabel(f)));
+            }
+        }
+        ToolbarFlags = flags;
+
+        var chips = new List<VoucherBadgeVm>
+        {
+            VoucherVisualHelper.PaperChip(string.IsNullOrWhiteSpace(raw.Type) ? "出库单" : raw.Type, "blue")
+        };
+        if (canViewPrice)
+        {
+            var isExcluded = TaxModes.Normalize(raw.TaxMode) == TaxModes.Excluded;
+            chips.Add(VoucherVisualHelper.PaperChip(TaxModes.Label(raw.TaxMode), isExcluded ? "muted" : "blue"));
+        }
+        MastheadChips = chips;
+
+        var sorted = OutboundDomainHelper.SortedMaterials(raw);
+        var matRows = new List<OutboundVoucherMaterialRowVm>(sorted.Count);
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            matRows.Add(new OutboundVoucherMaterialRowVm(raw, sorted[i], i, canViewPrice));
+        }
+        MaterialRows = matRows;
+        TotalQuantityText = OutboundDomainHelper.FormatQty(OutboundDomainHelper.SumQuantity(sorted));
+        AnnexThumbs = VoucherVisualHelper.BuildAnnexThumbs(apiClient, raw.Annex, raw.Code);
     }
 }
 
@@ -76,36 +248,44 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     private readonly Action<OutboundOrderItem> _onOpenEditDispatch;
     private readonly Action _onOpenFastReceipt;
     private readonly Action<string, bool> _onNotify;
+    private readonly OutboundVoucherPermissions _voucherPermissions;
 
     private CancellationTokenSource? _listCts;
     private CancellationTokenSource? _materialsCts;
     private CancellationTokenSource? _badgesCts;
+
+    public event Action? PageReloaded;
 
     public ObservableCollection<OutboundOrderRowVm> Orders { get; } = [];
     public ObservableCollection<OutboundOrderMaterial> SelectedMaterials { get; } = [];
     public ObservableCollection<CustomerItem> CustomerFilterOptions { get; } = [];
     public ObservableCollection<OperatingEntityOption> OperatingEntityFilterOptions { get; } = [];
 
-    public IReadOnlyList<string> OrderTypeOptions { get; } = ["全部类型", OutboundTypes.Sale, OutboundTypes.Sample, OutboundTypes.Gift];
+    public IReadOnlyList<string> OrderTypeOptions { get; } = ["全部", OutboundTypes.Sale, OutboundTypes.Sample, OutboundTypes.Gift];
     public IReadOnlyList<PriceStatusFilterOption> PriceStatusOptions { get; } =
     [
-        new("", "全部定价状态"),
+        new("", "全部"),
         new("has_unpriced", "含未定价物料"),
         new("fully_priced", "已全部定价")
     ];
-    public IReadOnlyList<int> PageSizeOptions { get; } = [10, 20, 50];
+    public IReadOnlyList<int> PageSizeOptions { get; } = [10, 20, 30, 50];
 
     [ObservableProperty] private string _scanCode = string.Empty;
-    [ObservableProperty] private string _scanHint = "扫码枪扫送货单二维码，或输入单号按回车即可快速查单";
+    [ObservableProperty] private string _scanHint = string.Empty;
     [ObservableProperty] private bool _scanHitPendingReceipt;
-    [ObservableProperty] private bool _isAdvancedFilterOpen;
+    [ObservableProperty] private bool _isAdvancedFilterOpen = true;
 
-    [ObservableProperty] private int _queueIndex; // 0: 待签收, 1: 待核价, 2: 已签收, 3: 全部
+    public const int QueueAllIndex = 0;
+    public const int QueuePendingSignIndex = 1;
+    public const int QueuePendingFinanceIndex = 2;
+    public const int QueueSignedIndex = 3;
+
+    [ObservableProperty] private int _queueIndex = QueueAllIndex; // 0: 全部, 1: 待签收, 2: 待核价, 3: 已签收
     [ObservableProperty] private long _pendingReceiptCount;
     [ObservableProperty] private long _pendingFinanceCount;
     [ObservableProperty] private string _filterCode = string.Empty;
     [ObservableProperty] private string _filterModel = string.Empty;
-    [ObservableProperty] private string _selectedType = "全部类型";
+    [ObservableProperty] private string _selectedType = "全部";
     [ObservableProperty] private PriceStatusFilterOption _selectedPriceStatus;
     [ObservableProperty] private CustomerItem? _selectedCustomer;
     [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
@@ -120,7 +300,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isLoadingMaterials;
     [ObservableProperty] private bool _isActionBusy;
-    [ObservableProperty] private string _summaryText = "正在加载发货单……";
+    [ObservableProperty] private string _summaryText = "正在加载出库单……";
 
     public bool ShowPriceColumn { get; }
     public bool CanDispatch { get; }
@@ -132,11 +312,26 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
 
     public int TotalPages => TotalCount <= 0 ? 1 : (int)Math.Ceiling((double)TotalCount / Math.Max(1, PageSize));
     public string PageSummary => $"共 {TotalCount} 张单据 · 第 {CurrentPage} / {TotalPages} 页";
+    public bool IsEmpty => !IsLoading && Orders.Count == 0;
+    public bool HasScanHint => !string.IsNullOrWhiteSpace(ScanHint);
 
+    public bool HasPendingReceiptBadge => PendingReceiptCount > 0;
+    public bool HasPendingFinanceBadge => PendingFinanceCount > 0;
     public string PendingSignQueueLabel => PendingReceiptCount > 0 ? $"待签收 ({PendingReceiptCount})" : "待签收";
     public string PendingFinanceQueueLabel => PendingFinanceCount > 0 ? $"待财务核价 ({PendingFinanceCount})" : "待财务核价";
-    public bool ShowPriceStatusFilter => ShowPriceColumn && QueueIndex != 0;
+    public bool ShowPriceStatusFilter => ShowPriceColumn && !IsQueuePendingSign;
 
+    // 快捷筛选选中态（对齐 Web search-quick-row）
+    public bool IsTypeAll => string.IsNullOrWhiteSpace(SelectedType) || SelectedType is "全部" or "全部类型";
+    public bool IsTypeSale => SelectedType == OutboundTypes.Sale;
+    public bool IsTypeSample => SelectedType == OutboundTypes.Sample;
+    public bool IsTypeGift => SelectedType == OutboundTypes.Gift;
+
+    public bool IsPriceAll => string.IsNullOrWhiteSpace(SelectedPriceStatus?.Value);
+    public bool IsPriceUnpriced => SelectedPriceStatus?.Value == "has_unpriced";
+    public bool IsPriceFullyPriced => SelectedPriceStatus?.Value == "fully_priced";
+
+    // 保留对旧调用方/测试的选中态兼容属性
     public bool HasSelectedOrder => SelectedOrder is not null;
     public bool CanEditSelected => HasSelectedOrder && CanEditUnsigned && SelectedOrder!.Raw.Status == OutboundStatuses.Dispatched && !SelectedOrder.Raw.InventoryDeducted && !IsActionBusy;
     public bool CanReceiptSelected => HasSelectedOrder && CanReceipt && SelectedOrder!.Raw.Status == OutboundStatuses.Dispatched && !IsActionBusy;
@@ -154,37 +349,30 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     public bool ShowLockButton => CanFinanceApprove && (!HasSelectedOrder || !SelectedOrder!.HasLockFlags);
     public bool ShowUnlockButton => CanFinanceApprove && HasSelectedOrder && SelectedOrder!.HasLockFlags;
 
-    public string SelectedMetaSummary
-    {
-        get
-        {
-            if (SelectedOrder is null) return string.Empty;
-            var raw = SelectedOrder.Raw;
-            var parts = new List<string> { $"单号：{raw.Code}" };
-            if (!string.IsNullOrWhiteSpace(raw.CarrierName))
-            {
-                parts.Add($"承运商：{raw.CarrierName}");
-            }
-            if (ShowPriceColumn)
-            {
-                parts.Add($"运费/其他：¥{OutboundDomainHelper.FormatMoney3(raw.CarrierCost)} / ¥{OutboundDomainHelper.FormatMoney3(raw.OtherCost)}");
-                if (!string.IsNullOrWhiteSpace(SelectedOrder.LockFlagsText))
-                {
-                    var lockRemark = string.IsNullOrWhiteSpace(raw.LockRemark) ? string.Empty : $"（{raw.LockRemark}）";
-                    parts.Add($"锁定：{SelectedOrder.LockFlagsText}{lockRemark}");
-                }
-            }
-            return string.Join("  ｜  ", parts);
-        }
-    }
-
-    public bool IsQueuePendingSign => QueueIndex == 0;
-    public bool IsQueuePendingFinance => QueueIndex == 1;
-    public bool IsQueueSigned => QueueIndex == 2;
-    public bool IsQueueAll => QueueIndex == 3;
+    public bool IsQueueAll => QueueIndex == QueueAllIndex;
+    public bool IsQueuePendingSign => QueueIndex == QueuePendingSignIndex;
+    public bool IsQueuePendingFinance => QueueIndex == QueuePendingFinanceIndex;
+    public bool IsQueueSigned => QueueIndex == QueueSignedIndex;
     public string FilterToggleText => IsAdvancedFilterOpen ? "收起筛选 ▲" : "更多筛选 ▼";
 
     partial void OnIsAdvancedFilterOpenChanged(bool value) => OnPropertyChanged(nameof(FilterToggleText));
+    partial void OnScanHintChanged(string value) => OnPropertyChanged(nameof(HasScanHint));
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(IsEmpty));
+
+    partial void OnSelectedTypeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsTypeAll));
+        OnPropertyChanged(nameof(IsTypeSale));
+        OnPropertyChanged(nameof(IsTypeSample));
+        OnPropertyChanged(nameof(IsTypeGift));
+    }
+
+    partial void OnSelectedPriceStatusChanged(PriceStatusFilterOption value)
+    {
+        OnPropertyChanged(nameof(IsPriceAll));
+        OnPropertyChanged(nameof(IsPriceUnpriced));
+        OnPropertyChanged(nameof(IsPriceFullyPriced));
+    }
 
     [RelayCommand]
     private void ToggleAdvancedFilter() => IsAdvancedFilterOpen = !IsAdvancedFilterOpen;
@@ -216,6 +404,13 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         CanFastOutbound = PermissionChecker.CanFastOutbound(buttons);
         CanFinanceApprove = PermissionChecker.CanFinanceApproveOutbound(buttons);
         CanDelete = PermissionChecker.CanDeleteOutbound(buttons);
+
+        _voucherPermissions = new OutboundVoucherPermissions(
+            ShowPriceColumn,
+            CanEditUnsigned,
+            CanReceipt,
+            CanFinanceApprove,
+            CanDelete);
     }
 
     private bool _initialized;
@@ -239,21 +434,47 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
             _ = LoadCustomerOptionsAsync();
             _ = LoadOperatingEntityOptionsAsync();
         }
-        ScanCode = orderCode?.Trim() ?? string.Empty;
+        var trimmed = orderCode?.Trim() ?? string.Empty;
+        ScanCode = trimmed;
+        FilterCode = trimmed;
         await ScanLookupAsync();
     }
 
     public Task RefreshAsync() => LoadOrdersAsync();
+
+    public async Task ChangePageAsync(int page, int pageSize)
+    {
+        CurrentPage = Math.Max(1, page);
+        PageSize = Math.Clamp(pageSize, 5, 50);
+        await LoadOrdersAsync();
+    }
 
     [RelayCommand]
     private async Task SwitchQueueAsync(string indexStr)
     {
         if (!int.TryParse(indexStr, out var idx)) return;
         QueueIndex = idx;
-        if (idx == 0)
+        if (IsQueuePendingSign)
         {
             SelectedPriceStatus = PriceStatusOptions[0];
         }
+        CurrentPage = 1;
+        await LoadOrdersAsync();
+    }
+
+    [RelayCommand]
+    private async Task SelectOrderTypeAsync(string? type)
+    {
+        SelectedType = string.IsNullOrWhiteSpace(type) ? "全部" : type;
+        CurrentPage = 1;
+        await LoadOrdersAsync();
+    }
+
+    [RelayCommand]
+    private async Task SelectPriceStatusAsync(string? value)
+    {
+        var key = value ?? string.Empty;
+        SelectedPriceStatus = PriceStatusOptions.FirstOrDefault(x => x.Value == key) ?? PriceStatusOptions[0];
         CurrentPage = 1;
         await LoadOrdersAsync();
     }
@@ -267,13 +488,16 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(ShowPriceStatusFilter));
     }
 
-    partial void OnPendingReceiptCountChanged(long value) => OnPropertyChanged(nameof(PendingSignQueueLabel));
-    partial void OnPendingFinanceCountChanged(long value) => OnPropertyChanged(nameof(PendingFinanceQueueLabel));
-
-    partial void OnPageSizeChanged(int value)
+    partial void OnPendingReceiptCountChanged(long value)
     {
-        CurrentPage = 1;
-        _ = LoadOrdersAsync();
+        OnPropertyChanged(nameof(PendingSignQueueLabel));
+        OnPropertyChanged(nameof(HasPendingReceiptBadge));
+    }
+
+    partial void OnPendingFinanceCountChanged(long value)
+    {
+        OnPropertyChanged(nameof(PendingFinanceQueueLabel));
+        OnPropertyChanged(nameof(HasPendingFinanceBadge));
     }
 
     partial void OnSelectedOrderChanged(OutboundOrderRowVm? value)
@@ -301,7 +525,6 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(ShowReviseButton));
         OnPropertyChanged(nameof(ShowLockButton));
         OnPropertyChanged(nameof(ShowUnlockButton));
-        OnPropertyChanged(nameof(SelectedMetaSummary));
     }
 
     private async Task LoadCustomerOptionsAsync()
@@ -359,7 +582,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     {
         FilterCode = string.Empty;
         FilterModel = string.Empty;
-        SelectedType = "全部类型";
+        SelectedType = "全部";
         SelectedPriceStatus = PriceStatusOptions[0];
         SelectedCustomer = CustomerFilterOptions.FirstOrDefault();
         SelectedOperatingEntity = OperatingEntityFilterOptions.FirstOrDefault();
@@ -367,7 +590,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         EndDate = null;
         ScanCode = string.Empty;
         ScanHitPendingReceipt = false;
-        ScanHint = "支持 USB 扫码枪直接扫描 A5 送货单二维码，回车自动定位单据。";
+        ScanHint = string.Empty;
         CurrentPage = 1;
         await LoadOrdersAsync();
     }
@@ -375,14 +598,20 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private async Task ScanLookupAsync()
     {
-        var code = ScanCode?.Trim() ?? string.Empty;
+        var code = !string.IsNullOrWhiteSpace(FilterCode)
+            ? FilterCode.Trim()
+            : (ScanCode?.Trim() ?? string.Empty);
+
         if (string.IsNullOrWhiteSpace(code))
         {
-            ScanHint = "请输入或扫描送货单号。";
+            ScanHint = string.Empty;
+            CurrentPage = 1;
+            await LoadOrdersAsync();
             return;
         }
 
-        QueueIndex = 3; // 切到全部队列确保不会因状态过滤漏掉
+        ScanCode = code;
+        QueueIndex = QueueAllIndex; // 切到全部队列确保不会因状态过滤漏掉
         FilterCode = code;
         CurrentPage = 1;
         await LoadOrdersAsync();
@@ -401,7 +630,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         if (exact.Status == OutboundStatuses.Dispatched)
         {
             ScanHitPendingReceipt = true;
-            ScanHint = $"已定位待签收单据 {exact.Code}（客户：{exact.CustomerName}），请核对后点击「确认签收」或「打印送货单」。";
+            ScanHint = $"已定位待签收单据 {exact.Code}（客户：{exact.CustomerName}），可直接点击单据右上角「现场签收」或「打印 A5」。";
             _onNotify($"扫码命中待签收单据 {exact.Code}", false);
         }
         else
@@ -446,18 +675,25 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void OpenFastReceipt() => _onOpenFastReceipt();
 
+    // ─── 逐单操作命令（纸单顶部工具栏直接绑定，同时兼容 SelectedOrder 兜底） ───
+
     [RelayCommand]
-    private void EditSelected()
+    private void EditOrder(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanEditSelected) return;
-        _onOpenEditDispatch(SelectedOrder.Raw);
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowEditButton) return;
+        _onOpenEditDispatch(target.Raw);
     }
 
     [RelayCommand]
-    private async Task PrintSelectedAsync()
+    private void EditSelected() => EditOrder(SelectedOrder);
+
+    [RelayCommand]
+    private async Task PrintOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || IsActionBusy) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy) return;
+        var order = target.Raw;
         IsActionBusy = true;
         _onNotify($"正在读取送货单 {order.Code} 最新明细准备打印……", false);
         try
@@ -488,18 +724,26 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private void ShowQrCode()
+    private Task PrintSelectedAsync() => PrintOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private void ShowOrderQrCode(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null) return;
-        var order = SelectedOrder.Raw;
-        _dialogs.ShowOrderQrCode(order, () => _ = PrintSelectedAsync());
+        var target = row ?? SelectedOrder;
+        if (target is null) return;
+        var order = target.Raw;
+        _dialogs.ShowOrderQrCode(order, () => _ = PrintOrderAsync(target));
     }
 
     [RelayCommand]
-    private async Task ConfirmReceiptSelectedAsync()
+    private void ShowQrCode() => ShowOrderQrCode(SelectedOrder);
+
+    [RelayCommand]
+    private async Task ConfirmReceiptOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanReceiptSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowReceiptButton) return;
+        var order = target.Raw;
         if (_dialogs.ShowConfirmReceiptDialog(order))
         {
             ScanHitPendingReceipt = false;
@@ -509,10 +753,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task FinanceApproveSelectedAsync()
+    private Task ConfirmReceiptSelectedAsync() => ConfirmReceiptOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task FinanceApproveOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanFinanceApproveSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowFinanceApproveButton) return;
+        var order = target.Raw;
         if (_dialogs.ShowOutboundFinanceApproveDialog(order))
         {
             _onNotify($"出库单 {order.Code} 财务核价操作已完成", false);
@@ -521,10 +769,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task ReviseSelectedAsync()
+    private Task FinanceApproveSelectedAsync() => FinanceApproveOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task ReviseOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanReviseSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowReviseButton) return;
+        var order = target.Raw;
         if (_dialogs.ShowOutboundReviseDialog(order))
         {
             _onNotify($"出库单 {order.Code} 单价已调整", false);
@@ -533,10 +785,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task CorrectSelectedAsync()
+    private Task ReviseSelectedAsync() => ReviseOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task CorrectOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanCorrectSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowCorrectButton) return;
+        var order = target.Raw;
         if (_dialogs.ShowOutboundCorrectDialog(order))
         {
             _onNotify($"出库单 {order.Code} 原单修正已完成", false);
@@ -545,10 +801,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task LockSelectedAsync()
+    private Task CorrectSelectedAsync() => CorrectOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task LockOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanLockSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowLockButton) return;
+        var order = target.Raw;
         var ok = _dialogs.ShowDocumentLockDialog(
             "出库单",
             [order.Id],
@@ -563,10 +823,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task UnlockSelectedAsync()
+    private Task LockSelectedAsync() => LockOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task UnlockOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanUnlockSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowUnlockButton) return;
+        var order = target.Raw;
         var ok = _dialogs.ShowDocumentLockDialog(
             "出库单",
             [order.Id],
@@ -581,10 +845,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
-    private async Task DeleteSelectedAsync()
+    private Task UnlockSelectedAsync() => UnlockOrderAsync(SelectedOrder);
+
+    [RelayCommand]
+    private async Task DeleteOrderAsync(OutboundOrderRowVm? row)
     {
-        if (SelectedOrder is null || !CanDeleteSelected) return;
-        var order = SelectedOrder.Raw;
+        var target = row ?? SelectedOrder;
+        if (target is null || IsActionBusy || !target.ShowDeleteButton) return;
+        var order = target.Raw;
         if (_dialogs.ShowOutboundRemoveDialog(order))
         {
             _onNotify($"出库单 {order.Code} 已删除并刷新列表", false);
@@ -593,10 +861,25 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
     }
 
     [RelayCommand]
+    private Task DeleteSelectedAsync() => DeleteOrderAsync(SelectedOrder);
+
+    [RelayCommand]
     private void ViewAttachments()
     {
         if (SelectedOrder is null || SelectedOrder.AnnexCount == 0) return;
         _dialogs.ShowAttachments($"签字回单 - {SelectedOrder.Code}", SelectedOrder.Raw.Annex);
+    }
+
+    [RelayCommand]
+    private async Task PreviewAnnexAsync(VoucherAnnexThumbVm? thumb)
+    {
+        if (thumb is null) return;
+        if (thumb.IsImageFile)
+        {
+            _dialogs.ShowAttachments($"签收回单附件 - {thumb.DocumentCode}", thumb.AllAnnexes, thumb.Index);
+            return;
+        }
+        await _dialogs.OpenAttachmentAsync(thumb.Key, thumb.AllAnnexes);
     }
 
     private async Task LoadOrdersAsync()
@@ -607,7 +890,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         var ct = _listCts.Token;
 
         IsLoading = true;
-        SummaryText = "正在查询线上发货单……";
+        SummaryText = "正在查询线上出库纸单……";
 
         var query = new OutboundOrdersQuery
         {
@@ -615,7 +898,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
             Size = PageSize,
             Code = FilterCode?.Trim(),
             Model = FilterModel?.Trim(),
-            Type = SelectedType == "全部类型" ? null : SelectedType,
+            Type = IsTypeAll ? null : SelectedType,
             PriceStatus = ShowPriceStatusFilter && !string.IsNullOrWhiteSpace(SelectedPriceStatus?.Value) ? SelectedPriceStatus.Value : null,
             CustomerId = string.IsNullOrWhiteSpace(SelectedCustomer?.Id) ? null : SelectedCustomer.Id,
             OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
@@ -625,14 +908,14 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
 
         switch (QueueIndex)
         {
-            case 0:
+            case QueuePendingSignIndex:
                 query.Status = OutboundStatuses.Dispatched;
                 break;
-            case 1:
+            case QueuePendingFinanceIndex:
                 query.Status = OutboundStatuses.Signed;
                 query.PendingFinance = 1;
                 break;
-            case 2:
+            case QueueSignedIndex:
                 query.Status = OutboundStatuses.Signed;
                 break;
         }
@@ -640,26 +923,29 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
         try
         {
             var prevCode = SelectedOrder?.Code;
-            var page = await _apiClient.GetOutboundOrdersAsync(query, ct);
+            // 对齐 Web reqOutboundOrders2（GET /outbound/page2），一次分页携带全部单据物料明细
+            var page = await _apiClient.GetOutboundOrdersWithMaterialsAsync(query, ct);
             if (ct.IsCancellationRequested) return;
 
             Orders.Clear();
             foreach (var item in page.List)
             {
-                Orders.Add(new OutboundOrderRowVm(item, ShowPriceColumn));
+                Orders.Add(new OutboundOrderRowVm(item, ShowPriceColumn, _voucherPermissions, _apiClient));
             }
 
             TotalCount = page.Total;
             JumpPageText = CurrentPage.ToString();
             OnPropertyChanged(nameof(TotalPages));
             OnPropertyChanged(nameof(PageSummary));
+            OnPropertyChanged(nameof(IsEmpty));
             SummaryText = Orders.Count == 0
-                ? "当前筛选条件下没有发货单。"
-                : $"已加载 {Orders.Count} 条记录（共 {TotalCount} 条）";
+                ? "当前视图暂无出库单。"
+                : $"已加载 {Orders.Count} 张出库纸单（共 {TotalCount} 张）";
 
             SelectedOrder = Orders.FirstOrDefault(x => string.Equals(x.Code, prevCode, StringComparison.OrdinalIgnoreCase))
                             ?? Orders.FirstOrDefault();
 
+            PageReloaded?.Invoke();
             _ = RefreshBadgesAsync();
         }
         catch (OperationCanceledException)
@@ -676,6 +962,7 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
             if (!ct.IsCancellationRequested)
             {
                 IsLoading = false;
+                OnPropertyChanged(nameof(IsEmpty));
             }
         }
     }
@@ -736,6 +1023,16 @@ public sealed partial class OutboundListViewModel : ObservableObject, IDisposabl
 
         if (order is null || string.IsNullOrWhiteSpace(order.Code))
         {
+            return;
+        }
+
+        // /outbound/page2 已随分页返回完整物料明细，直接复用避免冗余请求
+        if (order.Materials is { Count: > 0 })
+        {
+            foreach (var m in OutboundDomainHelper.SortedMaterials(order))
+            {
+                SelectedMaterials.Add(m);
+            }
             return;
         }
 

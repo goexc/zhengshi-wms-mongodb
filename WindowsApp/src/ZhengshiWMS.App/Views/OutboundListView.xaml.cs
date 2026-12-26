@@ -7,20 +7,39 @@ namespace ZhengshiWMS.App.Views;
 
 public partial class OutboundListView : UserControl
 {
+    private OutboundListViewModel? _boundVm;
+
     public OutboundListView()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => ApplyColumnVisibility();
+        DataContextChanged += (_, e) => AttachVm(e.NewValue as OutboundListViewModel);
+        Loaded += (_, _) => AttachVm(DataContext as OutboundListViewModel);
+        Unloaded += (_, _) => DetachVm();
     }
 
-    private void ApplyColumnVisibility()
+    private void AttachVm(OutboundListViewModel? vm)
     {
-        if (DataContext is OutboundListViewModel vm)
+        if (ReferenceEquals(_boundVm, vm)) return;
+        DetachVm();
+        if (vm is not null)
         {
-            var vis = vm.ShowPriceColumn ? Visibility.Visible : Visibility.Collapsed;
-            AmountColumn.Visibility = vis;
-            PriceColumn.Visibility = vis;
+            _boundVm = vm;
+            _boundVm.PageReloaded += OnPageReloaded;
         }
+    }
+
+    private void DetachVm()
+    {
+        if (_boundVm is not null)
+        {
+            _boundVm.PageReloaded -= OnPageReloaded;
+            _boundVm = null;
+        }
+    }
+
+    private void OnPageReloaded()
+    {
+        PageScrollViewer?.ScrollToTop();
     }
 
     private void OnScanKeyDown(object sender, KeyEventArgs e)
@@ -29,6 +48,7 @@ public partial class OutboundListView : UserControl
         {
             vm.ScanLookupCommand.Execute(null);
             ScanInputBox.SelectAll();
+            e.Handled = true;
         }
     }
 
@@ -37,6 +57,15 @@ public partial class OutboundListView : UserControl
         if (e.Key == Key.Enter && DataContext is OutboundListViewModel vm)
         {
             vm.QueryCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnPageChanged(int page, int pageSize)
+    {
+        if (DataContext is OutboundListViewModel vm)
+        {
+            _ = vm.ChangePageAsync(page, pageSize);
         }
     }
 }

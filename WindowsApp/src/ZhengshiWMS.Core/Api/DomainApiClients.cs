@@ -48,6 +48,7 @@ public interface IInboundApiClient
 public interface IOutboundApiClient
 {
     Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersAsync(OutboundOrdersQuery query, CancellationToken ct = default);
+    Task<PaginateData<OutboundOrderItem>> GetOutboundOrdersWithMaterialsAsync(OutboundOrdersQuery query, CancellationToken ct = default);
     Task<OutboundOrderItem?> FindOutboundByCodeAsync(string code, CancellationToken ct = default);
     Task<IReadOnlyList<OutboundOrderMaterial>> GetOutboundMaterialsAsync(string orderCode, CancellationToken ct = default);
     Task<IReadOnlyList<OutboundCustomerMaterialItem>> GetCustomerMaterialsAsync(string customerId, string? keyword = null, int limit = 60, CancellationToken ct = default);
