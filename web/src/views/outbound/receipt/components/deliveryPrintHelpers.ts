@@ -50,15 +50,15 @@ export interface DeliverySignLayoutSpec {
 
 export const DELIVERY_SIGN_LAYOUT: Record<"landscape" | "portrait", DeliverySignLayoutSpec> = {
   landscape: {
-    rightColWidthMm: 80,
-    columnGapMm: 10,
-    yearBlankMinMm: 18,
-    monthDayBlankMinMm: 12,
+    rightColWidthMm: 84,
+    columnGapMm: 12,
+    yearBlankMinMm: 20,
+    monthDayBlankMinMm: 14,
     yearBlankWeight: 1.5,
     monthDayBlankWeight: 1,
   },
   portrait: {
-    rightColWidthMm: 68,
+    rightColWidthMm: 70,
     columnGapMm: 6,
     yearBlankMinMm: 16,
     monthDayBlankMinMm: 11,
@@ -375,8 +375,7 @@ export function buildDeliveryPrintHtml(params: {
   .b { font-weight: 700; }
   .summary-row td { font-weight: 700; background: #f9fafb; }
   .sign-area { margin-top: auto; padding-top: 6px; font-size: 10.5px; }
-  .sign-note { border-bottom: 1px solid #374151; padding-bottom: 3px; margin-bottom: 7px; }
-  .sign-grid { display: flex; flex-direction: column; gap: 8px; }
+  .sign-note { border-bottom: 1px solid #374151; padding-bottom: 3px; margin-bottom: 8px; }
   .sign-row { display: grid; grid-template-columns: minmax(0, 1fr) ${DELIVERY_SIGN_LAYOUT.landscape.rightColWidthMm}mm; gap: ${DELIVERY_SIGN_LAYOUT.landscape.columnGapMm}mm; align-items: end; }
   .sheet.is-portrait .sign-row { grid-template-columns: minmax(0, 1fr) ${DELIVERY_SIGN_LAYOUT.portrait.rightColWidthMm}mm; gap: ${DELIVERY_SIGN_LAYOUT.portrait.columnGapMm}mm; }
   .sign-field { display: flex; align-items: flex-end; min-width: 0; font-weight: 600; line-height: 1.3; white-space: nowrap; }

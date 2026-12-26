@@ -90,8 +90,6 @@ public static class DeliveryPrintLabels
 {
     public const string OutboundDate = "出库日期";
     public const string ReceiptDate = "签收日期";
-    public const string Sender = "发货人";
-    public const string Deliverer = "送货人";
     public const string CustomerSign = "客户签收(盖章)";
 }
 
@@ -113,15 +111,15 @@ public static class DeliverySignLayout
     public const double PortraitWidthThresholdMm = 170.0;
 
     public static readonly DeliverySignLayoutSpec Landscape = new(
-        RightColWidthMm: 80.0,
-        ColumnGapMm: 10.0,
-        YearBlankMinMm: 18.0,
-        MonthDayBlankMinMm: 12.0,
+        RightColWidthMm: 84.0,
+        ColumnGapMm: 12.0,
+        YearBlankMinMm: 20.0,
+        MonthDayBlankMinMm: 14.0,
         YearBlankWeight: 1.5,
         MonthDayBlankWeight: 1.0);
 
     public static readonly DeliverySignLayoutSpec Portrait = new(
-        RightColWidthMm: 68.0,
+        RightColWidthMm: 70.0,
         ColumnGapMm: 6.0,
         YearBlankMinMm: 16.0,
         MonthDayBlankMinMm: 11.0,

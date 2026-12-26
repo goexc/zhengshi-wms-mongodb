@@ -203,18 +203,19 @@ public sealed class DeliveryPrintTests
         Assert.Equal(DeliverySignLayout.Landscape, a4Spec);
         Assert.Equal(DeliverySignLayout.Portrait, portraitSpec);
 
-        Assert.True(landscapeSpec.YearBlankMinMm >= 18.0);
-        Assert.True(landscapeSpec.MonthDayBlankMinMm >= 12.0);
+        Assert.True(landscapeSpec.YearBlankMinMm >= 20.0);
+        Assert.True(landscapeSpec.MonthDayBlankMinMm >= 14.0);
         Assert.True(portraitSpec.YearBlankMinMm >= 16.0);
         Assert.True(portraitSpec.MonthDayBlankMinMm >= 11.0);
+        Assert.DoesNotContain(typeof(DeliveryPrintLabels).GetFields().Select(f => f.GetRawConstantValue()?.ToString()), v => v is "发货人" or "送货人");
 
-        // 模拟 150 DPI 下可用留白宽度（约 53mm ≈ 313px），验证年月日按 1.5:1:1 分配且宽度充足
-        var blanks = DeliverySignLayout.ComputeDateBlankWidthsPx(313, landscapeSpec);
-        Assert.Equal(313, blanks.YearWidthPx + blanks.MonthWidthPx + blanks.DayWidthPx);
+        // 模拟 150 DPI 下可用留白宽度（约 57mm ≈ 337px），验证年月日按 1.5:1:1 分配且宽度充足
+        var blanks = DeliverySignLayout.ComputeDateBlankWidthsPx(337, landscapeSpec);
+        Assert.Equal(337, blanks.YearWidthPx + blanks.MonthWidthPx + blanks.DayWidthPx);
         Assert.True(blanks.YearWidthPx > blanks.MonthWidthPx);
-        Assert.InRange(blanks.YearWidthPx, 125, 145);
-        Assert.InRange(blanks.MonthWidthPx, 82, 95);
-        Assert.InRange(blanks.DayWidthPx, 82, 95);
+        Assert.InRange(blanks.YearWidthPx, 138, 152);
+        Assert.InRange(blanks.MonthWidthPx, 92, 102);
+        Assert.InRange(blanks.DayWidthPx, 92, 102);
 
         // 出库日期优先取 departure_time，缺省回退 created_at
         Assert.Equal(1797955200, DeliveryPrintPlanner.ResolveOutboundDateUnix(new OutboundOrderItem { DepartureTime = 1797955200, CreatedAt = 1797868800 }));

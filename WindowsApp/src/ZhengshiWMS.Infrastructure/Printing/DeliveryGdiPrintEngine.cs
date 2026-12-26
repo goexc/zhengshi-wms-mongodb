@@ -577,11 +577,10 @@ public static class DeliveryGdiPrintEngine
         y += MmToPx(2, dpiY);
 
         var footerNoteH = PtPx(12.5);
-        var footerSignRowH = PtPx(15.0);
-        var footerGap = PtPx(4.5);
-        var footerRowGap = PtPx(5.0);
+        var footerSignRowH = PtPx(16.0);
+        var footerGap = PtPx(5.5);
         var footerTopPad = MmToPx(2.0, dpiY);
-        var footerContentH = footerNoteH + PtPx(1) + footerGap + footerSignRowH + footerRowGap + footerSignRowH;
+        var footerContentH = footerNoteH + PtPx(1) + footerGap + footerSignRowH;
         var footerHeight = footerTopPad + footerContentH;
         var tableBottomLimit = bottom - footerHeight;
 
@@ -724,10 +723,8 @@ public static class DeliveryGdiPrintEngine
             }
 
             var signFontPt = ScaledPt(8.5);
-            var signRow1Top = noteLineY + footerGap;
-            var signRow1Bottom = signRow1Top + footerSignRowH;
-            var signRow2Top = signRow1Bottom + footerRowGap;
-            var signRow2Bottom = signRow2Top + footerSignRowH;
+            var signRowTop = noteLineY + footerGap;
+            var signRowBottom = signRowTop + footerSignRowH;
 
             var colGapPx = MmToPx(signSpec.ColumnGapMm * fontScale, dpiX);
             var rightColPx = Math.Min(MmToPx(signSpec.RightColWidthMm * fontScale, dpiX), totalWidth * 56 / 100);
@@ -737,10 +734,8 @@ public static class DeliveryGdiPrintEngine
             var signLinePen = CreatePen(PS_SOLID, Math.Max(1, dpiY / 180), inkDark);
             try
             {
-                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, left, leftColRight, signRow1Top, signRow1Bottom, $"{DeliveryPrintLabels.Sender}：", signFontPt, inkDark);
-                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, rightColLeft, right, signRow1Top, signRow1Bottom, $"{DeliveryPrintLabels.Deliverer}：", signFontPt, inkDark);
-                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, left, leftColRight, signRow2Top, signRow2Bottom, $"{DeliveryPrintLabels.CustomerSign}：", signFontPt, inkDark);
-                DrawReceiptDateField(hdc, dpiX, dpiY, signLinePen, rightColLeft, right, signRow2Top, signRow2Bottom, signFontPt, fontScale, signSpec, inkDark);
+                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, left, leftColRight, signRowTop, signRowBottom, $"{DeliveryPrintLabels.CustomerSign}：", signFontPt, inkDark);
+                DrawReceiptDateField(hdc, dpiX, dpiY, signLinePen, rightColLeft, right, signRowTop, signRowBottom, signFontPt, fontScale, signSpec, inkDark);
             }
             finally
             {

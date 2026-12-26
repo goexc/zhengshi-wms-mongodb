@@ -188,8 +188,8 @@ test("delivery print explicitly labels outbound date and receipt date with gener
   assert.equal(DELIVERY_DATE_LABELS.outbound, "出库日期");
   assert.equal(DELIVERY_DATE_LABELS.receipt, "签收日期");
 
-  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.yearBlankMinMm >= 18);
-  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankMinMm >= 12);
+  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.yearBlankMinMm >= 20);
+  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankMinMm >= 14);
   assert.ok(DELIVERY_SIGN_LAYOUT.portrait.yearBlankMinMm >= 16);
   assert.ok(DELIVERY_SIGN_LAYOUT.portrait.monthDayBlankMinMm >= 11);
 
@@ -198,8 +198,8 @@ test("delivery print explicitly labels outbound date and receipt date with gener
     preset: "a5_landscape_rotated",
     sheetsHtml: '<div class="sheet"></div>',
   });
-  assert.match(html, /\.sign-date-year\s*\{[^}]*min-width:\s*18mm/);
-  assert.match(html, /\.sign-date-md\s*\{[^}]*min-width:\s*12mm/);
+  assert.match(html, /\.sign-date-year\s*\{[^}]*min-width:\s*20mm/);
+  assert.match(html, /\.sign-date-md\s*\{[^}]*min-width:\s*14mm/);
   assert.match(html, /\.sheet\.is-portrait\s+\.sign-date-year\s*\{[^}]*min-width:\s*16mm/);
   assert.match(html, /\.sheet\.is-portrait\s+\.sign-date-md\s*\{[^}]*min-width:\s*11mm/);
 
@@ -211,6 +211,8 @@ test("delivery print explicitly labels outbound date and receipt date with gener
   assert.equal((vueSource.match(/DELIVERY_DATE_LABELS\.receipt/g) || []).length, 3);
   assert.doesNotMatch(vueSource, /<b>日期：<\/b>/);
   assert.doesNotMatch(vueSource, /日期：_+年_+月_+日/);
+  assert.doesNotMatch(vueSource, /发货人/);
+  assert.doesNotMatch(vueSource, /送货人/);
   assert.match(vueSource, /sheet-date-year/);
   assert.match(vueSource, /sign-date-year/);
 });
