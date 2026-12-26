@@ -762,9 +762,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding-bottom: 5px;
-  margin-bottom: 6px;
-  border-bottom: 1.5px solid #111827;
+  margin-bottom: 8px;
 }
 
 .sheet-title-block {

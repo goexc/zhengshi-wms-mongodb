@@ -350,7 +350,7 @@ export function buildDeliveryPrintHtml(params: {
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { margin: 0; padding: 0; color: #111827; background: #fff; font-family: "Microsoft YaHei", "PingFang SC", "SimHei", sans-serif; font-size: 11px; line-height: 1.35; }
   .sheet { width: 100%; height: 100%; display: flex; flex-direction: column; }
-  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #111827; padding-bottom: 4px; margin-bottom: 5px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
   .title-block { flex: 1; min-width: 0; }
   .company-name { font-size: 14px; font-weight: 700; color: #111827; letter-spacing: 0.6px; line-height: 1.25; margin-bottom: 2px; }
   .title-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 2px; }

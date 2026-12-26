@@ -565,16 +565,7 @@ public static class DeliveryGdiPrintEngine
             if (qrBottom > y) y = qrBottom;
         }
 
-        var headerPen = CreatePen(PS_SOLID, Math.Max(1, dpiY / 120), inkDark);
-        if (headerPen != IntPtr.Zero)
-        {
-            var oldPen = SelectObject(hdc, headerPen);
-            _ = MoveToEx(hdc, left, y, IntPtr.Zero);
-            _ = LineTo(hdc, right, y);
-            _ = SelectObject(hdc, oldPen);
-            _ = DeleteObject(headerPen);
-        }
-        y += MmToPx(2, dpiY);
+        y += MmToPx(1.5, dpiY);
 
         var footerNoteH = PtPx(12.5);
         var footerSignRowH = PtPx(16.0);

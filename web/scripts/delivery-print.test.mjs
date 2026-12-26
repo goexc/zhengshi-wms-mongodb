@@ -198,6 +198,8 @@ test("delivery print explicitly labels outbound date and receipt date with gener
     preset: "a5_landscape_rotated",
     sheetsHtml: '<div class="sheet"></div>',
   });
+  assert.match(html, /\.header\s*\{[^}]*\}/);
+  assert.doesNotMatch(html, /\.header\s*\{[^}]*border-bottom/);
   assert.match(html, /\.sign-date-year\s*\{[^}]*min-width:\s*20mm/);
   assert.match(html, /\.sign-date-md\s*\{[^}]*min-width:\s*14mm/);
   assert.match(html, /\.sheet\.is-portrait\s+\.sign-date-year\s*\{[^}]*min-width:\s*16mm/);
@@ -213,6 +215,7 @@ test("delivery print explicitly labels outbound date and receipt date with gener
   assert.doesNotMatch(vueSource, /日期：_+年_+月_+日/);
   assert.doesNotMatch(vueSource, /发货人/);
   assert.doesNotMatch(vueSource, /送货人/);
+  assert.doesNotMatch(vueSource, /\.sheet-header\s*\{[^}]*border-bottom/);
   assert.match(vueSource, /sheet-date-year/);
   assert.match(vueSource, /sign-date-year/);
 });
