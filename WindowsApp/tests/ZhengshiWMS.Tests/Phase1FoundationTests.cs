@@ -381,4 +381,69 @@ public sealed class Phase1FoundationTests
         Assert.True(logoutCalled);
         Assert.True(loggedOut);
     }
+
+    [Fact]
+    public void MainWindowSizingEnforcesMinimumAndStartupDefaultsAcrossResolutions()
+    {
+        // 1. 标准 1080p 桌面屏幕（WorkArea 1920×1040）：默认居中 1480×920，最小 1280×760
+        var desktopWork = new ScreenRect(0, 0, 1920, 1040);
+        var desktopDefaults = MainWindowSizing.ResolveInitialBounds(null, desktopWork, desktopWork);
+        Assert.Equal(1280, desktopDefaults.MinWidth);
+        Assert.Equal(760, desktopDefaults.MinHeight);
+        Assert.Equal(1480, desktopDefaults.Width);
+        Assert.Equal(920, desktopDefaults.Height);
+        Assert.Equal(220, desktopDefaults.Left);
+        Assert.Equal(60, desktopDefaults.Top);
+        Assert.False(desktopDefaults.Maximized);
+
+        // 2. 1080p@125% 常见笔记本屏（WorkArea 1536×824）：最小仍保持 1280×760，默认高度贴合 824 不压任务栏
+        var laptopWork = new ScreenRect(0, 0, 1536, 824);
+        var laptopDefaults = MainWindowSizing.ResolveInitialBounds(null, laptopWork, laptopWork);
+        Assert.Equal(1280, laptopDefaults.MinWidth);
+        Assert.Equal(760, laptopDefaults.MinHeight);
+        Assert.Equal(1480, laptopDefaults.Width);
+        Assert.Equal(824, laptopDefaults.Height);
+        Assert.Equal(28, laptopDefaults.Left);
+        Assert.Equal(0, laptopDefaults.Top);
+
+        // 3. 较矮小屏（1366×728 工作区）：最小高度安全退让至 728 避免溢出，最小宽度保持 1280
+        var compactWork = new ScreenRect(0, 0, 1366, 728);
+        var compactDefaults = MainWindowSizing.ResolveInitialBounds(null, compactWork, compactWork);
+        Assert.Equal(1280, compactDefaults.MinWidth);
+        Assert.Equal(728, compactDefaults.MinHeight);
+        Assert.Equal(1366, compactDefaults.Width);
+        Assert.Equal(728, compactDefaults.Height);
+
+        // 4. 旧版本保存的过小尺寸（如 1100×700）自动升级为默认舒适尺寸，同时保留最大化偏好
+        var legacySmall = new WindowLayoutConfig
+        {
+            BoundsSet = true,
+            Width = 1100,
+            Height = 700,
+            Left = 40,
+            Top = 40,
+            Maximized = true
+        };
+        var upgraded = MainWindowSizing.ResolveInitialBounds(legacySmall, desktopWork, desktopWork);
+        Assert.Equal(1480, upgraded.Width);
+        Assert.Equal(920, upgraded.Height);
+        Assert.True(upgraded.Maximized);
+
+        // 5. 合法自定义大尺寸按用户保存偏好还原并约束在虚拟屏幕范围内
+        var customSaved = new WindowLayoutConfig
+        {
+            BoundsSet = true,
+            Width = 1600,
+            Height = 960,
+            Left = 100,
+            Top = 30,
+            Maximized = false
+        };
+        var restored = MainWindowSizing.ResolveInitialBounds(customSaved, desktopWork, desktopWork);
+        Assert.Equal(1600, restored.Width);
+        Assert.Equal(960, restored.Height);
+        Assert.Equal(100, restored.Left);
+        Assert.Equal(30, restored.Top);
+        Assert.False(restored.Maximized);
+    }
 }

@@ -114,28 +114,24 @@ public partial class MainWindow : FluentWindow
 
     private void RestoreWindowBounds()
     {
-        var layout = _sessionManager.Config.WindowLayout;
-        if (!layout.BoundsSet || layout.Width < MinWidth || layout.Height < MinHeight)
-        {
-            return;
-        }
+        var workArea = SystemParameters.WorkArea;
+        var resolved = MainWindowSizing.ResolveInitialBounds(
+            _sessionManager.Config.WindowLayout,
+            new ScreenRect(workArea.Left, workArea.Top, workArea.Width, workArea.Height),
+            new ScreenRect(
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight));
 
-        var vLeft = SystemParameters.VirtualScreenLeft;
-        var vTop = SystemParameters.VirtualScreenTop;
-        var vWidth = SystemParameters.VirtualScreenWidth;
-        var vHeight = SystemParameters.VirtualScreenHeight;
-
-        var width = Math.Min(layout.Width, vWidth);
-        var height = Math.Min(layout.Height, vHeight);
-        var left = Math.Clamp(layout.Left, vLeft, Math.Max(vLeft, vLeft + vWidth - width));
-        var top = Math.Clamp(layout.Top, vTop, Math.Max(vTop, vTop + vHeight - height));
-
+        MinWidth = resolved.MinWidth;
+        MinHeight = resolved.MinHeight;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Width = width;
-        Height = height;
-        Left = left;
-        Top = top;
-        if (layout.Maximized)
+        Width = resolved.Width;
+        Height = resolved.Height;
+        Left = resolved.Left;
+        Top = resolved.Top;
+        if (resolved.Maximized)
         {
             WindowState = WindowState.Maximized;
         }
