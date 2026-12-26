@@ -10,6 +10,7 @@ import { DateFormat } from "@/utils/time.ts";
 import {
   buildDeliveryCopySheets,
   buildDeliveryPrintHtml,
+  DELIVERY_DATE_LABELS,
   DELIVERY_PAPER_PRESETS,
   DELIVERY_PAPER_SPECS,
   DELIVERY_TABLE_COLUMNS,
@@ -47,6 +48,7 @@ let activePrintFrame: HTMLIFrameElement | null = null;
 let activeCleanupTimer: number | null = null;
 
 const currentSpec = computed(() => DELIVERY_PAPER_SPECS[paperPreset.value]);
+const isPortraitSheet = computed(() => currentSpec.value.contentWidthMm < 170);
 
 const totalQty = computed(() =>
   materials.value.reduce((acc, m) => acc + Number(m.quantity || 0), 0),
@@ -187,8 +189,10 @@ function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): s
       ? `<span class="page-tag">第 ${page.pageNumber}/${page.totalPages} 页</span>`
       : "";
 
+  const sheetClass = isPortraitSheet.value ? "sheet is-portrait" : "sheet";
+
   return `
-  <div class="sheet">
+  <div class="${sheetClass}">
     <div class="header">
       <div class="title-block">
         ${companyName.value ? `<div class="company-name">${escapeHtml(companyName.value)}</div>` : ""}
@@ -201,7 +205,7 @@ function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): s
         <div class="meta-grid">
           <span><b>单号：</b>${escapeHtml(props.order.code)}</span>
           <span><b>类型：</b>${escapeHtml(props.order.type)}</span>
-          <span><b>日期：</b>${escapeHtml(DateFormat(props.order.departure_time || props.order.created_at || 0))}</span>
+          <span><b>${DELIVERY_DATE_LABELS.outbound}：</b>${escapeHtml(DateFormat(props.order.departure_time || props.order.created_at || 0))}</span>
           <span class="meta-customer"><b>客户：</b>${escapeHtml(props.order.customer_name)}</span>
         </div>
       </div>
@@ -226,11 +230,32 @@ function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): s
 
     <div class="sign-area">
       <div class="sign-note">备注 / 现场改动说明：${escapeHtml(props.order.remark || "")}</div>
-      <div class="sign-row">
-        <span>发货人：____________</span>
-        <span>送货人：____________</span>
-        <span>客户签收(盖章)：________________</span>
-        <span>日期：____年__月__日</span>
+      <div class="sign-grid">
+        <div class="sign-row">
+          <div class="sign-field">
+            <span class="sign-label">发货人：</span>
+            <span class="sign-line"></span>
+          </div>
+          <div class="sign-field">
+            <span class="sign-label">送货人：</span>
+            <span class="sign-line"></span>
+          </div>
+        </div>
+        <div class="sign-row">
+          <div class="sign-field">
+            <span class="sign-label">客户签收(盖章)：</span>
+            <span class="sign-line"></span>
+          </div>
+          <div class="sign-field">
+            <span class="sign-label">${DELIVERY_DATE_LABELS.receipt}：</span>
+            <span class="sign-date-blank sign-date-year"></span>
+            <span class="sign-date-unit">年</span>
+            <span class="sign-date-blank sign-date-md"></span>
+            <span class="sign-date-unit">月</span>
+            <span class="sign-date-blank sign-date-md"></span>
+            <span class="sign-date-unit">日</span>
+          </div>
+        </div>
       </div>
     </div>
   </div>`;
@@ -445,7 +470,7 @@ onBeforeUnmount(() => {
                   <div class="sheet-meta">
                     <span><b>单号：</b>{{ order.code }}</span>
                     <span><b>类型：</b>{{ order.type }}</span>
-                    <span><b>日期：</b>{{ DateFormat(order.departure_time || order.created_at || 0) }}</span>
+                    <span><b>{{ DELIVERY_DATE_LABELS.outbound }}：</b>{{ DateFormat(order.departure_time || order.created_at || 0) }}</span>
                     <span class="sheet-meta-customer"><b>客户：</b>{{ order.customer_name }}</span>
                   </div>
                 </div>
@@ -494,11 +519,32 @@ onBeforeUnmount(() => {
 
               <div class="sheet-footer">
                 <div class="sheet-note">备注 / 现场改动说明：{{ order.remark || "" }}</div>
-                <div class="sheet-signs">
-                  <span>发货人：____________</span>
-                  <span>送货人：____________</span>
-                  <span>客户签收(盖章)：________________</span>
-                  <span>日期：____年__月__日</span>
+                <div class="sheet-sign-grid">
+                  <div class="sheet-sign-row">
+                    <div class="sheet-sign-field">
+                      <span class="sheet-sign-label">发货人：</span>
+                      <span class="sheet-sign-line" />
+                    </div>
+                    <div class="sheet-sign-field">
+                      <span class="sheet-sign-label">送货人：</span>
+                      <span class="sheet-sign-line" />
+                    </div>
+                  </div>
+                  <div class="sheet-sign-row">
+                    <div class="sheet-sign-field">
+                      <span class="sheet-sign-label">客户签收(盖章)：</span>
+                      <span class="sheet-sign-line" />
+                    </div>
+                    <div class="sheet-sign-field">
+                      <span class="sheet-sign-label">{{ DELIVERY_DATE_LABELS.receipt }}：</span>
+                      <span class="sheet-date-blank sheet-date-year" />
+                      <span class="sheet-date-unit">年</span>
+                      <span class="sheet-date-blank sheet-date-md" />
+                      <span class="sheet-date-unit">月</span>
+                      <span class="sheet-date-blank sheet-date-md" />
+                      <span class="sheet-date-unit">日</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </template>
@@ -511,6 +557,7 @@ onBeforeUnmount(() => {
       <div
         v-else-if="activeSingleSheet"
         class="paper-sheet"
+        :class="{ 'is-portrait': isPortraitSheet }"
         :style="{
           width: `${currentSpec.contentWidthMm}mm`,
           minHeight: `${currentSpec.contentHeightMm}mm`,
@@ -532,7 +579,7 @@ onBeforeUnmount(() => {
             <div class="sheet-meta">
               <span><b>单号：</b>{{ order.code }}</span>
               <span><b>类型：</b>{{ order.type }}</span>
-              <span><b>日期：</b>{{ DateFormat(order.departure_time || order.created_at || 0) }}</span>
+              <span><b>{{ DELIVERY_DATE_LABELS.outbound }}：</b>{{ DateFormat(order.departure_time || order.created_at || 0) }}</span>
               <span class="sheet-meta-customer"><b>客户：</b>{{ order.customer_name }}</span>
             </div>
           </div>
@@ -584,11 +631,32 @@ onBeforeUnmount(() => {
 
         <div class="sheet-footer">
           <div class="sheet-note">备注 / 现场改动说明：{{ order.remark || "" }}</div>
-          <div class="sheet-signs">
-            <span>发货人：____________</span>
-            <span>送货人：____________</span>
-            <span>客户签收(盖章)：________________</span>
-            <span>日期：____年__月__日</span>
+          <div class="sheet-sign-grid">
+            <div class="sheet-sign-row">
+              <div class="sheet-sign-field">
+                <span class="sheet-sign-label">发货人：</span>
+                <span class="sheet-sign-line" />
+              </div>
+              <div class="sheet-sign-field">
+                <span class="sheet-sign-label">送货人：</span>
+                <span class="sheet-sign-line" />
+              </div>
+            </div>
+            <div class="sheet-sign-row">
+              <div class="sheet-sign-field">
+                <span class="sheet-sign-label">客户签收(盖章)：</span>
+                <span class="sheet-sign-line" />
+              </div>
+              <div class="sheet-sign-field">
+                <span class="sheet-sign-label">{{ DELIVERY_DATE_LABELS.receipt }}：</span>
+                <span class="sheet-date-blank sheet-date-year" />
+                <span class="sheet-date-unit">年</span>
+                <span class="sheet-date-blank sheet-date-md" />
+                <span class="sheet-date-unit">月</span>
+                <span class="sheet-date-blank sheet-date-md" />
+                <span class="sheet-date-unit">日</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -662,6 +730,7 @@ onBeforeUnmount(() => {
 }
 
 .paper-sheet {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: 6mm 7mm;
@@ -673,6 +742,7 @@ onBeforeUnmount(() => {
 }
 
 .paper-a4-sheet {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 210mm;
@@ -690,6 +760,7 @@ onBeforeUnmount(() => {
 }
 
 .a4-preview-slot {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   height: 148mm;
@@ -862,6 +933,7 @@ onBeforeUnmount(() => {
 .sheet-footer {
   padding-top: 8px;
   margin-top: auto;
+  font-size: 11px;
 }
 
 .sheet-note {
@@ -870,10 +942,80 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #374151;
 }
 
-.sheet-signs {
+.sheet-sign-grid {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  justify-content: space-between;
+}
+
+.sheet-sign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80mm;
+  gap: 10mm;
+  align-items: end;
+}
+
+.sheet-sign-field {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.sheet-sign-label {
+  flex-shrink: 0;
+}
+
+.sheet-sign-line {
+  flex: 1;
+  min-width: 18mm;
+  height: 1em;
+  margin-bottom: 1.5px;
+  border-bottom: 1px solid #111827;
+}
+
+.sheet-date-blank {
+  display: inline-block;
+  height: 1em;
+  margin-bottom: 1.5px;
+  border-bottom: 1px solid #111827;
+}
+
+.sheet-date-year {
+  flex: 1.5 1 18mm;
+  min-width: 18mm;
+}
+
+.sheet-date-md {
+  flex: 1 1 12mm;
+  min-width: 12mm;
+}
+
+.sheet-date-unit {
+  flex-shrink: 0;
+  padding: 0 2px;
+
+  &:last-child {
+    padding-right: 0;
+  }
+}
+
+.paper-sheet.is-portrait {
+  .sheet-sign-row {
+    grid-template-columns: minmax(0, 1fr) 68mm;
+    gap: 6mm;
+  }
+
+  .sheet-date-year {
+    flex: 1.5 1 16mm;
+    min-width: 16mm;
+  }
+
+  .sheet-date-md {
+    flex: 1 1 11mm;
+    min-width: 11mm;
+  }
 }
 </style>

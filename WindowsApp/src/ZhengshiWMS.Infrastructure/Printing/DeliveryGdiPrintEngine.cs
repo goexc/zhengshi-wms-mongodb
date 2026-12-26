@@ -28,6 +28,7 @@ public static class DeliveryGdiPrintEngine
     private const uint DT_RIGHT = 0x00000002;
     private const uint DT_VCENTER = 0x00000004;
     private const uint DT_SINGLELINE = 0x00000020;
+    private const uint DT_CALCRECT = 0x00000400;
     private const uint DT_NOPREFIX = 0x00000800;
     private const uint DT_END_ELLIPSIS = 0x00008000;
 
@@ -524,11 +525,27 @@ public static class DeliveryGdiPrintEngine
         DrawBoxText(hdc, dpiY, left, y, textRight, y + tipH, "【系统已建单】App 扫码可查询本单与办理签收；财务请在【待核价】核验，切勿重复补录。", ScaledPt(7.5), FW_NORMAL, inkMuted, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         y += tipH + PtPx(1.5);
 
-        var depDate = BeijingTime.FormatDate(order.DepartureTime);
+        var signSpec = DeliverySignLayout.ForPaper(plan.Spec);
+        var isPortrait = plan.Spec.ContentWidthMm < DeliverySignLayout.PortraitWidthThresholdMm;
+        var depDate = BeijingTime.FormatDate(DeliveryPrintPlanner.ResolveOutboundDateUnix(order));
         var metaH = PtPx(12.5);
-        var meta1 = $"单号：{order.Code}    类型：{order.Type}    日期：{depDate}";
-        DrawBoxText(hdc, dpiY, left, y, textRight, y + metaH, meta1, ScaledPt(8.8), FW_BOLD, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        y += metaH + PtPx(1);
+        var metaFontPt = ScaledPt(8.8);
+        var metaSep = isPortrait ? "  " : "    ";
+        var meta1 = $"单号：{order.Code}{metaSep}类型：{order.Type}{metaSep}{DeliveryPrintLabels.OutboundDate}：{depDate}";
+        if (MeasureBoxTextWidth(hdc, dpiY, meta1, metaFontPt, FW_BOLD) <= textRight - left)
+        {
+            DrawBoxText(hdc, dpiY, left, y, textRight, y + metaH, meta1, metaFontPt, FW_BOLD, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            y += metaH + PtPx(1);
+        }
+        else
+        {
+            var metaLine1 = $"单号：{order.Code}{metaSep}类型：{order.Type}";
+            var metaLine2 = $"{DeliveryPrintLabels.OutboundDate}：{depDate}";
+            DrawBoxText(hdc, dpiY, left, y, textRight, y + metaH, metaLine1, metaFontPt, FW_BOLD, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            y += metaH + PtPx(0.8);
+            DrawBoxText(hdc, dpiY, left, y, textRight, y + metaH, metaLine2, metaFontPt, FW_BOLD, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            y += metaH + PtPx(1);
+        }
 
         var customerLabel = string.IsNullOrWhiteSpace(order.CustomerName) ? "-" : order.CustomerName.Trim();
         DrawBoxText(hdc, dpiY, left, y, textRight, y + metaH, $"客户：{customerLabel}", ScaledPt(8.8), FW_NORMAL, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -560,9 +577,12 @@ public static class DeliveryGdiPrintEngine
         y += MmToPx(2, dpiY);
 
         var footerNoteH = PtPx(12.5);
-        var footerSignH = PtPx(13.5);
-        var footerGap = PtPx(4);
-        var footerHeight = footerNoteH + footerGap + footerSignH + MmToPx(2, dpiY);
+        var footerSignRowH = PtPx(15.0);
+        var footerGap = PtPx(4.5);
+        var footerRowGap = PtPx(5.0);
+        var footerTopPad = MmToPx(2.0, dpiY);
+        var footerContentH = footerNoteH + PtPx(1) + footerGap + footerSignRowH + footerRowGap + footerSignRowH;
+        var footerHeight = footerTopPad + footerContentH;
         var tableBottomLimit = bottom - footerHeight;
 
         var columns = DeliveryTableColumns.Default;
@@ -690,7 +710,7 @@ public static class DeliveryGdiPrintEngine
             }
             y = sumBottom;
 
-            var footerY = Math.Max(tableBottomLimit + MmToPx(1.5, dpiY), y + MmToPx(2, dpiY));
+            var footerY = Math.Max(tableBottomLimit + footerTopPad, y + footerTopPad);
             var noteText = "备注 / 现场改动说明：" + (order.Remark ?? string.Empty).Trim();
             DrawBoxText(hdc, dpiY, left, footerY, right, footerY + footerNoteH, noteText, ScaledPt(8.5), FW_NORMAL, inkDark, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
@@ -703,16 +723,28 @@ public static class DeliveryGdiPrintEngine
                 _ = SelectObject(hdc, oldPen);
             }
 
-            var signY = noteLineY + footerGap;
-            string[] signCols = ["发货人：__________", "送货人：__________", "客户签收(盖章)：______________", "日期：____年__月__日"];
-            int[] signPct = [22, 22, 34, 22];
-            var sx = left;
-            for (var i = 0; i < signCols.Length; i++)
+            var signFontPt = ScaledPt(8.5);
+            var signRow1Top = noteLineY + footerGap;
+            var signRow1Bottom = signRow1Top + footerSignRowH;
+            var signRow2Top = signRow1Bottom + footerRowGap;
+            var signRow2Bottom = signRow2Top + footerSignRowH;
+
+            var colGapPx = MmToPx(signSpec.ColumnGapMm * fontScale, dpiX);
+            var rightColPx = Math.Min(MmToPx(signSpec.RightColWidthMm * fontScale, dpiX), totalWidth * 56 / 100);
+            var rightColLeft = right - rightColPx;
+            var leftColRight = Math.Max(left + MmToPx(28 * fontScale, dpiX), rightColLeft - colGapPx);
+
+            var signLinePen = CreatePen(PS_SOLID, Math.Max(1, dpiY / 180), inkDark);
+            try
             {
-                var sRight = i == signCols.Length - 1 ? right : sx + totalWidth * signPct[i] / 100;
-                var align = i == signCols.Length - 1 ? DT_RIGHT : DT_LEFT;
-                DrawBoxText(hdc, dpiY, sx, signY, sRight, signY + footerSignH, signCols[i], ScaledPt(8.5), FW_BOLD, inkDark, align | DT_VCENTER | DT_SINGLELINE);
-                sx = sRight;
+                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, left, leftColRight, signRow1Top, signRow1Bottom, $"{DeliveryPrintLabels.Sender}：", signFontPt, inkDark);
+                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, rightColLeft, right, signRow1Top, signRow1Bottom, $"{DeliveryPrintLabels.Deliverer}：", signFontPt, inkDark);
+                DrawLabeledUnderlineField(hdc, dpiY, signLinePen, left, leftColRight, signRow2Top, signRow2Bottom, $"{DeliveryPrintLabels.CustomerSign}：", signFontPt, inkDark);
+                DrawReceiptDateField(hdc, dpiX, dpiY, signLinePen, rightColLeft, right, signRow2Top, signRow2Bottom, signFontPt, fontScale, signSpec, inkDark);
+            }
+            finally
+            {
+                if (signLinePen != IntPtr.Zero) _ = DeleteObject(signLinePen);
             }
         }
         finally
@@ -730,6 +762,106 @@ public static class DeliveryGdiPrintEngine
         _ = LineTo(hdc, right, bottom);
         _ = LineTo(hdc, left, bottom);
         _ = LineTo(hdc, left, top);
+    }
+
+    private static int ComputeBaselineUnderlineY(int dpiY, int rowTop, int rowBottom, int pointSize)
+    {
+        var textH = PtToPx(pointSize, dpiY);
+        var textBottom = rowTop + (rowBottom - rowTop + textH) / 2;
+        return Math.Clamp(textBottom - Math.Max(1, PtToPx(1, dpiY)), rowTop + 1, rowBottom - 1);
+    }
+
+    private static void DrawHorizontalLine(IntPtr hdc, IntPtr pen, int x1, int x2, int y)
+    {
+        if (pen == IntPtr.Zero || x2 <= x1)
+        {
+            return;
+        }
+        var oldPen = SelectObject(hdc, pen);
+        _ = MoveToEx(hdc, x1, y, IntPtr.Zero);
+        _ = LineTo(hdc, x2, y);
+        _ = SelectObject(hdc, oldPen);
+    }
+
+    private static void DrawLabeledUnderlineField(
+        IntPtr hdc, int dpiY, IntPtr linePen,
+        int xLeft, int xRight, int rowTop, int rowBottom,
+        string label, int pointSize, uint inkColor)
+    {
+        if (xRight <= xLeft) return;
+        var labelW = MeasureBoxTextWidth(hdc, dpiY, label, pointSize, FW_BOLD);
+        var labelRight = Math.Min(xRight, xLeft + labelW + 2);
+        DrawBoxText(hdc, dpiY, xLeft, rowTop, labelRight, rowBottom, label, pointSize, FW_BOLD, inkColor, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        var lineStart = xLeft + labelW;
+        if (xRight - lineStart > 4)
+        {
+            var lineY = ComputeBaselineUnderlineY(dpiY, rowTop, rowBottom, pointSize);
+            DrawHorizontalLine(hdc, linePen, lineStart, xRight, lineY);
+        }
+    }
+
+    private static void DrawReceiptDateField(
+        IntPtr hdc, int dpiX, int dpiY, IntPtr linePen,
+        int xLeft, int xRight, int rowTop, int rowBottom,
+        int pointSize, double fontScale, DeliverySignLayoutSpec signSpec, uint inkColor)
+    {
+        if (xRight <= xLeft) return;
+        var label = $"{DeliveryPrintLabels.ReceiptDate}：";
+        var labelW = MeasureBoxTextWidth(hdc, dpiY, label, pointSize, FW_BOLD);
+        var yearUnitW = MeasureBoxTextWidth(hdc, dpiY, "年", pointSize, FW_BOLD);
+        var monthUnitW = MeasureBoxTextWidth(hdc, dpiY, "月", pointSize, FW_BOLD);
+        var dayUnitW = MeasureBoxTextWidth(hdc, dpiY, "日", pointSize, FW_BOLD);
+        var unitPad = Math.Max(1, MmToPx(0.8 * fontScale, dpiX));
+
+        var yearSlotW = yearUnitW + unitPad * 2;
+        var monthSlotW = monthUnitW + unitPad * 2;
+        var daySlotW = dayUnitW + unitPad;
+        var fixedW = labelW + yearSlotW + monthSlotW + daySlotW;
+        var availBlanksW = Math.Max(MmToPx(18 * fontScale, dpiX), (xRight - xLeft) - fixedW);
+        var blanks = DeliverySignLayout.ComputeDateBlankWidthsPx(availBlanksW, signSpec);
+        var lineY = ComputeBaselineUnderlineY(dpiY, rowTop, rowBottom, pointSize);
+
+        var cx = xLeft;
+        DrawBoxText(hdc, dpiY, cx, rowTop, Math.Min(xRight, cx + labelW + 2), rowBottom, label, pointSize, FW_BOLD, inkColor, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        cx += labelW;
+
+        DrawHorizontalLine(hdc, linePen, cx, Math.Min(xRight, cx + blanks.YearWidthPx), lineY);
+        cx += blanks.YearWidthPx;
+
+        DrawBoxText(hdc, dpiY, cx, rowTop, Math.Min(xRight, cx + yearSlotW), rowBottom, "年", pointSize, FW_BOLD, inkColor, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        cx += yearSlotW;
+
+        DrawHorizontalLine(hdc, linePen, cx, Math.Min(xRight, cx + blanks.MonthWidthPx), lineY);
+        cx += blanks.MonthWidthPx;
+
+        DrawBoxText(hdc, dpiY, cx, rowTop, Math.Min(xRight, cx + monthSlotW), rowBottom, "月", pointSize, FW_BOLD, inkColor, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        cx += monthSlotW;
+
+        var dayLineEnd = Math.Max(cx, xRight - daySlotW);
+        DrawHorizontalLine(hdc, linePen, cx, dayLineEnd, lineY);
+        DrawBoxText(hdc, dpiY, dayLineEnd, rowTop, xRight, rowBottom, "日", pointSize, FW_BOLD, inkColor, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    private static int MeasureBoxTextWidth(IntPtr hdc, int dpiY, string text, int pointSize, int weight)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+        var height = -PtToPx(pointSize, dpiY);
+        var font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Microsoft YaHei UI");
+        var oldFont = font != IntPtr.Zero ? SelectObject(hdc, font) : IntPtr.Zero;
+        try
+        {
+            var rect = new RECT { Left = 0, Top = 0, Right = 0, Bottom = 0 };
+            _ = DrawTextW(hdc, text, -1, ref rect, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+            return Math.Max(0, rect.Right - rect.Left);
+        }
+        finally
+        {
+            if (oldFont != IntPtr.Zero) _ = SelectObject(hdc, oldFont);
+            if (font != IntPtr.Zero) _ = DeleteObject(font);
+        }
     }
 
     private static void DrawBoxText(IntPtr hdc, int dpiY, int left, int top, int right, int bottom, string text, int pointSize, int weight, uint color, uint format)

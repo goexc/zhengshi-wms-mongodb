@@ -188,4 +188,37 @@ public sealed class DeliveryPrintTests
             ],
             cols.Select(c => (c.Key, c.Title, c.WidthPercent)).ToArray());
     }
+
+    [Fact]
+    public void DeliveryPrintLabelsAndSignDateLayoutReserveGenerousHandwritingWidths()
+    {
+        Assert.Equal("出库日期", DeliveryPrintLabels.OutboundDate);
+        Assert.Equal("签收日期", DeliveryPrintLabels.ReceiptDate);
+
+        var landscapeSpec = DeliverySignLayout.ForPaper(DeliveryPaperPresets.Specs[DeliveryPaperPresets.A5LandscapeA5R]);
+        var portraitSpec = DeliverySignLayout.ForPaper(DeliveryPaperPresets.Specs[DeliveryPaperPresets.A5Portrait]);
+        var a4Spec = DeliverySignLayout.ForPaper(DeliveryPaperPresets.Specs[DeliveryPaperPresets.A4TwoUp]);
+
+        Assert.Equal(DeliverySignLayout.Landscape, landscapeSpec);
+        Assert.Equal(DeliverySignLayout.Landscape, a4Spec);
+        Assert.Equal(DeliverySignLayout.Portrait, portraitSpec);
+
+        Assert.True(landscapeSpec.YearBlankMinMm >= 18.0);
+        Assert.True(landscapeSpec.MonthDayBlankMinMm >= 12.0);
+        Assert.True(portraitSpec.YearBlankMinMm >= 16.0);
+        Assert.True(portraitSpec.MonthDayBlankMinMm >= 11.0);
+
+        // 模拟 150 DPI 下可用留白宽度（约 53mm ≈ 313px），验证年月日按 1.5:1:1 分配且宽度充足
+        var blanks = DeliverySignLayout.ComputeDateBlankWidthsPx(313, landscapeSpec);
+        Assert.Equal(313, blanks.YearWidthPx + blanks.MonthWidthPx + blanks.DayWidthPx);
+        Assert.True(blanks.YearWidthPx > blanks.MonthWidthPx);
+        Assert.InRange(blanks.YearWidthPx, 125, 145);
+        Assert.InRange(blanks.MonthWidthPx, 82, 95);
+        Assert.InRange(blanks.DayWidthPx, 82, 95);
+
+        // 出库日期优先取 departure_time，缺省回退 created_at
+        Assert.Equal(1797955200, DeliveryPrintPlanner.ResolveOutboundDateUnix(new OutboundOrderItem { DepartureTime = 1797955200, CreatedAt = 1797868800 }));
+        Assert.Equal(1797868800, DeliveryPrintPlanner.ResolveOutboundDateUnix(new OutboundOrderItem { DepartureTime = 0, CreatedAt = 1797868800 }));
+        Assert.Equal(0, DeliveryPrintPlanner.ResolveOutboundDateUnix(null));
+    }
 }

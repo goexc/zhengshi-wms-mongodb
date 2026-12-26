@@ -177,3 +177,40 @@ test("DeliveryPrint.vue uses srcdoc + afterprint lifecycle instead of post-close
     /<div class="toolbar-row toolbar-row-between">[\s\S]*v-model="copyPreset"[\s\S]*打印送货单[\s\S]*<\/div>/,
   );
 });
+
+test("delivery print explicitly labels outbound date and receipt date with generous handwriting blanks", async () => {
+  const {
+    DELIVERY_DATE_LABELS,
+    DELIVERY_SIGN_LAYOUT,
+    buildDeliveryPrintHtml,
+  } = await loadDeliveryPrintHelpers();
+
+  assert.equal(DELIVERY_DATE_LABELS.outbound, "出库日期");
+  assert.equal(DELIVERY_DATE_LABELS.receipt, "签收日期");
+
+  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.yearBlankMinMm >= 18);
+  assert.ok(DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankMinMm >= 12);
+  assert.ok(DELIVERY_SIGN_LAYOUT.portrait.yearBlankMinMm >= 16);
+  assert.ok(DELIVERY_SIGN_LAYOUT.portrait.monthDayBlankMinMm >= 11);
+
+  const html = buildDeliveryPrintHtml({
+    title: "测试送货单",
+    preset: "a5_landscape_rotated",
+    sheetsHtml: '<div class="sheet"></div>',
+  });
+  assert.match(html, /\.sign-date-year\s*\{[^}]*min-width:\s*18mm/);
+  assert.match(html, /\.sign-date-md\s*\{[^}]*min-width:\s*12mm/);
+  assert.match(html, /\.sheet\.is-portrait\s+\.sign-date-year\s*\{[^}]*min-width:\s*16mm/);
+  assert.match(html, /\.sheet\.is-portrait\s+\.sign-date-md\s*\{[^}]*min-width:\s*11mm/);
+
+  const vueSource = fs.readFileSync(
+    path.join(webRoot, "src/views/outbound/receipt/components/DeliveryPrint.vue"),
+    "utf8",
+  );
+  assert.equal((vueSource.match(/DELIVERY_DATE_LABELS\.outbound/g) || []).length, 3);
+  assert.equal((vueSource.match(/DELIVERY_DATE_LABELS\.receipt/g) || []).length, 3);
+  assert.doesNotMatch(vueSource, /<b>日期：<\/b>/);
+  assert.doesNotMatch(vueSource, /日期：_+年_+月_+日/);
+  assert.match(vueSource, /sheet-date-year/);
+  assert.match(vueSource, /sign-date-year/);
+});

@@ -34,6 +34,39 @@ export interface DeliveryTableColumnSpec {
   widthPct: number;
 }
 
+export const DELIVERY_DATE_LABELS = {
+  outbound: "出库日期",
+  receipt: "签收日期",
+} as const;
+
+export interface DeliverySignLayoutSpec {
+  rightColWidthMm: number;
+  columnGapMm: number;
+  yearBlankMinMm: number;
+  monthDayBlankMinMm: number;
+  yearBlankWeight: number;
+  monthDayBlankWeight: number;
+}
+
+export const DELIVERY_SIGN_LAYOUT: Record<"landscape" | "portrait", DeliverySignLayoutSpec> = {
+  landscape: {
+    rightColWidthMm: 80,
+    columnGapMm: 10,
+    yearBlankMinMm: 18,
+    monthDayBlankMinMm: 12,
+    yearBlankWeight: 1.5,
+    monthDayBlankWeight: 1,
+  },
+  portrait: {
+    rightColWidthMm: 68,
+    columnGapMm: 6,
+    yearBlankMinMm: 16,
+    monthDayBlankMinMm: 11,
+    yearBlankWeight: 1.5,
+    monthDayBlankWeight: 1,
+  },
+};
+
 export const DELIVERY_TABLE_COLUMNS: readonly DeliveryTableColumnSpec[] = [
   { key: "index", label: "序号", widthPct: 6 },
   { key: "name", label: "物料名称", widthPct: 16 },
@@ -342,8 +375,20 @@ export function buildDeliveryPrintHtml(params: {
   .b { font-weight: 700; }
   .summary-row td { font-weight: 700; background: #f9fafb; }
   .sign-area { margin-top: auto; padding-top: 6px; font-size: 10.5px; }
-  .sign-note { border-bottom: 1px solid #374151; padding-bottom: 3px; margin-bottom: 6px; }
-  .sign-row { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .sign-note { border-bottom: 1px solid #374151; padding-bottom: 3px; margin-bottom: 7px; }
+  .sign-grid { display: flex; flex-direction: column; gap: 8px; }
+  .sign-row { display: grid; grid-template-columns: minmax(0, 1fr) ${DELIVERY_SIGN_LAYOUT.landscape.rightColWidthMm}mm; gap: ${DELIVERY_SIGN_LAYOUT.landscape.columnGapMm}mm; align-items: end; }
+  .sheet.is-portrait .sign-row { grid-template-columns: minmax(0, 1fr) ${DELIVERY_SIGN_LAYOUT.portrait.rightColWidthMm}mm; gap: ${DELIVERY_SIGN_LAYOUT.portrait.columnGapMm}mm; }
+  .sign-field { display: flex; align-items: flex-end; min-width: 0; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+  .sign-label { flex-shrink: 0; }
+  .sign-line { flex: 1; min-width: 18mm; height: 1em; margin-bottom: 1.5px; border-bottom: 1px solid #111827; }
+  .sign-date-blank { display: inline-block; height: 1em; margin-bottom: 1.5px; border-bottom: 1px solid #111827; }
+  .sign-date-year { flex: ${DELIVERY_SIGN_LAYOUT.landscape.yearBlankWeight} 1 ${DELIVERY_SIGN_LAYOUT.landscape.yearBlankMinMm}mm; min-width: ${DELIVERY_SIGN_LAYOUT.landscape.yearBlankMinMm}mm; }
+  .sign-date-md { flex: ${DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankWeight} 1 ${DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankMinMm}mm; min-width: ${DELIVERY_SIGN_LAYOUT.landscape.monthDayBlankMinMm}mm; }
+  .sheet.is-portrait .sign-date-year { flex: ${DELIVERY_SIGN_LAYOUT.portrait.yearBlankWeight} 1 ${DELIVERY_SIGN_LAYOUT.portrait.yearBlankMinMm}mm; min-width: ${DELIVERY_SIGN_LAYOUT.portrait.yearBlankMinMm}mm; }
+  .sheet.is-portrait .sign-date-md { flex: ${DELIVERY_SIGN_LAYOUT.portrait.monthDayBlankWeight} 1 ${DELIVERY_SIGN_LAYOUT.portrait.monthDayBlankMinMm}mm; min-width: ${DELIVERY_SIGN_LAYOUT.portrait.monthDayBlankMinMm}mm; }
+  .sign-date-unit { flex-shrink: 0; padding: 0 2px; }
+  .sign-date-unit:last-child { padding-right: 0; }
 </style>
 </head>
 <body>

@@ -86,6 +86,62 @@ public sealed record DeliveryPaperSpec(
 
 public sealed record DeliveryTableColumnSpec(string Key, string Title, int WidthPercent);
 
+public static class DeliveryPrintLabels
+{
+    public const string OutboundDate = "出库日期";
+    public const string ReceiptDate = "签收日期";
+    public const string Sender = "发货人";
+    public const string Deliverer = "送货人";
+    public const string CustomerSign = "客户签收(盖章)";
+}
+
+public sealed record DeliverySignLayoutSpec(
+    double RightColWidthMm,
+    double ColumnGapMm,
+    double YearBlankMinMm,
+    double MonthDayBlankMinMm,
+    double YearBlankWeight,
+    double MonthDayBlankWeight);
+
+public sealed record DeliveryDateBlankWidthsPx(
+    int YearWidthPx,
+    int MonthWidthPx,
+    int DayWidthPx);
+
+public static class DeliverySignLayout
+{
+    public const double PortraitWidthThresholdMm = 170.0;
+
+    public static readonly DeliverySignLayoutSpec Landscape = new(
+        RightColWidthMm: 80.0,
+        ColumnGapMm: 10.0,
+        YearBlankMinMm: 18.0,
+        MonthDayBlankMinMm: 12.0,
+        YearBlankWeight: 1.5,
+        MonthDayBlankWeight: 1.0);
+
+    public static readonly DeliverySignLayoutSpec Portrait = new(
+        RightColWidthMm: 68.0,
+        ColumnGapMm: 6.0,
+        YearBlankMinMm: 16.0,
+        MonthDayBlankMinMm: 11.0,
+        YearBlankWeight: 1.5,
+        MonthDayBlankWeight: 1.0);
+
+    public static DeliverySignLayoutSpec ForPaper(DeliveryPaperSpec spec)
+        => spec.ContentWidthMm < PortraitWidthThresholdMm ? Portrait : Landscape;
+
+    public static DeliveryDateBlankWidthsPx ComputeDateBlankWidthsPx(int availableBlanksPx, DeliverySignLayoutSpec spec)
+    {
+        var safeTotal = Math.Max(3, availableBlanksPx);
+        var totalWeight = spec.YearBlankWeight + spec.MonthDayBlankWeight * 2.0;
+        var yearPx = Math.Max(1, (int)Math.Round(safeTotal * spec.YearBlankWeight / totalWeight));
+        var monthPx = Math.Max(1, (int)Math.Round(safeTotal * spec.MonthDayBlankWeight / totalWeight));
+        var dayPx = Math.Max(1, safeTotal - yearPx - monthPx);
+        return new DeliveryDateBlankWidthsPx(yearPx, monthPx, dayPx);
+    }
+}
+
 public static class DeliveryTableColumns
 {
     public static readonly IReadOnlyList<DeliveryTableColumnSpec> Default =
@@ -175,6 +231,12 @@ public sealed record MatchedPaperConfig(
 
 public static class DeliveryPrintPlanner
 {
+    public static long ResolveOutboundDateUnix(OutboundOrderItem? order)
+    {
+        if (order is null) return 0;
+        return order.DepartureTime > 0 ? order.DepartureTime : order.CreatedAt;
+    }
+
     public static DeliveryPrintPlan BuildPlan(IReadOnlyList<OutboundOrderMaterial>? materials, string? presetKey, int copies)
     {
         var list = materials ?? [];
