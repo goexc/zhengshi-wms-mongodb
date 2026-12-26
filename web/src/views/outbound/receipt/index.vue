@@ -1183,7 +1183,6 @@ onMounted(async () => {
       <DeliveryPrint
         v-if="visible && action === 'print'"
         :order="currentOrder"
-        @close="visible = false"
       />
       <div v-if="visible && action === 'qrcode'" class="qr-dialog-body">
         <OrderQrCode

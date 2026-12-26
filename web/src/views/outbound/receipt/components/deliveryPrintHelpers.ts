@@ -273,16 +273,7 @@ export function groupSheetsForA4TwoUp<T>(
   return grouped;
 }
 
-export function buildDeliveryPageCss(
-  preset: DeliveryPaperPreset,
-  exportA5Pdf = false,
-): string {
-  if (exportA5Pdf) {
-    return `
-  @page { size: A5 landscape; margin: 0; }
-  .print-page { width: 210mm; height: 148mm; padding: 6mm 7mm; overflow: hidden; page-break-after: always; break-after: page; }
-  .print-page.is-last { page-break-after: auto; break-after: auto; }`;
-  }
+export function buildDeliveryPageCss(preset: DeliveryPaperPreset): string {
   switch (preset) {
     case "a5_landscape_rotated":
       return `
@@ -314,10 +305,9 @@ export function buildDeliveryPageCss(
 export function buildDeliveryPrintHtml(params: {
   title: string;
   preset: DeliveryPaperPreset;
-  exportA5Pdf?: boolean;
   sheetsHtml: string;
 }): string {
-  const pageCss = buildDeliveryPageCss(params.preset, Boolean(params.exportA5Pdf));
+  const pageCss = buildDeliveryPageCss(params.preset);
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>

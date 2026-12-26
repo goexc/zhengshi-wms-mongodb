@@ -28,10 +28,6 @@ const props = defineProps<{
   order: OutboundOrder;
 }>();
 
-const emit = defineEmits<{
-  close: [];
-}>();
-
 const userStore = useUserStore();
 const initialPrefs = loadDeliveryPrintPreferences(
   typeof window !== "undefined" ? window.localStorage : undefined,
@@ -240,9 +236,9 @@ function buildSheetInnerHtml(sheet: DeliveryCopySheet<OutboundOrderMaterial>): s
   </div>`;
 }
 
-function buildPrintableBodyHtml(exportA5Pdf: boolean): string {
+function buildPrintableBodyHtml(): string {
   const sheets = copySheets.value;
-  if (!exportA5Pdf && currentSpec.value.twoUpOnA4) {
+  if (currentSpec.value.twoUpOnA4) {
     const pages = a4TwoUpPages.value;
     return pages
       .map((a4, idx) => {
@@ -257,7 +253,7 @@ function buildPrintableBodyHtml(exportA5Pdf: boolean): string {
       .join("");
   }
 
-  if (!exportA5Pdf && currentSpec.value.rotatedOnPrint) {
+  if (currentSpec.value.rotatedOnPrint) {
     return sheets
       .map((sheet, idx) => {
         const isLast = idx === sheets.length - 1;
@@ -280,15 +276,14 @@ function buildPrintableBodyHtml(exportA5Pdf: boolean): string {
     .join("");
 }
 
-function triggerPrint(exportA5Pdf = false) {
+function triggerPrint() {
   cleanupPrintFrame();
 
   const titlePrefix = companyName.value ? `${escapeHtml(companyName.value)}-` : "";
   const html = buildDeliveryPrintHtml({
     title: `${titlePrefix}A5送货单-${escapeHtml(props.order.code)}`,
     preset: paperPreset.value,
-    exportA5Pdf,
-    sheetsHtml: buildPrintableBodyHtml(exportA5Pdf),
+    sheetsHtml: buildPrintableBodyHtml(),
   });
 
   const iframe = document.createElement("iframe");
@@ -350,7 +345,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-loading="loading" class="print-dialog-wrap">
     <div class="print-toolbar">
-      <div class="toolbar-controls">
+      <div class="toolbar-row">
         <el-radio-group v-model="paperPreset" size="default">
           <el-radio-button
             v-for="presetKey in DELIVERY_PAPER_PRESETS"
@@ -360,16 +355,14 @@ onBeforeUnmount(() => {
             {{ DELIVERY_PAPER_SPECS[presetKey].shortLabel }}
           </el-radio-button>
         </el-radio-group>
+      </div>
+      <div class="toolbar-row toolbar-row-between">
         <el-radio-group v-model="copyPreset" size="default">
           <el-radio-button :value="1">1 联（单联）</el-radio-button>
           <el-radio-button :value="2">2 联（存根 + 随货）</el-radio-button>
           <el-radio-button :value="3">3 联（存根 + 随货 + 回执）</el-radio-button>
         </el-radio-group>
-      </div>
-      <div class="toolbar-actions">
-        <el-button @click="emit('close')">关闭</el-button>
-        <el-button plain @click="triggerPrint(true)">另存 A5 横向 PDF</el-button>
-        <el-button type="primary" icon="Printer" @click="triggerPrint(false)">
+        <el-button type="primary" icon="Printer" @click="triggerPrint()">
           打印送货单
         </el-button>
       </div>
@@ -606,23 +599,20 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .print-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
-  align-items: center;
-  justify-content: space-between;
   margin-bottom: 10px;
 }
 
-.toolbar-controls {
+.toolbar-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
 }
 
-.toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.toolbar-row-between {
+  justify-content: space-between;
 }
 
 .print-hint-alert,

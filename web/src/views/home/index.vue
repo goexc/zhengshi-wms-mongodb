@@ -439,7 +439,6 @@ const handleDispatchSuccess = async (payload: DispatchSuccessInput) => {
       <DeliveryPrint
         v-if="printDialogVisible && activePrintOrder"
         :order="activePrintOrder"
-        @close="printDialogVisible = false"
       />
     </el-dialog>
 

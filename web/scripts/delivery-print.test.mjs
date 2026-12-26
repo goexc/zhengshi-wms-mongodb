@@ -67,24 +67,21 @@ test("buildDeliveryCopySheets and groupSheetsForA4TwoUp pair two copies onto one
   assert.equal(a4Three[1].bottom, undefined);
 });
 
-test("buildDeliveryPageCss generates rotated A5 portrait CSS, unlocked A5R CSS, A4 two-up CSS and strict A5 PDF CSS", async () => {
+test("buildDeliveryPageCss generates rotated A5 portrait CSS, unlocked A5R CSS and A4 two-up CSS", async () => {
   const { buildDeliveryPageCss } = await loadDeliveryPrintHelpers();
 
-  const rotated = buildDeliveryPageCss("a5_landscape_rotated", false);
+  const rotated = buildDeliveryPageCss("a5_landscape_rotated");
   assert.match(rotated, /@page\s*\{\s*size:\s*148mm 210mm;\s*margin:\s*0;\s*\}/);
   assert.match(rotated, /transform:\s*rotate\(90deg\)/);
   assert.match(rotated, /left:\s*148mm/);
 
-  const a5r = buildDeliveryPageCss("a5_landscape_a5r", false);
+  const a5r = buildDeliveryPageCss("a5_landscape_a5r");
   assert.match(a5r, /@page\s*\{\s*size:\s*auto;\s*margin:\s*0;\s*\}/);
   assert.doesNotMatch(a5r, /size:\s*A5 landscape/);
 
-  const a4TwoUp = buildDeliveryPageCss("a4_two_up", false);
+  const a4TwoUp = buildDeliveryPageCss("a4_two_up");
   assert.match(a4TwoUp, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*0;\s*\}/);
   assert.match(a4TwoUp, /\.a4-cut-line/);
-
-  const pdfCss = buildDeliveryPageCss("a5_landscape_rotated", true);
-  assert.match(pdfCss, /@page\s*\{\s*size:\s*A5 landscape;\s*margin:\s*0;\s*\}/);
 });
 
 test("delivery print preference storage normalizes invalid values and persists valid selections", async () => {
@@ -172,4 +169,11 @@ test("DeliveryPrint.vue uses srcdoc + afterprint lifecycle instead of post-close
   assert.doesNotMatch(vueSource, /doc\.write\(html\)/);
   assert.match(vueSource, /DELIVERY_TABLE_COLUMNS/);
   assert.doesNotMatch(vueSource, /<th[^>]*>\s*序\s*<\/th>/);
+  assert.doesNotMatch(vueSource, /另存 A5 横向 PDF/);
+  assert.doesNotMatch(vueSource, /exportA5Pdf/);
+  assert.doesNotMatch(vueSource, /emit\(['"]close['"]\)/);
+  assert.match(
+    vueSource,
+    /<div class="toolbar-row toolbar-row-between">[\s\S]*v-model="copyPreset"[\s\S]*打印送货单[\s\S]*<\/div>/,
+  );
 });
