@@ -44,7 +44,7 @@ internal sealed class FakeDialogService : IDialogService
     public void ShowDeliveryPrintPreview(DeliveryPrintDocument document) { }
     public void ShowOrderQrCode(OutboundOrderItem order, Action? onPrintRequested = null) { }
     public void ShowMaterialPriceHistory(MaterialItem material, string? customerId) { }
-    public void ShowAttachments(string title, IReadOnlyList<string> references) { }
+    public void ShowAttachments(string title, IReadOnlyList<string> references, int startIndex = 0) { }
     public bool ShowChangePasswordDialog() => ChangePasswordResult;
     public string? ShowQuickSearchDialog(IReadOnlyList<QuickSearchEntry> entries) => QuickSearchResult;
     public void ShowAppUpdateDialog(AppVersionCheckData versionInfo) => ShownUpdateVersion = versionInfo;

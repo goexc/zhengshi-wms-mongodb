@@ -49,6 +49,7 @@
     <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
     <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis" />
     <conv:InverseBoolConverter x:Key="InvBool" />
+    <conv:BoolToGridLengthConverter x:Key="BoolToGridLen" />
     <conv:StringNotEmptyToVisibilityConverter x:Key="StrToVis" />
     <conv:ZeroToVisibilityConverter x:Key="ZeroToVis" />
     <conv:NonZeroToVisibilityConverter x:Key="NonZeroToVis" />

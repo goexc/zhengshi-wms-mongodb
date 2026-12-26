@@ -10,6 +10,7 @@
                 <ui:ControlsDictionary />
                 <ResourceDictionary Source="Styles/AppTheme.xaml" />
                 <ResourceDictionary Source="Styles/DenseWorkspace.xaml" />
+                <ResourceDictionary Source="Styles/VoucherStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

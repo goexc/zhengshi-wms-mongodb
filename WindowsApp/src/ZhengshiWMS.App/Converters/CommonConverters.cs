@@ -34,6 +34,41 @@ public sealed class InverseBoolConverter : IValueConverter
         => value is not true;
 }
 
+public sealed class BoolToGridLengthConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not true)
+        {
+            return new GridLength(0);
+        }
+
+        if (parameter is string text && !string.IsNullOrWhiteSpace(text))
+        {
+            var trimmed = text.Trim();
+            if (trimmed.EndsWith('*'))
+            {
+                var factorText = trimmed[..^1];
+                var factor = string.IsNullOrEmpty(factorText)
+                    ? 1d
+                    : double.TryParse(factorText, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedStar)
+                        ? parsedStar
+                        : 1d;
+                return new GridLength(factor, GridUnitType.Star);
+            }
+            if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var px))
+            {
+                return new GridLength(px, GridUnitType.Pixel);
+            }
+        }
+
+        return GridLength.Auto;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
 public sealed class StringNotEmptyToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

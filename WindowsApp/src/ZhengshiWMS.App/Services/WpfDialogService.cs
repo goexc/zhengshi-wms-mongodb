@@ -154,9 +154,9 @@ public sealed class WpfDialogService : IDialogService
         win.ShowDialog();
     }
 
-    public void ShowAttachments(string title, IReadOnlyList<string> references)
+    public void ShowAttachments(string title, IReadOnlyList<string> references, int startIndex = 0)
     {
-        var win = new AttachmentViewerWindow(_apiClient, title, references) { Owner = ActiveOwner() };
+        var win = new AttachmentViewerWindow(_apiClient, title, references, startIndex) { Owner = ActiveOwner() };
         win.ShowDialog();
     }
 

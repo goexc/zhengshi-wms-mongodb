@@ -22,7 +22,7 @@ public interface IDialogService
     void ShowDeliveryPrintPreview(DeliveryPrintDocument document);
     void ShowOrderQrCode(OutboundOrderItem order, Action? onPrintRequested = null);
     void ShowMaterialPriceHistory(MaterialItem material, string? customerId);
-    void ShowAttachments(string title, IReadOnlyList<string> references);
+    void ShowAttachments(string title, IReadOnlyList<string> references, int startIndex = 0);
 
     bool ShowChangePasswordDialog();
     string? ShowQuickSearchDialog(IReadOnlyList<QuickSearchEntry> entries);

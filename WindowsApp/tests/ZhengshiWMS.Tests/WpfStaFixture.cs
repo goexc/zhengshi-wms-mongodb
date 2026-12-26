@@ -51,6 +51,10 @@ public sealed class WpfStaFixture : IDisposable
                     {
                         Source = new Uri("pack://application:,,,/ZhengshiWMS;component/Styles/DenseWorkspace.xaml", UriKind.Absolute)
                     });
+                    merged.Add(new ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/ZhengshiWMS;component/Styles/VoucherStyles.xaml", UriKind.Absolute)
+                    });
                 }
             }
             catch (Exception ex)
