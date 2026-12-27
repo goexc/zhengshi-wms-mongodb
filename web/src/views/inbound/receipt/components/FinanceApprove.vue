@@ -64,12 +64,22 @@ interface ReviewLine {
   auto_filled?: boolean;
 }
 
+const isPendingReview = computed(() => props.receipt.finance_status === "pending_review");
+
 const initialHeaderTaxMode = (): "" | TaxMode => {
   const partnerMode = normalizePartnerTaxMode(props.receipt.partner_default_tax_mode);
+  if (props.receipt.finance_status === "pending_review") {
+    // 尚未财务核价的草稿实时跟随往来单位最新默认计税，不被旧草稿遗留值覆盖。
+    if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
+      return partnerMode;
+    }
+    return "";
+  }
+  if (props.receipt.tax_mode === "tax_excluded" || props.receipt.tax_mode === "tax_included") {
+    return props.receipt.tax_mode;
+  }
   if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
-    return props.receipt.tax_mode === "tax_excluded" || props.receipt.tax_mode === "tax_included"
-      ? props.receipt.tax_mode
-      : partnerMode;
+    return partnerMode;
   }
   return "";
 };
@@ -159,7 +169,9 @@ const fetchReferencePrices = async (materialIds: string[]) => {
         if (Number(line.price || 0) <= 0 && refItem.price > 0) {
           line.price = refItem.price;
           line.auto_filled = true;
-          if (refItem.tax_mode && !needsExplicitTaxConfirm.value) line.tax_mode = refItem.tax_mode;
+          if (refItem.tax_mode && !needsExplicitTaxConfirm.value) {
+            line.tax_mode = refItem.tax_mode;
+          }
         }
       }
     }
@@ -364,6 +376,9 @@ const handleReject = async () => {
 };
 
 onMounted(async () => {
+  const isStaleDraftTax =
+    isPendingReview.value &&
+    (needsExplicitTaxConfirm.value || (props.receipt.tax_mode || "") !== form.tax_mode);
   lines.value = (props.receipt.materials || []).map((m) => {
     const qty = Number(m.quantity || m.actual_quantity || m.estimated_quantity || 0);
     return {
@@ -374,11 +389,13 @@ onMounted(async () => {
       unit: m.unit,
       quantity: qty > 0 ? qty : undefined,
       price: Number(m.price || 0),
-      tax_mode: (needsExplicitTaxConfirm.value
+      tax_mode: (isStaleDraftTax
         ? form.tax_mode
         : m.tax_mode === "tax_excluded"
           ? "tax_excluded"
-          : form.tax_mode) as "" | TaxMode,
+          : m.tax_mode === "tax_included"
+            ? "tax_included"
+            : form.tax_mode) as "" | TaxMode,
     };
   });
   await fetchReferencePrices(lines.value.map((l) => l.material_id));

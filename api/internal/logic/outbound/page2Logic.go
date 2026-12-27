@@ -83,11 +83,11 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 
 	list := make([]types.OutboundOrderItem, 0, len(receipts))
 	codes := make([]string, 0, len(receipts))
-	pendingReviewCodes := make(map[string]bool, len(receipts))
+	pendingDraftTaxModes := make(map[string]string, len(receipts))
 	for _, one := range receipts {
 		item := toOutboundOrderItem(one, customerTaxMap[strings.TrimSpace(one.CustomerId)])
 		if item.FinanceStatus == code.OutboundFinanceStatusPendingReview {
-			pendingReviewCodes[one.Code] = true
+			pendingDraftTaxModes[one.Code] = item.TaxMode
 		}
 		list = append(list, item)
 		codes = append(codes, one.Code)
@@ -115,8 +115,8 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 		byCode := make(map[string][]types.OutboundOrderMaterial, len(codes))
 		for _, m := range ms {
 			matTaxMode := code.EffectiveTaxMode(m.TaxMode)
-			if pendingReviewCodes[m.OrderCode] && strings.TrimSpace(m.TaxMode) == "" {
-				matTaxMode = ""
+			if draftTaxMode, isPending := pendingDraftTaxModes[m.OrderCode]; isPending {
+				matTaxMode = draftTaxMode
 			}
 			byCode[m.OrderCode] = append(byCode[m.OrderCode], types.OutboundOrderMaterial{
 				Id:             m.Id.Hex(),

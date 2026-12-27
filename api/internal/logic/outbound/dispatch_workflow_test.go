@@ -127,3 +127,57 @@ func TestBeijingStartOfDayAndDispatchDepartureValidation(t *testing.T) {
 		t.Fatalf("expected 2026-11-30 13:00:00 (%d) inside [%d, %d]", afternoonReceipt, startUnix, endUnix)
 	}
 }
+
+func TestPendingReviewDraftTaxModeFollowsLatestPartnerDefault(t *testing.T) {
+	// 回归场景：上线前旧草稿在库里遗留 tax_mode="tax_included"，但单据尚未财务核价（pending_review）。
+	// 客户后续被设为默认未税/未设置/混合时，草稿应实时跟随客户最新默认计税方式。
+	staleDraft := model.OutboundOrder{
+		Code:          "D-20261226-001",
+		Status:        financeCode.OutboundStatusSigned,
+		FinanceStatus: financeCode.OutboundFinanceStatusPendingReview,
+		TaxMode:       financeCode.TaxModeIncluded,
+	}
+	if item := toOutboundOrderItem(staleDraft, financeCode.TaxModeExcluded); item.TaxMode != financeCode.TaxModeExcluded {
+		t.Fatalf("pending_review order with partner tax_excluded should return tax_excluded, got %q", item.TaxMode)
+	}
+	if item := toOutboundOrderItem(staleDraft, financeCode.TaxModeUnset); item.TaxMode != "" {
+		t.Fatalf("pending_review order with partner tax_unset should return empty draft tax_mode, got %q", item.TaxMode)
+	}
+	if item := toOutboundOrderItem(staleDraft, financeCode.TaxModeMixed); item.TaxMode != "" {
+		t.Fatalf("pending_review order with partner tax_mixed should return empty draft tax_mode, got %q", item.TaxMode)
+	}
+	if item := toOutboundOrderItem(staleDraft, financeCode.TaxModeIncluded); item.TaxMode != financeCode.TaxModeIncluded {
+		t.Fatalf("pending_review order with partner tax_included should return tax_included, got %q", item.TaxMode)
+	}
+
+	// 已核验入账单据（approved）必须冻结自身历史计税方式，不受客户后续修改默认计税影响。
+	approvedOrder := model.OutboundOrder{
+		Code:          "O-20261220-001",
+		Status:        financeCode.OutboundStatusSigned,
+		FinanceStatus: financeCode.OutboundFinanceStatusApproved,
+		TaxMode:       financeCode.TaxModeIncluded,
+	}
+	if item := toOutboundOrderItem(approvedOrder, financeCode.TaxModeExcluded); item.TaxMode != financeCode.TaxModeIncluded {
+		t.Fatalf("approved order must preserve its own tax_mode tax_included, got %q", item.TaxMode)
+	}
+}
+
+func TestResolveRevisedHeaderTaxMode(t *testing.T) {
+	if got := resolveRevisedHeaderTaxMode(financeCode.TaxModeIncluded, []model.OutboundOrderMaterial{
+		{TaxMode: financeCode.TaxModeExcluded},
+		{TaxMode: financeCode.TaxModeExcluded},
+	}); got != financeCode.TaxModeExcluded {
+		t.Fatalf("all excluded lines should sync header to tax_excluded, got %q", got)
+	}
+	if got := resolveRevisedHeaderTaxMode(financeCode.TaxModeExcluded, []model.OutboundOrderMaterial{
+		{TaxMode: financeCode.TaxModeIncluded},
+	}); got != financeCode.TaxModeIncluded {
+		t.Fatalf("all included lines should sync header to tax_included, got %q", got)
+	}
+	if got := resolveRevisedHeaderTaxMode(financeCode.TaxModeExcluded, []model.OutboundOrderMaterial{
+		{TaxMode: financeCode.TaxModeIncluded},
+		{TaxMode: financeCode.TaxModeExcluded},
+	}); got != financeCode.TaxModeExcluded {
+		t.Fatalf("mixed lines should preserve existing header tax_mode, got %q", got)
+	}
+}

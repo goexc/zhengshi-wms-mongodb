@@ -245,11 +245,6 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 		if typeCode == "" {
 			typeCode = financeCode.InboundTypeCodeFromLabel(one.Type)
 		}
-		financeStatus := financeCode.EffectiveInboundFinanceStatus(one.FinanceStatus)
-		headerTaxMode := financeCode.EffectiveTaxMode(one.TaxMode)
-		if financeStatus == financeCode.InboundFinanceStatusPendingReview && strings.TrimSpace(one.TaxMode) == "" {
-			headerTaxMode = ""
-		}
 		partnerTaxMode := financeCode.TaxModeUnset
 		if financeCode.IsCustomerReturnInboundType(one.Type) {
 			if tm, ok := customerTaxMap[strings.TrimSpace(one.CustomerId)]; ok {
@@ -257,6 +252,12 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 			}
 		} else if tm, ok := supplierTaxMap[strings.TrimSpace(one.SupplierId)]; ok {
 			partnerTaxMode = tm
+		}
+		financeStatus := financeCode.EffectiveInboundFinanceStatus(one.FinanceStatus)
+		headerTaxMode := financeCode.EffectiveTaxMode(one.TaxMode)
+		if financeStatus == financeCode.InboundFinanceStatusPendingReview {
+			// 尚未财务核价的入库草稿实时跟随往来单位最新默认计税方式。
+			headerTaxMode = financeCode.ResolveDraftDocumentTaxMode(partnerTaxMode)
 		}
 
 		receipt := types.InboundReceipt{
@@ -307,8 +308,8 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 				qty = material.EstimatedQuantity
 			}
 			lineTaxMode := financeCode.EffectiveTaxMode(material.TaxMode)
-			if financeStatus == financeCode.InboundFinanceStatusPendingReview && strings.TrimSpace(material.TaxMode) == "" {
-				lineTaxMode = ""
+			if financeStatus == financeCode.InboundFinanceStatusPendingReview {
+				lineTaxMode = headerTaxMode
 			}
 			receipt.Materials = append(receipt.Materials, types.InboundMaterialItem{
 				Index:             material.Index,

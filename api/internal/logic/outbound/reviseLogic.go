@@ -231,9 +231,11 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 			unpricedCount++
 		}
 	}
+	nextHeaderTaxMode := resolveRevisedHeaderTaxMode(order.TaxMode, materials)
 	update := bson.M{
 		"$set": bson.M{
 			"total_amount":         amount.InexactFloat64(),
+			"tax_mode":             nextHeaderTaxMode,
 			"taxable_amount_minor": taxableMinor,
 			"unpriced_line_count":  unpricedCount,
 			"type_code":            outboundTypeCode,
@@ -263,8 +265,8 @@ func (l *ReviseLogic) revise(req *types.OutboundOrderReviseRequest) (resp *types
 		Action:       financeCode.RevisionActionRevise,
 		RevisionNo:   revisionNo,
 		Reason:       "核价与计税修正",
-		Before:       bson.M{"total_amount": order.TotalAmount, "taxable_amount_minor": order.TaxableAmountMinor},
-		After:        bson.M{"total_amount": amount.InexactFloat64(), "taxable_amount_minor": taxableMinor},
+		Before:       bson.M{"total_amount": order.TotalAmount, "tax_mode": financeCode.EffectiveTaxMode(order.TaxMode), "taxable_amount_minor": order.TaxableAmountMinor},
+		After:        bson.M{"total_amount": amount.InexactFloat64(), "tax_mode": nextHeaderTaxMode, "taxable_amount_minor": taxableMinor},
 		Operator:     uid,
 		OperatorName: uname,
 		CreatedAt:    time.Now().Unix(),
@@ -422,6 +424,29 @@ func (l *ReviseLogic) orderPostedAmount(ctx context.Context, order model.Outboun
 		postedAmount = postedAmount.Add(delta)
 	}
 	return postedAmount, originalTransactionId, hasAdjustment, nil
+}
+
+func resolveRevisedHeaderTaxMode(existingHeaderTaxMode string, materials []model.OutboundOrderMaterial) string {
+	if len(materials) == 0 {
+		return financeCode.EffectiveTaxMode(existingHeaderTaxMode)
+	}
+	allIncluded := true
+	allExcluded := true
+	for _, m := range materials {
+		if financeCode.EffectiveTaxMode(m.TaxMode) == financeCode.TaxModeExcluded {
+			allIncluded = false
+		} else {
+			allExcluded = false
+		}
+	}
+	switch {
+	case allExcluded:
+		return financeCode.TaxModeExcluded
+	case allIncluded:
+		return financeCode.TaxModeIncluded
+	default:
+		return financeCode.EffectiveTaxMode(existingHeaderTaxMode)
+	}
 }
 
 func computeOutboundPricing(order model.OutboundOrder, materials []model.OutboundOrderMaterial) (decimal.Decimal, string) {

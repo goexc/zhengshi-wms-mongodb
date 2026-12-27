@@ -236,4 +236,92 @@ public sealed class PartnerTaxFourStateTests
             Assert.Equal(TaxModes.Included, saveDoc.RootElement.GetProperty("default_tax_mode").GetString());
         }
     }
+
+    [Fact]
+    public async Task PendingReviewFinanceApproveFollowsUpdatedPartnerExcludedTaxEvenWhenStaleDraftWasIncluded()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == ApiRoutes.OperatingEntityOptions || path == ApiRoutes.MaterialLatestPrices || path == ApiRoutes.InboundReceiptLatestPrices)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = Array.Empty<object>() }));
+            }
+            if (path == ApiRoutes.CarrierPage)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok", data = new { total = 0, list = Array.Empty<object>() } }));
+            }
+            if (path == ApiRoutes.OutboundMaterials)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(new
+                {
+                    code = 200,
+                    msg = "ok",
+                    data = new[]
+                    {
+                        // 模拟旧草稿明细仍残留 tax_included
+                        new { id = "l1", order_code = "D-20261226-009", material_id = "m1", index = 1, name = "螺栓", model = "M10", unit = "个", quantity = 10m, price = 0m, tax_mode = TaxModes.Included }
+                    }
+                }));
+            }
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(new { code = 200, msg = "ok" }));
+        });
+
+        using var http = new HttpClient(handler);
+        var apiClient = new WmsApiClient(http);
+        var dialogs = new FakeDialogService();
+
+        var staleOutboundDraft = new OutboundOrderItem
+        {
+            Id = "o-stale",
+            Code = "D-20261226-009",
+            CustomerId = "cus-woxin",
+            CustomerName = "诸城沃鑫工贸有限公司",
+            Type = OutboundTypes.Sale,
+            FinanceStatus = "pending_review",
+            TaxMode = TaxModes.Included,
+            PartnerDefaultTaxMode = TaxModes.Excluded,
+            RevisionNo = 1
+        };
+        var outVm = new OutboundFinanceApproveViewModel(apiClient, dialogs, staleOutboundDraft, canEditCustomer: true);
+        await outVm.InitializeAsync();
+
+        Assert.Equal(TaxModes.Excluded, outVm.HeaderTaxMode);
+        Assert.True(outVm.IsHeaderTaxExcluded);
+        Assert.Single(outVm.Lines);
+        Assert.False(outVm.Lines[0].TaxIncluded);
+
+        var staleInboundDraft = new InboundReceiptItem
+        {
+            Id = "in-stale",
+            Code = "I-2612-009",
+            SupplierId = "sup-1",
+            SupplierName = "某供应商",
+            Type = "采购入库",
+            FinanceStatus = "pending_review",
+            TaxMode = TaxModes.Included,
+            PartnerDefaultTaxMode = TaxModes.Excluded,
+            RevisionNo = 1,
+            Materials =
+            [
+                new InboundMaterialItem
+                {
+                    Id = "m1",
+                    Name = "螺母",
+                    Model = "M8",
+                    Unit = "个",
+                    Quantity = 20m,
+                    Price = 0m,
+                    TaxMode = TaxModes.Included
+                }
+            ]
+        };
+        var inVm = new InboundFinanceApproveViewModel(apiClient, dialogs, staleInboundDraft, canEditSupplier: true, canEditCustomer: true);
+        await inVm.InitializeAsync();
+
+        Assert.Equal(TaxModes.Excluded, inVm.HeaderTaxMode);
+        Assert.True(inVm.IsHeaderTaxExcluded);
+        Assert.Single(inVm.Lines);
+        Assert.False(inVm.Lines[0].TaxIncluded);
+    }
 }

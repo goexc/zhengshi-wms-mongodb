@@ -34,12 +34,12 @@ func NewMaterialsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Materia
 func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (resp *types.OutboundOrderMaterialsResponse, err error) {
 	resp = new(types.OutboundOrderMaterialsResponse)
 
-	//1.出库单号是否存在（同时读取 finance_status，避免将未核价草稿空计税强转为含税）
+	//1.出库单号是否存在（同时读取 finance_status 与 customer_id，使未核价草稿明细实时跟随客户最新默认计税）
 	var order model.OutboundOrder
 	err = l.svcCtx.OutboundOrderModel.FindOne(
 		l.ctx,
 		bson.M{"code": req.OrderCode},
-		options.FindOne().SetProjection(bson.M{"finance_status": 1}),
+		options.FindOne().SetProjection(bson.M{"finance_status": 1, "customer_id": 1}),
 	).Decode(&order)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
@@ -53,6 +53,11 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 		return resp, nil
 	}
 	isPendingReview := financeCode.EffectiveOutboundFinanceStatus(order.FinanceStatus) == financeCode.OutboundFinanceStatusPendingReview
+	draftTaxMode := ""
+	if isPendingReview {
+		customerTaxMap := resolveCustomerDefaultTaxModes(l.ctx, l.svcCtx, []string{order.CustomerId})
+		draftTaxMode = financeCode.ResolveDraftDocumentTaxMode(customerTaxMap[strings.TrimSpace(order.CustomerId)])
+	}
 
 	//2.查询物料列表
 	opt := options.Find().SetSort(bson.D{{"index", 1}})
@@ -75,8 +80,8 @@ func (l *MaterialsLogic) Materials(req *types.OutboundOrderMaterialsRequest) (re
 
 	for _, one := range materials {
 		matTaxMode := financeCode.EffectiveTaxMode(one.TaxMode)
-		if isPendingReview && strings.TrimSpace(one.TaxMode) == "" {
-			matTaxMode = ""
+		if isPendingReview {
+			matTaxMode = draftTaxMode
 		}
 		resp.Data = append(resp.Data, types.OutboundOrderMaterial{
 			Id:             one.Id.Hex(),

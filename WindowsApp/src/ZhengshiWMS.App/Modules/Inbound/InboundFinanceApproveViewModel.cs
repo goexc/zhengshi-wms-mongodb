@@ -274,14 +274,30 @@ public sealed partial class InboundFinanceApproveViewModel : ObservableObject
         _canEditCustomer = canEditCustomer;
         Receipt = receipt;
 
+        var isPendingReview = string.Equals(receipt.FinanceStatus, "pending_review", StringComparison.Ordinal);
         var partnerTax = TaxModes.NormalizePartnerDefault(receipt.PartnerDefaultTaxMode);
-        if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+        if (isPendingReview)
         {
-            _headerTaxMode = TaxModes.IsExplicitDocumentMode(receipt.TaxMode) ? receipt.TaxMode.Trim() : partnerTax;
+            if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+            {
+                _headerTaxMode = partnerTax;
+            }
+            else if (string.IsNullOrWhiteSpace(receipt.PartnerDefaultTaxMode) && TaxModes.IsExplicitDocumentMode(receipt.TaxMode))
+            {
+                _headerTaxMode = receipt.TaxMode.Trim();
+            }
+            else
+            {
+                _headerTaxMode = string.Empty;
+            }
         }
-        else if (string.IsNullOrWhiteSpace(receipt.PartnerDefaultTaxMode) && TaxModes.IsExplicitDocumentMode(receipt.TaxMode))
+        else if (TaxModes.IsExplicitDocumentMode(receipt.TaxMode))
         {
             _headerTaxMode = receipt.TaxMode.Trim();
+        }
+        else if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+        {
+            _headerTaxMode = partnerTax;
         }
         else
         {
@@ -312,13 +328,19 @@ public sealed partial class InboundFinanceApproveViewModel : ObservableObject
             var entTask = LoadOperatingEntitiesAsync();
             var carTask = LoadCarriersAsync();
 
+            var isPendingReview = string.Equals(Receipt.FinanceStatus, "pending_review", StringComparison.Ordinal);
+            var isStaleDraftTax = isPendingReview
+                && !string.IsNullOrWhiteSpace(Receipt.PartnerDefaultTaxMode)
+                && (NeedsExplicitTaxConfirm || !string.Equals(Receipt.TaxMode?.Trim(), HeaderTaxMode, StringComparison.Ordinal));
             Lines.Clear();
             foreach (var m in InboundDomainHelper.SortedMaterials(Receipt))
             {
                 var qty = m.EffectiveQuantity;
-                var lineTax = string.Equals(m.TaxMode, TaxModes.Excluded, StringComparison.Ordinal)
-                    ? false
-                    : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : IsHeaderTaxIncluded);
+                var lineTax = isStaleDraftTax
+                    ? IsHeaderTaxIncluded
+                    : (string.Equals(m.TaxMode, TaxModes.Excluded, StringComparison.Ordinal)
+                        ? false
+                        : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : IsHeaderTaxIncluded));
 
                 Lines.Add(new InboundFinanceApproveLineVm(
                     m.Id, m.Name, m.Model, m.Specification, m.Unit,

@@ -341,15 +341,31 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
         Order = order;
 
         _selectedType = string.IsNullOrWhiteSpace(order.Type) ? OutboundTypes.Sale : order.Type;
+        var isPendingReview = string.Equals(order.FinanceStatus, "pending_review", StringComparison.Ordinal);
         var partnerTax = TaxModes.NormalizePartnerDefault(order.PartnerDefaultTaxMode);
-        if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+        if (isPendingReview)
         {
-            _headerTaxMode = TaxModes.IsExplicitDocumentMode(order.TaxMode) ? order.TaxMode.Trim() : partnerTax;
+            if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+            {
+                _headerTaxMode = partnerTax;
+            }
+            else if (string.IsNullOrWhiteSpace(order.PartnerDefaultTaxMode) && TaxModes.IsExplicitDocumentMode(order.TaxMode))
+            {
+                // 兼容旧单测/旧服务端未下发 partner_default_tax_mode 字段时保留单据显式计税
+                _headerTaxMode = order.TaxMode.Trim();
+            }
+            else
+            {
+                _headerTaxMode = string.Empty;
+            }
         }
-        else if (string.IsNullOrWhiteSpace(order.PartnerDefaultTaxMode) && TaxModes.IsExplicitDocumentMode(order.TaxMode))
+        else if (TaxModes.IsExplicitDocumentMode(order.TaxMode))
         {
-            // 兼容旧单测/旧服务端未下发 partner_default_tax_mode 字段时保留单据显式计税
             _headerTaxMode = order.TaxMode.Trim();
+        }
+        else if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+        {
+            _headerTaxMode = partnerTax;
         }
         else
         {
@@ -386,15 +402,21 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
                 .ToDictionary(g => g.Key, g => g.First().Quantity, StringComparer.Ordinal);
             var hasSnapshot = (Order.DispatchMaterials?.Count ?? 0) > 0;
 
+            var isPendingReview = string.Equals(Order.FinanceStatus, "pending_review", StringComparison.Ordinal);
+            var isStaleDraftTax = isPendingReview
+                && !string.IsNullOrWhiteSpace(Order.PartnerDefaultTaxMode)
+                && (NeedsExplicitTaxConfirm || !string.Equals(Order.TaxMode?.Trim(), HeaderTaxMode, StringComparison.Ordinal));
             Lines.Clear();
             foreach (var m in materials)
             {
                 decimal? plannedQty = hasSnapshot
                     ? (plannedMap.TryGetValue(m.MaterialId, out var q) ? q : null)
                     : m.Quantity;
-                var lineTaxIncluded = string.Equals(m.TaxMode, TaxModes.Excluded, StringComparison.Ordinal)
-                    ? false
-                    : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : IsHeaderTaxIncluded);
+                var lineTaxIncluded = isStaleDraftTax
+                    ? IsHeaderTaxIncluded
+                    : (string.Equals(m.TaxMode, TaxModes.Excluded, StringComparison.Ordinal)
+                        ? false
+                        : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : IsHeaderTaxIncluded));
 
                 Lines.Add(new FinanceApproveLineVm(
                     m.MaterialId,

@@ -64,12 +64,22 @@ interface ReviewLine {
   auto_filled?: boolean;
 }
 
+const isPendingReview = computed(() => props.order.finance_status === "pending_review");
+
 const initialHeaderTaxMode = (): "" | DocumentTaxMode => {
   const partnerMode = normalizePartnerTaxMode(props.order.partner_default_tax_mode);
+  if (props.order.finance_status === "pending_review") {
+    // 尚未财务核价的草稿实时跟随客户最新默认计税，不被旧草稿遗留值覆盖。
+    if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
+      return partnerMode;
+    }
+    return "";
+  }
+  if (props.order.tax_mode === "tax_excluded" || props.order.tax_mode === "tax_included") {
+    return props.order.tax_mode;
+  }
   if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
-    return props.order.tax_mode === "tax_excluded" || props.order.tax_mode === "tax_included"
-      ? props.order.tax_mode
-      : partnerMode;
+    return partnerMode;
   }
   return "";
 };
@@ -420,6 +430,9 @@ onMounted(async () => {
     const hasSnapshot = (props.order.dispatch_materials || []).length > 0;
     const res = await reqOutboundOrderMaterials({ order_code: props.order.code });
     if (res.code === 200) {
+      const isStaleDraftTax =
+        isPendingReview.value &&
+        (needsExplicitTaxConfirm.value || (props.order.tax_mode || "") !== form.tax_mode);
       lines.value = (res.data || []).map((m) => ({
         material_id: m.material_id,
         name: m.name,
@@ -429,11 +442,13 @@ onMounted(async () => {
         planned_quantity: hasSnapshot ? (plannedMap.has(m.material_id) ? plannedMap.get(m.material_id)! : null) : m.quantity,
         quantity: m.quantity,
         price: Number(m.price || 0),
-        tax_mode: needsExplicitTaxConfirm.value
+        tax_mode: isStaleDraftTax
           ? form.tax_mode
           : m.tax_mode === "tax_excluded"
             ? "tax_excluded"
-            : form.tax_mode,
+            : m.tax_mode === "tax_included"
+              ? "tax_included"
+              : form.tax_mode,
       }));
       await fetchLatestPrices(
         lines.value.map((l) => l.material_id),

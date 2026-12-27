@@ -370,8 +370,9 @@ func resolveCustomerDefaultTaxModes(ctx context.Context, svcCtx *svc.ServiceCont
 func toOutboundOrderItem(one model.OutboundOrder, partnerDefaultTaxMode string) types.OutboundOrderItem {
 	financeStatus := financeCode.EffectiveOutboundFinanceStatus(one.FinanceStatus)
 	taxMode := financeCode.EffectiveTaxMode(one.TaxMode)
-	if financeStatus == financeCode.OutboundFinanceStatusPendingReview && strings.TrimSpace(one.TaxMode) == "" {
-		taxMode = ""
+	if financeStatus == financeCode.OutboundFinanceStatusPendingReview {
+		// 尚未财务核价的草稿单实时跟随客户最新默认计税方式，避免上线前旧草稿遗留的 tax_included 干扰核价预选。
+		taxMode = financeCode.ResolveDraftDocumentTaxMode(partnerDefaultTaxMode)
 	}
 	return types.OutboundOrderItem{
 		Id:                one.Id.Hex(),
