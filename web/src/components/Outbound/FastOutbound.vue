@@ -3,7 +3,19 @@
 import { computed, reactive, ref, watch } from "vue";
 import NP from "number-precision";
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from "element-plus";
-import { CustomerOutbondReceiptTypes } from "@/enums/outbound.ts";
+import { CustomerOutbondReceiptTypes, ReceivableOutboundTypes } from "@/enums/outbound.ts";
+import { useAuthStore } from "@/store/modules/auth.ts";
+import {
+  type DocumentTaxMode,
+  type PartnerDefaultTaxMode,
+  isExplicitDocumentTaxMode,
+  normalizePartnerTaxMode,
+  partnerRequiresExplicitTaxConfirm,
+  partnerTaxModeShortLabel,
+  partnerTaxModeTagType,
+} from "@/enums/tax.ts";
+import TaxConfirmDialog from "@/components/Tax/TaxConfirmDialog.vue";
+import { applyPartnerDefaultTaxMode, type TaxConfirmDialogExpose } from "@/components/Tax/taxConfirm.ts";
 import { reqFastDepartureOutboundOrder, reqOutboundCustomerMaterials } from "@/api/outbound";
 import { FastOutboundRequest, OutboundOrderMaterial, OutboundRecentCustomerItem } from "@/api/outbound/types.ts";
 import { Material, MaterialPrice } from "@/api/material/types.ts";
@@ -41,24 +53,36 @@ const initFastForm = (): FastOutboundRequest => {
     packing_time: "",
     weighing_time: "",
     receipt_time: today,
-    tax_mode: "tax_included",
+    tax_mode: undefined,
     annex: [],
     remark: "",
     materials: []
   };
 };
 
+const authStore = useAuthStore();
+const canEditCustomer = computed(() =>
+  authStore.authButtonListGet.some((item) => item.perms === "business_partner:customer:edit"),
+);
+const taxConfirmRef = ref<TaxConfirmDialogExpose | null>(null);
 const dialogVisible = ref(false);
 const activeStep = ref(0); // 0: 选客户和单号, 1: 选货物, 2: 填数量和单价
 const showMoreSettings = ref<string[]>([]);
 const submitting = ref(false);
 const formRef = ref<FormInstance>();
 const fastForm = reactive<FastOutboundRequest>(initFastForm());
-type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity"> & {
+type FastOutboundRow = Omit<OutboundOrderMaterial, "quantity" | "tax_mode"> & {
   quantity?: number;
+  tax_mode?: "" | DocumentTaxMode;
 };
 
 const selectedCustomerName = ref("");
+const selectedCustomerTaxMode = ref<PartnerDefaultTaxMode>("tax_unset");
+const headerTaxMode = ref<"" | DocumentTaxMode>("");
+const isReceivableType = computed(() => ReceivableOutboundTypes.includes(fastForm.type));
+const needsExplicitTaxConfirm = computed(
+  () => isReceivableType.value && partnerRequiresExplicitTaxConfirm(selectedCustomerTaxMode.value),
+);
 const outboundMaterials = ref<FastOutboundRow[]>([]);
 const frequentMaterials = ref<FrequentMaterialSourceItem[]>([]);
 const frequentLoading = ref(false);
@@ -83,8 +107,8 @@ const totalAmount = () => {
 
 const taxableAmount = computed(() => {
   return outboundMaterials.value.reduce((total, current) => {
-    const mode = current.tax_mode || fastForm.tax_mode || "tax_included";
-    if (mode === "tax_excluded") return total;
+    const mode = current.tax_mode || headerTaxMode.value;
+    if (mode !== "tax_included") return total;
     return NP.plus(total, NP.times(Number(current.price || 0), Number(current.quantity || 0)));
   }, 0);
 });
@@ -144,6 +168,8 @@ watch(
 const resetFastForm = () => {
   Object.assign(fastForm, initFastForm());
   selectedCustomerName.value = "";
+  selectedCustomerTaxMode.value = "tax_unset";
+  headerTaxMode.value = "";
   outboundMaterials.value = [];
   frequentMaterials.value = [];
   frequentLoaded.value = false;
@@ -154,29 +180,44 @@ const resetFastForm = () => {
   showMoreSettings.value = [];
 };
 
+const applyHeaderTaxMode = (mode: "" | DocumentTaxMode) => {
+  headerTaxMode.value = mode;
+  fastForm.tax_mode = mode || undefined;
+  outboundMaterials.value.forEach(m => {
+    m.tax_mode = mode;
+  });
+};
+
+const applyPartnerDefaultTax = (rawMode?: string) => {
+  const partnerMode = normalizePartnerTaxMode(rawMode);
+  selectedCustomerTaxMode.value = partnerMode;
+  if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
+    applyHeaderTaxMode(partnerMode);
+  } else {
+    applyHeaderTaxMode("");
+  }
+};
+
 const handleCustomerSelect = (c: Customer | undefined) => {
   selectedCustomerName.value = c?.name || "";
   if (c) {
-    fastForm.tax_mode = c.default_tax_mode || "tax_included";
+    applyPartnerDefaultTax(c.default_tax_mode);
     if (c.operating_entity_id) {
       fastForm.operating_entity_id = c.operating_entity_id;
     }
-    outboundMaterials.value.forEach(m => {
-      m.tax_mode = fastForm.tax_mode;
-    });
+  } else {
+    selectedCustomerTaxMode.value = "tax_unset";
+    applyHeaderTaxMode("");
   }
 };
 
 const handleRecentCustomerSelect = (item: OutboundRecentCustomerItem) => {
   fastForm.customer_id = item.customer_id;
   selectedCustomerName.value = item.customer_name || "";
-  fastForm.tax_mode = item.default_tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included";
+  applyPartnerDefaultTax(item.default_tax_mode);
   if (item.operating_entity_id) {
     fastForm.operating_entity_id = item.operating_entity_id;
   }
-  outboundMaterials.value.forEach(m => {
-    m.tax_mode = fastForm.tax_mode;
-  });
   formRef.value?.clearValidate("customer_id");
 };
 
@@ -220,7 +261,7 @@ const pushMaterial = (row: Material) => {
     model: row.model,
     specification: row.specification,
     price: 0,
-    tax_mode: fastForm.tax_mode || "tax_included",
+    tax_mode: headerTaxMode.value,
     quantity: undefined,
     unit: row.unit,
     weight: 0,
@@ -394,6 +435,10 @@ const goStep = (target: number) => {
       ElMessage.warning("请先填写纸单上的出库单号");
       return;
     }
+    if (isReceivableType.value && !isExplicitDocumentTaxMode(headerTaxMode.value)) {
+      ElMessage.warning("请先明确选择本单计税方式（含税或未税）");
+      return;
+    }
   }
   if (target === 2 && outboundMaterials.value.length === 0) {
     ElMessage.warning("请先选择至少一种货物");
@@ -405,6 +450,10 @@ const goStep = (target: number) => {
 const nextFromStep1 = async () => {
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) return;
+  if (isReceivableType.value && !isExplicitDocumentTaxMode(headerTaxMode.value)) {
+    ElMessage.warning("请先明确选择本单计税方式（含税或未税）");
+    return;
+  }
   if (!validateTimeChain()) return;
   activeStep.value = 1;
 };
@@ -437,6 +486,50 @@ const submit = async () => {
     return;
   }
 
+  const effectiveHeaderTax: DocumentTaxMode | "" = isExplicitDocumentTaxMode(headerTaxMode.value)
+    ? headerTaxMode.value
+    : !isReceivableType.value
+      ? "tax_included"
+      : "";
+  if (!effectiveHeaderTax) {
+    activeStep.value = 0;
+    ElMessage.warning("请先明确选择本单计税方式（含税或未税）");
+    return;
+  }
+
+  let savePartnerDefaultMode: PartnerDefaultTaxMode | undefined;
+  if (needsExplicitTaxConfirm.value && taxConfirmRef.value) {
+    let includedLineCount = 0;
+    let excludedLineCount = 0;
+    let includedAmount = 0;
+    let excludedAmount = 0;
+    for (const item of outboundMaterials.value) {
+      const m = isExplicitDocumentTaxMode(item.tax_mode) ? item.tax_mode : effectiveHeaderTax;
+      const amt = NP.times(Number(item.price || 0), Number(item.quantity || 0));
+      if (m === "tax_excluded") {
+        excludedLineCount += 1;
+        excludedAmount = NP.plus(excludedAmount, amt);
+      } else {
+        includedLineCount += 1;
+        includedAmount = NP.plus(includedAmount, amt);
+      }
+    }
+    const confirmRes = await taxConfirmRef.value.open({
+      partnerKind: "customer",
+      partnerName: selectedCustomerName.value || "当前客户",
+      partnerDefaultTaxMode: selectedCustomerTaxMode.value,
+      headerTaxMode: effectiveHeaderTax,
+      includedLineCount,
+      excludedLineCount,
+      includedAmount,
+      excludedAmount,
+      canSavePartnerDefault: canEditCustomer.value,
+      confirmButtonText: "确认极速签收",
+    });
+    if (!confirmRes.confirmed) return;
+    savePartnerDefaultMode = confirmRes.savePartnerDefaultMode;
+  }
+
   const departureTime = (fastForm.departure_time || "").trim();
   const payload: FastOutboundRequest = {
     ...fastForm,
@@ -446,14 +539,14 @@ const submit = async () => {
     packing_time: (fastForm.packing_time || "").trim() || undefined,
     weighing_time: (fastForm.weighing_time || "").trim() || undefined,
     receipt_time: (fastForm.receipt_time || "").trim() || undefined,
-    tax_mode: fastForm.tax_mode || "tax_included",
+    tax_mode: effectiveHeaderTax,
     annex: fastForm.annex || [],
     remark: (fastForm.remark || "").trim(),
     materials: outboundMaterials.value.map(item => ({
       material_id: item.material_id,
       price: Number(item.price || 0),
       quantity: Number(item.quantity),
-      tax_mode: item.tax_mode || fastForm.tax_mode || "tax_included"
+      tax_mode: isExplicitDocumentTaxMode(item.tax_mode) ? item.tax_mode : effectiveHeaderTax
     }))
   };
 
@@ -462,6 +555,14 @@ const submit = async () => {
     const res = await reqFastDepartureOutboundOrder(payload);
     if (res.code === 200) {
       ElMessage.success(res.msg || "极速签收成功");
+      if (savePartnerDefaultMode) {
+        await applyPartnerDefaultTaxMode(
+          "customer",
+          fastForm.customer_id,
+          selectedCustomerName.value || "当前客户",
+          savePartnerDefaultMode,
+        );
+      }
       dialogVisible.value = false;
       emit("success");
     } else {
@@ -527,10 +628,42 @@ const submit = async () => {
           <div v-if="fastForm.customer_id" class="selected-customer-card">
             <span class="selected-customer-badge">✓ 已选客户</span>
             <span class="selected-customer-name">{{ selectedCustomerName || "已选中客户" }}</span>
-            <el-tag size="large" :type="fastForm.tax_mode === 'tax_excluded' ? 'info' : 'primary'" class="tax-tag">
-              {{ fastForm.tax_mode === 'tax_excluded' ? '默认未税（不开票）' : '默认含税（需开票）' }}
+            <el-tag
+              size="large"
+              :type="partnerTaxModeTagType(selectedCustomerTaxMode)"
+              :effect="selectedCustomerTaxMode === 'tax_unset' ? 'dark' : 'light'"
+              class="tax-tag"
+            >
+              档案：{{ partnerTaxModeShortLabel(selectedCustomerTaxMode) }}
             </el-tag>
           </div>
+
+          <el-form-item
+            v-if="fastForm.customer_id && isReceivableType"
+            label="本单计税方式（选客户后自动带出；未设置/混合客户需手动选择，单张可随时切换）"
+          >
+            <el-radio-group
+              :model-value="headerTaxMode"
+              size="large"
+              class="elder-radio-group"
+              @update:model-value="(val: any) => applyHeaderTaxMode(val)"
+            >
+              <el-radio-button value="tax_included">含税（需开票，入票池）</el-radio-button>
+              <el-radio-button value="tax_excluded">未税（不开票，不入票池）</el-radio-button>
+            </el-radio-group>
+            <el-alert
+              v-if="needsExplicitTaxConfirm && !headerTaxMode"
+              type="warning"
+              :closable="false"
+              show-icon
+              style="margin-top: 8px; width: 100%"
+              :title="
+                selectedCustomerTaxMode === 'tax_unset'
+                  ? '该客户尚未设置默认计税方式，请明确选择本单「含税」或「未税」（提交时可一键补全客户档案）'
+                  : '该客户为「混合（按单确认）」，请明确选择本单「含税」或「未税」'
+              "
+            />
+          </el-form-item>
 
           <el-row :gutter="20">
             <el-col :span="12">
@@ -575,15 +708,7 @@ const submit = async () => {
 
           <!-- 低频项默认折叠，减轻视觉负担 -->
           <el-collapse v-model="showMoreSettings" class="more-collapse">
-            <el-collapse-item name="more" title="更多设置（含税/未税、详细时间、备注、回单照片，一般不用改）">
-              <el-form-item label="表头计税方式（选客户后已自动带出）">
-                <el-checkbox
-                    :model-value="fastForm.tax_mode !== 'tax_excluded'"
-                    @update:model-value="(val: any) => { fastForm.tax_mode = val ? 'tax_included' : 'tax_excluded'; outboundMaterials.forEach(m => { m.tax_mode = fastForm.tax_mode }) }"
-                >
-                  含税价（需开票，纳入开票池）
-                </el-checkbox>
-              </el-form-item>
+            <el-collapse-item name="more" title="更多设置（详细时间、备注、回单照片，一般不用改）">
 
               <el-row :gutter="16">
                 <el-col :span="12">
@@ -831,7 +956,7 @@ const submit = async () => {
             <template #default="{ row }">
               <el-checkbox
                   size="large"
-                  :model-value="(row.tax_mode || fastForm.tax_mode) !== 'tax_excluded'"
+                  :model-value="(row.tax_mode || headerTaxMode) === 'tax_included'"
                   @update:model-value="(val: any) => { row.tax_mode = val ? 'tax_included' : 'tax_excluded' }"
               >含税</el-checkbox>
             </template>
@@ -865,6 +990,7 @@ const submit = async () => {
       </div>
     </div>
   </el-dialog>
+  <TaxConfirmDialog ref="taxConfirmRef" />
 </template>
 
 <style scoped lang="scss">

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Common;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.Core.Api;
 using ZhengshiWMS.Core.Configuration;
@@ -247,6 +248,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
 {
     private readonly IWmsApiClient _apiClient;
     private readonly IDialogService _dialogs;
+    private readonly bool _canEditCustomer;
     private readonly HashSet<string> _originalAnnexSet = new(StringComparer.Ordinal);
 
     public OutboundOrderItem Order { get; }
@@ -263,7 +265,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
     [ObservableProperty] private string _selectedType;
     [ObservableProperty] private OperatingEntityOption? _selectedOperatingEntity;
     [ObservableProperty] private DateTime? _receiptDate;
-    [ObservableProperty] private bool _headerTaxIncluded;
+    [ObservableProperty] private string _headerTaxMode = string.Empty;
     [ObservableProperty] private string _carrierCostText;
     [ObservableProperty] private string _otherCostText;
     [ObservableProperty] private string _remark;
@@ -284,6 +286,28 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
     public bool HasRemovedSnapshots => RemovedSnapshots.Count > 0;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool IsReceivableType => OutboundDomainHelper.IsReceivableType(SelectedType);
+    public string PartnerDefaultTaxMode => TaxModes.NormalizePartnerDefault(Order.PartnerDefaultTaxMode);
+    public string PartnerTaxBadgeText => TaxModes.PartnerLabel(PartnerDefaultTaxMode);
+    public bool NeedsExplicitTaxConfirm => IsReceivableType && TaxModes.PartnerRequiresExplicitConfirm(PartnerDefaultTaxMode);
+    public bool ShowTaxUnselectedBanner => NeedsExplicitTaxConfirm && !TaxModes.IsExplicitDocumentMode(HeaderTaxMode);
+    public string TaxUnselectedBannerText => string.Equals(PartnerDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal)
+        ? "该客户尚未设置默认计税方式，请先选择本单「含税」或「未税」（审核确认时可一键补全档案）。"
+        : "该客户为「混合（按单确认）」，请先明确选择本单「含税」或「未税」。";
+    public bool IsHeaderTaxIncluded
+    {
+        get => string.Equals(HeaderTaxMode, TaxModes.Included, StringComparison.Ordinal);
+        set { if (value) HeaderTaxMode = TaxModes.Included; }
+    }
+    public bool IsHeaderTaxExcluded
+    {
+        get => string.Equals(HeaderTaxMode, TaxModes.Excluded, StringComparison.Ordinal);
+        set { if (value) HeaderTaxMode = TaxModes.Excluded; }
+    }
+    public bool HeaderTaxIncluded
+    {
+        get => IsHeaderTaxIncluded;
+        set => HeaderTaxMode = value ? TaxModes.Included : TaxModes.Excluded;
+    }
     public bool IsBusy => IsLoading || IsSubmitting || IsRejecting;
 
     public decimal CarrierCost => ParseNonNegative(CarrierCostText);
@@ -309,14 +333,28 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
     public event Action? CompletedSucceeded;
     public event Action<int>? AnnexListChanged;
 
-    public OutboundFinanceApproveViewModel(IWmsApiClient apiClient, IDialogService dialogs, OutboundOrderItem order)
+    public OutboundFinanceApproveViewModel(IWmsApiClient apiClient, IDialogService dialogs, OutboundOrderItem order, bool canEditCustomer = false)
     {
         _apiClient = apiClient;
         _dialogs = dialogs;
+        _canEditCustomer = canEditCustomer;
         Order = order;
 
         _selectedType = string.IsNullOrWhiteSpace(order.Type) ? OutboundTypes.Sale : order.Type;
-        _headerTaxIncluded = !string.Equals(order.TaxMode, TaxModes.Excluded, StringComparison.Ordinal);
+        var partnerTax = TaxModes.NormalizePartnerDefault(order.PartnerDefaultTaxMode);
+        if (partnerTax is TaxModes.Included or TaxModes.Excluded)
+        {
+            _headerTaxMode = TaxModes.IsExplicitDocumentMode(order.TaxMode) ? order.TaxMode.Trim() : partnerTax;
+        }
+        else if (string.IsNullOrWhiteSpace(order.PartnerDefaultTaxMode) && TaxModes.IsExplicitDocumentMode(order.TaxMode))
+        {
+            // 兼容旧单测/旧服务端未下发 partner_default_tax_mode 字段时保留单据显式计税
+            _headerTaxMode = order.TaxMode.Trim();
+        }
+        else
+        {
+            _headerTaxMode = string.Empty;
+        }
         _receiptDate = order.ReceiptTime > 0 ? BeijingTime.FromUnix(order.ReceiptTime).Date : BeijingTime.Today;
         _carrierCostText = order.CarrierCost.ToString("0.###", CultureInfo.InvariantCulture);
         _otherCostText = order.OtherCost.ToString("0.###", CultureInfo.InvariantCulture);
@@ -356,7 +394,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
                     : m.Quantity;
                 var lineTaxIncluded = string.Equals(m.TaxMode, TaxModes.Excluded, StringComparison.Ordinal)
                     ? false
-                    : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : HeaderTaxIncluded);
+                    : (string.Equals(m.TaxMode, TaxModes.Included, StringComparison.Ordinal) ? true : IsHeaderTaxIncluded);
 
                 Lines.Add(new FinanceApproveLineVm(
                     m.MaterialId,
@@ -508,9 +546,17 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
         RecalculateSummary();
     }
 
-    partial void OnHeaderTaxIncludedChanged(bool value)
+    partial void OnHeaderTaxModeChanged(string value)
     {
-        foreach (var line in Lines) line.TaxIncluded = value;
+        OnPropertyChanged(nameof(IsHeaderTaxIncluded));
+        OnPropertyChanged(nameof(IsHeaderTaxExcluded));
+        OnPropertyChanged(nameof(HeaderTaxIncluded));
+        OnPropertyChanged(nameof(ShowTaxUnselectedBanner));
+        if (TaxModes.IsExplicitDocumentMode(value))
+        {
+            var included = string.Equals(value, TaxModes.Included, StringComparison.Ordinal);
+            foreach (var line in Lines) line.TaxIncluded = included;
+        }
         RecalculateSummary();
     }
 
@@ -710,13 +756,49 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
             return;
         }
 
-        var unpricedTip = IsReceivableType && UnpricedCount > 0
-            ? $"\r\n注意：当前含 {UnpricedCount} 项 0 元未定价物料，审核通过后应收将暂挂（pending），待走完报价流程后再补价记应收。"
-            : string.Empty;
-        var confirmMsg = $"确认核价审核通过？\r\n单号：{Order.Code}\r\n客户：{Order.CustomerName}\r\n合计金额：{TotalOrderAmountText}（开票池：{TaxableAmountText}）{unpricedTip}";
-        if (!_dialogs.Confirm("财务核价入账确认", confirmMsg, warning: IsReceivableType && UnpricedCount > 0))
+        var effectiveHeaderTax = TaxModes.IsExplicitDocumentMode(HeaderTaxMode)
+            ? HeaderTaxMode
+            : (!IsReceivableType ? TaxModes.Included : string.Empty);
+        if (string.IsNullOrEmpty(effectiveHeaderTax))
         {
+            ErrorMessage = "该客户尚未设置明确默认计税方式（或为混合计税），请先选择本单「含税」或「未税」。";
             return;
+        }
+
+        var unpricedTip = IsReceivableType && UnpricedCount > 0
+            ? $"注意：当前含 {UnpricedCount} 项 0 元未定价物料，审核通过后应收将暂挂（pending），待走完报价流程后再补价记应收。"
+            : string.Empty;
+
+        string? savePartnerDefaultMode = null;
+        if (NeedsExplicitTaxConfirm && !string.IsNullOrWhiteSpace(Order.PartnerDefaultTaxMode))
+        {
+            var includedLines = Lines.Where(l => l.TaxIncluded).ToList();
+            var excludedLines = Lines.Where(l => !l.TaxIncluded).ToList();
+            var taxConfirm = _dialogs.ShowTaxConfirmDialog(new TaxConfirmRequest(
+                PartnerKindLabel: "客户",
+                PartnerName: Order.CustomerName,
+                PartnerDefaultTaxMode: PartnerDefaultTaxMode,
+                HeaderTaxMode: effectiveHeaderTax,
+                IncludedLineCount: includedLines.Count,
+                ExcludedLineCount: excludedLines.Count,
+                IncludedAmount: includedLines.Sum(l => l.LineAmount),
+                ExcludedAmount: excludedLines.Sum(l => l.LineAmount),
+                CanSavePartnerDefault: _canEditCustomer,
+                ExtraWarning: string.IsNullOrEmpty(unpricedTip) ? null : unpricedTip,
+                ConfirmButtonText: "确认入账"));
+            if (!taxConfirm.Confirmed)
+            {
+                return;
+            }
+            savePartnerDefaultMode = taxConfirm.SavePartnerDefaultMode;
+        }
+        else
+        {
+            var confirmMsg = $"确认核价审核通过？\r\n单号：{Order.Code}\r\n客户：{Order.CustomerName}\r\n合计金额：{TotalOrderAmountText}（开票池：{TaxableAmountText}）{(string.IsNullOrEmpty(unpricedTip) ? string.Empty : "\r\n" + unpricedTip)}";
+            if (!_dialogs.Confirm("财务核价入账确认", confirmMsg, warning: IsReceivableType && UnpricedCount > 0))
+            {
+                return;
+            }
         }
 
         long? receiptUnix = null;
@@ -734,7 +816,7 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
             RevisionNo = Order.RevisionNo,
             Type = SelectedType,
             OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
-            TaxMode = HeaderTaxIncluded ? TaxModes.Included : TaxModes.Excluded,
+            TaxMode = effectiveHeaderTax,
             ReceiptTime = receiptUnix,
             CarrierCost = carrierCost,
             OtherCost = otherCost,
@@ -753,6 +835,16 @@ public sealed partial class OutboundFinanceApproveViewModel : ObservableObject
         try
         {
             await _apiClient.FinanceApproveOutboundAsync(req);
+            if (!string.IsNullOrWhiteSpace(savePartnerDefaultMode))
+            {
+                await PartnerTaxHelper.TrySavePartnerDefaultTaxModeAsync(
+                    _apiClient,
+                    _dialogs,
+                    isCustomer: true,
+                    Order.CustomerId,
+                    Order.CustomerName,
+                    savePartnerDefaultMode);
+            }
             CompletedSucceeded?.Invoke();
         }
         catch (ApiTransportException ex)

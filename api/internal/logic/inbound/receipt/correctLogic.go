@@ -197,13 +197,10 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 		return &types.BaseResponse{Code: mStatus, Msg: mMsg}, nil
 	}
 
-	headerTaxMode := code.EffectiveTaxMode(receipt.TaxMode)
-	if strings.TrimSpace(req.TaxMode) != "" {
-		norm, ok := code.NormalizeTaxMode(req.TaxMode)
-		if !ok {
-			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "计税方式不合法"}, nil
-		}
-		headerTaxMode = norm
+	partnerChanged := oldPartnerIs != newPartnerIs || oldPartnerID != newPartnerID
+	headerTaxMode, taxErrMsg := code.ResolveCorrectDocumentTaxMode(req.TaxMode, receipt.TaxMode, partner.DefaultTaxMode, partnerChanged, true)
+	if taxErrMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: taxErrMsg}, nil
 	}
 
 	built, buildMsg := buildPricedInboundMaterials(nextType, headerTaxMode, req.Materials, matMap)
@@ -211,7 +208,6 @@ func (l *CorrectLogic) correct(req *types.InboundReceiptCorrectRequest) (*types.
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: buildMsg}, nil
 	}
 
-	partnerChanged := oldPartnerIs != newPartnerIs || oldPartnerID != newPartnerID
 	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
 		l.ctx,
 		l.svcCtx,

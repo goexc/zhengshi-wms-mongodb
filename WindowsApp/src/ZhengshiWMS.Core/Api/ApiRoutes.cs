@@ -50,6 +50,7 @@ public static class ApiRoutes
     public const string CustomerPage = "/customer";
     public const string CustomerStatus = "/customer/status";
     public const string CustomerReconciledDate = "/customer/reconciled-date";
+    public const string CustomerDefaultTaxMode = "/customer/default-tax-mode";
     public const string CustomerRecount = "/customer/recount";
     public const string CustomerTransaction = "/customer/transaction";
 
@@ -57,6 +58,7 @@ public static class ApiRoutes
     public const string SupplierPage = "/supplier";
     public const string SupplierStatus = "/supplier/status";
     public const string SupplierReconciledDate = "/supplier/reconciled-date";
+    public const string SupplierDefaultTaxMode = "/supplier/default-tax-mode";
     public const string SupplierTransaction = "/supplier/transaction";
 
     public const string CarrierPage = "/carrier";
@@ -210,6 +212,7 @@ public static class ApiRoutes
         new("PUT", CustomerPage),
         new("PATCH", CustomerStatus),
         new("PATCH", CustomerReconciledDate),
+        new("PATCH", CustomerDefaultTaxMode),
         new("POST", CustomerRecount),
         new("GET", CustomerTransaction),
         new("POST", CustomerTransaction),
@@ -220,6 +223,7 @@ public static class ApiRoutes
         new("PUT", SupplierPage),
         new("PATCH", SupplierStatus),
         new("PATCH", SupplierReconciledDate),
+        new("PATCH", SupplierDefaultTaxMode),
         new("GET", SupplierTransaction),
         new("POST", SupplierTransaction),
 

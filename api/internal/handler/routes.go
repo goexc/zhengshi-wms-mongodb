@@ -284,6 +284,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: customer.UpdateHandler(serverCtx),
 			},
 			{
+				// 设置客户默认计税方式
+				Method:  http.MethodPatch,
+				Path:    "/default-tax-mode",
+				Handler: customer.DefaultTaxModeHandler(serverCtx),
+			},
+			{
 				// 客户列表
 				Method:  http.MethodGet,
 				Path:    "/list",
@@ -1098,6 +1104,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodPut,
 				Path:    "/",
 				Handler: supplier.UpdateHandler(serverCtx),
+			},
+			{
+				// 设置供应商默认计税方式
+				Method:  http.MethodPatch,
+				Path:    "/default-tax-mode",
+				Handler: supplier.DefaultTaxModeHandler(serverCtx),
 			},
 			{
 				// 供应商列表

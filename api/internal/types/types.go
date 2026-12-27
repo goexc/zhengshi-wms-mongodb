@@ -311,7 +311,7 @@ type Customer struct {
 	Status                        string  `json:"status"`                               //状态
 	ReceivableBalance             float64 `json:"receivable_balance"`                   //应收账款
 	CreditBalance                 float64 `json:"credit_balance"`                       //贷项余额
-	DefaultTaxMode                string  `json:"default_tax_mode,optional"`            //默认计价方式：tax_included / tax_excluded
+	DefaultTaxMode                string  `json:"default_tax_mode,optional"`            //默认计税方式：tax_unset / tax_included / tax_excluded / tax_mixed
 	OperatingEntityId             string  `json:"operating_entity_id,optional"`         //默认我方交易主体ID
 	OperatingEntityName           string  `json:"operating_entity_name,optional"`       //默认我方交易主体全称
 	OperatingEntityShortName      string  `json:"operating_entity_short_name,optional"` //默认我方交易主体简称
@@ -535,6 +535,7 @@ type CustomerListRequest struct {
 	Manager           string `form:"manager,optional" validate:"omitempty" comment:"负责人"`         //负责人
 	Contact           string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"` //联系方式
 	Email             string `form:"email,optional" validate:"omitempty,email" comment:"Email"`   //Email
+	DefaultTaxMode    string `form:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
@@ -557,7 +558,7 @@ type CustomerRequest struct {
 	Email                         string  `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Remark                        string  `json:"remark,optional" validate:"omitempty" comment:"备注"`
 	ReceivableBalance             float64 `json:"receivable_balance,optional" validate:"omitempty,gte=0" comment:"应收账款"` //应收账款
-	DefaultTaxMode                string  `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
+	DefaultTaxMode                string  `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId             string  `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
@@ -618,6 +619,7 @@ type CustomersRequest struct {
 	Manager           string `form:"manager,optional" validate:"omitempty" comment:"负责人"`         //负责人
 	Contact           string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"` //联系方式
 	Email             string `form:"email,optional" validate:"omitempty,email" comment:"Email"`   //Email
+	DefaultTaxMode    string `form:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
@@ -893,6 +895,7 @@ type InboundReceipt struct {
 	ReceivingDate            int64                 `json:"receiving_date"`
 	TotalAmount              float64               `json:"total_amount"`
 	TaxMode                  string                `json:"tax_mode,optional"`
+	PartnerDefaultTaxMode    string                `json:"partner_default_tax_mode,optional"`
 	TaxableAmount            float64               `json:"taxable_amount,optional"`
 	UnpricedLineCount        int                   `json:"unpriced_line_count,optional"`
 	PriceStatus              string                `json:"price_status,optional"`
@@ -1874,6 +1877,7 @@ type OutboundOrderItem struct {
 	ReceiptTime              int64                      `json:"receipt_time"`                         //签收时间
 	TotalAmount              float64                    `json:"total_amount"`                         //总金额
 	TaxMode                  string                     `json:"tax_mode,optional"`                    //表头计税方式
+	PartnerDefaultTaxMode    string                     `json:"partner_default_tax_mode,optional"`    //客户当前默认计税方式（四态）
 	TaxableAmount            float64                    `json:"taxable_amount,optional"`              //计入开票池金额
 	UnpricedLineCount        int                        `json:"unpriced_line_count,optional"`         //未定价行数
 	PriceStatus              string                     `json:"price_status,optional"`                //定价状态
@@ -2052,6 +2056,11 @@ type OutboundSummaryResponse struct {
 	Code int                   `json:"code"`
 	Msg  string                `json:"msg"`
 	Data []OutboundOrderRecord `json:"data"`
+}
+
+type PartnerDefaultTaxModeRequest struct {
+	Id             string `json:"id,optional" validate:"required,mongodb" comment:"伙伴ID"`
+	DefaultTaxMode string `json:"default_tax_mode,optional" validate:"required,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 }
 
 type PartnerReconciledDateRequest struct {
@@ -2300,7 +2309,7 @@ type Supplier struct {
 	Status                        string  `json:"status"`                               //状态：10.启用；100.删除
 	PayableBalance                float64 `json:"payable_balance"`                      //应付余额
 	PrepaidBalance                float64 `json:"prepaid_balance"`                      //预付余额
-	DefaultTaxMode                string  `json:"default_tax_mode,optional"`            //默认计价方式：tax_included / tax_excluded
+	DefaultTaxMode                string  `json:"default_tax_mode,optional"`            //默认计税方式：tax_unset / tax_included / tax_excluded / tax_mixed
 	OperatingEntityId             string  `json:"operating_entity_id,optional"`         //默认我方交易主体ID
 	OperatingEntityName           string  `json:"operating_entity_name,optional"`       //默认我方交易主体全称
 	OperatingEntityShortName      string  `json:"operating_entity_short_name,optional"` //默认我方交易主体简称
@@ -2388,6 +2397,7 @@ type SupplierListRequest struct {
 	Contact           string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`      //联系方式
 	Email             string `form:"email,optional" validate:"omitempty,email" comment:"Email"`        //Email
 	Level             int    `form:"level,optional" validate:"omitempty,gte=1,lte=10" comment:"供应商等级"` //供应商等级
+	DefaultTaxMode    string `form:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
@@ -2410,7 +2420,7 @@ type SupplierRequest struct {
 	Email                         string `json:"email,optional" validate:"omitempty,email" comment:"Email"`                               //Email
 	Address                       string `json:"address,optional" validate:"omitempty" comment:"供应商地址"`                                   //供应商地址
 	Remark                        string `json:"remark,optional"`                                                                         //备注
-	DefaultTaxMode                string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_included tax_excluded" comment:"默认计价方式"`
+	DefaultTaxMode                string `json:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId             string `json:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 
@@ -2446,6 +2456,7 @@ type SuppliersRequest struct {
 	Contact           string `form:"contact,optional" validate:"omitempty,mobile" comment:"联系方式"`      //联系方式
 	Email             string `form:"email,optional" validate:"omitempty,email" comment:"Email"`        //Email
 	Level             int    `form:"level,optional" validate:"omitempty,gte=1,lte=10" comment:"供应商等级"` //供应商等级
+	DefaultTaxMode    string `form:"default_tax_mode,optional" validate:"omitempty,oneof=tax_unset tax_included tax_excluded tax_mixed" comment:"默认计税方式"`
 	OperatingEntityId string `form:"operating_entity_id,optional" validate:"omitempty,mongodb" comment:"我方交易主体"`
 }
 

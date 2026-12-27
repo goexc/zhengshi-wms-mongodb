@@ -66,6 +66,19 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
 		filter["operating_entity_id"] = entityID
 	}
+	if taxMode := strings.TrimSpace(req.DefaultTaxMode); taxMode != "" {
+		if norm, ok := financeCode.NormalizePartnerDefaultTaxMode(taxMode); ok {
+			if norm == financeCode.TaxModeUnset {
+				filter["$or"] = bson.A{
+					bson.M{"default_tax_mode": financeCode.TaxModeUnset},
+					bson.M{"default_tax_mode": ""},
+					bson.M{"default_tax_mode": bson.M{"$exists": false}},
+				}
+			} else {
+				filter["default_tax_mode"] = norm
+			}
+		}
+	}
 	var matchStage = bson.D{{"$match", filter}}
 
 	//$lookup 阶段进行关联查询，
@@ -200,7 +213,7 @@ func (l *PaginateLogic) Paginate(req *types.SuppliersRequest) (resp *types.Suppl
 			Remark:                        supplier.Remark,
 			PayableBalance:                supplier.PayableBalance,
 			PrepaidBalance:                supplier.PrepaidBalance,
-			DefaultTaxMode:                financeCode.EffectiveTaxMode(supplier.DefaultTaxMode),
+			DefaultTaxMode:                financeCode.EffectivePartnerDefaultTaxMode(supplier.DefaultTaxMode),
 			OperatingEntityId:             strings.TrimSpace(supplier.OperatingEntityId),
 			OperatingEntityName:           entityName,
 			OperatingEntityShortName:      entityShortName,

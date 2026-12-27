@@ -75,7 +75,8 @@ export interface OutboundOrder {
   type: string;
   status: string;
   total_amount: number;
-  tax_mode?: 'tax_included' | 'tax_excluded';
+  tax_mode?: 'tax_included' | 'tax_excluded' | '';
+  partner_default_tax_mode?: 'tax_unset' | 'tax_included' | 'tax_excluded' | 'tax_mixed';
   taxable_amount?: number;
   unpriced_line_count?: number;
   price_status?: string;
@@ -134,7 +135,7 @@ export interface OutboundOrderMaterial {
   model: string;
   specification: string;
   price: number;
-  tax_mode?: 'tax_included' | 'tax_excluded';
+  tax_mode?: 'tax_included' | 'tax_excluded' | '';
   billable_amount?: number;
   quantity: number;
   unit: string;

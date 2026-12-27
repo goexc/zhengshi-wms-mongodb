@@ -143,7 +143,7 @@ func (l *FinanceApproveLogic) financeApprove(req *types.OutboundFinanceApproveRe
 			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "物料单价不能小于0"}, nil
 		}
 		if strings.TrimSpace(line.TaxMode) != "" {
-			if _, ok := financeCode.NormalizeTaxMode(line.TaxMode); !ok {
+			if _, ok := financeCode.ParseExplicitTaxMode(line.TaxMode); !ok {
 				return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "物料计税方式不合法"}, nil
 			}
 		}
@@ -176,25 +176,30 @@ func (l *FinanceApproveLogic) financeApprove(req *types.OutboundFinanceApproveRe
 	}
 	nextTypeCode := financeCode.OutboundTypeCodeFromLabel(nextType)
 
-	headerTaxMode := financeCode.EffectiveTaxMode(order.TaxMode)
-	if strings.TrimSpace(req.TaxMode) != "" {
-		normalized, ok := financeCode.NormalizeTaxMode(req.TaxMode)
-		if !ok {
-			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "表头计税方式不合法"}, nil
-		}
-		headerTaxMode = normalized
-	}
-
 	partnerDefaultEntityID := ""
-	if strings.TrimSpace(req.OperatingEntityId) == "" && strings.TrimSpace(order.OperatingEntityId) == "" && strings.TrimSpace(order.CustomerId) != "" {
+	partnerDefaultTaxMode := ""
+	if strings.TrimSpace(order.CustomerId) != "" {
 		if cusOID, oidErr := primitive.ObjectIDFromHex(strings.TrimSpace(order.CustomerId)); oidErr == nil {
 			var cus struct {
 				OperatingEntityId string `bson:"operating_entity_id"`
+				DefaultTaxMode    string `bson:"default_tax_mode"`
 			}
-			_ = l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": cusOID}).Decode(&cus)
-			partnerDefaultEntityID = cus.OperatingEntityId
+			if findErr := l.svcCtx.CustomerModel.FindOne(l.ctx, bson.M{"_id": cusOID}).Decode(&cus); findErr == nil {
+				partnerDefaultEntityID = cus.OperatingEntityId
+				partnerDefaultTaxMode = cus.DefaultTaxMode
+			}
 		}
 	}
+
+	headerTaxMode, taxErrMsg := financeCode.ResolvePricedDocumentTaxMode(
+		req.TaxMode,
+		partnerDefaultTaxMode,
+		financeCode.ShouldCreateReceivable(nextTypeCode),
+	)
+	if taxErrMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: taxErrMsg}, nil
+	}
+
 	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(
 		l.ctx,
 		l.svcCtx,

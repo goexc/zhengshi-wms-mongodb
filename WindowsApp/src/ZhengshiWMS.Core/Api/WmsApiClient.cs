@@ -547,6 +547,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["manager"] = TrimOrNull(query.Manager),
             ["contact"] = TrimOrNull(query.Contact),
             ["email"] = TrimOrNull(query.Email),
+            ["default_tax_mode"] = TrimOrNull(query.DefaultTaxMode),
             ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
         };
         return await _transport.SendJsonAsync<PaginateData<CustomerItem>>(HttpMethod.Get, ApiRoutes.CustomerPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
@@ -577,6 +578,16 @@ public sealed class WmsApiClient : IWmsApiClient
             ReconciledUntilDate = string.IsNullOrWhiteSpace(reconciledUntilDate) ? string.Empty : reconciledUntilDate.Trim()
         };
         await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.CustomerReconciledDate, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
+    public async Task SetCustomerDefaultTaxModeAsync(string id, string defaultTaxMode, CancellationToken ct = default)
+    {
+        var req = new PartnerDefaultTaxModeRequest
+        {
+            Id = id.Trim(),
+            DefaultTaxMode = TaxModes.NormalizePartnerDefault(defaultTaxMode)
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.CustomerDefaultTaxMode, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
     public async Task RecountCustomerReceivablesAsync(CancellationToken ct = default)
@@ -613,6 +624,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["contact"] = TrimOrNull(query.Contact),
             ["email"] = TrimOrNull(query.Email),
             ["level"] = query.Level is >= 1 and <= 10 ? query.Level.Value.ToString() : null,
+            ["default_tax_mode"] = TrimOrNull(query.DefaultTaxMode),
             ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
         };
         return await _transport.SendJsonAsync<PaginateData<SupplierItem>>(HttpMethod.Get, ApiRoutes.SupplierPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)
@@ -645,6 +657,16 @@ public sealed class WmsApiClient : IWmsApiClient
         await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.SupplierReconciledDate, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
     }
 
+    public async Task SetSupplierDefaultTaxModeAsync(string id, string defaultTaxMode, CancellationToken ct = default)
+    {
+        var req = new PartnerDefaultTaxModeRequest
+        {
+            Id = id.Trim(),
+            DefaultTaxMode = TaxModes.NormalizePartnerDefault(defaultTaxMode)
+        };
+        await _transport.SendJsonAsync<object>(HttpMethod.Patch, ApiRoutes.SupplierDefaultTaxMode, null, req, WmsHttpTransport.WriteTimeout, ct).ConfigureAwait(false);
+    }
+
     public async Task<PartnerTransactionPageData> GetSupplierTransactionsAsync(string supplierId, int page = 1, int size = 20, CancellationToken ct = default)
     {
         var qp = new Dictionary<string, string?>
@@ -673,6 +695,7 @@ public sealed class WmsApiClient : IWmsApiClient
             ["manager"] = TrimOrNull(query.Manager),
             ["contact"] = TrimOrNull(query.Contact),
             ["email"] = TrimOrNull(query.Email),
+            ["default_tax_mode"] = TrimOrNull(query.DefaultTaxMode),
             ["operating_entity_id"] = TrimOrNull(query.OperatingEntityId)
         };
         return await _transport.SendJsonAsync<PaginateData<CarrierItem>>(HttpMethod.Get, ApiRoutes.CarrierPage, qp, null, WmsHttpTransport.ReadTimeout, ct).ConfigureAwait(false)

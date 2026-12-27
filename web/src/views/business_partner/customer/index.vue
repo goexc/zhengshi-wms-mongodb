@@ -12,7 +12,15 @@ import {
   reqChangeCustomerStatus,
   reqCustomers,
   reqRecountReceivableBalance,
+  reqSetCustomerDefaultTaxMode,
 } from "@/api/customer";
+import {
+  PARTNER_TAX_MODE_OPTIONS,
+  type PartnerDefaultTaxMode,
+  normalizePartnerTaxMode,
+  partnerTaxModeShortLabel,
+  partnerTaxModeTagType,
+} from "@/enums/tax.ts";
 import { Sizes, Types } from "@/utils/enum.ts";
 import { TimeFormat } from "@/utils/time.ts";
 import Item from "./components/Item.vue";
@@ -23,6 +31,29 @@ const router = useRouter();
 const authStore = useAuthStore();
 const canViewDocuments = (kind: "acceptance" | "invoice") =>
   authStore.authButtonListGet.some((item) => item.perms === `finance:${kind}:list`);
+const canEditCustomer = computed(() =>
+  authStore.authButtonListGet.some((item) => item.perms === "business_partner:customer:edit"),
+);
+const quickUpdatingTaxId = ref<string>("");
+
+const handleQuickSetTaxMode = async (row: Customer, mode: PartnerDefaultTaxMode) => {
+  if (!row.id || normalizePartnerTaxMode(row.default_tax_mode) === mode) return;
+  quickUpdatingTaxId.value = row.id;
+  try {
+    const res = await reqSetCustomerDefaultTaxMode({ id: row.id, default_tax_mode: mode });
+    if (res.code === 200) {
+      row.default_tax_mode = mode;
+      ElMessage.success(`已更新[${row.name}]默认计税方式为「${partnerTaxModeShortLabel(mode)}」`);
+      if (customersForm.value.default_tax_mode) {
+        await getCustomers();
+      }
+    } else {
+      ElMessage.error(res.msg || "更新默认计税方式失败");
+    }
+  } finally {
+    quickUpdatingTaxId.value = "";
+  }
+};
 const openDocuments = (kind: "acceptance" | "invoice", item: Customer) =>
   router.push({
     path: `/finance/${kind}`,
@@ -38,6 +69,7 @@ const initCustomersForm = () => {
     manager: "",
     contact: "",
     email: "",
+    default_tax_mode: "",
     operating_entity_id: "",
   };
 };
@@ -164,6 +196,7 @@ const initCustomer = () => {
     contact: "",
     status: "",
     remark: "",
+    default_tax_mode: "tax_unset",
     operating_entity_id: "",
     operating_entity_name: "",
     operating_entity_short_name: "",
@@ -235,6 +268,22 @@ onMounted(() => {
           <el-form-item prop="operating_entity_id" label="我方主体">
             <OperatingEntitySelect v-model="customersForm.operating_entity_id" status="all" placeholder="全部经营主体" width="185px" />
           </el-form-item>
+          <el-form-item prop="default_tax_mode" label="默认计税">
+            <el-select
+              v-model="customersForm.default_tax_mode"
+              placeholder="全部计税方式"
+              clearable
+              style="width: 155px"
+              @change="handleSearch"
+            >
+              <el-option
+                v-for="opt in PARTNER_TAX_MODE_OPTIONS"
+                :key="opt.value"
+                :label="opt.shortLabel"
+                :value="opt.value"
+              />
+            </el-select>
+          </el-form-item>
           <el-form-item>
             <perms-button
               perms="business_partner:customer:list"
@@ -276,6 +325,16 @@ onMounted(() => {
         <el-button type="primary" icon="CirclePlus" @click="add">添加客户</el-button>
         <el-button type="warning" plain icon="Refresh" :loading="recounting" @click="handleRecount">
           重算应收
+        </el-button>
+        <el-button
+          :type="customersForm.default_tax_mode === 'tax_unset' ? 'warning' : 'default'"
+          plain
+          @click="
+            customersForm.default_tax_mode = customersForm.default_tax_mode === 'tax_unset' ? '' : 'tax_unset';
+            handleSearch();
+          "
+        >
+          {{ customersForm.default_tax_mode === "tax_unset" ? "查看全部客户" : "仅看未设含税" }}
         </el-button>
       </template>
 
@@ -380,6 +439,46 @@ onMounted(() => {
                 </el-button>
               </div>
             </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="默认计税" width="120" align="center">
+          <template #default="{ row }">
+            <el-dropdown
+              v-if="canEditCustomer"
+              trigger="click"
+              @command="(cmd: PartnerDefaultTaxMode) => handleQuickSetTaxMode(row, cmd)"
+            >
+              <el-tag
+                :type="partnerTaxModeTagType(row.default_tax_mode)"
+                :effect="normalizePartnerTaxMode(row.default_tax_mode) === 'tax_unset' ? 'dark' : 'light'"
+                size="small"
+                style="cursor: pointer"
+                title="点击快速切换默认计税方式"
+              >
+                {{ quickUpdatingTaxId === row.id ? "保存中..." : partnerTaxModeShortLabel(row.default_tax_mode) }}
+              </el-tag>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="opt in PARTNER_TAX_MODE_OPTIONS"
+                    :key="opt.value"
+                    :command="opt.value"
+                    :disabled="normalizePartnerTaxMode(row.default_tax_mode) === opt.value"
+                  >
+                    {{ opt.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <el-tag
+              v-else
+              :type="partnerTaxModeTagType(row.default_tax_mode)"
+              :effect="normalizePartnerTaxMode(row.default_tax_mode) === 'tax_unset' ? 'dark' : 'light'"
+              size="small"
+            >
+              {{ partnerTaxModeShortLabel(row.default_tax_mode) }}
+            </el-tag>
           </template>
         </el-table-column>
 

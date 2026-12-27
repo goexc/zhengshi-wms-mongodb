@@ -167,7 +167,7 @@ func (l *UpdateDispatchLogic) updateDispatch(req *types.OutboundDispatchUpdateRe
 		return &types.BaseResponse{Code: entityStatus, Msg: entityMsg}, nil
 	}
 
-	headerTaxMode := financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
+	headerTaxMode := financeCode.ResolveDraftDocumentTaxMode(customer.DefaultTaxMode)
 	materialDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
 	materialIfaces := make([]interface{}, 0, len(req.Materials))
 	for idx, line := range req.Materials {

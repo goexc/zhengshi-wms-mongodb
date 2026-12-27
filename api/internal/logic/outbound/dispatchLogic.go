@@ -161,7 +161,7 @@ func (l *DispatchLogic) dispatch(req *types.OutboundDispatchRequest) (*types.Out
 	}
 
 	// 4. 构造无价明细与开单快照
-	headerTaxMode := financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
+	headerTaxMode := financeCode.ResolveDraftDocumentTaxMode(customer.DefaultTaxMode)
 	materialDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
 	materialIfaces := make([]interface{}, 0, len(req.Materials))
 	for idx, line := range req.Materials {

@@ -20,7 +20,7 @@ public sealed class CustomerRowVm
     public string SubMeta => $"{Raw.Code}  ·  {Raw.Type}";
     public string EntityDisplay => FinanceDomainHelper.FormatOperatingEntityDisplay(Raw.OperatingEntityShortName, Raw.OperatingEntityName);
     public string EntityFullName => string.IsNullOrWhiteSpace(Raw.OperatingEntityName) ? EntityDisplay : Raw.OperatingEntityName;
-    public string TaxModeLabel => TaxModes.Label(Raw.DefaultTaxMode);
+    public string TaxModeLabel => TaxModes.PartnerLabel(Raw.DefaultTaxMode);
     public string ReceivableText => FinanceDomainHelper.FormatMoney4(Raw.ReceivableBalance);
     public string CreditText => FinanceDomainHelper.FormatMoney4(Raw.CreditBalance);
     public bool HasCredit => Raw.CreditBalance > 0m;
@@ -62,10 +62,20 @@ public sealed partial class CustomerListViewModel : ObservableObject, INavigatio
     public ObservableCollection<CustomerRowVm> Rows { get; } = [];
     public ObservableCollection<OperatingEntityOption> EntityFilterOptions { get; } = [];
 
+    public IReadOnlyList<TaxModeOption> TaxModeFilterOptions { get; } =
+    [
+        new(string.Empty, "全部计税"),
+        new(TaxModes.Unset, "未设置"),
+        new(TaxModes.Included, "默认含税"),
+        new(TaxModes.Excluded, "默认未税"),
+        new(TaxModes.Mixed, "混合按单")
+    ];
+
     [ObservableProperty] private CustomerRowVm? _selectedRow;
     [ObservableProperty] private string _filterName = string.Empty;
     [ObservableProperty] private string _filterCode = string.Empty;
     [ObservableProperty] private string _filterOperatingEntityId = string.Empty;
+    [ObservableProperty] private string _filterDefaultTaxMode = string.Empty;
     [ObservableProperty] private string _filterManager = string.Empty;
     [ObservableProperty] private string _filterContact = string.Empty;
     [ObservableProperty] private string _filterEmail = string.Empty;
@@ -78,6 +88,7 @@ public sealed partial class CustomerListViewModel : ObservableObject, INavigatio
     [ObservableProperty] private string _errorMessage = string.Empty;
 
     public string MoreFiltersButtonText => IsMoreFiltersOpen ? "收起更多筛选" : "更多筛选";
+    public string UnsetFilterToggleText => string.Equals(FilterDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal) ? "查看全部客户" : "仅看未设含税";
     public bool HasSelectedRow => SelectedRow is not null;
 
     public CustomerListViewModel(
@@ -103,6 +114,7 @@ public sealed partial class CustomerListViewModel : ObservableObject, INavigatio
     }
 
     partial void OnIsMoreFiltersOpenChanged(bool value) => OnPropertyChanged(nameof(MoreFiltersButtonText));
+    partial void OnFilterDefaultTaxModeChanged(string value) => OnPropertyChanged(nameof(UnsetFilterToggleText));
     partial void OnSelectedRowChanged(CustomerRowVm? value) => OnPropertyChanged(nameof(HasSelectedRow));
 
     public async Task OnNavigatedToAsync(NavigationRequest request)
@@ -156,11 +168,22 @@ public sealed partial class CustomerListViewModel : ObservableObject, INavigatio
     }
 
     [RelayCommand]
+    private async Task ToggleUnsetTaxFilterAsync()
+    {
+        FilterDefaultTaxMode = string.Equals(FilterDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal)
+            ? string.Empty
+            : TaxModes.Unset;
+        Page = 1;
+        await LoadPageAsync();
+    }
+
+    [RelayCommand]
     private async Task ResetFiltersAsync()
     {
         FilterName = string.Empty;
         FilterCode = string.Empty;
         FilterOperatingEntityId = string.Empty;
+        FilterDefaultTaxMode = string.Empty;
         FilterManager = string.Empty;
         FilterContact = string.Empty;
         FilterEmail = string.Empty;
@@ -183,6 +206,7 @@ public sealed partial class CustomerListViewModel : ObservableObject, INavigatio
                 Size = PageSize,
                 Name = FilterName,
                 Code = FilterCode,
+                DefaultTaxMode = FilterDefaultTaxMode,
                 OperatingEntityId = FilterOperatingEntityId,
                 Manager = FilterManager,
                 Contact = FilterContact,

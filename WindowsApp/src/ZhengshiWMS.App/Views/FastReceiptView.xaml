@@ -123,10 +123,37 @@
                                 <TextBlock Text="{Binding SelectedCustomerName}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AppTextPrimaryBrush}" />
                             </StackPanel>
                             <Border Background="#FFFFFF" BorderBrush="{StaticResource AppPrimaryBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" HorizontalAlignment="Right">
-                                <TextBlock Text="{Binding HeaderTaxLabel}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
+                                <TextBlock Text="{Binding PartnerTaxBadgeText}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AppPrimaryBrush}" />
                             </Border>
                         </Grid>
                     </Border>
+
+                    <!-- 本单计税方式常驻外显 -->
+                    <StackPanel Visibility="{Binding ShowTaxSelector, Converter={StaticResource BoolToVis}}" Margin="0,0,0,18">
+                        <TextBlock Text="本单计税方式（选客户后自动带出；未设置/混合客户须手动选择）*" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton GroupName="FastReceiptTaxMode"
+                                         Content="含税（需开票，入票池）"
+                                         Style="{StaticResource QueueChipStyle}"
+                                         Height="44" FontSize="15.5"
+                                         IsChecked="{Binding IsHeaderTaxIncluded, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanEditForm}" />
+                            <RadioButton GroupName="FastReceiptTaxMode"
+                                         Content="未税（不开票，不入票池）"
+                                         Style="{StaticResource QueueChipStyle}"
+                                         Height="44" FontSize="15.5"
+                                         IsChecked="{Binding IsHeaderTaxExcluded, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanEditForm}" />
+                        </StackPanel>
+                        <Border Visibility="{Binding ShowTaxUnselectedBanner, Converter={StaticResource BoolToVis}}"
+                                Background="{StaticResource AppWarningBgBrush}"
+                                BorderBrush="{StaticResource AppWarningBorderBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding TaxUnselectedBannerText}"
+                                       Foreground="{StaticResource AppWarningTextBrush}"
+                                       FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
 
                     <!-- 我方交易主体（选客户后自动带出，可按需改选） -->
                     <TextBlock Text="我方交易主体（选客户后自动带出，可按需切换）" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
@@ -171,8 +198,8 @@
                         <RadioButton GroupName="FastReceiptType" Content="赠品出库" Style="{StaticResource QueueChipStyle}" Height="46" FontSize="16.5" IsChecked="{Binding IsGiftType, Mode=OneWay}" Command="{Binding SelectOrderTypeCommand}" CommandParameter="赠品出库" />
                     </StackPanel>
 
-                    <!-- 低频设置默认折叠（含税、细化时间、备注、回单照片） -->
-                    <Expander Header="更多设置（含税/未税、详细作业日期、备注、纸质回单照片）"
+                    <!-- 低频设置默认折叠（细化时间、备注、回单照片） -->
+                    <Expander Header="更多设置（详细作业日期、备注、纸质回单照片）"
                               FontSize="15.5"
                               Foreground="{StaticResource AppTextSecondaryBrush}"
                               Background="#F8FBFA"
@@ -180,11 +207,6 @@
                               BorderThickness="1"
                               Padding="14,10">
                         <StackPanel Margin="4,12,4,4">
-                            <CheckBox Content="整单含税（需开票，计入开票池）"
-                                      IsChecked="{Binding HeaderTaxIncluded}"
-                                      IsEnabled="{Binding CanEditForm}"
-                                      FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
-
                             <CheckBox Content="分别填写拣货 / 打包 / 称重 / 出库 / 签收日期"
                                       IsChecked="{Binding UseAdvancedDates}"
                                       IsEnabled="{Binding CanEditForm}"

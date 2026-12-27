@@ -3,7 +3,18 @@
 import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import NP from "number-precision";
+import { useAuthStore } from "@/store/modules/auth.ts";
 import { InboundReceiptTypes } from "@/enums/inbound.ts";
+import {
+  type PartnerDefaultTaxMode,
+  isExplicitDocumentTaxMode,
+  normalizePartnerTaxMode,
+  partnerRequiresExplicitTaxConfirm,
+  partnerTaxModeShortLabel,
+  partnerTaxModeTagType,
+} from "@/enums/tax.ts";
+import TaxConfirmDialog from "@/components/Tax/TaxConfirmDialog.vue";
+import { applyPartnerDefaultTaxMode, type TaxConfirmDialogExpose } from "@/components/Tax/taxConfirm.ts";
 import {
   reqFastInboundReceipt,
   reqInboundLatestPrices,
@@ -32,6 +43,8 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const authStore = useAuthStore();
+const taxConfirmRef = ref<TaxConfirmDialogExpose | null>(null);
 const ossDomain = import.meta.env.VITE_OSS_DOMAIN as string;
 const activeStep = ref(0); // 0: 往来单位和抬头, 1: 选货物, 2: 填数量和单价
 const showMoreSettings = ref<string[]>([]);
@@ -40,6 +53,7 @@ const submitting = ref(false);
 const loadingPrices = ref(false);
 const uploadingAnnex = ref(false);
 const selectedPartnerName = ref("");
+const selectedPartnerTaxMode = ref<PartnerDefaultTaxMode>("tax_unset");
 const selectedCarrierName = ref("");
 const entityOptions = ref<OperatingEntityOption[]>([]);
 
@@ -51,7 +65,7 @@ interface FastLine {
   unit: string;
   quantity?: number;
   price: number;
-  tax_mode: TaxMode;
+  tax_mode: "" | TaxMode;
   priceAutoFetched?: boolean;
 }
 
@@ -62,7 +76,7 @@ const form = reactive({
   customer_id: "",
   operating_entity_id: "",
   receiving_date: DateFormat(beijingStartOfDayUnix()),
-  tax_mode: "tax_included" as TaxMode,
+  tax_mode: "" as "" | TaxMode,
   carrier_id: "",
   carrier_cost: 0,
   other_cost: 0,
@@ -79,6 +93,16 @@ let priceRequestSeq = 0;
 const isReturn = computed(() => form.type === "退货入库");
 const partnerRoleLabel = computed(() => (isReturn.value ? "退货客户" : "供应商"));
 const partnerId = computed(() => (isReturn.value ? form.customer_id : form.supplier_id));
+const canEditCurrentPartner = computed(() =>
+  authStore.authButtonListGet.some(
+    (item) =>
+      item.perms ===
+      (isReturn.value ? "business_partner:customer:edit" : "business_partner:supplier:edit"),
+  ),
+);
+const needsExplicitTaxConfirm = computed(() =>
+  partnerRequiresExplicitTaxConfirm(selectedPartnerTaxMode.value),
+);
 const selectedIds = computed(() => new Set(lines.value.map((l) => l.material_id)));
 
 const totalAmount = computed(() =>
@@ -90,9 +114,9 @@ const totalAmount = computed(() =>
 const taxableAmount = computed(() =>
   lines.value.reduce(
     (s, r) =>
-      r.tax_mode === "tax_excluded"
-        ? s
-        : NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))),
+      r.tax_mode === "tax_included"
+        ? NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0)))
+        : s,
     0,
   ),
 );
@@ -102,15 +126,14 @@ const unpricedCount = computed(
 
 const moreCollapseTitle = computed(() => {
   const extras: string[] = [];
-  if (form.tax_mode === "tax_excluded") extras.push("默认未税");
   if (selectedCarrierName.value) extras.push(`承运商：${selectedCarrierName.value}`);
   if (Number(form.carrier_cost || 0) > 0) extras.push(`运费 ¥${Number(form.carrier_cost).toFixed(3)}`);
   if (Number(form.other_cost || 0) > 0) extras.push(`杂费 ¥${Number(form.other_cost).toFixed(3)}`);
   if (form.annex.length > 0) extras.push(`${form.annex.length} 张单据照片`);
   if (form.remark.trim()) extras.push("已填备注");
   return extras.length > 0
-    ? `更多设置（计税、承运商、费用、备注、照片 · ${extras.join(" / ")}）`
-    : "更多设置（含税/未税、承运商、运费/杂费、备注、送货单照片，一般不用改）";
+    ? `更多设置（承运商、费用、备注、照片 · ${extras.join(" / ")}）`
+    : "更多设置（承运商、运费/杂费、备注、送货单照片，一般不用改）";
 });
 
 const rules = reactive<FormRules>({
@@ -165,12 +188,21 @@ const handleEntityOptionsLoaded = (opts: OperatingEntityOption[]) => {
   entityOptions.value = opts;
 };
 
-const applyDefaultTax = (mode?: string) => {
-  const next: TaxMode = mode === "tax_excluded" ? "tax_excluded" : "tax_included";
-  form.tax_mode = next;
+const applyHeaderTaxMode = (mode: "" | TaxMode) => {
+  form.tax_mode = mode;
   lines.value.forEach((l) => {
-    l.tax_mode = next;
+    l.tax_mode = mode;
   });
+};
+
+const applyDefaultTax = (mode?: string) => {
+  const partnerMode = normalizePartnerTaxMode(mode);
+  selectedPartnerTaxMode.value = partnerMode;
+  if (partnerMode === "tax_included" || partnerMode === "tax_excluded") {
+    applyHeaderTaxMode(partnerMode);
+  } else {
+    applyHeaderTaxMode("");
+  }
 };
 
 const handleSupplierSelect = (supplier: Supplier | undefined) => {
@@ -178,6 +210,9 @@ const handleSupplierSelect = (supplier: Supplier | undefined) => {
   if (supplier) {
     applyDefaultTax(supplier.default_tax_mode);
     applyPartnerEntity(supplier.operating_entity_id);
+  } else {
+    selectedPartnerTaxMode.value = "tax_unset";
+    applyHeaderTaxMode("");
   }
 };
 
@@ -195,6 +230,9 @@ const handleCustomerSelect = (customer: Customer | undefined) => {
   if (customer) {
     applyDefaultTax(customer.default_tax_mode);
     applyPartnerEntity(customer.operating_entity_id);
+  } else {
+    selectedPartnerTaxMode.value = "tax_unset";
+    applyHeaderTaxMode("");
   }
 };
 
@@ -207,10 +245,14 @@ const handleTypeChange = () => {
     if (form.supplier_id) {
       form.supplier_id = "";
       selectedPartnerName.value = "";
+      selectedPartnerTaxMode.value = "tax_unset";
+      applyHeaderTaxMode("");
     }
   } else if (form.customer_id) {
     form.customer_id = "";
     selectedPartnerName.value = "";
+    selectedPartnerTaxMode.value = "tax_unset";
+    applyHeaderTaxMode("");
   }
 };
 
@@ -406,7 +448,7 @@ const fetchReferencePrices = async (mode: "auto" | "manual") => {
       const info = map.get(line.material_id);
       if (info && info.price > 0 && Number(line.price || 0) <= 0) {
         line.price = info.price;
-        if (info.tax_mode) {
+        if (info.tax_mode && !needsExplicitTaxConfirm.value) {
           line.tax_mode = info.tax_mode;
         }
         filled++;
@@ -447,7 +489,12 @@ const validateStep1 = async (): Promise<boolean> => {
     return false;
   }
   const valid = await formRef.value?.validate().catch(() => false);
-  return Boolean(valid);
+  if (!valid) return false;
+  if (!isExplicitDocumentTaxMode(form.tax_mode)) {
+    ElMessage.warning("请先明确选择本单计税方式（含税或未税）");
+    return false;
+  }
+  return true;
 };
 
 const enterStep3 = () => {
@@ -528,6 +575,46 @@ const submit = async () => {
     }
   }
 
+  if (!isExplicitDocumentTaxMode(form.tax_mode)) {
+    activeStep.value = 0;
+    ElMessage.warning("请先明确选择本单计税方式（含税或未税）");
+    return;
+  }
+  const effectiveHeaderTax: TaxMode = form.tax_mode;
+
+  let savePartnerDefaultMode: PartnerDefaultTaxMode | undefined;
+  if (needsExplicitTaxConfirm.value && taxConfirmRef.value) {
+    let includedLineCount = 0;
+    let excludedLineCount = 0;
+    let includedAmount = 0;
+    let excludedAmount = 0;
+    for (const l of lines.value) {
+      const m = isExplicitDocumentTaxMode(l.tax_mode) ? l.tax_mode : effectiveHeaderTax;
+      const amt = NP.times(Number(l.quantity || 0), Number(l.price || 0));
+      if (m === "tax_excluded") {
+        excludedLineCount += 1;
+        excludedAmount = NP.plus(excludedAmount, amt);
+      } else {
+        includedLineCount += 1;
+        includedAmount = NP.plus(includedAmount, amt);
+      }
+    }
+    const confirmRes = await taxConfirmRef.value.open({
+      partnerKind: isReturn.value ? "customer" : "supplier",
+      partnerName: selectedPartnerName.value || `当前${partnerRoleLabel.value}`,
+      partnerDefaultTaxMode: selectedPartnerTaxMode.value,
+      headerTaxMode: effectiveHeaderTax,
+      includedLineCount,
+      excludedLineCount,
+      includedAmount,
+      excludedAmount,
+      canSavePartnerDefault: canEditCurrentPartner.value,
+      confirmButtonText: "确认录单并入账",
+    });
+    if (!confirmRes.confirmed) return;
+    savePartnerDefaultMode = confirmRes.savePartnerDefaultMode;
+  }
+
   submitting.value = true;
   try {
     const res = await reqFastInboundReceipt({
@@ -537,7 +624,7 @@ const submit = async () => {
       customer_id: isReturn.value ? form.customer_id : undefined,
       operating_entity_id: form.operating_entity_id || undefined,
       receiving_date: (form.receiving_date || "").trim(),
-      tax_mode: form.tax_mode,
+      tax_mode: effectiveHeaderTax,
       carrier_id: form.carrier_id || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
       other_cost: Number(form.other_cost || 0),
@@ -547,11 +634,19 @@ const submit = async () => {
         material_id: l.material_id,
         quantity: Number(l.quantity),
         price: Number(l.price || 0),
-        tax_mode: l.tax_mode,
+        tax_mode: isExplicitDocumentTaxMode(l.tax_mode) ? l.tax_mode : effectiveHeaderTax,
       })),
     });
     if (res.code === 200) {
       ElMessage.success(res.msg || "一步入库并入账成功");
+      if (savePartnerDefaultMode) {
+        await applyPartnerDefaultTaxMode(
+          isReturn.value ? "customer" : "supplier",
+          partnerId.value,
+          selectedPartnerName.value || `当前${partnerRoleLabel.value}`,
+          savePartnerDefaultMode,
+        );
+      }
       emit("success");
     } else {
       ElMessage.error(res.msg || "提交失败");
@@ -632,12 +727,40 @@ const submit = async () => {
           <span class="selected-partner-name">{{ selectedPartnerName || `已选中${partnerRoleLabel}` }}</span>
           <el-tag
             size="large"
-            :type="form.tax_mode === 'tax_excluded' ? 'info' : 'primary'"
+            :type="partnerTaxModeTagType(selectedPartnerTaxMode)"
+            :effect="selectedPartnerTaxMode === 'tax_unset' ? 'dark' : 'light'"
             class="tax-tag"
           >
-            {{ form.tax_mode === "tax_excluded" ? "默认未税（不入票池）" : "默认含税（入票池）" }}
+            档案：{{ partnerTaxModeShortLabel(selectedPartnerTaxMode) }}
           </el-tag>
         </div>
+
+        <el-form-item
+          v-if="partnerId"
+          label="本单计税方式（选往来单位后自动带出；未设置/混合需手动选择，单张可随时切换）"
+        >
+          <el-radio-group
+            :model-value="form.tax_mode"
+            size="large"
+            class="elder-radio-group"
+            @update:model-value="(v: any) => applyHeaderTaxMode(v)"
+          >
+            <el-radio-button value="tax_included">含税（入开票池）</el-radio-button>
+            <el-radio-button value="tax_excluded">未税（不入票池）</el-radio-button>
+          </el-radio-group>
+          <el-alert
+            v-if="needsExplicitTaxConfirm && !form.tax_mode"
+            type="warning"
+            :closable="false"
+            show-icon
+            style="margin-top: 8px; width: 100%"
+            :title="
+              selectedPartnerTaxMode === 'tax_unset'
+                ? `该${partnerRoleLabel}尚未设置默认计税方式，请明确选择本单「含税」或「未税」（提交时可一键补全档案）`
+                : `该${partnerRoleLabel}为「混合（按单确认）」，请明确选择本单「含税」或「未税」`
+            "
+          />
+        </el-form-item>
 
         <el-row :gutter="20">
           <el-col :span="12">
@@ -677,15 +800,6 @@ const submit = async () => {
         <!-- 低频项默认折叠，减轻视觉负担 -->
         <el-collapse v-model="showMoreSettings" class="more-collapse">
           <el-collapse-item name="more" :title="moreCollapseTitle">
-            <el-form-item label="表头计税方式（选往来单位后已自动带出）">
-              <el-checkbox
-                size="large"
-                :model-value="form.tax_mode === 'tax_included'"
-                @update:model-value="(v: any) => applyDefaultTax(v ? 'tax_included' : 'tax_excluded')"
-              >
-                含税价（纳入发票差额对账池）
-              </el-checkbox>
-            </el-form-item>
 
             <el-row :gutter="16">
               <el-col :span="10">
@@ -1002,6 +1116,7 @@ const submit = async () => {
         </el-button>
       </div>
     </div>
+    <TaxConfirmDialog ref="taxConfirmRef" />
   </div>
 </template>
 

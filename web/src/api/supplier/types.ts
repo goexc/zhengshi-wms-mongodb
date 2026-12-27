@@ -1,3 +1,5 @@
+import type { PartnerDefaultTaxMode } from "@/enums/tax.ts";
+
 export interface SuppliersRequest {
   page: number;
   size: number;
@@ -7,6 +9,7 @@ export interface SuppliersRequest {
   contact: string; //联系方式
   email: string; //邮箱
   level: number; //供应商等级
+  default_tax_mode?: PartnerDefaultTaxMode | ""; //默认计税方式
   operating_entity_id?: string; //我方交易主体ID
 }
 
@@ -38,7 +41,7 @@ export interface Supplier {
   remark: string; //备注
   payable_balance?: number; //应付余额
   prepaid_balance?: number; //预付/抵扣余额
-  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  default_tax_mode?: PartnerDefaultTaxMode; //默认计税方式
   operating_entity_id?: string; //我方交易主体ID
   operating_entity_name?: string; //我方交易主体全称
   operating_entity_short_name?: string; //我方交易主体简称
@@ -61,7 +64,7 @@ export interface SupplierRequest {
   manager?: string; //负责人
   contact?: string; //联系方式
   remark: string; //备注
-  default_tax_mode?: 'tax_included' | 'tax_excluded'; //默认计价方式
+  default_tax_mode?: PartnerDefaultTaxMode; //默认计税方式
   operating_entity_id?: string; //我方交易主体ID
 }
 

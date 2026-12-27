@@ -1,3 +1,4 @@
+using ZhengshiWMS.App.Modules.Common;
 using ZhengshiWMS.App.Modules.Finance;
 using ZhengshiWMS.App.Modules.Partners;
 using ZhengshiWMS.App.Navigation;
@@ -12,6 +13,7 @@ public interface IDialogService
     void ShowWarning(string title, string message);
     void ShowError(string title, string message);
     bool Confirm(string title, string message, bool warning = false);
+    TaxConfirmResult ShowTaxConfirmDialog(TaxConfirmRequest request);
 
     IReadOnlyList<string>? PickImageFiles(string title = "选择回单图片（支持多选）");
     IReadOnlyList<string>? PickAttachmentFiles(string title = "选择凭证附件（支持多选）");

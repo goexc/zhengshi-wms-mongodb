@@ -89,7 +89,7 @@ func TestAssembleRecentSupplierItemsFiltersDeletedAndRespectsLimit(t *testing.T)
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
 	}
-	if got[0].SupplierId != s1.Hex() || got[0].DefaultTaxMode != code.TaxModeIncluded || got[0].OperatingEntityShortName != "正时A" || got[0].ReceiptCount != 9 {
+	if got[0].SupplierId != s1.Hex() || got[0].DefaultTaxMode != code.TaxModeUnset || got[0].OperatingEntityShortName != "正时A" || got[0].ReceiptCount != 9 {
 		t.Fatalf("unexpected item[0]: %+v", got[0])
 	}
 	if got[1].SupplierId != s2.Hex() || got[1].DefaultTaxMode != code.TaxModeExcluded || got[1].ReceiptCount != 5 {

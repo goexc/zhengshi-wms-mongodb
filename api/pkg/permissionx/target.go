@@ -32,5 +32,11 @@ func Target(path, method string) (string, string) {
 	if path == "/inbound/receipt/price-history" && method == http.MethodGet {
 		return "/inbound/receipt", http.MethodGet
 	}
+	if path == "/customer/default-tax-mode" && method == http.MethodPatch {
+		return "/customer", http.MethodPut
+	}
+	if path == "/supplier/default-tax-mode" && method == http.MethodPatch {
+		return "/supplier", http.MethodPut
+	}
 	return path, method
 }

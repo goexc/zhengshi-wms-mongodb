@@ -199,9 +199,24 @@ public sealed class WpfDialogService : IDialogService
 
     public bool ShowOutboundFinanceApproveDialog(OutboundOrderItem order)
     {
-        var vm = new OutboundFinanceApproveViewModel(_apiClient, this, order);
+        var vm = new OutboundFinanceApproveViewModel(_apiClient, this, order, canEditCustomer: CanEditPartner(isCustomer: true));
         var win = new OutboundFinanceApproveWindow(_apiClient, vm) { Owner = ActiveOwner() };
         return win.ShowDialog() == true;
+    }
+
+    public TaxConfirmResult ShowTaxConfirmDialog(TaxConfirmRequest request)
+    {
+        var win = new TaxConfirmDialogWindow(request) { Owner = ActiveOwner() };
+        return win.ShowDialog() == true ? win.Result : TaxConfirmResult.Cancel;
+    }
+
+    private bool CanEditPartner(bool isCustomer)
+    {
+        var buttons = _sessionManager.CurrentSession?.Permissions.Buttons;
+        if (buttons is null) return false;
+        return isCustomer
+            ? PermissionChecker.CanEditCustomer(buttons)
+            : PermissionChecker.CanEditSupplier(buttons);
     }
 
     public bool ShowOutboundReviseDialog(OutboundOrderItem order)
@@ -213,7 +228,7 @@ public sealed class WpfDialogService : IDialogService
 
     public bool ShowOutboundCorrectDialog(OutboundOrderItem order)
     {
-        var vm = new OutboundCorrectViewModel(_apiClient, this, order);
+        var vm = new OutboundCorrectViewModel(_apiClient, this, order, canEditCustomer: CanEditPartner(isCustomer: true));
         var win = new OutboundCorrectWindow(vm) { Owner = ActiveOwner() };
         return win.ShowDialog() == true;
     }
@@ -260,7 +275,11 @@ public sealed class WpfDialogService : IDialogService
 
     public bool ShowInboundFastDialog(out string createdCode)
     {
-        var vm = new InboundFastViewModel(_apiClient, this);
+        var vm = new InboundFastViewModel(
+            _apiClient,
+            this,
+            canEditSupplier: CanEditPartner(isCustomer: false),
+            canEditCustomer: CanEditPartner(isCustomer: true));
         var win = new InboundFastWindow(vm) { Owner = ActiveOwner() };
         var ok = win.ShowDialog() == true;
         createdCode = win.CreatedCode;
@@ -269,7 +288,12 @@ public sealed class WpfDialogService : IDialogService
 
     public bool ShowInboundFinanceApproveDialog(InboundReceiptItem receipt)
     {
-        var vm = new InboundFinanceApproveViewModel(_apiClient, this, receipt);
+        var vm = new InboundFinanceApproveViewModel(
+            _apiClient,
+            this,
+            receipt,
+            canEditSupplier: CanEditPartner(isCustomer: false),
+            canEditCustomer: CanEditPartner(isCustomer: true));
         var win = new InboundFinanceApproveWindow(_apiClient, vm) { Owner = ActiveOwner() };
         return win.ShowDialog() == true;
     }
@@ -283,7 +307,12 @@ public sealed class WpfDialogService : IDialogService
 
     public bool ShowInboundCorrectDialog(InboundReceiptItem receipt)
     {
-        var vm = new InboundCorrectViewModel(_apiClient, this, receipt);
+        var vm = new InboundCorrectViewModel(
+            _apiClient,
+            this,
+            receipt,
+            canEditSupplier: CanEditPartner(isCustomer: false),
+            canEditCustomer: CanEditPartner(isCustomer: true));
         var win = new InboundCorrectWindow(vm) { Owner = ActiveOwner() };
         return win.ShowDialog() == true;
     }

@@ -156,7 +156,7 @@ func (l *CorrectLogic) correct(req *types.OutboundOrderCorrectRequest) (*types.B
 			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "物料单价不能小于0"}, nil
 		}
 		if strings.TrimSpace(line.TaxMode) != "" {
-			if _, ok := financeCode.NormalizeTaxMode(line.TaxMode); !ok {
+			if _, ok := financeCode.ParseExplicitTaxMode(line.TaxMode); !ok {
 				return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "物料计税方式不合法"}, nil
 			}
 		}
@@ -207,9 +207,15 @@ func (l *CorrectLogic) correct(req *types.OutboundOrderCorrectRequest) (*types.B
 	if nextTypeCode == "" {
 		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "不支持的出库类型"}, nil
 	}
-	headerTaxMode := financeCode.EffectiveTaxMode(req.TaxMode)
-	if strings.TrimSpace(req.TaxMode) == "" {
-		headerTaxMode = financeCode.EffectiveTaxMode(order.TaxMode)
+	headerTaxMode, taxErrMsg := financeCode.ResolveCorrectDocumentTaxMode(
+		req.TaxMode,
+		order.TaxMode,
+		newCustomer.DefaultTaxMode,
+		customerChanged,
+		financeCode.ShouldCreateReceivable(nextTypeCode),
+	)
+	if taxErrMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: taxErrMsg}, nil
 	}
 
 	newMaterialDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))

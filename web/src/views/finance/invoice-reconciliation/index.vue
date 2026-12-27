@@ -6,6 +6,7 @@ import { getInvoiceReconciliation, saveInvoiceOpening } from '@/api/finance_invo
 import { reqSetCustomerReconciledDate } from '@/api/customer';
 import { reqSetSupplierReconciledDate } from '@/api/supplier';
 import type { InvoiceReconciliationData, InvoiceReconciliationPartner } from '@/api/finance_invoice/types';
+import { normalizePartnerTaxMode, partnerTaxModeShortLabel, partnerTaxModeTagType } from '@/enums/tax.ts';
 import { dateInput } from '../components/document-utils';
 
 defineOptions({ name: 'InvoiceReconciliation' });
@@ -249,10 +250,14 @@ onMounted(() => {
         <el-table-column label="我方交易主体" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ row.operating_entity_short_name || row.operating_entity_name || '—' }}</template>
         </el-table-column>
-        <el-table-column label="默认计价" width="110" align="center">
+        <el-table-column label="默认计税" width="110" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.default_tax_mode === 'tax_excluded' ? 'info' : 'primary'" size="small">
-              {{ row.default_tax_mode === 'tax_excluded' ? '主要非税' : '主要含税' }}
+            <el-tag
+              :type="partnerTaxModeTagType(row.default_tax_mode)"
+              :effect="normalizePartnerTaxMode(row.default_tax_mode) === 'tax_unset' ? 'dark' : 'light'"
+              size="small"
+            >
+              {{ partnerTaxModeShortLabel(row.default_tax_mode) }}
             </el-tag>
           </template>
         </el-table-column>

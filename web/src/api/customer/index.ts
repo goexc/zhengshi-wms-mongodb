@@ -8,6 +8,7 @@ import {
   CustomerStatusRequest, CustomerTransactionAddRequest,
   CustomerTransactionPageRequest, CustomerTransactionsResponse
 } from "@/api/customer/types.ts";
+import type { PartnerDefaultTaxMode } from "@/enums/tax.ts";
 import {baseResponse} from "@/api/types.ts";
 
 enum API {
@@ -26,6 +27,7 @@ enum API {
   //获取客户交易流水分页、添加客户交易记录
   CUSTOMER_TRANSACTION_URL = '/customer/transaction',
   CUSTOMER_RECONCILED_DATE_URL = '/customer/reconciled-date',
+  CUSTOMER_DEFAULT_TAX_MODE_URL = '/customer/default-tax-mode',
 }
 
 //获取客户列表接口
@@ -72,3 +74,6 @@ export const reqAddCustomerTransaction = (data: CustomerTransactionAddRequest) =
 
 export const reqSetCustomerReconciledDate = (data: { id: string; reconciled_until_date: string }) =>
   request.patch<any, baseResponse>(API.CUSTOMER_RECONCILED_DATE_URL, data);
+
+export const reqSetCustomerDefaultTaxMode = (data: { id: string; default_tax_mode: PartnerDefaultTaxMode }) =>
+  request.patch<any, baseResponse>(API.CUSTOMER_DEFAULT_TAX_MODE_URL, data);

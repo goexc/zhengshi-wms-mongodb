@@ -411,7 +411,7 @@ public sealed class Phase3InboundTests
                 {
                     code = 200,
                     msg = "ok",
-                    data = new { total = 1, list = new[] { new { id = "sup-1", name = "华东钢材", code = "S001", operating_entity_id = "ent-1" } } }
+                    data = new { total = 1, list = new[] { new { id = "sup-1", name = "华东钢材", code = "S001", operating_entity_id = "ent-1", default_tax_mode = "tax_included" } } }
                 });
             }
             if (path == ApiRoutes.CustomerList)
@@ -420,7 +420,7 @@ public sealed class Phase3InboundTests
                 {
                     code = 200,
                     msg = "ok",
-                    data = new { total = 1, list = new[] { new { id = "cus-1", name = "正时客户", code = "C001", operating_entity_id = "ent-1" } } }
+                    data = new { total = 1, list = new[] { new { id = "cus-1", name = "正时客户", code = "C001", operating_entity_id = "ent-1", default_tax_mode = "tax_included" } } }
                 });
             }
             if (path == ApiRoutes.InboundReceiptLatestPrices)

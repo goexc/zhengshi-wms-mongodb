@@ -128,6 +128,7 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 		return &types.BaseResponse{Code: matStatus, Msg: matMsg}, nil
 	}
 
+	draftTaxMode := code.ResolveDraftDocumentTaxMode(partner.DefaultTaxMode)
 	materials := make([]model.InboundMaterial, 0, len(req.Materials))
 	for idx, line := range req.Materials {
 		mid := strings.TrimSpace(line.MaterialId)
@@ -136,7 +137,7 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 			Id:                  mid,
 			Index:               idx + 1,
 			Price:               0,
-			TaxMode:             partner.DefaultTaxMode,
+			TaxMode:             draftTaxMode,
 			BillableAmountMinor: 0,
 			Name:                m.Name,
 			Model:               m.Model,
@@ -162,7 +163,7 @@ func (l *UpdateLogic) update(req *types.InboundReceiptUpdateRequest) (*types.Bas
 			"operating_entity_name":       entitySnap.Name,
 			"operating_entity_short_name": entitySnap.ShortName,
 			"total_amount":                float64(0),
-			"tax_mode":             partner.DefaultTaxMode,
+			"tax_mode":             draftTaxMode,
 			"taxable_amount_minor": int64(0),
 			"unpriced_line_count":  len(materials),
 			"price_status":         code.OutboundPriceStatusUnpriced,

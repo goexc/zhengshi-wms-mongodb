@@ -66,6 +66,7 @@ type OutboundOrderItem {
     ReceiptTime int64 `json:"receipt_time"`                           //签收时间
     TotalAmount float64 `json:"total_amount"`                         //总金额
     TaxMode string `json:"tax_mode,optional"`                         //表头计税方式
+    PartnerDefaultTaxMode string `json:"partner_default_tax_mode,optional"` //客户当前默认计税方式（四态）
     TaxableAmount float64 `json:"taxable_amount,optional"`            //计入开票池金额
     UnpricedLineCount int `json:"unpriced_line_count,optional"`       //未定价行数
     PriceStatus string `json:"price_status,optional"`                 //定价状态

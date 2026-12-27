@@ -1,4 +1,5 @@
 export type TaxMode = 'tax_included' | 'tax_excluded';
+export type PartnerTaxMode = 'tax_unset' | 'tax_included' | 'tax_excluded' | 'tax_mixed';
 
 export interface InboundSimpleMaterial {
   material_id: string;
@@ -123,7 +124,7 @@ export interface InboundMaterialItem {
   specification?: string;
   unit: string;
   price: number;
-  tax_mode?: TaxMode;
+  tax_mode?: TaxMode | '';
   billable_amount?: number;
   quantity?: number;
   estimated_quantity: number;
@@ -150,7 +151,8 @@ export interface InboundReceipt {
   other_cost?: number;
   receiving_date: number;
   total_amount: number;
-  tax_mode?: TaxMode;
+  tax_mode?: TaxMode | '';
+  partner_default_tax_mode?: PartnerTaxMode;
   taxable_amount?: number;
   unpriced_line_count?: number;
   price_status?: string;

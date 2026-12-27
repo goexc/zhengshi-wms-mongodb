@@ -375,6 +375,11 @@ test('invoice-reconciliation enforces finance:reconciliation:list and opening pe
     },
     '@/api/customer': { reqSetCustomerReconciledDate: async () => ok({}) },
     '@/api/supplier': { reqSetSupplierReconciledDate: async () => ok({}) },
+    '@/enums/tax.ts': {
+      normalizePartnerTaxMode: m => (['tax_included', 'tax_excluded', 'tax_mixed'].includes(m) ? m : 'tax_unset'),
+      partnerTaxModeShortLabel: m => ({ tax_included: '默认含税', tax_excluded: '默认未税', tax_mixed: '混合按单' }[m] || '未设置'),
+      partnerTaxModeTagType: m => ({ tax_included: 'primary', tax_excluded: 'info', tax_mixed: 'success' }[m] || 'warning'),
+    },
     '../components/document-utils': utils,
   });
 

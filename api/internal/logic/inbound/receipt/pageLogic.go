@@ -164,6 +164,69 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 		}
 	}
 
+	supplierTaxMap := make(map[string]string)
+	customerTaxMap := make(map[string]string)
+	if len(receipts) > 0 {
+		supOIDs := make([]primitive.ObjectID, 0)
+		cusOIDs := make([]primitive.ObjectID, 0)
+		seenSup := make(map[string]struct{})
+		seenCus := make(map[string]struct{})
+		for _, r := range receipts {
+			if sid := strings.TrimSpace(r.SupplierId); sid != "" {
+				if _, dup := seenSup[sid]; !dup {
+					seenSup[sid] = struct{}{}
+					if oid, e := primitive.ObjectIDFromHex(sid); e == nil && !oid.IsZero() {
+						supOIDs = append(supOIDs, oid)
+					}
+				}
+			}
+			if cid := strings.TrimSpace(r.CustomerId); cid != "" {
+				if _, dup := seenCus[cid]; !dup {
+					seenCus[cid] = struct{}{}
+					if oid, e := primitive.ObjectIDFromHex(cid); e == nil && !oid.IsZero() {
+						cusOIDs = append(cusOIDs, oid)
+					}
+				}
+			}
+		}
+		if len(supOIDs) > 0 && l.svcCtx.SupplierModel != nil {
+			if sCur, sErr := l.svcCtx.SupplierModel.Find(
+				l.ctx,
+				bson.M{"_id": bson.M{"$in": supOIDs}},
+				options.Find().SetProjection(bson.M{"_id": 1, "default_tax_mode": 1}),
+			); sErr == nil {
+				defer sCur.Close(l.ctx)
+				for sCur.Next(l.ctx) {
+					var row struct {
+						Id             primitive.ObjectID `bson:"_id"`
+						DefaultTaxMode string             `bson:"default_tax_mode"`
+					}
+					if sCur.Decode(&row) == nil {
+						supplierTaxMap[row.Id.Hex()] = financeCode.EffectivePartnerDefaultTaxMode(row.DefaultTaxMode)
+					}
+				}
+			}
+		}
+		if len(cusOIDs) > 0 && l.svcCtx.CustomerModel != nil {
+			if cCur, cErr := l.svcCtx.CustomerModel.Find(
+				l.ctx,
+				bson.M{"_id": bson.M{"$in": cusOIDs}},
+				options.Find().SetProjection(bson.M{"_id": 1, "default_tax_mode": 1}),
+			); cErr == nil {
+				defer cCur.Close(l.ctx)
+				for cCur.Next(l.ctx) {
+					var row struct {
+						Id             primitive.ObjectID `bson:"_id"`
+						DefaultTaxMode string             `bson:"default_tax_mode"`
+					}
+					if cCur.Decode(&row) == nil {
+						customerTaxMap[row.Id.Hex()] = financeCode.EffectivePartnerDefaultTaxMode(row.DefaultTaxMode)
+					}
+				}
+			}
+		}
+	}
+
 	list := make([]types.InboundReceipt, 0, len(receipts))
 	for _, one := range receipts {
 		unpriced := one.UnpricedLineCount
@@ -181,6 +244,19 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 		typeCode := strings.TrimSpace(one.TypeCode)
 		if typeCode == "" {
 			typeCode = financeCode.InboundTypeCodeFromLabel(one.Type)
+		}
+		financeStatus := financeCode.EffectiveInboundFinanceStatus(one.FinanceStatus)
+		headerTaxMode := financeCode.EffectiveTaxMode(one.TaxMode)
+		if financeStatus == financeCode.InboundFinanceStatusPendingReview && strings.TrimSpace(one.TaxMode) == "" {
+			headerTaxMode = ""
+		}
+		partnerTaxMode := financeCode.TaxModeUnset
+		if financeCode.IsCustomerReturnInboundType(one.Type) {
+			if tm, ok := customerTaxMap[strings.TrimSpace(one.CustomerId)]; ok {
+				partnerTaxMode = tm
+			}
+		} else if tm, ok := supplierTaxMap[strings.TrimSpace(one.SupplierId)]; ok {
+			partnerTaxMode = tm
 		}
 
 		receipt := types.InboundReceipt{
@@ -202,12 +278,13 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 			OtherCost:         one.OtherCost,
 			ReceivingDate:     one.ReceivingDate,
 			TotalAmount:       one.TotalAmount,
-			TaxMode:           financeCode.EffectiveTaxMode(one.TaxMode),
-			TaxableAmount:     financeCode.MinorToMoney(one.TaxableAmountMinor),
+			TaxMode:               headerTaxMode,
+			PartnerDefaultTaxMode: partnerTaxMode,
+			TaxableAmount:         financeCode.MinorToMoney(one.TaxableAmountMinor),
 			UnpricedLineCount: unpriced,
 			PriceStatus:       priceStatus,
 			LedgerStatus:      one.LedgerStatus,
-			FinanceStatus:     financeCode.EffectiveInboundFinanceStatus(one.FinanceStatus),
+			FinanceStatus:     financeStatus,
 			ApprovedAt:        one.ApprovedAt,
 			ApprovedBy:        one.ApprovedBy,
 			RejectReason:      one.RejectReason,
@@ -229,6 +306,10 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 			if qty <= 0 {
 				qty = material.EstimatedQuantity
 			}
+			lineTaxMode := financeCode.EffectiveTaxMode(material.TaxMode)
+			if financeStatus == financeCode.InboundFinanceStatusPendingReview && strings.TrimSpace(material.TaxMode) == "" {
+				lineTaxMode = ""
+			}
 			receipt.Materials = append(receipt.Materials, types.InboundMaterialItem{
 				Index:             material.Index,
 				Id:                material.Id,
@@ -238,7 +319,7 @@ func (l *PageLogic) Page(req *types.InboundReceiptsRequest) (resp *types.Inbound
 				Specification:     material.Specification,
 				Unit:              material.Unit,
 				Price:             material.Price,
-				TaxMode:           financeCode.EffectiveTaxMode(material.TaxMode),
+				TaxMode:           lineTaxMode,
 				BillableAmount:    financeCode.MinorToMoney(material.BillableAmountMinor),
 				Quantity:          qty,
 				EstimatedQuantity: material.EstimatedQuantity,

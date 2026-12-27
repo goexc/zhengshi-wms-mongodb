@@ -63,8 +63,10 @@ public sealed partial class PartnerEditorViewModel : ObservableObject
 
     public IReadOnlyList<TaxModeOption> TaxModeOptions { get; } =
     [
-        new(TaxModes.Included, "主要含税计价（需开票）"),
-        new(TaxModes.Excluded, "主要非税计价（不开票）")
+        new(TaxModes.Unset, "未设置（录单/核价时需显性选择并二次确认）"),
+        new(TaxModes.Included, "默认含税（需开票，单张可随时切换）"),
+        new(TaxModes.Excluded, "默认未税（不开票，单张可随时切换）"),
+        new(TaxModes.Mixed, "混合（按单确认，既有含税又有未税）")
     ];
 
     public ObservableCollection<OperatingEntityOption> OperatingEntities { get; } = [];
@@ -81,7 +83,7 @@ public sealed partial class PartnerEditorViewModel : ObservableObject
     [ObservableProperty] private string _image = string.Empty;
     [ObservableProperty] private string _remark = string.Empty;
     [ObservableProperty] private int _supplierLevel = 1;
-    [ObservableProperty] private string _defaultTaxMode = TaxModes.Included;
+    [ObservableProperty] private string _defaultTaxMode = TaxModes.Unset;
     [ObservableProperty] private string _openingReceivableText = "0";
     [ObservableProperty] private string _selectedOperatingEntityId = string.Empty;
     [ObservableProperty] private bool _isBusy;
@@ -119,7 +121,7 @@ public sealed partial class PartnerEditorViewModel : ObservableObject
             Address = editingCustomer.Address;
             Image = editingCustomer.Image;
             Remark = editingCustomer.Remark;
-            DefaultTaxMode = TaxModes.Normalize(editingCustomer.DefaultTaxMode);
+            DefaultTaxMode = TaxModes.NormalizePartnerDefault(editingCustomer.DefaultTaxMode);
             _initialEntityId = editingCustomer.OperatingEntityId;
             _initialEntityName = editingCustomer.OperatingEntityName;
             _initialEntityShortName = editingCustomer.OperatingEntityShortName;
@@ -139,7 +141,7 @@ public sealed partial class PartnerEditorViewModel : ObservableObject
             Image = editingSupplier.Image;
             Remark = editingSupplier.Remark;
             SupplierLevel = editingSupplier.Level is >= 1 and <= 3 ? editingSupplier.Level : 1;
-            DefaultTaxMode = TaxModes.Normalize(editingSupplier.DefaultTaxMode);
+            DefaultTaxMode = TaxModes.NormalizePartnerDefault(editingSupplier.DefaultTaxMode);
             _initialEntityId = editingSupplier.OperatingEntityId;
             _initialEntityName = editingSupplier.OperatingEntityName;
             _initialEntityShortName = editingSupplier.OperatingEntityShortName;

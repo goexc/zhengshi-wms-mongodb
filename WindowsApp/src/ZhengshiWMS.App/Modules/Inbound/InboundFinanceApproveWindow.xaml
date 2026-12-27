@@ -109,6 +109,7 @@
                             </TextBlock>
                             <TextBlock Margin="0,2,18,2" FontSize="13.5">
                                 <Run Text="{Binding PartnerRoleLabel, Mode=OneWay}" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding Receipt.PartnerDisplayName, Mode=OneWay}" FontWeight="Bold" />
+                                <Run Text=" [" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding PartnerTaxBadgeText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" /><Run Text="]" Foreground="{StaticResource AppTextMutedBrush}" />
                             </TextBlock>
                             <TextBlock Margin="0,2,18,2" FontSize="13.5">
                                 <Run Text="入库类型：" Foreground="{StaticResource AppTextMutedBrush}" /><Run Text="{Binding Receipt.Type, Mode=OneWay}" FontWeight="SemiBold" />
@@ -127,7 +128,11 @@
                                 <TextBlock Text="我方主体" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="178" Height="34" FontSize="13.5" />
                             </StackPanel>
-                            <CheckBox Content="含税入票池" IsChecked="{Binding HeaderTaxIncluded}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,3,12,3" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,12,3">
+                                <TextBlock Text="计税" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <RadioButton GroupName="InboundApproveTax" Content="含税" IsChecked="{Binding IsHeaderTaxIncluded, Mode=TwoWay}" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <RadioButton GroupName="InboundApproveTax" Content="未税" IsChecked="{Binding IsHeaderTaxExcluded, Mode=TwoWay}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,3,12,3">
                                 <TextBlock Text="承运商" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <ComboBox ItemsSource="{Binding Carriers}" SelectedItem="{Binding SelectedCarrier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="155" Height="34" FontSize="13.5" />
@@ -141,6 +146,12 @@
                                 <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding OtherCostText, UpdateSourceTrigger=PropertyChanged}" Width="82" Height="32" />
                             </StackPanel>
                         </WrapPanel>
+                        <Border Visibility="{Binding ShowTaxUnselectedBanner, Converter={StaticResource BoolToVis}}"
+                                Background="{StaticResource AppWarningBgBrush}"
+                                BorderBrush="{StaticResource AppWarningBorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,6,0,0">
+                            <TextBlock Text="{Binding TaxUnselectedBannerText}" Foreground="{StaticResource AppWarningTextBrush}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Border>
                     </StackPanel>
                 </Border>
 

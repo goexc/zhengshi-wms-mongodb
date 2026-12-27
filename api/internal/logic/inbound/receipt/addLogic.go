@@ -124,6 +124,7 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 		return createBadRequest("入库单号已占用"), nil
 	}
 
+	draftTaxMode := code.ResolveDraftDocumentTaxMode(partner.DefaultTaxMode)
 	materials := make([]model.InboundMaterial, 0, len(req.Materials))
 	for idx, line := range req.Materials {
 		mid := strings.TrimSpace(line.MaterialId)
@@ -132,7 +133,7 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 			Id:                  mid,
 			Index:               idx + 1,
 			Price:               0,
-			TaxMode:             partner.DefaultTaxMode,
+			TaxMode:             draftTaxMode,
 			BillableAmountMinor: 0,
 			Name:                m.Name,
 			Model:               m.Model,
@@ -159,7 +160,7 @@ func (l *AddLogic) add(req *types.InboundReceiptAddRequest) (*types.InboundRecei
 		OperatingEntityName:      entitySnap.Name,
 		OperatingEntityShortName: entitySnap.ShortName,
 		TotalAmount:              0,
-		TaxMode:            partner.DefaultTaxMode,
+		TaxMode:            draftTaxMode,
 		TaxableAmountMinor: 0,
 		UnpricedLineCount:  len(materials),
 		PriceStatus:        code.OutboundPriceStatusUnpriced,

@@ -43,41 +43,53 @@
             </StackPanel>
 
             <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="入库类型" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="118" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3" Visibility="{Binding IsSupplierMode, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="供应商" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="230" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3" Visibility="{Binding IsReturn, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="退货客户" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="230" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="入库日期" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <DatePicker SelectedDate="{Binding ReceivingDate}" Width="134" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="我方主体" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="185" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <CheckBox Content="含税入票池" IsChecked="{Binding HeaderTaxIncluded}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,3,14,3" />
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="承运商" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding Carriers}" SelectedItem="{Binding SelectedCarrier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="170" Height="34" FontSize="13.5" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="运费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding CarrierCostText, UpdateSourceTrigger=PropertyChanged}" Width="84" Height="32" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,3">
-                        <TextBlock Text="其他费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding OtherCostText, UpdateSourceTrigger=PropertyChanged}" Width="84" Height="32" />
-                    </StackPanel>
-                </WrapPanel>
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="入库类型" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="118" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3" Visibility="{Binding IsSupplierMode, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="供应商" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="230" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3" Visibility="{Binding IsReturn, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="退货客户" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="230" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="入库日期" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <DatePicker SelectedDate="{Binding ReceivingDate}" Width="134" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="我方主体" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel" Width="185" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,14,3">
+                            <TextBlock Text="计税" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <RadioButton GroupName="InboundCorrectTax" Content="含税" IsChecked="{Binding IsHeaderTaxIncluded, Mode=TwoWay}" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <RadioButton GroupName="InboundCorrectTax" Content="未税" IsChecked="{Binding IsHeaderTaxExcluded, Mode=TwoWay}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="承运商" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding Carriers}" SelectedItem="{Binding SelectedCarrier}" DisplayMemberPath="DisplayLabel" IsEditable="True" Width="170" Height="34" FontSize="13.5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="运费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding CarrierCostText, UpdateSourceTrigger=PropertyChanged}" Width="84" Height="32" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,3">
+                            <TextBlock Text="其他费" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBox Style="{StaticResource DenseTextBoxStyle}" Text="{Binding OtherCostText, UpdateSourceTrigger=PropertyChanged}" Width="84" Height="32" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Border Visibility="{Binding ShowTaxUnselectedBanner, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AppWarningBgBrush}"
+                            BorderBrush="{StaticResource AppWarningBorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
+                        <TextBlock Text="{Binding TaxUnselectedBannerText}" Foreground="{StaticResource AppWarningTextBrush}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
             </Border>
 
             <Grid Grid.Row="2" Margin="2,0,2,8">

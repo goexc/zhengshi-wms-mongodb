@@ -11,6 +11,7 @@ public sealed class CustomerPageQuery
     public string? Manager { get; set; }
     public string? Contact { get; set; }
     public string? Email { get; set; }
+    public string? DefaultTaxMode { get; set; }
     public string? OperatingEntityId { get; set; }
 }
 
@@ -89,6 +90,15 @@ public sealed class PartnerReconciledDateRequest
     public string? ReconciledUntilDate { get; set; }
 }
 
+public sealed class PartnerDefaultTaxModeRequest
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("default_tax_mode")]
+    public string DefaultTaxMode { get; set; } = string.Empty;
+}
+
 public sealed class SupplierPageQuery
 {
     public int Page { get; set; } = 1;
@@ -99,6 +109,7 @@ public sealed class SupplierPageQuery
     public string? Contact { get; set; }
     public string? Email { get; set; }
     public int? Level { get; set; }
+    public string? DefaultTaxMode { get; set; }
     public string? OperatingEntityId { get; set; }
 }
 
@@ -175,6 +186,7 @@ public sealed class CarrierPageQuery
     public string? Manager { get; set; }
     public string? Contact { get; set; }
     public string? Email { get; set; }
+    public string? DefaultTaxMode { get; set; }
     public string? OperatingEntityId { get; set; }
 }
 

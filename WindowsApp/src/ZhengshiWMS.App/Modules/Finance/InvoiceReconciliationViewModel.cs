@@ -17,7 +17,7 @@ public sealed class ReconciliationPartnerRowVm
     public string PartnerId => Raw.PartnerId;
     public string PartnerName => Raw.PartnerName;
     public string EntityDisplay => FinanceDomainHelper.FormatOperatingEntityDisplay(Raw.OperatingEntityShortName, Raw.OperatingEntityName);
-    public string TaxModeLabel => string.Equals(TaxModes.Normalize(Raw.DefaultTaxMode), TaxModes.Excluded, StringComparison.Ordinal) ? "主要非税" : "主要含税";
+    public string TaxModeLabel => TaxModes.PartnerLabel(Raw.DefaultTaxMode);
     public string OpeningAsOfText => Raw.OpeningAsOfDate > 0 ? BeijingTime.FormatDate(Raw.OpeningAsOfDate) : "—";
     public string OpeningBalanceText => FinanceDomainHelper.FormatMoney2(Raw.OpeningBalance);
     public string RangeStartBalanceText => FinanceDomainHelper.FormatMoney2(Raw.RangeStartBalance);

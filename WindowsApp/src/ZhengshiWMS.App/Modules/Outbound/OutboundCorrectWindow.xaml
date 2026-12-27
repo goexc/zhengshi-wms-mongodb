@@ -45,23 +45,35 @@
 
             <!-- 表头表单 -->
             <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="14,12" Margin="0,0,0,10">
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="客户" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel"
-                                  IsEditable="True" Width="250" Height="36" FontSize="14" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="我方主体" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel"
-                                  Width="200" Height="36" FontSize="14" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
-                        <TextBlock Text="出库类型" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" Width="120" Height="36" FontSize="14" />
-                    </StackPanel>
-                    <CheckBox Content="含税（需开票）" IsChecked="{Binding HeaderTaxIncluded}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,3,0,3" />
-                </WrapPanel>
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="客户" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" DisplayMemberPath="DisplayLabel"
+                                      IsEditable="True" Width="250" Height="36" FontSize="14" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="我方主体" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" DisplayMemberPath="DisplayLabel"
+                                      Width="200" Height="36" FontSize="14" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,14,3">
+                            <TextBlock Text="出库类型" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" Width="120" Height="36" FontSize="14" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,3">
+                            <TextBlock Text="计税" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <RadioButton GroupName="OutboundCorrectTax" Content="含税" IsChecked="{Binding IsHeaderTaxIncluded, Mode=TwoWay}" FontSize="14" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <RadioButton GroupName="OutboundCorrectTax" Content="未税" IsChecked="{Binding IsHeaderTaxExcluded, Mode=TwoWay}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Border Visibility="{Binding ShowTaxUnselectedBanner, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AppWarningBgBrush}"
+                            BorderBrush="{StaticResource AppWarningBorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
+                        <TextBlock Text="{Binding TaxUnselectedBannerText}" Foreground="{StaticResource AppWarningTextBrush}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
             </Border>
 
             <!-- 明细工具条 -->

@@ -180,15 +180,9 @@ func (l *FinanceApproveLogic) financeApprove(req *types.InboundFinanceApproveReq
 		return &types.BaseResponse{Code: mStatus, Msg: mMsg}, nil
 	}
 
-	headerTaxMode := code.EffectiveTaxMode(receipt.TaxMode)
-	if strings.TrimSpace(req.TaxMode) != "" {
-		norm, ok := code.NormalizeTaxMode(req.TaxMode)
-		if !ok {
-			return &types.BaseResponse{Code: http.StatusBadRequest, Msg: "计税方式不合法"}, nil
-		}
-		headerTaxMode = norm
-	} else if receipt.TaxMode == "" {
-		headerTaxMode = partner.DefaultTaxMode
+	headerTaxMode, taxErrMsg := code.ResolvePricedDocumentTaxMode(req.TaxMode, partner.DefaultTaxMode, true)
+	if taxErrMsg != "" {
+		return &types.BaseResponse{Code: http.StatusBadRequest, Msg: taxErrMsg}, nil
 	}
 
 	built, buildMsg := buildPricedInboundMaterials(nextType, headerTaxMode, req.Materials, matMap)

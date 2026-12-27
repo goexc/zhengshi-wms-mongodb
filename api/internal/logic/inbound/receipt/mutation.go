@@ -263,7 +263,7 @@ func resolveInboundPartner(ctx context.Context, svcCtx *svc.ServiceContext, rece
 		}
 		out.SupplierId = supplier.Id.Hex()
 		out.SupplierName = supplier.Name
-		out.DefaultTaxMode = code.EffectiveTaxMode(supplier.DefaultTaxMode)
+		out.DefaultTaxMode = code.EffectivePartnerDefaultTaxMode(supplier.DefaultTaxMode)
 		out.OperatingEntityId = strings.TrimSpace(supplier.OperatingEntityId)
 		return out, http.StatusOK, "", nil
 	case code.InboundTypeCodeReturn:
@@ -289,7 +289,7 @@ func resolveInboundPartner(ctx context.Context, svcCtx *svc.ServiceContext, rece
 		}
 		out.CustomerId = customer.Id.Hex()
 		out.CustomerName = customer.Name
-		out.DefaultTaxMode = code.EffectiveTaxMode(customer.DefaultTaxMode)
+		out.DefaultTaxMode = code.EffectivePartnerDefaultTaxMode(customer.DefaultTaxMode)
 		out.OperatingEntityId = strings.TrimSpace(customer.OperatingEntityId)
 		return out, http.StatusOK, "", nil
 	default:
@@ -385,7 +385,7 @@ func buildPricedInboundMaterials(
 		m := matMap[mid]
 		lineTaxMode := headerTaxMode
 		if strings.TrimSpace(line.TaxMode) != "" {
-			norm, ok := code.NormalizeTaxMode(line.TaxMode)
+			norm, ok := code.ParseExplicitTaxMode(line.TaxMode)
 			if !ok {
 				return pricedBuildResult{}, "物料计税方式不合法"
 			}

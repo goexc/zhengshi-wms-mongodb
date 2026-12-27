@@ -107,7 +107,7 @@ func (l *AddLogic) Add(req *types.SupplierRequest) (resp *types.BaseResponse, er
 		Email:                         req.Email,
 		Address:                       strings.TrimSpace(req.Address),
 		Remark:                        strings.TrimSpace(req.Remark),
-		DefaultTaxMode:                financeCode.EffectiveTaxMode(req.DefaultTaxMode),
+		DefaultTaxMode:                financeCode.EffectivePartnerDefaultTaxMode(req.DefaultTaxMode),
 		OperatingEntityId:             entitySnap.Id,
 		OperatingEntityName:           entitySnap.Name,
 		OperatingEntityShortName:      entitySnap.ShortName,

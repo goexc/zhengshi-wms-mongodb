@@ -175,6 +175,7 @@ public interface IPartnerApiClient
     Task UpdateCustomerAsync(CustomerSaveRequest request, CancellationToken ct = default);
     Task UpdateCustomerStatusAsync(string id, string status, CancellationToken ct = default);
     Task SetCustomerReconciledDateAsync(string id, string? reconciledUntilDate, CancellationToken ct = default);
+    Task SetCustomerDefaultTaxModeAsync(string id, string defaultTaxMode, CancellationToken ct = default);
     Task RecountCustomerReceivablesAsync(CancellationToken ct = default);
     Task<PaginateData<CustomerTransactionItem>> GetCustomerTransactionsAsync(string customerId, int page = 1, int size = 20, CancellationToken ct = default);
     Task AddCustomerTransactionAsync(CustomerTransactionAddRequest request, CancellationToken ct = default);
@@ -184,6 +185,7 @@ public interface IPartnerApiClient
     Task UpdateSupplierAsync(SupplierSaveRequest request, CancellationToken ct = default);
     Task UpdateSupplierStatusAsync(string id, string status, CancellationToken ct = default);
     Task SetSupplierReconciledDateAsync(string id, string? reconciledUntilDate, CancellationToken ct = default);
+    Task SetSupplierDefaultTaxModeAsync(string id, string defaultTaxMode, CancellationToken ct = default);
     Task<PartnerTransactionPageData> GetSupplierTransactionsAsync(string supplierId, int page = 1, int size = 20, CancellationToken ct = default);
     Task AddSupplierTransactionAsync(SupplierTransactionAddRequest request, CancellationToken ct = default);
 

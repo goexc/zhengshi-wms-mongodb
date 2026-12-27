@@ -323,7 +323,56 @@ func upsertOutboundMaterialPrices(ctx context.Context, svcCtx *svc.ServiceContex
 	return nil
 }
 
-func toOutboundOrderItem(one model.OutboundOrder) types.OutboundOrderItem {
+func resolveCustomerDefaultTaxModes(ctx context.Context, svcCtx *svc.ServiceContext, customerIDs []string) map[string]string {
+	out := make(map[string]string, len(customerIDs))
+	if svcCtx == nil || svcCtx.CustomerModel == nil || len(customerIDs) == 0 {
+		return out
+	}
+	seen := make(map[string]struct{}, len(customerIDs))
+	oids := make([]primitive.ObjectID, 0, len(customerIDs))
+	for _, raw := range customerIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		if oid, err := primitive.ObjectIDFromHex(id); err == nil && !oid.IsZero() {
+			oids = append(oids, oid)
+		}
+	}
+	if len(oids) == 0 {
+		return out
+	}
+	cur, err := svcCtx.CustomerModel.Find(
+		ctx,
+		bson.M{"_id": bson.M{"$in": oids}},
+		options.Find().SetProjection(bson.M{"_id": 1, "default_tax_mode": 1}),
+	)
+	if err != nil {
+		return out
+	}
+	defer cur.Close(ctx)
+	for cur.Next(ctx) {
+		var row struct {
+			Id             primitive.ObjectID `bson:"_id"`
+			DefaultTaxMode string             `bson:"default_tax_mode"`
+		}
+		if cur.Decode(&row) == nil {
+			out[row.Id.Hex()] = financeCode.EffectivePartnerDefaultTaxMode(row.DefaultTaxMode)
+		}
+	}
+	return out
+}
+
+func toOutboundOrderItem(one model.OutboundOrder, partnerDefaultTaxMode string) types.OutboundOrderItem {
+	financeStatus := financeCode.EffectiveOutboundFinanceStatus(one.FinanceStatus)
+	taxMode := financeCode.EffectiveTaxMode(one.TaxMode)
+	if financeStatus == financeCode.OutboundFinanceStatusPendingReview && strings.TrimSpace(one.TaxMode) == "" {
+		taxMode = ""
+	}
 	return types.OutboundOrderItem{
 		Id:                one.Id.Hex(),
 		Code:              one.Code,
@@ -341,12 +390,13 @@ func toOutboundOrderItem(one model.OutboundOrder) types.OutboundOrderItem {
 		CarrierCost:       one.CarrierCost,
 		OtherCost:         one.OtherCost,
 		TotalAmount:       one.TotalAmount,
-		TaxMode:           financeCode.EffectiveTaxMode(one.TaxMode),
-		TaxableAmount:     financeCode.MinorToMoney(one.TaxableAmountMinor),
+		TaxMode:               taxMode,
+		PartnerDefaultTaxMode: financeCode.EffectivePartnerDefaultTaxMode(partnerDefaultTaxMode),
+		TaxableAmount:         financeCode.MinorToMoney(one.TaxableAmountMinor),
 		UnpricedLineCount: one.UnpricedLineCount,
 		PriceStatus:       one.PriceStatus,
 		ArStatus:          one.ArStatus,
-		FinanceStatus:     financeCode.EffectiveOutboundFinanceStatus(one.FinanceStatus),
+		FinanceStatus:     financeStatus,
 		RevisionNo:        one.RevisionNo,
 		InventoryDeducted: one.InventoryDeducted,
 		LockFlags:         one.LockFlags,

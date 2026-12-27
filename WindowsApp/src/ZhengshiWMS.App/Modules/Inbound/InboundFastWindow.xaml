@@ -126,7 +126,20 @@
 
                                 <Border Background="{StaticResource AppCardSoftBrush}" BorderBrush="{StaticResource AppDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
                                     <StackPanel>
-                                        <CheckBox Content="表头默认含税价（纳入发票差额对账池）" IsChecked="{Binding HeaderTaxIncluded}" FontSize="14" FontWeight="Bold" Margin="0,0,0,10" />
+                                        <Grid Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="本单计税方式 *" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                <RadioButton GroupName="InboundFastTax" Content="含税（入开票池）" IsChecked="{Binding IsHeaderTaxIncluded, Mode=TwoWay}" FontSize="14" FontWeight="SemiBold" Margin="0,0,14,0" VerticalAlignment="Center" />
+                                                <RadioButton GroupName="InboundFastTax" Content="未税（不入票池）" IsChecked="{Binding IsHeaderTaxExcluded, Mode=TwoWay}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding PartnerTaxBadgeText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AppPrimaryBrush}" Visibility="{Binding HasPartner, Converter={StaticResource BoolToVis}}" />
+                                        </Grid>
+                                        <Border Visibility="{Binding ShowTaxUnselectedBanner, Converter={StaticResource BoolToVis}}"
+                                                Background="{StaticResource AppWarningBgBrush}"
+                                                BorderBrush="{StaticResource AppWarningBorderBrush}"
+                                                BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,10">
+                                            <TextBlock Text="{Binding TaxUnselectedBannerText}" Foreground="{StaticResource AppWarningTextBrush}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        </Border>
                                         <Grid Margin="0,0,0,10">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="2*" />

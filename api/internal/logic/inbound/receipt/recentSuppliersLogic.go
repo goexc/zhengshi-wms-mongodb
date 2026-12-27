@@ -89,7 +89,7 @@ func assembleRecentSupplierItems(
 			SupplierId:               sup.Id.Hex(),
 			SupplierName:             sup.Name,
 			SupplierCode:             sup.Code,
-			DefaultTaxMode:           code.EffectiveTaxMode(sup.DefaultTaxMode),
+			DefaultTaxMode:           code.EffectivePartnerDefaultTaxMode(sup.DefaultTaxMode),
 			OperatingEntityId:        sup.OperatingEntityId,
 			OperatingEntityName:      sup.OperatingEntityName,
 			OperatingEntityShortName: sup.OperatingEntityShortName,

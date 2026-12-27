@@ -194,7 +194,7 @@ func (l *ReceiptLogic) receipt(req *types.OutboundOrderReceiptRequest) (resp *ty
 			return resp, nil
 		}
 
-		headerTaxMode := financeCode.EffectiveTaxMode(order.TaxMode)
+		headerTaxMode := strings.TrimSpace(order.TaxMode)
 		nextDocs := make([]model.OutboundOrderMaterial, 0, len(req.Materials))
 		nextIfaces := make([]interface{}, 0, len(req.Materials))
 		for idx, line := range req.Materials {
@@ -204,11 +204,14 @@ func (l *ReceiptLogic) receipt(req *types.OutboundOrderReceiptRequest) (resp *ty
 			lineTaxMode := headerTaxMode
 			if prev, exists := oldByID[mid]; exists {
 				linePrice = prev.Price
-				if prev.TaxMode != "" {
+				if strings.TrimSpace(prev.TaxMode) != "" {
 					lineTaxMode = financeCode.EffectiveTaxMode(prev.TaxMode)
 				}
 			}
-			billableMinor := financeCode.BillableLineAmountMinor(lineTaxMode, line.Quantity, linePrice)
+			var billableMinor int64
+			if lineTaxMode != "" && linePrice > 0 {
+				billableMinor = financeCode.BillableLineAmountMinor(lineTaxMode, line.Quantity, linePrice)
+			}
 			doc := model.OutboundOrderMaterial{
 				Id:                  primitive.NewObjectID(),
 				OrderCode:           order.Code,

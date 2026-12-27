@@ -180,14 +180,60 @@ public static class OutboundStatuses
 
 public static class TaxModes
 {
+    public const string Unset = "tax_unset";
     public const string Included = "tax_included";
     public const string Excluded = "tax_excluded";
+    public const string Mixed = "tax_mixed";
 
     public static string Normalize(string? value)
         => string.Equals(value?.Trim(), Excluded, StringComparison.Ordinal) ? Excluded : Included;
 
+    public static bool IsExplicitDocumentMode(string? value)
+    {
+        var v = value?.Trim();
+        return string.Equals(v, Included, StringComparison.Ordinal)
+            || string.Equals(v, Excluded, StringComparison.Ordinal);
+    }
+
+    public static string NormalizePartnerDefault(string? value) => (value?.Trim()) switch
+    {
+        Included => Included,
+        Excluded => Excluded,
+        Mixed => Mixed,
+        _ => Unset
+    };
+
+    public static bool PartnerRequiresExplicitConfirm(string? value)
+    {
+        var norm = NormalizePartnerDefault(value);
+        return norm is Unset or Mixed;
+    }
+
+    public static string PartnerLabel(string? value) => NormalizePartnerDefault(value) switch
+    {
+        Included => "默认含税",
+        Excluded => "默认未税",
+        Mixed => "混合按单",
+        _ => "未设置"
+    };
+
+    public static string PartnerFullLabel(string? value) => NormalizePartnerDefault(value) switch
+    {
+        Included => "默认含税（需开票）",
+        Excluded => "默认未税（不开票）",
+        Mixed => "混合（按单确认）",
+        _ => "未设置（录单需确认）"
+    };
+
     public static string Label(string? value)
         => Normalize(value) == Excluded ? "未税" : "含税";
+
+    public static string DocumentLabel(string? value) => (value?.Trim()) switch
+    {
+        Included => "含税",
+        Excluded => "未税",
+        _ => "待确认"
+    };
 }
 
 public static class NewDeliveryQuoteStatuses

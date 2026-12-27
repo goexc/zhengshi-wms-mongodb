@@ -129,13 +129,9 @@ func (l *FastAddLogic) fastAdd(req *types.InboundFastRequest) (*types.InboundRec
 		return &types.InboundReceiptCreateResponse{Code: mStatus, Msg: mMsg}, nil
 	}
 
-	headerTaxMode := partner.DefaultTaxMode
-	if strings.TrimSpace(req.TaxMode) != "" {
-		norm, ok := code.NormalizeTaxMode(req.TaxMode)
-		if !ok {
-			return createBadRequest("计税方式不合法"), nil
-		}
-		headerTaxMode = norm
+	headerTaxMode, taxErrMsg := code.ResolvePricedDocumentTaxMode(req.TaxMode, partner.DefaultTaxMode, true)
+	if taxErrMsg != "" {
+		return createBadRequest(taxErrMsg), nil
 	}
 
 	built, buildMsg := buildPricedInboundMaterials(receiptType, headerTaxMode, req.Materials, matMap)

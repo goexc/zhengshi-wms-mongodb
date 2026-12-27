@@ -59,6 +59,19 @@ func (l *ListLogic) List(req *types.CustomerListRequest) (resp *types.CustomersR
 	if entityID := strings.TrimSpace(req.OperatingEntityId); entityID != "" {
 		filter["operating_entity_id"] = entityID
 	}
+	if taxMode := strings.TrimSpace(req.DefaultTaxMode); taxMode != "" {
+		if norm, ok := financeCode.NormalizePartnerDefaultTaxMode(taxMode); ok {
+			if norm == financeCode.TaxModeUnset {
+				filter["$or"] = bson.A{
+					bson.M{"default_tax_mode": financeCode.TaxModeUnset},
+					bson.M{"default_tax_mode": ""},
+					bson.M{"default_tax_mode": bson.M{"$exists": false}},
+				}
+			} else {
+				filter["default_tax_mode"] = norm
+			}
+		}
+	}
 	var matchStage = bson.D{{"$match", filter}}
 
 	//$lookup 阶段进行关联查询，
@@ -187,7 +200,7 @@ func (l *ListLogic) List(req *types.CustomerListRequest) (resp *types.CustomersR
 			Remark:                        customer.Remark,
 			ReceivableBalance:             customer.ReceivableBalance,
 			CreditBalance:                 customer.CreditBalance,
-			DefaultTaxMode:                financeCode.EffectiveTaxMode(customer.DefaultTaxMode),
+			DefaultTaxMode:                financeCode.EffectivePartnerDefaultTaxMode(customer.DefaultTaxMode),
 			OperatingEntityId:             strings.TrimSpace(customer.OperatingEntityId),
 			OperatingEntityName:           entityName,
 			OperatingEntityShortName:      entityShortName,

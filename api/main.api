@@ -331,6 +331,10 @@ service main {
 	@doc "设置供应商已对账截至日期"
 	@handler reconciledDate
 	patch /reconciled-date (PartnerReconciledDateRequest) returns (BaseResponse)
+
+	@doc "设置供应商默认计税方式"
+	@handler defaultTaxMode
+	patch /default-tax-mode (PartnerDefaultTaxModeRequest) returns (BaseResponse)
 }
 
 // 客户管理
@@ -363,6 +367,10 @@ service main {
 	@doc "设置客户已对账截至日期"
 	@handler reconciledDate
 	patch /reconciled-date (PartnerReconciledDateRequest) returns (BaseResponse)
+
+	@doc "设置客户默认计税方式"
+	@handler defaultTaxMode
+	patch /default-tax-mode (PartnerDefaultTaxModeRequest) returns (BaseResponse)
 }
 
 @server (

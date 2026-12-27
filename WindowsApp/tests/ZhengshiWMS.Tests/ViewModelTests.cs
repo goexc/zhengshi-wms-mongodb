@@ -1,5 +1,6 @@
 using System.Net.Http;
 using Xunit;
+using ZhengshiWMS.App.Modules.Common;
 using ZhengshiWMS.App.Modules.Finance;
 using ZhengshiWMS.App.Modules.Partners;
 using ZhengshiWMS.App.Navigation;
@@ -16,6 +17,8 @@ namespace ZhengshiWMS.Tests;
 internal sealed class FakeDialogService : IDialogService
 {
     public bool ConfirmResult { get; set; } = true;
+    public TaxConfirmResult TaxConfirmDialogResult { get; set; } = TaxConfirmResult.Ok();
+    public TaxConfirmRequest? LastTaxConfirmRequest { get; private set; }
     public bool ChangePasswordResult { get; set; }
     public string? QuickSearchResult { get; set; }
     public string? PromptTextResult { get; set; }
@@ -36,6 +39,11 @@ internal sealed class FakeDialogService : IDialogService
     public void ShowWarning(string title, string message) => ShownWarnings.Add($"{title}:{message}");
     public void ShowError(string title, string message) => ShownErrors.Add($"{title}:{message}");
     public bool Confirm(string title, string message, bool warning = false) => ConfirmResult;
+    public TaxConfirmResult ShowTaxConfirmDialog(TaxConfirmRequest request)
+    {
+        LastTaxConfirmRequest = request;
+        return TaxConfirmDialogResult;
+    }
     public IReadOnlyList<string>? PickImageFiles(string title = "") => null;
     public IReadOnlyList<string>? PickAttachmentFiles(string title = "") => null;
     public string? PickSaveFile(string title, string defaultFileName, string filter) => PickSaveFileResult;

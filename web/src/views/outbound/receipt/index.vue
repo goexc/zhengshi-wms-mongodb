@@ -822,7 +822,7 @@ onMounted(async () => {
                       item.type || "出库单"
                     }}</span>
                     <span
-                      v-if="canViewPrice"
+                      v-if="canViewPrice && item.tax_mode"
                       class="paper-chip"
                       :class="
                         item.tax_mode === 'tax_excluded'
@@ -831,6 +831,12 @@ onMounted(async () => {
                       "
                     >
                       {{ item.tax_mode === "tax_excluded" ? "未税" : "含税" }}
+                    </span>
+                    <span
+                      v-else-if="canViewPrice && item.finance_status === 'pending_review'"
+                      class="paper-chip paper-chip-muted"
+                    >
+                      计税待核
                     </span>
                   </div>
                   <div

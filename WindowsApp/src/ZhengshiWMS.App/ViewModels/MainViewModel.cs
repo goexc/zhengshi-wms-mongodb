@@ -225,7 +225,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         _ = _outboundListVm.RefreshAsync();
                     }
                 },
-                onNotify: Notify)));
+                onNotify: Notify,
+                canEditCustomer: PermissionChecker.CanEditCustomer(Session.Permissions.Buttons))));
 
         _navigation.Register(new PageRouteRegistration(
             RoutePaths.OutboundReport,

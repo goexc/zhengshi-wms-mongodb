@@ -21,7 +21,7 @@ public sealed class SupplierRowVm
     public string SubMeta => $"{Raw.Code}  ·  {LevelLabel}  ·  {Raw.Type}";
     public string EntityDisplay => FinanceDomainHelper.FormatOperatingEntityDisplay(Raw.OperatingEntityShortName, Raw.OperatingEntityName);
     public string EntityFullName => string.IsNullOrWhiteSpace(Raw.OperatingEntityName) ? EntityDisplay : Raw.OperatingEntityName;
-    public string TaxModeLabel => TaxModes.Label(Raw.DefaultTaxMode);
+    public string TaxModeLabel => TaxModes.PartnerLabel(Raw.DefaultTaxMode);
     public string PayableText => FinanceDomainHelper.FormatMoney4(Raw.PayableBalance);
     public string PrepaidText => FinanceDomainHelper.FormatMoney4(Raw.PrepaidBalance);
     public bool HasPrepaid => Raw.PrepaidBalance > 0m;
@@ -64,6 +64,15 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
         new(3, "三级供应商")
     ];
 
+    public IReadOnlyList<TaxModeOption> TaxModeFilterOptions { get; } =
+    [
+        new(string.Empty, "全部计税"),
+        new(TaxModes.Unset, "未设置"),
+        new(TaxModes.Included, "默认含税"),
+        new(TaxModes.Excluded, "默认未税"),
+        new(TaxModes.Mixed, "混合按单")
+    ];
+
     public ObservableCollection<SupplierRowVm> Rows { get; } = [];
     public ObservableCollection<OperatingEntityOption> EntityFilterOptions { get; } = [];
 
@@ -72,6 +81,7 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
     [ObservableProperty] private string _filterCode = string.Empty;
     [ObservableProperty] private int _filterLevel;
     [ObservableProperty] private string _filterOperatingEntityId = string.Empty;
+    [ObservableProperty] private string _filterDefaultTaxMode = string.Empty;
     [ObservableProperty] private string _filterManager = string.Empty;
     [ObservableProperty] private string _filterContact = string.Empty;
     [ObservableProperty] private string _filterEmail = string.Empty;
@@ -83,6 +93,7 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
     [ObservableProperty] private string _errorMessage = string.Empty;
 
     public string MoreFiltersButtonText => IsMoreFiltersOpen ? "收起更多筛选" : "更多筛选";
+    public string UnsetFilterToggleText => string.Equals(FilterDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal) ? "查看全部供应商" : "仅看未设含税";
     public bool HasSelectedRow => SelectedRow is not null;
 
     public SupplierListViewModel(
@@ -105,6 +116,7 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
     }
 
     partial void OnIsMoreFiltersOpenChanged(bool value) => OnPropertyChanged(nameof(MoreFiltersButtonText));
+    partial void OnFilterDefaultTaxModeChanged(string value) => OnPropertyChanged(nameof(UnsetFilterToggleText));
     partial void OnSelectedRowChanged(SupplierRowVm? value) => OnPropertyChanged(nameof(HasSelectedRow));
 
     public async Task OnNavigatedToAsync(NavigationRequest request)
@@ -158,12 +170,23 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
     }
 
     [RelayCommand]
+    private async Task ToggleUnsetTaxFilterAsync()
+    {
+        FilterDefaultTaxMode = string.Equals(FilterDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal)
+            ? string.Empty
+            : TaxModes.Unset;
+        Page = 1;
+        await LoadPageAsync();
+    }
+
+    [RelayCommand]
     private async Task ResetFiltersAsync()
     {
         FilterName = string.Empty;
         FilterCode = string.Empty;
         FilterLevel = 0;
         FilterOperatingEntityId = string.Empty;
+        FilterDefaultTaxMode = string.Empty;
         FilterManager = string.Empty;
         FilterContact = string.Empty;
         FilterEmail = string.Empty;
@@ -187,6 +210,7 @@ public sealed partial class SupplierListViewModel : ObservableObject, INavigatio
                 Name = FilterName,
                 Code = FilterCode,
                 Level = FilterLevel > 0 ? FilterLevel : null,
+                DefaultTaxMode = FilterDefaultTaxMode,
                 OperatingEntityId = FilterOperatingEntityId,
                 Manager = FilterManager,
                 Contact = FilterContact,

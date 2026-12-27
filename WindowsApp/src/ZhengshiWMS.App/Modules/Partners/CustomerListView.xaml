@@ -35,8 +35,14 @@
                                   DisplayMemberPath="DisplayLabel"
                                   SelectedValue="{Binding FilterOperatingEntityId}"
                                   Width="188" Height="36" FontSize="13.5" Margin="0,2,8,2" />
+                        <ComboBox ItemsSource="{Binding TaxModeFilterOptions}"
+                                  SelectedValuePath="Value"
+                                  DisplayMemberPath="Label"
+                                  SelectedValue="{Binding FilterDefaultTaxMode}"
+                                  Width="122" Height="36" FontSize="13.5" Margin="0,2,8,2" />
                         <Button Style="{StaticResource DensePrimaryButtonStyle}" Content="查 询" Command="{Binding SearchCommand}" Margin="0,2,6,2" />
                         <Button Style="{StaticResource DenseSecondaryButtonStyle}" Content="重 置" Command="{Binding ResetFiltersCommand}" Margin="0,2,6,2" />
+                        <Button Style="{StaticResource ElderWarningSoftButtonStyle}" Content="{Binding UnsetFilterToggleText}" Command="{Binding ToggleUnsetTaxFilterCommand}" Height="36" FontSize="13" Padding="10,0" Margin="0,2,6,2" />
                         <Button Style="{StaticResource GhostIconButtonStyle}" Content="{Binding MoreFiltersButtonText}" Command="{Binding ToggleMoreFiltersCommand}" Margin="0,2,6,2" />
                     </WrapPanel>
 
@@ -104,7 +110,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="我方主体" Binding="{Binding EntityDisplay}" Width="118" />
-                <DataGridTextColumn Header="默认计税" Binding="{Binding TaxModeLabel}" Width="76" />
+                <DataGridTextColumn Header="默认计税" Binding="{Binding TaxModeLabel}" Width="86" />
                 <DataGridTemplateColumn Header="应收 / 贷项余额" Width="220">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>

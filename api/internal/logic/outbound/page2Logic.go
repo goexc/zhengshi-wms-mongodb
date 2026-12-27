@@ -8,6 +8,7 @@ import (
 	"api/pkg/timex"
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"go.mongodb.org/mongo-driver/bson"
@@ -74,10 +75,21 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 		return resp, nil
 	}
 
+	customerIDs := make([]string, 0, len(receipts))
+	for _, one := range receipts {
+		customerIDs = append(customerIDs, one.CustomerId)
+	}
+	customerTaxMap := resolveCustomerDefaultTaxModes(l.ctx, l.svcCtx, customerIDs)
+
 	list := make([]types.OutboundOrderItem, 0, len(receipts))
 	codes := make([]string, 0, len(receipts))
+	pendingReviewCodes := make(map[string]bool, len(receipts))
 	for _, one := range receipts {
-		list = append(list, toOutboundOrderItem(one))
+		item := toOutboundOrderItem(one, customerTaxMap[strings.TrimSpace(one.CustomerId)])
+		if item.FinanceStatus == code.OutboundFinanceStatusPendingReview {
+			pendingReviewCodes[one.Code] = true
+		}
+		list = append(list, item)
 		codes = append(codes, one.Code)
 	}
 
@@ -102,6 +114,10 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 
 		byCode := make(map[string][]types.OutboundOrderMaterial, len(codes))
 		for _, m := range ms {
+			matTaxMode := code.EffectiveTaxMode(m.TaxMode)
+			if pendingReviewCodes[m.OrderCode] && strings.TrimSpace(m.TaxMode) == "" {
+				matTaxMode = ""
+			}
 			byCode[m.OrderCode] = append(byCode[m.OrderCode], types.OutboundOrderMaterial{
 				Id:             m.Id.Hex(),
 				OrderCode:      m.OrderCode,
@@ -111,7 +127,7 @@ func (l *Page2Logic) Page2(req *types.OutboundOrdersRequest) (resp *types.Outbou
 				Model:          m.Model,
 				Specification:  m.Specification,
 				Price:          m.Price,
-				TaxMode:        code.EffectiveTaxMode(m.TaxMode),
+				TaxMode:        matTaxMode,
 				BillableAmount: code.MinorToMoney(m.BillableAmountMinor),
 				Quantity:       m.Quantity,
 				Weight:         m.Weight,

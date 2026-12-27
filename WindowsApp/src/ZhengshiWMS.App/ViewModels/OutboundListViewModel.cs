@@ -222,8 +222,16 @@ public sealed class OutboundOrderRowVm
         };
         if (canViewPrice)
         {
-            var isExcluded = TaxModes.Normalize(raw.TaxMode) == TaxModes.Excluded;
-            chips.Add(VoucherVisualHelper.PaperChip(TaxModes.Label(raw.TaxMode), isExcluded ? "muted" : "blue"));
+            if (string.IsNullOrWhiteSpace(raw.TaxMode)
+                && string.Equals(raw.FinanceStatus, "pending_review", StringComparison.Ordinal))
+            {
+                chips.Add(VoucherVisualHelper.PaperChip("计税待核", "muted"));
+            }
+            else
+            {
+                var isExcluded = TaxModes.Normalize(raw.TaxMode) == TaxModes.Excluded;
+                chips.Add(VoucherVisualHelper.PaperChip(TaxModes.Label(raw.TaxMode), isExcluded ? "muted" : "blue"));
+            }
         }
         MastheadChips = chips;
 

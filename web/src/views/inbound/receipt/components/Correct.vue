@@ -2,7 +2,18 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, FormInstance, FormRules } from "element-plus";
 import NP from "number-precision";
+import { useAuthStore } from "@/store/modules/auth.ts";
 import { InboundReceiptTypes } from "@/enums/inbound.ts";
+import {
+  type PartnerDefaultTaxMode,
+  isExplicitDocumentTaxMode,
+  normalizePartnerTaxMode,
+  partnerRequiresExplicitTaxConfirm,
+  partnerTaxModeShortLabel,
+  partnerTaxModeTagType,
+} from "@/enums/tax.ts";
+import TaxConfirmDialog from "@/components/Tax/TaxConfirmDialog.vue";
+import { applyPartnerDefaultTaxMode, type TaxConfirmDialogExpose } from "@/components/Tax/taxConfirm.ts";
 import { reqCorrectInboundReceipt } from "@/api/inbound";
 import type { InboundReceipt, TaxMode } from "@/api/inbound/types.ts";
 import { reqMaterials } from "@/api/material";
@@ -17,6 +28,8 @@ defineOptions({ name: "InboundCorrect" });
 const props = defineProps<{ receipt: InboundReceipt }>();
 const emit = defineEmits<{ success: []; cancel: [] }>();
 
+const authStore = useAuthStore();
+const taxConfirmRef = ref<TaxConfirmDialogExpose | null>(null);
 const formRef = ref<FormInstance>();
 const saving = ref(false);
 const searchLoading = ref(false);
@@ -30,7 +43,7 @@ interface CorrectLine {
   unit: string;
   quantity?: number;
   price: number;
-  tax_mode: TaxMode;
+  tax_mode: "" | TaxMode;
 }
 
 const form = reactive({
@@ -41,7 +54,7 @@ const form = reactive({
   receiving_date: props.receipt.receiving_date
     ? DateFormat(props.receipt.receiving_date)
     : DateFormat(beijingStartOfDayUnix()),
-  tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as TaxMode,
+  tax_mode: (props.receipt.tax_mode === "tax_excluded" ? "tax_excluded" : "tax_included") as "" | TaxMode,
   carrier_id: props.receipt.carrier_id || "",
   carrier_cost: Number(props.receipt.carrier_cost || 0),
   other_cost: Number(props.receipt.other_cost || 0),
@@ -51,13 +64,63 @@ const form = reactive({
 
 const lines = ref<CorrectLine[]>([]);
 const isReturn = computed(() => form.type === "退货入库");
+const selectedPartnerName = ref(
+  props.receipt.type === "退货入库" ? props.receipt.customer_name : props.receipt.supplier_name,
+);
+const selectedPartnerTaxMode = ref<PartnerDefaultTaxMode>(
+  normalizePartnerTaxMode(props.receipt.partner_default_tax_mode),
+);
+const partnerChanged = computed(() => {
+  const wasReturn = props.receipt.type === "退货入库";
+  if (wasReturn !== isReturn.value) return true;
+  return isReturn.value
+    ? form.customer_id !== props.receipt.customer_id
+    : form.supplier_id !== props.receipt.supplier_id;
+});
+const canEditCurrentPartner = computed(() =>
+  authStore.authButtonListGet.some(
+    (item) =>
+      item.perms ===
+      (isReturn.value ? "business_partner:customer:edit" : "business_partner:supplier:edit"),
+  ),
+);
+const needsExplicitTaxConfirm = computed(
+  () => partnerChanged.value && partnerRequiresExplicitTaxConfirm(selectedPartnerTaxMode.value),
+);
+
+const applyHeaderTaxMode = (mode: TaxMode) => {
+  form.tax_mode = mode;
+  lines.value.forEach((l) => {
+    l.tax_mode = mode;
+  });
+};
+
+const handlePartnerPicked = (partner: { name?: string; operating_entity_id?: string; default_tax_mode?: string } | undefined) => {
+  if (!partner) return;
+  selectedPartnerName.value = partner.name || "";
+  if (partner.operating_entity_id) {
+    form.operating_entity_id = partner.operating_entity_id;
+  }
+  const mode = normalizePartnerTaxMode(partner.default_tax_mode);
+  selectedPartnerTaxMode.value = mode;
+  if (partnerChanged.value) {
+    if (mode === "tax_included" || mode === "tax_excluded") {
+      applyHeaderTaxMode(mode);
+    } else {
+      form.tax_mode = "";
+      lines.value.forEach((l) => {
+        l.tax_mode = "";
+      });
+    }
+  }
+};
 
 const totalAmount = computed(() =>
   lines.value.reduce((s, r) => NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))), 0),
 );
 const taxableAmount = computed(() =>
   lines.value.reduce(
-    (s, r) => (r.tax_mode === "tax_excluded" ? s : NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0)))),
+    (s, r) => (r.tax_mode === "tax_included" ? NP.plus(s, NP.times(Number(r.quantity || 0), Number(r.price || 0))) : s),
     0,
   ),
 );
@@ -152,6 +215,45 @@ const submit = async () => {
       return;
     }
   }
+  if (!isExplicitDocumentTaxMode(form.tax_mode)) {
+    ElMessage.warning("新选往来单位未设置明确默认计税方式（或为混合计税），请先选择本单「含税」或「未税」");
+    return;
+  }
+  const effectiveHeaderTax: TaxMode = form.tax_mode;
+
+  let savePartnerDefaultMode: PartnerDefaultTaxMode | undefined;
+  if (needsExplicitTaxConfirm.value && taxConfirmRef.value) {
+    let includedLineCount = 0;
+    let excludedLineCount = 0;
+    let includedAmount = 0;
+    let excludedAmount = 0;
+    for (const l of lines.value) {
+      const m = isExplicitDocumentTaxMode(l.tax_mode) ? l.tax_mode : effectiveHeaderTax;
+      const amt = NP.times(Number(l.quantity || 0), Number(l.price || 0));
+      if (m === "tax_excluded") {
+        excludedLineCount += 1;
+        excludedAmount = NP.plus(excludedAmount, amt);
+      } else {
+        includedLineCount += 1;
+        includedAmount = NP.plus(includedAmount, amt);
+      }
+    }
+    const confirmRes = await taxConfirmRef.value.open({
+      partnerKind: isReturn.value ? "customer" : "supplier",
+      partnerName: selectedPartnerName.value || (isReturn.value ? props.receipt.customer_name : props.receipt.supplier_name),
+      partnerDefaultTaxMode: selectedPartnerTaxMode.value,
+      headerTaxMode: effectiveHeaderTax,
+      includedLineCount,
+      excludedLineCount,
+      includedAmount,
+      excludedAmount,
+      canSavePartnerDefault: canEditCurrentPartner.value,
+      confirmButtonText: "确认修正",
+    });
+    if (!confirmRes.confirmed) return;
+    savePartnerDefaultMode = confirmRes.savePartnerDefaultMode;
+  }
+
   saving.value = true;
   try {
     const res = await reqCorrectInboundReceipt({
@@ -162,7 +264,7 @@ const submit = async () => {
       customer_id: isReturn.value ? form.customer_id : undefined,
       operating_entity_id: form.operating_entity_id || undefined,
       receiving_date: (form.receiving_date || "").trim() || undefined,
-      tax_mode: form.tax_mode,
+      tax_mode: effectiveHeaderTax,
       carrier_id: form.carrier_id || undefined,
       carrier_cost: Number(form.carrier_cost || 0),
       other_cost: Number(form.other_cost || 0),
@@ -172,11 +274,20 @@ const submit = async () => {
         material_id: l.material_id,
         quantity: Number(l.quantity),
         price: Number(l.price || 0),
-        tax_mode: l.tax_mode,
+        tax_mode: isExplicitDocumentTaxMode(l.tax_mode) ? l.tax_mode : effectiveHeaderTax,
       })),
     });
     if (res.code === 200) {
       ElMessage.success(res.msg || "原单修正成功");
+      if (savePartnerDefaultMode) {
+        const pid = isReturn.value ? form.customer_id : form.supplier_id;
+        await applyPartnerDefaultTaxMode(
+          isReturn.value ? "customer" : "supplier",
+          pid,
+          selectedPartnerName.value,
+          savePartnerDefaultMode,
+        );
+      }
       emit("success");
     } else {
       ElMessage.error(res.msg || "原单修正失败");
@@ -233,12 +344,12 @@ onMounted(() => {
           <SupplierListItem
             v-if="!isReturn"
             :form="form"
-            @select="(s: any) => { if (s?.operating_entity_id) form.operating_entity_id = s.operating_entity_id }"
+            @select="handlePartnerPicked"
           />
           <CustomerListItem
             v-else
             :form="form"
-            @select="(c: any) => { if (c?.operating_entity_id) form.operating_entity_id = c.operating_entity_id }"
+            @select="handlePartnerPicked"
           />
         </el-col>
         <el-col :span="12">
@@ -254,15 +365,40 @@ onMounted(() => {
       </el-row>
 
       <el-row :gutter="12">
-        <el-col :span="12">
+        <el-col :span="24">
           <el-form-item label="表头计税">
-            <el-checkbox
-              :model-value="form.tax_mode === 'tax_included'"
-              @update:model-value="(v: any) => { form.tax_mode = v ? 'tax_included' : 'tax_excluded'; lines.forEach(l => l.tax_mode = form.tax_mode) }"
-            >含税价（入开票池）</el-checkbox>
+            <el-radio-group
+              :model-value="form.tax_mode"
+              size="small"
+              @update:model-value="(v: any) => applyHeaderTaxMode(v)"
+            >
+              <el-radio-button value="tax_included">含税（入开票池）</el-radio-button>
+              <el-radio-button value="tax_excluded">未税（不入票池）</el-radio-button>
+            </el-radio-group>
+            <el-tag
+              :type="partnerTaxModeTagType(selectedPartnerTaxMode)"
+              :effect="selectedPartnerTaxMode === 'tax_unset' ? 'dark' : 'light'"
+              size="small"
+              class="ml-2"
+            >
+              伙伴默认：{{ partnerTaxModeShortLabel(selectedPartnerTaxMode) }}
+            </el-tag>
           </el-form-item>
         </el-col>
       </el-row>
+
+      <el-alert
+        v-if="needsExplicitTaxConfirm && !form.tax_mode"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="mb-3"
+        :title="
+          selectedPartnerTaxMode === 'tax_unset'
+            ? '新选往来单位尚未设置默认计税方式，请明确选择本单「含税」或「未税」（提交时可一键补全档案）。'
+            : '新选往来单位为「混合（按单确认）」，请明确选择本单「含税」或「未税」。'
+        "
+      />
 
       <el-row :gutter="12">
         <el-col :span="10">
@@ -320,6 +456,7 @@ onMounted(() => {
           <template #default="{ row }">
             <el-checkbox
               :model-value="row.tax_mode === 'tax_included'"
+              :indeterminate="!row.tax_mode"
               @update:model-value="(v: any) => (row.tax_mode = v ? 'tax_included' : 'tax_excluded')"
             />
           </template>
@@ -346,5 +483,6 @@ onMounted(() => {
       <el-button @click="emit('cancel')">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">确认原单修正</el-button>
     </div>
+    <TaxConfirmDialog ref="taxConfirmRef" />
   </div>
 </template>

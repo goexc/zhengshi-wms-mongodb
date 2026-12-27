@@ -132,7 +132,7 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 	ensureBucket := func(id, name string) *partnerBucket {
 		b, ok := buckets[id]
 		if !ok {
-			b = &partnerBucket{id: id, name: name, defaultTaxMode: code.TaxModeIncluded, months: map[string]*monthBucket{}}
+			b = &partnerBucket{id: id, name: name, defaultTaxMode: code.TaxModeUnset, months: map[string]*monthBucket{}}
 			buckets[id] = b
 		}
 		return b
@@ -162,7 +162,7 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 				continue
 			}
 			b := ensureBucket(r.Id.Hex(), r.Name)
-			b.defaultTaxMode = code.EffectiveTaxMode(r.DefaultTaxMode)
+			b.defaultTaxMode = code.EffectivePartnerDefaultTaxMode(r.DefaultTaxMode)
 			b.reconciledUntilDate = r.ReconciledUntilDate
 			b.operatingEntityId = strings.TrimSpace(r.OperatingEntityId)
 			b.operatingEntityName = strings.TrimSpace(r.OperatingEntityName)
@@ -191,7 +191,7 @@ func (l *ReconciliationLogic) Reconciliation(req *types.InvoiceReconciliationReq
 				continue
 			}
 			b := ensureBucket(r.Id.Hex(), r.Name)
-			b.defaultTaxMode = code.EffectiveTaxMode(r.DefaultTaxMode)
+			b.defaultTaxMode = code.EffectivePartnerDefaultTaxMode(r.DefaultTaxMode)
 			b.reconciledUntilDate = r.ReconciledUntilDate
 			b.operatingEntityId = strings.TrimSpace(r.OperatingEntityId)
 			b.operatingEntityName = strings.TrimSpace(r.OperatingEntityName)
@@ -690,9 +690,9 @@ func inboundBatchBillable(receipt model.InboundReceipt, rec model.InboundReceive
 }
 
 func outboundOrderBillable(order model.OutboundOrder) (int64, int) {
-	if order.TaxMode != "" {
+	if order.TaxMode != "" || order.FinanceStatus == code.OutboundFinanceStatusPendingReview {
 		unpriced := order.UnpricedLineCount
-		if unpriced == 0 && (order.PriceStatus == code.OutboundPriceStatusUnpriced || order.PriceStatus == code.OutboundPriceStatusPartialPriced) {
+		if unpriced == 0 && (order.PriceStatus == code.OutboundPriceStatusUnpriced || order.PriceStatus == code.OutboundPriceStatusPartialPriced || order.FinanceStatus == code.OutboundFinanceStatusPendingReview) {
 			unpriced = 1
 		}
 		return order.TaxableAmountMinor, unpriced

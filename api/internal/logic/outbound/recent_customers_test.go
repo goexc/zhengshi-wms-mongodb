@@ -97,7 +97,7 @@ func TestAssembleRecentCustomerItemsFiltersMissingAndRespectsLimit(t *testing.T)
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
 	}
-	if got[0].CustomerId != c1.Hex() || got[0].DefaultTaxMode != financeCode.TaxModeIncluded || got[0].OperatingEntityShortName != "正时A" || got[0].OrderCount != 10 {
+	if got[0].CustomerId != c1.Hex() || got[0].DefaultTaxMode != financeCode.TaxModeUnset || got[0].OperatingEntityShortName != "正时A" || got[0].OrderCount != 10 {
 		t.Fatalf("unexpected item[0]: %+v", got[0])
 	}
 	if got[1].CustomerId != c2.Hex() || got[1].DefaultTaxMode != financeCode.TaxModeExcluded || got[1].OrderCount != 6 {

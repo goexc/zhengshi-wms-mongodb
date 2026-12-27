@@ -135,7 +135,7 @@ func (l *UpdateLogic) Update(req *types.CustomerRequest) (resp *types.BaseRespon
 			"manager":                          strings.TrimSpace(req.Manager),
 			"email":                            req.Email,
 			"remark":                           req.Remark,
-			"default_tax_mode":                 financeCode.EffectiveTaxMode(req.DefaultTaxMode),
+			"default_tax_mode":                 financeCode.EffectivePartnerDefaultTaxMode(req.DefaultTaxMode),
 			"operating_entity_id":              entitySnap.Id,
 			"operating_entity_name":            entitySnap.Name,
 			"operating_entity_short_name":      entitySnap.ShortName,

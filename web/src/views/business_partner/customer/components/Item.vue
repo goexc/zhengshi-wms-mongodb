@@ -4,6 +4,7 @@ import {ElMessage, FormInstance, FormRules} from "element-plus";
 import {reqAddOrUpdateCustomer} from "@/api/customer";
 import {Customer, CustomerRequest} from "@/api/customer/types.ts";
 import {CustomerTypes} from "@/enums/customer.ts";
+import {PARTNER_TAX_MODE_OPTIONS, normalizePartnerTaxMode} from "@/enums/tax.ts";
 
 defineOptions({
   name: "Item"
@@ -13,7 +14,7 @@ defineOptions({
 const props = defineProps(['customer'])
 
 const form = ref<Customer>(JSON.parse(JSON.stringify(props.customer)))
-if (!form.value.default_tax_mode) form.value.default_tax_mode = 'tax_included'
+form.value.default_tax_mode = normalizePartnerTaxMode(form.value.default_tax_mode)
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const emit = defineEmits(['success', 'cancel'])
@@ -160,7 +161,7 @@ const submit = async () => {
       email: form.value.email,
       address: form.value.address,
       remark: form.value.remark,
-      default_tax_mode: form.value.default_tax_mode || 'tax_included',
+      default_tax_mode: normalizePartnerTaxMode(form.value.default_tax_mode),
       operating_entity_id: form.value.operating_entity_id || '',
       receivable_balance: form.value.id ? 0 : form.value.receivable_balance,
     })
@@ -260,11 +261,20 @@ const submit = async () => {
         placeholder="请选择与该客户交易时的默认我方主体"
       />
     </el-form-item>
-    <el-form-item label="默认计价方式" prop="default_tax_mode">
-      <el-radio-group v-model="form.default_tax_mode">
-        <el-radio value="tax_included">主要含税计价</el-radio>
-        <el-radio value="tax_excluded">主要非税计价</el-radio>
-      </el-radio-group>
+    <el-form-item label="默认计税方式" prop="default_tax_mode">
+      <el-select v-model="form.default_tax_mode" style="width: 100%" placeholder="请选择默认计税方式">
+        <el-option
+          v-for="opt in PARTNER_TAX_MODE_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        >
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+            <span>{{ opt.label }}</span>
+            <span style="font-size: 12px; color: var(--el-text-color-secondary)">{{ opt.description }}</span>
+          </div>
+        </el-option>
+      </el-select>
     </el-form-item>
     <el-form-item label="备注" prop="remark">
       <el-input v-model.trim="form.remark" clearable/>

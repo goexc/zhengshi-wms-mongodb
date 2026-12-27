@@ -101,7 +101,7 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 
 	headerTaxMode := strings.TrimSpace(req.TaxMode)
 	if headerTaxMode != "" {
-		if normalized, ok := financeCode.NormalizeTaxMode(headerTaxMode); !ok {
+		if normalized, ok := financeCode.ParseExplicitTaxMode(headerTaxMode); !ok {
 			return fastDepartureInput{}, fastBadRequest("表头计税方式不合法")
 		} else {
 			headerTaxMode = normalized
@@ -231,7 +231,7 @@ func (l *FastDepartureLogic) prepareFastDeparture(req *types.FastOutboundRequest
 		}
 		lineTaxMode := strings.TrimSpace(one.TaxMode)
 		if lineTaxMode != "" {
-			normalized, ok := financeCode.NormalizeTaxMode(lineTaxMode)
+			normalized, ok := financeCode.ParseExplicitTaxMode(lineTaxMode)
 			if !ok {
 				return input, fastBadRequest("物料行计税方式不合法")
 			}
@@ -287,10 +287,14 @@ func (l *FastDepartureLogic) fastDeparture(in fastDepartureInput) (*types.BaseRe
 		return nil, fmt.Errorf("查询客户: %w", err)
 	}
 
-	// 决定表头默认计税方式：请求显式传入优先，否则继承客户默认计价方式
-	headerTaxMode := in.TaxMode
-	if headerTaxMode == "" {
-		headerTaxMode = financeCode.EffectiveTaxMode(customer.DefaultTaxMode)
+	// 决定表头默认计税方式：请求显式传入优先，否则按客户默认计税方式解析（未设置/混合时阻断静默入账）
+	headerTaxMode, taxErrMsg := financeCode.ResolvePricedDocumentTaxMode(
+		in.TaxMode,
+		customer.DefaultTaxMode,
+		financeCode.ShouldCreateReceivable(in.OutboundTypeCode),
+	)
+	if taxErrMsg != "" {
+		return fastBadRequest(taxErrMsg), nil
 	}
 
 	entitySnap, entityStatus, entityMsg := svc.ResolveDocumentOperatingEntity(

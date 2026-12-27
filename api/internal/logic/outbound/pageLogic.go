@@ -161,9 +161,15 @@ func (l *PageLogic) Page(req *types.OutboundOrdersRequest) (resp *types.Outbound
 		return resp, nil
 	}
 
+	customerIDs := make([]string, 0, len(receipts))
+	for _, one := range receipts {
+		customerIDs = append(customerIDs, one.CustomerId)
+	}
+	customerTaxMap := resolveCustomerDefaultTaxModes(l.ctx, l.svcCtx, customerIDs)
+
 	list := make([]types.OutboundOrderItem, 0, len(receipts))
 	for _, one := range receipts {
-		list = append(list, toOutboundOrderItem(one))
+		list = append(list, toOutboundOrderItem(one, customerTaxMap[strings.TrimSpace(one.CustomerId)]))
 	}
 	resp.Data.List = list
 

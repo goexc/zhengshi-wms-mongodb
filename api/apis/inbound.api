@@ -151,6 +151,7 @@ type InboundReceipt {
     ReceivingDate int64 `json:"receiving_date"`
     TotalAmount float64 `json:"total_amount"`
     TaxMode string `json:"tax_mode,optional"`
+    PartnerDefaultTaxMode string `json:"partner_default_tax_mode,optional"`
     TaxableAmount float64 `json:"taxable_amount,optional"`
     UnpricedLineCount int `json:"unpriced_line_count,optional"`
     PriceStatus string `json:"price_status,optional"`

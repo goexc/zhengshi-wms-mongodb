@@ -120,6 +120,8 @@ public sealed class Phase2OutboundTests
             OperatingEntityId = "ent-1",
             RevisionNo = 3,
             ReceiptTime = 1797955200,
+            TaxMode = TaxModes.Included,
+            PartnerDefaultTaxMode = TaxModes.Included,
             DeliveryChanged = true,
             DispatchMaterials =
             [
@@ -513,8 +515,8 @@ public sealed class Phase2OutboundTests
                         total = 2,
                         list = new[]
                         {
-                            new { id = "c1", name = "旧客户", operating_entity_id = "e1" },
-                            new { id = "c2", name = "新客户", operating_entity_id = "e2" }
+                            new { id = "c1", name = "旧客户", operating_entity_id = "e1", default_tax_mode = "tax_included" },
+                            new { id = "c2", name = "新客户", operating_entity_id = "e2", default_tax_mode = "tax_included" }
                         }
                     }
                 });

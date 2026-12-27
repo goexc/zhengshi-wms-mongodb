@@ -11,6 +11,7 @@ import {
   SupplierTransactionAddRequest,
   SupplierTransactionPageRequest,
 } from "@/api/supplier/types.ts";
+import type { PartnerDefaultTaxMode } from "@/enums/tax.ts";
 import {baseResponse} from "@/api/types.ts";
 
 enum API {
@@ -29,6 +30,7 @@ enum API {
   //供应商财务流水
   SUPPLIER_TRANSACTION_URL = '/supplier/transaction',
   SUPPLIER_RECONCILED_DATE_URL = '/supplier/reconciled-date',
+  SUPPLIER_DEFAULT_TAX_MODE_URL = '/supplier/default-tax-mode',
 }
 
 //获取供应商列表接口
@@ -79,3 +81,6 @@ export const reqAddSupplierTransaction = (data: SupplierTransactionAddRequest) =
 
 export const reqSetSupplierReconciledDate = (data: { id: string; reconciled_until_date: string }) =>
   request.patch<any, baseResponse>(API.SUPPLIER_RECONCILED_DATE_URL, data);
+
+export const reqSetSupplierDefaultTaxMode = (data: { id: string; default_tax_mode: PartnerDefaultTaxMode }) =>
+  request.patch<any, baseResponse>(API.SUPPLIER_DEFAULT_TAX_MODE_URL, data);

@@ -89,7 +89,7 @@ func assembleRecentCustomerItems(
 			CustomerId:               cust.Id.Hex(),
 			CustomerName:             cust.Name,
 			CustomerCode:             cust.Code,
-			DefaultTaxMode:           financeCode.EffectiveTaxMode(cust.DefaultTaxMode),
+			DefaultTaxMode:           financeCode.EffectivePartnerDefaultTaxMode(cust.DefaultTaxMode),
 			OperatingEntityId:        cust.OperatingEntityId,
 			OperatingEntityName:      cust.OperatingEntityName,
 			OperatingEntityShortName: cust.OperatingEntityShortName,

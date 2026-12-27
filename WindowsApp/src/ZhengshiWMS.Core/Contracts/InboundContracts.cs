@@ -305,6 +305,9 @@ public sealed class InboundReceiptItem
     [JsonPropertyName("tax_mode")]
     public string TaxMode { get; set; } = string.Empty;
 
+    [JsonPropertyName("partner_default_tax_mode")]
+    public string PartnerDefaultTaxMode { get; set; } = string.Empty;
+
     [JsonPropertyName("taxable_amount")]
     public decimal TaxableAmount { get; set; }
 

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZhengshiWMS.App.Controls;
+using ZhengshiWMS.App.Modules.Common;
 using ZhengshiWMS.App.Modules.Outbound;
 using ZhengshiWMS.App.Services;
 using ZhengshiWMS.App.ViewModels;
@@ -59,7 +60,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
         _syncing = false;
     }
 
-    public void ApplyReferencePrice(InboundLatestPriceItem info)
+    public void ApplyReferencePrice(InboundLatestPriceItem info, bool allowTaxOverride = true)
     {
         PriceAutoFetched = true;
         if (info.Price > 0m && Price <= 0m)
@@ -68,7 +69,7 @@ public sealed partial class FastInboundLineVm : ObservableObject
             HasInvalidPrice = false;
             Price = info.Price;
             PriceText = info.Price.ToString("0.###", CultureInfo.InvariantCulture);
-            if (!string.IsNullOrWhiteSpace(info.TaxMode))
+            if (allowTaxOverride && !string.IsNullOrWhiteSpace(info.TaxMode))
             {
                 TaxIncluded = !string.Equals(info.TaxMode, TaxModes.Excluded, StringComparison.Ordinal);
             }
@@ -177,6 +178,8 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 {
     private readonly IWmsApiClient _apiClient;
     private readonly IDialogService _dialogs;
+    private readonly bool _canEditSupplier;
+    private readonly bool _canEditCustomer;
     private int _historySeq;
     private int _priceSeq;
     private bool _initializing;
@@ -201,7 +204,7 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
     [ObservableProperty] private CarrierItem? _selectedCarrier;
     [ObservableProperty] private DateTime? _receivingDate = BeijingTime.Today;
     [ObservableProperty] private string _code = string.Empty;
-    [ObservableProperty] private bool _headerTaxIncluded = true;
+    [ObservableProperty] private string _headerTaxMode = string.Empty;
     [ObservableProperty] private string _carrierCostText = "0";
     [ObservableProperty] private string _otherCostText = "0";
     [ObservableProperty] private string _remark = string.Empty;
@@ -219,6 +222,29 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
     public string PartnerRoleLabel => IsReturn ? "退货客户" : "供应商";
     public string SelectedPartnerId => IsReturn ? (SelectedCustomer?.Id ?? string.Empty) : (SelectedSupplier?.Id ?? string.Empty);
     public string SelectedPartnerName => IsReturn ? (SelectedCustomer?.Name ?? string.Empty) : (SelectedSupplier?.Name ?? string.Empty);
+    public string SelectedPartnerDefaultTaxMode => TaxModes.NormalizePartnerDefault(
+        IsReturn ? SelectedCustomer?.DefaultTaxMode : SelectedSupplier?.DefaultTaxMode);
+    public string PartnerTaxBadgeText => $"档案：{TaxModes.PartnerLabel(SelectedPartnerDefaultTaxMode)}";
+    public bool NeedsExplicitTaxConfirm => HasPartner && TaxModes.PartnerRequiresExplicitConfirm(SelectedPartnerDefaultTaxMode);
+    public bool ShowTaxUnselectedBanner => NeedsExplicitTaxConfirm && !TaxModes.IsExplicitDocumentMode(HeaderTaxMode);
+    public string TaxUnselectedBannerText => string.Equals(SelectedPartnerDefaultTaxMode, TaxModes.Unset, StringComparison.Ordinal)
+        ? $"该{PartnerRoleLabel}尚未设置默认计税方式，请明确选择本单「含税」或「未税」（提交时可一键补全档案）。"
+        : $"该{PartnerRoleLabel}为「混合（按单确认）」，请明确选择本单「含税」或「未税」。";
+    public bool IsHeaderTaxIncluded
+    {
+        get => string.Equals(HeaderTaxMode, TaxModes.Included, StringComparison.Ordinal);
+        set { if (value) HeaderTaxMode = TaxModes.Included; }
+    }
+    public bool IsHeaderTaxExcluded
+    {
+        get => string.Equals(HeaderTaxMode, TaxModes.Excluded, StringComparison.Ordinal);
+        set { if (value) HeaderTaxMode = TaxModes.Excluded; }
+    }
+    public bool HeaderTaxIncluded
+    {
+        get => IsHeaderTaxIncluded;
+        set => HeaderTaxMode = value ? TaxModes.Included : TaxModes.Excluded;
+    }
     public bool HasPartner => !string.IsNullOrWhiteSpace(SelectedPartnerId);
     public bool HasRecentSuppliers => IsSupplierMode && RecentSuppliers.Count > 0;
     public bool HasHistoryReceipts => HistoryReceipts.Count > 0;
@@ -242,15 +268,23 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
     public string TotalAmountText => $"¥{OutboundDomainHelper.FormatMoney3(TotalAmount)}";
     public string TaxableAmountText => $"¥{OutboundDomainHelper.FormatMoney3(TaxableAmount)}";
     public string UnpricedText => $"还有 {UnpricedCount} 种未填单价";
-    public string TaxModeBadgeText => HeaderTaxIncluded ? "默认含税（入票池）" : "默认未税（不入票池）";
+    public string TaxModeBadgeText => !TaxModes.IsExplicitDocumentMode(HeaderTaxMode)
+        ? "本单计税：待选择"
+        : (IsHeaderTaxExcluded ? "本单未税（不入票池）" : "本单含税（入票池）");
     public string ReceivingDateDisplay => ReceivingDate.HasValue ? BeijingTime.FormatDate(ReceivingDate.Value) : "-";
 
     public event Action<string>? SavedSucceeded;
 
-    public InboundFastViewModel(IWmsApiClient apiClient, IDialogService dialogs)
+    public InboundFastViewModel(
+        IWmsApiClient apiClient,
+        IDialogService dialogs,
+        bool canEditSupplier = false,
+        bool canEditCustomer = false)
     {
         _apiClient = apiClient;
         _dialogs = dialogs;
+        _canEditSupplier = canEditSupplier;
+        _canEditCustomer = canEditCustomer;
 
         MaterialSearch = new OutboundMaterialSearchViewModel(
             _apiClient,
@@ -359,6 +393,10 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                 ApplyDefaultTaxMode(value.DefaultTaxMode);
                 ApplyDefaultOperatingEntity(value.OperatingEntityId);
             }
+            else
+            {
+                HeaderTaxMode = string.Empty;
+            }
             ResetAutoFetchedPrices();
             NotifyPartnerChanged();
             _ = LoadPartnerContextAsync();
@@ -374,17 +412,29 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                 ApplyDefaultTaxMode(value.DefaultTaxMode);
                 ApplyDefaultOperatingEntity(value.OperatingEntityId);
             }
+            else
+            {
+                HeaderTaxMode = string.Empty;
+            }
             ResetAutoFetchedPrices();
             NotifyPartnerChanged();
             _ = LoadPartnerContextAsync();
         }
     }
 
-    partial void OnHeaderTaxIncludedChanged(bool value)
+    partial void OnHeaderTaxModeChanged(string value)
     {
+        OnPropertyChanged(nameof(IsHeaderTaxIncluded));
+        OnPropertyChanged(nameof(IsHeaderTaxExcluded));
+        OnPropertyChanged(nameof(HeaderTaxIncluded));
         OnPropertyChanged(nameof(TaxModeBadgeText));
+        OnPropertyChanged(nameof(ShowTaxUnselectedBanner));
         if (_initializing) return;
-        foreach (var line in Lines) line.TaxIncluded = value;
+        if (TaxModes.IsExplicitDocumentMode(value))
+        {
+            var included = string.Equals(value, TaxModes.Included, StringComparison.Ordinal);
+            foreach (var line in Lines) line.TaxIncluded = included;
+        }
         NotifySummary();
     }
 
@@ -416,7 +466,8 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
 
     private void ApplyDefaultTaxMode(string? mode)
     {
-        HeaderTaxIncluded = !string.Equals(mode, TaxModes.Excluded, StringComparison.Ordinal);
+        var norm = TaxModes.NormalizePartnerDefault(mode);
+        HeaderTaxMode = norm is TaxModes.Included or TaxModes.Excluded ? norm : string.Empty;
     }
 
     private void ApplyDefaultOperatingEntity(string? preferredId)
@@ -441,6 +492,11 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(SelectedPartnerId));
         OnPropertyChanged(nameof(SelectedPartnerName));
+        OnPropertyChanged(nameof(SelectedPartnerDefaultTaxMode));
+        OnPropertyChanged(nameof(PartnerTaxBadgeText));
+        OnPropertyChanged(nameof(NeedsExplicitTaxConfirm));
+        OnPropertyChanged(nameof(ShowTaxUnselectedBanner));
+        OnPropertyChanged(nameof(TaxUnselectedBannerText));
         OnPropertyChanged(nameof(HasPartner));
         OnPropertyChanged(nameof(HasRecentSuppliers));
         OnPropertyChanged(nameof(CanAdvanceFromStep0));
@@ -596,6 +652,11 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
             ErrorMessage = "入库日期不能超过今天。";
             return false;
         }
+        if (!TaxModes.IsExplicitDocumentMode(HeaderTaxMode))
+        {
+            ErrorMessage = $"该{PartnerRoleLabel}尚未设置明确默认计税方式（或为混合计税），请先选择本单「含税」或「未税」。";
+            return false;
+        }
         return true;
     }
 
@@ -714,7 +775,7 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                 line.PriceAutoFetched = true;
                 if (map.TryGetValue(line.MaterialId, out var info) && info.Price > 0m && line.Price <= 0m)
                 {
-                    line.ApplyReferencePrice(info);
+                    line.ApplyReferencePrice(info, allowTaxOverride: !NeedsExplicitTaxConfirm);
                     filled++;
                 }
             }
@@ -941,6 +1002,26 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
             return;
         }
 
+        string? savePartnerDefaultMode = null;
+        if (NeedsExplicitTaxConfirm)
+        {
+            var includedLines = Lines.Where(l => l.TaxIncluded).ToList();
+            var excludedLines = Lines.Where(l => !l.TaxIncluded).ToList();
+            var taxConfirm = _dialogs.ShowTaxConfirmDialog(new TaxConfirmRequest(
+                PartnerKindLabel: IsReturn ? "客户" : "供应商",
+                PartnerName: SelectedPartnerName,
+                PartnerDefaultTaxMode: SelectedPartnerDefaultTaxMode,
+                HeaderTaxMode: HeaderTaxMode,
+                IncludedLineCount: includedLines.Count,
+                ExcludedLineCount: excludedLines.Count,
+                IncludedAmount: includedLines.Sum(l => l.LineAmount),
+                ExcludedAmount: excludedLines.Sum(l => l.LineAmount),
+                CanSavePartnerDefault: IsReturn ? _canEditCustomer : _canEditSupplier,
+                ConfirmButtonText: "确认录单并入账"));
+            if (!taxConfirm.Confirmed) return;
+            savePartnerDefaultMode = taxConfirm.SavePartnerDefaultMode;
+        }
+
         IsSubmitting = true;
         try
         {
@@ -952,7 +1033,7 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                 CustomerId = IsReturn ? SelectedCustomer!.Id : null,
                 OperatingEntityId = string.IsNullOrWhiteSpace(SelectedOperatingEntity?.Id) ? null : SelectedOperatingEntity.Id,
                 ReceivingDate = BeijingTime.FormatDate(ReceivingDate!.Value),
-                TaxMode = HeaderTaxIncluded ? TaxModes.Included : TaxModes.Excluded,
+                TaxMode = HeaderTaxMode,
                 CarrierId = string.IsNullOrWhiteSpace(SelectedCarrier?.Id) ? null : SelectedCarrier.Id,
                 CarrierCost = carrierCost,
                 OtherCost = otherCost,
@@ -966,6 +1047,16 @@ public sealed partial class InboundFastViewModel : ObservableObject, IDisposable
                     TaxMode = l.TaxIncluded ? TaxModes.Included : TaxModes.Excluded
                 }).ToList()
             });
+            if (!string.IsNullOrWhiteSpace(savePartnerDefaultMode))
+            {
+                await PartnerTaxHelper.TrySavePartnerDefaultTaxModeAsync(
+                    _apiClient,
+                    _dialogs,
+                    isCustomer: IsReturn,
+                    SelectedPartnerId,
+                    SelectedPartnerName,
+                    savePartnerDefaultMode);
+            }
             SavedSucceeded?.Invoke(created.Code);
         }
         catch (Exception ex) when (ApiErrorFormatter.IsUncertainWriteError(ex))

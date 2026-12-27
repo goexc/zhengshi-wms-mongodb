@@ -327,7 +327,7 @@ public static partial class FinanceDomainHelper
             [
                 p.PartnerName,
                 FormatOperatingEntityDisplay(p.OperatingEntityShortName, p.OperatingEntityName),
-                TaxModes.Label(p.DefaultTaxMode),
+                TaxModes.PartnerLabel(p.DefaultTaxMode),
                 p.OpeningAsOfDate > 0 ? BeijingTime.FormatDate(p.OpeningAsOfDate) : "-",
                 MoneyPrecision.RoundMoney(p.OpeningBalance),
                 MoneyPrecision.RoundMoney(p.RangeStartBalance),
