@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.ViewModels"
+        x:Class="ZhengshiWMS.Linux.App.Views.Phase0DiagnosticsWindow"
+        x:DataType="vm:Phase0DiagnosticsViewModel"
+        Title="{Binding AppTitle}"
+        Width="1360"
+        Height="860"
+        MinWidth="1024"
+        MinHeight="680"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18">
+    <!-- 顶部品牌栏 -->
+    <Border Grid.Row="0" Background="{StaticResource BrandTealBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Text="正时 WMS · Linux 原生桌面客户端（AlmaLinux 10）"
+                     Foreground="White" FontSize="20" FontWeight="Bold" />
+          <TextBlock Text="Phase 0 技术验证台：.NET 10 + Avalonia 12（Wayland/XWayland 双后端）+ SkiaSharp A5R 排版 + CUPS + ZhengshiWMS.Core 直接复用"
+                     Foreground="#CCFBF1" FontSize="12.5" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="secondary" Content="检测线上 API /healthz"
+                Command="{Binding CheckApiHealthCommand}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- 主工作区：左环境与输入验证 / 右 A5R 送货单 1:1 实时预览 -->
+    <Grid Grid.Row="1" ColumnDefinitions="460,16,*">
+      <!-- 左侧 -->
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="1. 运行环境与显示后端体检" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="{Binding OsInfo}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SessionSummary}" Foreground="{StaticResource InkMutedBrush}" FontSize="12.5" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BackendSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding TraySummary}" FontSize="12.5" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SessionStoreSummary, StringFormat='会话安全存储：{0}'}" FontSize="12.5" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding InputMethodSummary, StringFormat='输入法环境：{0}'}" FontSize="12.5" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding FontSummary}" FontSize="12.5" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding CupsSummary}" FontSize="12.5" TextWrapping="Wrap" />
+              <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,4,0,0">
+                <TextBlock Text="{Binding ApiStatusText}" FontSize="12.5" Foreground="#115E59" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="2. 中文输入法 (IBus) 与扫码枪连扫验证" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="中文输入测试框（验证候选窗定位与提交）：" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" />
+              <TextBox Text="{Binding ChineseInputText}" PlaceholderText="请切换中文输入法输入汉字测试…" />
+              <TextBlock Text="USB HID 扫码枪回车测试框：" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="0,6,0,0" />
+              <TextBox x:Name="ScanBox"
+                       Text="{Binding ScanInputText}"
+                       PlaceholderText="扫码或输入单号后按 Enter…"
+                       KeyDown="ScanBox_OnKeyDown" />
+              <TextBlock Text="{Binding LastScanResult}" FontSize="12.5" Foreground="{StaticResource BrandTealBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="3. 打印与报表导出验证" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="送货单纸型预设：" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" />
+              <ComboBox ItemsSource="{Binding PaperPresets}"
+                        SelectedItem="{Binding SelectedPreset}"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PaperPresetOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+
+              <TextBlock Text="CUPS 目标打印机：" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="0,4,0,0" />
+              <ComboBox ItemsSource="{Binding InstalledPrinters}"
+                        SelectedItem="{Binding SelectedPrinter}"
+                        PlaceholderText="未检测到 CUPS 打印机（可先导出 PDF）"
+                        HorizontalAlignment="Stretch" />
+
+              <WrapPanel Margin="0,6,0,0">
+                <Button Classes="primary" Content="导出矢量 PDF" Command="{Binding ExportSamplePdfCommand}" Margin="0,0,8,8" />
+                <Button Classes="secondary" Content="导出 Excel (.xlsx)" Command="{Binding ExportSampleExcelCommand}" Margin="0,0,8,8" />
+                <Button Classes="secondary" Content="CUPS 直接打印" Command="{Binding PrintDirectViaCupsCommand}" Margin="0,0,8,8" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 右侧：1:1 送货单预览 -->
+      <Border Grid.Column="2" Classes="card">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <StackPanel>
+              <TextBlock Text="A5R / A5 / A4 送货单 SkiaSharp 1:1 实时预览" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="{Binding PreviewCaption}" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="secondary" Content="刷新预览" Command="{Binding RefreshPreviewCommand}" VerticalAlignment="Center" />
+          </Grid>
+
+          <Border Grid.Row="1" Background="#E5E7EB" CornerRadius="8" Padding="14">
+            <Image Source="{Binding PreviewImage}"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center" />
+          </Border>
+
+          <TextBlock Grid.Row="2"
+                     Text="说明：该排版直接复用 WindowsApp Core 的 DeliveryPrintPlanner 与 DeliveryTableColumns（6/16/19/25/5/10/10/9% 列宽）+ QRCoder ECC-H 二维码。"
+                     FontSize="12" Foreground="{StaticResource InkMutedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- 底部状态条 -->
+    <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,14,0,0">
+      <TextBlock Text="{Binding ActionFeedback}" FontSize="13" Foreground="{StaticResource InkPrimaryBrush}" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</Window>

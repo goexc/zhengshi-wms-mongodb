@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=正时 WMS
+Name[zh_CN]=正时 WMS
+GenericName=Warehouse Management System
+Comment=正时 WMS Linux 原生桌面客户端
+Exec=/usr/bin/zhengshi-wms %U
+Icon=zhengshi-wms
+Terminal=false
+Categories=Office;Finance;Utility;
+StartupNotify=true
+StartupWMClass=zhengshi-wms

@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Home"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Home.HomeView"
+             x:DataType="vm:HomeViewModel">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="22" Spacing="18" MaxWidth="1320">
+      <!-- 顶部问候横幅 -->
+      <Border Classes="card" Padding="22">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Border Grid.Column="0" Width="56" Height="56" CornerRadius="28" Background="{StaticResource BrandTealBrush}" Margin="0,0,16,0">
+            <TextBlock Text="{Binding AvatarMonogram}" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+            <TextBlock Text="{Binding GreetingTitle}" FontSize="22" FontWeight="Bold" />
+            <TextBlock Text="{Binding DateSubtitle}" Foreground="{StaticResource InkMutedBrush}" FontSize="13.5" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="secondary" Content="{Binding DefaultLandingToggleText}" Command="{Binding ToggleDefaultLandingCommand}" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <!-- 刚刚开单快捷补打条 -->
+      <Border Classes="card" Background="#F0FDFA" BorderBrush="#99F6E4" IsVisible="{Binding HasRecentDispatch}" Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Background="{StaticResource BrandTealBrush}" CornerRadius="4" Padding="8,3">
+              <TextBlock Text="刚刚开单" Foreground="White" FontSize="12" FontWeight="Bold" />
+            </Border>
+            <TextBlock Text="{Binding RecentDispatchedCode}" FontSize="16" FontWeight="Bold" Foreground="#115E59" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RecentDispatchedTime, StringFormat='({0})'}" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="primary" Content="补打 A5R 送货单" Command="{Binding PrintRecentDispatchCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Classes="secondary" Content="单号二维码" Command="{Binding ShowRecentDispatchQrCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Classes="secondary" Content="在列表中定位" Command="{Binding LocateRecentDispatchCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 仓管高频作业直达区 -->
+      <StackPanel Spacing="10" IsVisible="{Binding HasWarehouseHero}">
+        <TextBlock Text="高频作业直达" FontSize="16" FontWeight="Bold" Foreground="{StaticResource InkPrimaryBrush}" />
+        <UniformGrid Columns="3">
+          <Border Classes="card" Margin="0,0,12,0" IsVisible="{Binding CanDispatch}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="极速开单（无价送货单）" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="三步选客户、选常拿/全库货物、填发货数量并直打 A5R 带二维码送货单，保存直达「待签收」。"
+                         Foreground="{StaticResource InkMutedBrush}" FontSize="13" TextWrapping="Wrap" MinHeight="42" />
+              <Button Classes="primary" Content="立即开单 (Ctrl+2)" Command="{Binding OpenNewDispatchCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Margin="0,0,12,0" IsVisible="{Binding CanFastOutbound}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="极速签收（手写纸单补录）" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="手写送货单一步带价补录，含客户计税联动、参考价批量拉取、回单照片上传与防重在线回读复核。"
+                         Foreground="{StaticResource InkMutedBrush}" FontSize="13" TextWrapping="Wrap" MinHeight="42" />
+              <Button Classes="primary" Content="立即补录 (Ctrl+3)" Command="{Binding OpenFastReceiptCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" IsVisible="{Binding HasOutboundAccess}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="出库单管理（黄联工作台）" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+              <TextBlock Text="支持 USB 扫码枪连扫查单、四队列切换、经典黄联一体化纸单展示、现场确认签收与 A5R 打印。"
+                         Foreground="{StaticResource InkMutedBrush}" FontSize="13" TextWrapping="Wrap" MinHeight="42" />
+              <Button Classes="secondary" Content="进入工作台 (Ctrl+1)" Command="{Binding OpenOutboundListCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+      </StackPanel>
+
+      <!-- 动态授权常用账簿卡片 -->
+      <StackPanel Spacing="10" IsVisible="{Binding HasQuickEntries}">
+        <TextBlock Text="已授权业务账簿（对齐后台菜单权限）" FontSize="16" FontWeight="Bold" />
+        <ItemsControl ItemsSource="{Binding QuickEntries}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:QuickLedgerCardVm">
+              <Border Classes="card" Width="295" Margin="0,0,12,12" Padding="16">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Title}" FontSize="15.5" FontWeight="Bold" />
+                    <Border Grid.Column="1" Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                      <TextBlock Text="{Binding Badge}" FontSize="11.5" Foreground="{StaticResource BrandTealBrush}" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Text="{Binding Description}" Foreground="{StaticResource InkMutedBrush}" FontSize="12.5" TextWrapping="Wrap" MinHeight="34" />
+                  <Button Classes="secondary" Content="{Binding ActionHint}" HorizontalAlignment="Left"
+                          Command="{Binding $parent[UserControl].((vm:HomeViewModel)DataContext).OpenQuickEntryCommand}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Outbound.OutboundReviseWindow"
+        x:DataType="vm:OutboundReviseViewModel"
+        Title="{Binding WindowTitle}"
+        Width="980"
+        Height="720"
+        MinWidth="820"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="18">
+    <!-- 顶部汇总与一键带报价 -->
+    <Border Grid.Row="0" Classes="card" Padding="14,10" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+          <TextBlock Text="{Binding InitialTotalAmountText, StringFormat='原合计：{0}'}" Foreground="{StaticResource InkMutedBrush}" />
+          <TextBlock Text="{Binding TotalAmountText, StringFormat='调整后合计：{0}'}" FontSize="15.5" FontWeight="Bold" Foreground="#B91C1C" />
+          <TextBlock Text="{Binding UnpricedBadgeText}" FontWeight="SemiBold" Foreground="{StaticResource BrandTealBrush}" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="primary" Content="一键带入未定价最新报价" Command="{Binding ApplyLatestQuotesCommand}" IsEnabled="{Binding CanAutoFillQuotes}" />
+      </Grid>
+    </Border>
+
+    <!-- 明细调价表 -->
+    <Border Grid.Row="1" Classes="card" Padding="12">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="40,*,150,110,140,60,110" Background="#F3F4F6" Margin="0,0,0,6">
+          <TextBlock Grid.Column="0" Text="序" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="1" Text="物料（点击行查看历史价）" FontWeight="Bold" Padding="6,6" />
+          <TextBlock Grid.Column="2" Text="型号" FontWeight="Bold" Padding="6,6" />
+          <TextBlock Grid.Column="3" Text="数量" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,6" />
+          <TextBlock Grid.Column="4" Text="单价(元)" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="5" Text="含税" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="6" Text="小计" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,6" />
+        </Grid>
+
+        <ListBox Grid.Row="1" ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ReviseLineVm">
+              <Grid ColumnDefinitions="40,*,150,110,140,60,110" Margin="0,4">
+                <TextBlock Grid.Column="0" Text="{Binding Index}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Specification}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Model}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0" />
+                <TextBlock Grid.Column="3" Text="{Binding QuantityDisplay}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0" />
+                <TextBox Grid.Column="4" Text="{Binding PriceText}" HorizontalContentAlignment="Right" Margin="6,0" VerticalAlignment="Center" />
+                <CheckBox Grid.Column="5" IsChecked="{Binding TaxIncluded}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="6" Text="{Binding LineAmountText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <!-- 选中行历史价格与报价区 -->
+    <Border Grid.Row="2" Classes="card" Padding="12" Margin="0,10,0,0">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding PricePanelTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrandTealBrush}" />
+        <ItemsControl ItemsSource="{Binding SelectedMaterialPrices}" IsVisible="{Binding HasSelectedPrices}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HistoricalPriceTagVm">
+              <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="6,4" Margin="0,0,8,6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="{Binding DisplayText}" Background="Transparent" BorderThickness="0" Padding="4,2" FontSize="12"
+                          Command="{Binding $parent[Window].((vm:OutboundReviseViewModel)DataContext).ApplyHistoricalPriceCommand}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="×" Padding="4,0" FontSize="12" Foreground="#B91C1C" Background="Transparent" BorderThickness="0"
+                          IsVisible="{Binding CanDelete}"
+                          Command="{Binding $parent[Window].((vm:OutboundReviseViewModel)DataContext).DeleteHistoricalPriceCommand}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="暂无历史价格记录。" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" IsVisible="{Binding !HasSelectedPrices}" />
+      </StackPanel>
+    </Border>
+
+    <!-- 提示与错误 -->
+    <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
+      <TextBlock Text="{Binding StatusBanner}" IsVisible="{Binding HasStatusBanner}" Foreground="{StaticResource BrandTealBrush}" FontSize="13" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="13" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- 底部操作 -->
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsBusy}" />
+      <Button Classes="primary" Content="确定保存调价" Command="{Binding SubmitCommand}" IsEnabled="{Binding !IsBusy}" />
+    </StackPanel>
+  </Grid>
+</Window>

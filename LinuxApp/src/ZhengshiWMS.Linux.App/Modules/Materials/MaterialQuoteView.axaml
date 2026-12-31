@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Materials"
+             xmlns:fin="using:ZhengshiWMS.Linux.App.Modules.Finance"
+             xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+             xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Materials.MaterialQuoteView"
+             x:DataType="vm:MaterialQuoteViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18,14">
+    <!-- 顶部标签 + 筛选条 -->
+    <Border Grid.Row="0" Classes="card" Padding="14" Margin="0,0,0,10">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+            <Button Content="客户首次交付待报价" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsDeliveryTab, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsDeliveryTab, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchTabCommand}" CommandParameter="0" />
+            <Button Content="物料报价单管理" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsQuoteTab, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsQuoteTab, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchTabCommand}" CommandParameter="1" />
+          </StackPanel>
+
+          <TextBlock Grid.Column="1" Text="{Binding RebuildTaskStatus}" IsVisible="{Binding HasRebuildStatus}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" />
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Classes="secondary" Content="重算首次交付索引" IsVisible="{Binding IsDeliveryTab}" Command="{Binding TriggerRebuildCommand}" Padding="10,5" FontSize="12" />
+            <Button Classes="secondary" Content="导出清单 Excel" IsVisible="{Binding IsDeliveryTab}" Command="{Binding ExportDeliveriesCommand}" Padding="10,5" FontSize="12" />
+            <Button Classes="primary" Content="查询" Command="{Binding QueryCommand}" Padding="12,5" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="1.3*,1.1*,1*,116,116">
+          <ComboBox Grid.Column="0" ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:CustomerItem"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="1" Text="{Binding FilterModel}" PlaceholderText="物料型号搜索" Margin="0,0,8,0" />
+          <ComboBox Grid.Column="2" ItemsSource="{Binding DeliveryStatusOptions}" SelectedItem="{Binding SelectedDeliveryStatus}" IsVisible="{Binding IsDeliveryTab}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="fin:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Grid.Column="2" ItemsSource="{Binding QuoteStatusOptions}" SelectedItem="{Binding SelectedQuoteStatus}" IsVisible="{Binding IsQuoteTab}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="fin:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="3" Text="{Binding StartDateText}" PlaceholderText="起 YYYY-MM-DD" IsVisible="{Binding IsDeliveryTab}" Margin="0,0,6,0" />
+          <TextBox Grid.Column="4" Text="{Binding EndDateText}" PlaceholderText="止 YYYY-MM-DD" IsVisible="{Binding IsDeliveryTab}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Tab 0: 客户首次交付列表 -->
+    <Border Grid.Row="1" Classes="card" Padding="0" IsVisible="{Binding IsDeliveryTab}">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="1.2*,1.2*,1.1*,92,126,90,94,82,92" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="客户" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="产品型号" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="物料名称" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="3" Text="首交日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="4" Text="首交单号" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="5" Text="首交数量" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="6" Text="最新价" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="7" Text="报价状态" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="8" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Deliveries}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NewDeliveryRowVm">
+                <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,7">
+                  <Grid ColumnDefinitions="1.2*,1.2*,1.1*,92,126,90,94,82,92">
+                    <TextBlock Grid.Column="0" Text="{Binding CustomerName}" VerticalAlignment="Center" Padding="10,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Model}" FontWeight="SemiBold" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding FirstDateText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="4" Text="{Binding FirstOrderCode}" VerticalAlignment="Center" Padding="6,0" FontSize="12" />
+                    <TextBlock Grid.Column="5" Text="{Binding QtyText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" />
+                    <TextBlock Grid.Column="6" Text="{Binding LatestPriceText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontWeight="SemiBold" FontSize="12.5" />
+                    <TextBlock Grid.Column="7" Text="{Binding QuoteStatusLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource BrandTealBrush}" />
+                    <Button Grid.Column="8" Classes="primary" Content="发起报价" Padding="8,3" FontSize="11.5" HorizontalAlignment="Center"
+                            Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).CreateQuoteFromDeliveryCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- Tab 1: 报价单列表 -->
+    <Border Grid.Row="1" Classes="card" Padding="0" IsVisible="{Binding IsQuoteTab}">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="130,1.1*,1.5*,80,104,158,74,256" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="报价单号" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="客户" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="物料" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="3" Text="模式" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="4" Text="最终报价" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="5" Text="有效期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="6" Text="状态" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="7" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Quotes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:QuoteRowVm">
+                <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,7">
+                  <Grid ColumnDefinitions="130,1.1*,1.5*,80,104,158,74,256">
+                    <TextBlock Grid.Column="0" Text="{Binding QuoteNo}" FontWeight="SemiBold" VerticalAlignment="Center" Padding="10,0" FontSize="12.5" />
+                    <TextBlock Grid.Column="1" Text="{Binding CustomerName}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding MaterialSummary}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding ModeLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="4" Text="{Binding FinalPriceText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontWeight="Bold" Foreground="#B91C1C" FontSize="13" />
+                    <TextBlock Grid.Column="5" Text="{Binding ValidRangeText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                    <TextBlock Grid.Column="6" Text="{Binding StatusLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                    <WrapPanel Grid.Column="7" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                      <Button Classes="secondary" Content="编辑" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding CanEdit}"
+                              Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).EditQuoteCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="primary" Content="提交" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding CanSubmit}"
+                              Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).SubmitQuoteCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="primary" Content="定价" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding CanPrice}"
+                              Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).PriceQuoteCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="secondary" Content="导出" Padding="7,3" FontSize="11.5" Margin="2"
+                              Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).ExportQuoteCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="danger" Content="作废" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding CanVoid}"
+                              Command="{Binding $parent[UserControl].((vm:MaterialQuoteViewModel)DataContext).VoidQuoteCommand}" CommandParameter="{Binding}" />
+                    </WrapPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="14,8" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource InkSecondaryBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" />
+          <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

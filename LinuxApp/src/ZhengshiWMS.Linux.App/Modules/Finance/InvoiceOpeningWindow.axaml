@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Finance"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Finance.InvoiceOpeningWindow"
+        x:DataType="vm:InvoiceOpeningViewModel"
+        Title="{Binding WindowTitle}"
+        Width="540"
+        SizeToContent="Height"
+        MinHeight="300"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+    <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="10,8">
+      <TextBlock Text="{Binding SideHint}" Foreground="#115E59" FontSize="12.5" TextWrapping="Wrap" />
+    </Border>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="期初基准自然日（YYYY-MM-DD）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding AsOfDateText}" PlaceholderText="YYYY-MM-DD" />
+    </StackPanel>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="期初未开/未收票差额（元，可填负数或 0）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding AmountText}" HorizontalContentAlignment="Right" />
+    </StackPanel>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="说明备注（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding Remark}" PlaceholderText="历史结转依据说明" />
+    </StackPanel>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存期初差额" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

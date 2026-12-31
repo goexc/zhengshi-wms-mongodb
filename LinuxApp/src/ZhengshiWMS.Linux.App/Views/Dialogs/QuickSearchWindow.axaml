@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.ViewModels"
+        xmlns:nav="using:ZhengshiWMS.Linux.App.Navigation"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.QuickSearchWindow"
+        x:DataType="vm:QuickSearchViewModel"
+        Title="快速跳转（Ctrl+K）"
+        Width="540"
+        Height="440"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+    <TextBox x:Name="SearchBox"
+             Grid.Row="0"
+             Text="{Binding Keyword}"
+             PlaceholderText="输入功能名称或路径快速跳转（回车打开，Esc 关闭）…"
+             KeyDown="SearchBox_OnKeyDown"
+             Margin="0,0,0,10" />
+
+    <ListBox Grid.Row="1"
+             ItemsSource="{Binding FilteredEntries}"
+             SelectedItem="{Binding SelectedEntry}"
+             DoubleTapped="List_OnDoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="nav:QuickSearchEntry">
+          <Grid ColumnDefinitions="*,Auto" Margin="4,6">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14.5" />
+              <TextBlock Text="{Binding Description}" Foreground="{StaticResource InkMutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding GroupTitle}" Foreground="{StaticResource BrandTealBrush}" FontSize="11.5" />
+            </Border>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" />
+      <Button Classes="primary" Content="立即跳转" Command="{Binding ConfirmSelectionCommand}" />
+    </StackPanel>
+  </Grid>
+</Window>

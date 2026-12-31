@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.TaxConfirmWindow"
+        Title="确认本单计税方式"
+        Width="520"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" TextWrapping="Wrap" />
+    <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+      <TextBlock x:Name="SummaryText" FontSize="13.5" LineHeight="22" TextWrapping="Wrap" />
+    </Border>
+    <Border x:Name="WarningBorder" Background="{StaticResource WarningSoftBrush}" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="6" Padding="10" IsVisible="False">
+      <TextBlock x:Name="WarningText" Foreground="{StaticResource WarningBrush}" FontSize="13" TextWrapping="Wrap" />
+    </Border>
+    <CheckBox x:Name="SavePartnerDefaultCheck" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,8,0,0">
+      <Button Classes="secondary" Content="返回检查" Click="Cancel_OnClick" />
+      <Button x:Name="ConfirmBtn" Classes="primary" Content="确认提交" Click="Confirm_OnClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

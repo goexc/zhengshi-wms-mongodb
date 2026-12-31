@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.AttachmentViewerWindow"
+        Title="附件查看器"
+        Width="980"
+        Height="720"
+        MinWidth="720"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <TextBlock x:Name="CaptionText" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Classes="secondary" Content="上一张" Click="Prev_OnClick" />
+        <Button Classes="secondary" Content="下一张" Click="Next_OnClick" />
+        <Button Classes="secondary" Content="缩小 (-)" Click="ZoomOut_OnClick" />
+        <Button Classes="secondary" Content="放大 (+)" Click="ZoomIn_OnClick" />
+        <Button Classes="secondary" Content="旋转 90°" Click="Rotate_OnClick" />
+        <Button Classes="secondary" Content="复位" Click="Reset_OnClick" />
+        <Button Classes="primary" Content="系统程序打开" Click="OpenExternal_OnClick" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Background="#1F2937" CornerRadius="8" ClipToBounds="True">
+      <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <Image x:Name="PreviewImg" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
+        </ScrollViewer>
+        <TextBlock x:Name="StatusText" Foreground="#E5E7EB" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" TextWrapping="Wrap" Margin="24" />
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,10,0,0">
+      <Button Classes="secondary" Content="关 闭" Click="Close_OnClick" />
+    </StackPanel>
+  </Grid>
+</Window>

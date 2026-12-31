@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Plan"
+             xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Plan.PlanListView"
+             x:DataType="vm:PlanListViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18,14">
+    <Border Grid.Row="0" Classes="card" Padding="14" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="全部计划" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                  Background="{Binding IsAll, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                  Foreground="{Binding IsAll, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                  Command="{Binding SelectStatusCommand}" CommandParameter="" />
+          <Button Content="执行中" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                  Background="{Binding IsRunningFilter, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                  Foreground="{Binding IsRunningFilter, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                  Command="{Binding SelectStatusCommand}" CommandParameter="执行中" />
+          <Button Content="已完成" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                  Background="{Binding IsCompletedFilter, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                  Foreground="{Binding IsCompletedFilter, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                  Command="{Binding SelectStatusCommand}" CommandParameter="已完成" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="+ 新增计划" IsVisible="{Binding CanAdd}" Command="{Binding AddNewCommand}" />
+          <Button Classes="secondary" Content="刷新" Command="{Binding RefreshCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="100,1.2*,1.2*,1.2*,110,106,80,230" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="类型" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="关联单位" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="产品型号" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="3" Text="物料名称" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="4" Text="计划数量" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="5" Text="截止日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="6" Text="状态" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="7" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <ItemsControl ItemsSource="{Binding Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlanRowVm">
+                  <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,7">
+                    <Grid ColumnDefinitions="100,1.2*,1.2*,1.2*,110,106,80,230">
+                      <TextBlock Grid.Column="0" Text="{Binding Type}" FontWeight="SemiBold" Foreground="{StaticResource BrandTealBrush}" VerticalAlignment="Center" Padding="10,0" FontSize="12.5" />
+                      <TextBlock Grid.Column="1" Text="{Binding PartnerName}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding MaterialModel}" FontWeight="SemiBold" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding MaterialName}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="4" Text="{Binding QuantityText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontWeight="Bold" FontSize="13" />
+                      <TextBlock Grid.Column="5" Text="{Binding DeadlineText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                      <TextBlock Grid.Column="6" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                      <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Classes="secondary" Content="{Binding ToggleStatusLabel}" Padding="7,3" FontSize="11.5"
+                                IsVisible="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).CanChangeStatus}"
+                                Command="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).ToggleStatusCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="编辑" Padding="7,3" FontSize="11.5"
+                                IsVisible="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).CanEdit}"
+                                Command="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).EditRowCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="danger" Content="删" Padding="7,3" FontSize="11.5"
+                                IsVisible="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).CanDelete}"
+                                Command="{Binding $parent[UserControl].((vm:PlanListViewModel)DataContext).DeleteRowCommand}" CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="暂无采购或生产计划。" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" FontSize="14.5" Margin="24" />
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="14,8" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource InkSecondaryBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" />
+          <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

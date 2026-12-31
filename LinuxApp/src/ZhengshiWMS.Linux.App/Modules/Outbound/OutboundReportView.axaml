@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+             xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+             xmlns:core="using:ZhengshiWMS.Core.Services"
+             xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Outbound.OutboundReportView"
+             x:DataType="vm:OutboundReportViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,14">
+    <!-- 筛选与快捷日期区 -->
+    <Border Grid.Row="0" Classes="card" Padding="14,12" Margin="0,0,0,10">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="190,1.2*,1*,120,120,Auto">
+          <TextBox Grid.Column="0" Text="{Binding CustomerSearchKeyword}" PlaceholderText="筛选客户关键词…" Margin="0,0,8,0" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding FilteredCustomers}" SelectedItem="{Binding SelectedCustomer}" PlaceholderText="请选择客户" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="contracts:CustomerItem">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Grid.Column="2" ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="contracts:OperatingEntityOption">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="3" Text="{Binding StartDateText}" PlaceholderText="起 YYYY-MM-DD" Margin="0,0,8,0" />
+          <TextBox Grid.Column="4" Text="{Binding EndDateText}" PlaceholderText="止 YYYY-MM-DD" Margin="0,0,8,0" />
+          <Button Grid.Column="5" Classes="primary" Content="生成对账表" Command="{Binding SearchCommand}" IsEnabled="{Binding !IsLoading}" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <!-- 6 个快捷日期预设 -->
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="快捷日期：" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" />
+            <Button Classes="secondary" Content="今天" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="today" />
+            <Button Classes="secondary" Content="昨天" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="yesterday" />
+            <Button Classes="secondary" Content="本周" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="this_week" />
+            <Button Classes="secondary" Content="本月" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="this_month" />
+            <Button Classes="secondary" Content="上月" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="last_month" />
+            <Button Classes="secondary" Content="近30天" Padding="9,4" FontSize="12" Command="{Binding ApplyDatePresetCommand}" CommandParameter="last_30d" />
+          </StackPanel>
+
+          <!-- 导出与打印 -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="secondary" Content="导出按物料 Excel" Command="{Binding ExportByMaterialCommand}" IsEnabled="{Binding CanExportOrPrint}" Padding="10,5" FontSize="12.5" />
+            <Button Classes="secondary" Content="导出按单据 Excel" Command="{Binding ExportByOrderCommand}" IsEnabled="{Binding CanExportOrPrint}" Padding="10,5" FontSize="12.5" />
+            <Button Classes="primary" Content="A4 横向打印预览" Command="{Binding PrintReportCommand}" IsEnabled="{Binding CanExportOrPrint}" Padding="12,5" FontSize="12.5" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 报表抬头、视图切换与未定价告警 -->
+    <Border Grid.Row="1" Classes="card" Padding="14,10" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock Text="{Binding ReportHeaderBanner}" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="{Binding ReportCustomerLine}" FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center" />
+            <Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="4" Padding="7,2" IsVisible="{Binding HasUnpricedLines}">
+              <TextBlock Text="{Binding UnpricedAlertText}" FontSize="11.5" FontWeight="SemiBold" Foreground="#B91C1C" />
+            </Border>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Content="按物料汇总视图" Padding="12,5" CornerRadius="14" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                  Background="{Binding IsMaterialMode, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                  Foreground="{Binding IsMaterialMode, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                  Command="{Binding SwitchViewModeCommand}" CommandParameter="material" />
+          <Button Content="按单据明细视图" Padding="12,5" CornerRadius="14" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                  Background="{Binding IsOrderMode, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                  Foreground="{Binding IsOrderMode, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                  Command="{Binding SwitchViewModeCommand}" CommandParameter="order" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 报表明细表格 -->
+    <Border Grid.Row="2" Classes="card" Padding="12">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="42,126,90,1.2*,1.3*,1.5*,46,74,84,96,92,102" Background="#F6E8A6">
+          <TextBlock Grid.Column="0" Text="组序" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,7" FontSize="12" />
+          <TextBlock Grid.Column="1" Text="出库单号" FontWeight="Bold" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="2" Text="签收日期" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,7" FontSize="12" />
+          <TextBlock Grid.Column="3" Text="型号" FontWeight="Bold" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="4" Text="物料名称" FontWeight="Bold" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="5" Text="规格" FontWeight="Bold" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="6" Text="单位" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,7" FontSize="12" />
+          <TextBlock Grid.Column="7" Text="数量" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="8" Text="单价" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,7" FontSize="12" IsVisible="{Binding CanViewPrice}" />
+          <TextBlock Grid.Column="9" Text="金额" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,7" FontSize="12" IsVisible="{Binding CanViewPrice}" />
+          <TextBlock Grid.Column="10" Text="组总数量" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,7" FontSize="12" />
+          <TextBlock Grid.Column="11" Text="组总金额" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,7" FontSize="12" IsVisible="{Binding CanViewPrice}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding DisplayRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="core:OutboundReportRowModel">
+                <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,5">
+                  <Grid ColumnDefinitions="42,126,90,1.2*,1.3*,1.5*,46,74,84,96,92,102">
+                    <TextBlock Grid.Column="0" Text="{Binding GroupIndexText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" Text="{Binding OrderCode}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding ReceiptDateText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+                    <TextBlock Grid.Column="3" Text="{Binding Model}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="5" Text="{Binding Specification}" VerticalAlignment="Center" Padding="6,0" FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="6" Text="{Binding Unit}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12.5" />
+                    <TextBlock Grid.Column="7" Text="{Binding QuantityText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" />
+                    <TextBlock Grid.Column="8" Text="{Binding PriceText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5"
+                               IsVisible="{Binding CanViewPrice}"
+                               Foreground="{Binding IsUnpriced, Converter={x:Static conv:BoolToStatusBrushConverter.Instance}}" />
+                    <TextBlock Grid.Column="9" Text="{Binding LineAmountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5"
+                               IsVisible="{Binding CanViewPrice}" />
+                    <TextBlock Grid.Column="10" Text="{Binding GroupTotalQuantityText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="11" Text="{Binding GroupTotalAmountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" FontWeight="Bold" Foreground="#0F766E"
+                               IsVisible="{Binding CanViewPrice}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <!-- 汇总大写行 -->
+        <Border Grid.Row="2" Background="#FEF9C3" BorderBrush="#D9C789" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,8,0,0" IsVisible="{Binding HasData}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" Text="{Binding ChineseUpperText}" IsVisible="{Binding CanViewPrice}" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding UnitSummaryText, StringFormat='总数量：{0}'}" FontWeight="Bold" Margin="0,0,20,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding TotalAmountText, StringFormat='合计金额：{0}'}" IsVisible="{Binding CanViewPrice}" FontSize="16" FontWeight="Bold" Foreground="#B91C1C" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- 底部状态/错误条 -->
+    <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
+      <TextBlock Text="{Binding StatusMessage}"
+                 Foreground="{Binding HasError, Converter={x:Static conv:BoolToStatusBrushConverter.Instance}}"
+                 FontSize="13" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</UserControl>

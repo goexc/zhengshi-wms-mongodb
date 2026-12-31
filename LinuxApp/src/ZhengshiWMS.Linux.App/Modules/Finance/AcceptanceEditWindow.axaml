@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Finance"
+        xmlns:outvm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+        xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Finance.AcceptanceEditWindow"
+        x:DataType="vm:AcceptanceEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="720"
+        SizeToContent="Height"
+        MinHeight="440"
+        MaxHeight="740"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="客户（必选）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:CustomerItem"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="我方经营主体" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:OperatingEntityOption"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="票据号码（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding BillNumber}" PlaceholderText="承兑汇票编号" />
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="票面金额（元，必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding AmountText}" PlaceholderText="0.00" HorizontalContentAlignment="Right" />
+      </StackPanel>
+
+      <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="*,*,*" Margin="0,0,0,10">
+        <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,8,0">
+          <TextBlock Text="收票日期（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+          <TextBox Text="{Binding ReceivedDateText}" PlaceholderText="YYYY-MM-DD" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,8,0">
+          <TextBlock Text="出票日期（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+          <TextBox Text="{Binding IssueDateText}" PlaceholderText="YYYY-MM-DD" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="3">
+          <TextBlock Text="到期日期（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+          <TextBox Text="{Binding DueDateText}" PlaceholderText="YYYY-MM-DD" />
+        </StackPanel>
+      </Grid>
+
+      <TextBox Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding Remark}" PlaceholderText="承兑备注（如出票行/背书说明，选填）" />
+    </Grid>
+
+    <!-- 票据凭证 -->
+    <Border Classes="card" Padding="10,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Grid.Column="0" Classes="secondary" Content="+ 上传承兑汇票凭证" Command="{Binding UploadAnnexCommand}" IsEnabled="{Binding !IsUploading}" Padding="10,5" FontSize="12" />
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Attachments}" Margin="10,0" VerticalAlignment="Center">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="outvm:VoucherAnnexItemVm">
+              <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
+                <Button Classes="secondary" Content="{Binding FileName}" Padding="7,2" FontSize="11.5"
+                        Command="{Binding $parent[Window].((vm:AcceptanceEditViewModel)DataContext).PreviewAnnexCommand}" CommandParameter="{Binding}" />
+                <Button Classes="secondary" Content="×" Padding="5,2" FontSize="11.5"
+                        Command="{Binding $parent[Window].((vm:AcceptanceEditViewModel)DataContext).RemoveAnnexCommand}" CommandParameter="{Binding}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Grid.Column="2" Text="{Binding AnnexSummaryText}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存承兑票据" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

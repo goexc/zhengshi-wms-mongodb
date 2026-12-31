@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Acl"
+             xmlns:fin="using:ZhengshiWMS.Linux.App.Modules.Finance"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Acl.AclAppVersionView"
+             x:DataType="vm:AclAppVersionViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18,14">
+    <Border Grid.Row="0" Classes="card" Padding="14" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="150,130,220,*,Auto">
+        <ComboBox Grid.Column="0" ItemsSource="{Binding PlatformOptions}" SelectedItem="{Binding SelectedPlatform}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="fin:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="fin:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Grid.Column="2" Text="{Binding Keyword}" PlaceholderText="按版本号/标题搜索" Margin="0,0,8,0" />
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="查询" Command="{Binding QueryCommand}" />
+          <Button Classes="primary" Content="+ 发布新版本" IsVisible="{Binding CanAdd}" Command="{Binding AddNewCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="120,160,*,86,66,76,144,210" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="平台" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="版本号" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="更新标题" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="3" Text="安装包大小" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="4" Text="强制" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="5" Text="状态" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="6" Text="发布时间" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="7" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Versions}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AppVersionRowVm">
+                <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,7">
+                  <Grid ColumnDefinitions="120,160,*,86,66,76,144,210">
+                    <TextBlock Grid.Column="0" Text="{Binding PlatformLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Padding="10,0" FontSize="12.5" />
+                    <TextBlock Grid.Column="1" Text="{Binding VersionDisplay}" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" />
+                    <TextBlock Grid.Column="2" Text="{Binding Raw.Title}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding FileSizeText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontSize="12" />
+                    <TextBlock Grid.Column="4" Text="{Binding ForceLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="5" Text="{Binding StatusLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="6" Text="{Binding PublishedText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Button Classes="primary" Content="{Binding PublishToggleLabel}" Padding="7,3" FontSize="11.5" IsVisible="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).CanChangeStatus}"
+                              Command="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).TogglePublishCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="secondary" Content="编辑" Padding="7,3" FontSize="11.5" IsVisible="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).CanEdit}"
+                              Command="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).EditRowCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="danger" Content="删" Padding="7,3" FontSize="11.5" IsVisible="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).CanDelete}"
+                              Command="{Binding $parent[UserControl].((vm:AclAppVersionViewModel)DataContext).DeleteRowCommand}" CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="14,8" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource InkSecondaryBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" />
+          <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

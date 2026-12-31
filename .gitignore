@@ -22,6 +22,13 @@ WindowsApp/.vs/
 WindowsApp/cmd/windowsapp/*.syso
 WindowsApp/build/windowsapp.ico
 
+# LinuxApp build outputs
+LinuxApp/dist/
+LinuxApp/**/bin/
+LinuxApp/**/obj/
+LinuxApp/.vs/
+*.rpm
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 

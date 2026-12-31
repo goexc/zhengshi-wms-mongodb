@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.TextPromptWindow"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock x:Name="TitleText" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+    <TextBlock x:Name="PromptText" FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" />
+    <TextBox x:Name="InputBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="160" />
+    <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12.5" IsVisible="False" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
+      <Button Classes="secondary" Content="取 消" Click="Cancel_OnClick" />
+      <Button x:Name="ConfirmBtn" Classes="primary" Content="确 认" Click="Confirm_OnClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

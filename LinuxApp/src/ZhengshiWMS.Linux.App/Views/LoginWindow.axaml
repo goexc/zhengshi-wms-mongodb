@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.ViewModels"
+        xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+        x:Class="ZhengshiWMS.Linux.App.Views.LoginWindow"
+        x:DataType="vm:LoginViewModel"
+        Title="正时 WMS · Linux 桌面端登录"
+        Width="480"
+        Height="560"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28">
+    <!-- 顶部品牌头 -->
+    <Border Grid.Row="0" Background="{StaticResource BrandTealBrush}" CornerRadius="12" Padding="20,18" Margin="0,0,0,18">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="正时 WMS 桌面端" Foreground="White" FontSize="22" FontWeight="Bold" />
+          <Border Grid.Column="1" Background="#115E59" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+            <TextBlock Text="{Binding EnvironmentBadge}" Foreground="#CCFBF1" FontSize="12" FontWeight="SemiBold" />
+          </Border>
+        </Grid>
+        <TextBlock Text="{Binding EnvironmentDetail}" Foreground="#CCFBF1" FontSize="12" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Border>
+
+    <!-- 登录表单卡片 -->
+    <Border Grid.Row="1" Classes="card" Padding="22">
+      <StackPanel Spacing="14">
+        <StackPanel Spacing="6">
+          <TextBlock Text="手机号" FontWeight="SemiBold" />
+          <TextBox x:Name="MobileBox"
+                   Text="{Binding Mobile}"
+                   IsEnabled="{Binding !IsBusy}"
+                   PlaceholderText="请输入登录手机号"
+                   KeyDown="Input_OnKeyDown" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="登录密码" FontWeight="SemiBold" />
+          <TextBox x:Name="PasswordBox"
+                   Text="{Binding Password}"
+                   IsEnabled="{Binding !IsBusy}"
+                   PasswordChar="{Binding ShowPassword, Converter={x:Static conv:BoolToPasswordCharConverter.Instance}}"
+                   PlaceholderText="请输入登录密码"
+                   KeyDown="Input_OnKeyDown" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,*,*">
+          <CheckBox Grid.Column="0" Content="记住手机号" IsChecked="{Binding RememberUser}" IsEnabled="{Binding !IsBusy}" />
+          <CheckBox Grid.Column="1" Content="保持登录状态" IsChecked="{Binding KeepLoggedIn}" IsEnabled="{Binding !IsBusy}" />
+          <CheckBox Grid.Column="2" Content="显示密码" IsChecked="{Binding ShowPassword}" IsEnabled="{Binding !IsBusy}" />
+        </Grid>
+
+        <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+          <TextBlock Text="{Binding StatusMessage}"
+                     Foreground="{Binding HasError, Converter={x:Static conv:BoolToStatusBrushConverter.Instance}}"
+                     FontSize="13"
+                     TextWrapping="Wrap" />
+        </Border>
+
+        <Button Classes="primary"
+                Content="登 录 系 统"
+                Command="{Binding LoginCommand}"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                FontSize="15"
+                Padding="0,11"
+                Margin="0,4,0,0" />
+      </StackPanel>
+    </Border>
+
+    <!-- 底部版本提示 -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="4,14,4,0">
+      <TextBlock Text="AlmaLinux 10 原生客户端 · 本地仅加密存储令牌，绝不保存明文密码"
+                 Foreground="{StaticResource InkMutedBrush}" FontSize="11.5" />
+      <TextBlock Grid.Column="1" Text="{Binding VersionText}"
+                 Foreground="{StaticResource InkMutedBrush}" FontSize="11.5" FontWeight="SemiBold" />
+    </Grid>
+  </Grid>
+</Window>

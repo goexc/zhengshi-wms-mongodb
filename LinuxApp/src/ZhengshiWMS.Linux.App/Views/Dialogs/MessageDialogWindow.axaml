@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.MessageDialogWindow"
+        Width="480"
+        SizeToContent="Height"
+        MinHeight="180"
+        MaxHeight="520"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="22">
+    <TextBlock x:Name="TitleText" Grid.Row="0" FontSize="17" FontWeight="Bold" Margin="0,0,0,12" TextWrapping="Wrap" />
+    <ScrollViewer Grid.Row="1" MaxHeight="320" VerticalScrollBarVisibility="Auto">
+      <TextBlock x:Name="BodyText" FontSize="14" LineHeight="22" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" />
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,18,0,0">
+      <Button x:Name="CancelBtn" Classes="secondary" Content="取 消" IsVisible="False" Click="CancelBtn_OnClick" />
+      <Button x:Name="OkBtn" Classes="primary" Content="确 定" Click="OkBtn_OnClick" />
+    </StackPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.ViewModels"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.DeliveryPrintPreviewWindow"
+        x:DataType="vm:DeliveryPrintPreviewViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1220"
+        Height="800"
+        MinWidth="960"
+        MinHeight="640"
+        WindowStartupLocation="CenterOwner">
+  <Grid ColumnDefinitions="340,14,*" Margin="16">
+    <!-- 左：打印参数与 CUPS 控制 -->
+    <Border Grid.Column="0" Classes="card">
+      <Grid RowDefinitions="*,Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12">
+            <TextBlock Text="送货单打印设置" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+            <StackPanel Spacing="4">
+              <TextBlock Text="纸型与进纸方向" FontWeight="SemiBold" />
+              <ComboBox ItemsSource="{Binding PaperPresets}" SelectedItem="{Binding SelectedPreset}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PaperPresetOption">
+                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="{Binding PaperGuide}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+              <TextBlock Text="打印联数" FontWeight="SemiBold" />
+              <ComboBox ItemsSource="{Binding CopyOptions}" SelectedItem="{Binding SelectedCopies}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DeliveryCopyOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="CUPS 打印机" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="secondary" Content="刷新队列" Command="{Binding RefreshPrintersCommand}" Padding="8,4" FontSize="12" />
+              </Grid>
+              <ComboBox ItemsSource="{Binding InstalledPrinters}"
+                        SelectedItem="{Binding SelectedPrinter}"
+                        PlaceholderText="未检测到 CUPS 打印机"
+                        HorizontalAlignment="Stretch" />
+              <TextBlock Text="{Binding PrinterStatus}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="10">
+              <TextBlock Text="{Binding StatusMessage}" FontSize="12.5" Foreground="#115E59" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
+          <Button Classes="primary" Content="CUPS 直接打印" Command="{Binding PrintDirectCommand}" IsEnabled="{Binding CanPrintDirect}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          <Button Classes="secondary" Content="导出 1:1 矢量 PDF…" Command="{Binding ExportPdfCommand}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          <Button Classes="secondary" Content="关闭预览" Click="Close_OnClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 右：1:1 所见即所得预览 -->
+    <Border Grid.Column="2" Classes="card">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+          <TextBlock Text="{Binding PageSummary}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="secondary" Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrev}" />
+            <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
+          </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Background="#E5E7EB" CornerRadius="8" Padding="16">
+          <Image Source="{Binding PreviewBitmap}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

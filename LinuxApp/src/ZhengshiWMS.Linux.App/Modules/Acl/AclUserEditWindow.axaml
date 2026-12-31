@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Acl"
+        xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Acl.AclUserEditWindow"
+        x:DataType="vm:AclUserEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="660"
+        SizeToContent="Height"
+        MinHeight="460"
+        MaxHeight="760"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="姓名（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Name}" />
+      </StackPanel>
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="登录手机号（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Mobile}" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10" IsVisible="{Binding !IsEdit}">
+        <TextBlock Text="初始登录密码（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Password}" PasswordChar="•" />
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10" IsVisible="{Binding IsEdit}">
+        <TextBlock Text="账号状态" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,90" Margin="0,0,0,10">
+        <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,8,0">
+          <TextBlock Text="所属部门" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+          <ComboBox ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:AclDepartmentItem"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3">
+          <TextBlock Text="性别" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+          <ComboBox ItemsSource="{Binding SexOptions}" SelectedItem="{Binding SelectedSex}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+      </Grid>
+
+      <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="邮箱（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Email}" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="备注（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Remark}" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+        <TextBlock Text="分配角色（可多选）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <Border Classes="card" Padding="8" MaxHeight="140">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding RoleChoices}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AclCheckOptionVm">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,2,14,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存用户" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+        xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Outbound.OutboundRemoveWindow"
+        x:DataType="vm:OutboundRemoveViewModel"
+        Title="{Binding WindowTitle}"
+        Width="620"
+        SizeToContent="Height"
+        MinHeight="320"
+        MaxHeight="740"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{Binding OrderCode, StringFormat='删除前影响核对 · {0}'}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="secondary" Content="重新预览" Command="{Binding RefreshPreviewCommand}" IsEnabled="{Binding CanRefresh}" Padding="10,5" />
+    </Grid>
+
+    <Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="8" Padding="12" IsVisible="{Binding IsBlocked}">
+      <TextBlock Text="{Binding BlockReasonDisplay, StringFormat='禁止删除：{0}'}" Foreground="#B91C1C" FontWeight="SemiBold" TextWrapping="Wrap" />
+    </Border>
+
+    <Border Classes="card" Padding="14" IsVisible="{Binding HasPreview}">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,*">
+          <TextBlock Grid.Column="0" Text="{Binding CustomerDisplay, StringFormat='客户：{0}'}" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="1" Text="{Binding StatusDisplay, StringFormat='状态：{0}'}" HorizontalAlignment="Right" />
+        </Grid>
+        <TextBlock Text="{Binding TransactionCountDisplay}" Foreground="{StaticResource InkSecondaryBrush}" FontSize="13" />
+        <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="应收扣减" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="删除前应收 → 删除后应收" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="贷项前 → 贷项后" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding ReceivableReductionDisplay}" FontWeight="Bold" Foreground="#B91C1C" Margin="0,4,0,0" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="{Binding ReceivableBeforeDisplay}" />
+              <TextBlock Text="→" />
+              <TextBlock Text="{Binding ReceivableAfterDisplay}" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="{Binding CreditBeforeDisplay}" />
+              <TextBlock Text="→" />
+              <TextBlock Text="{Binding CreditAfterDisplay}" FontWeight="SemiBold" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel Spacing="4" IsVisible="{Binding HasInventoryRestore}">
+          <TextBlock Text="库存批次恢复明细：" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+          <ItemsControl ItemsSource="{Binding InventoryRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="contracts:OutboundRemoveInventory">
+                <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                  <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Model}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" Margin="8,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding RestoreAvailableQuantity, StringFormat='恢复可用 +{0}'}" FontSize="12" Foreground="{StaticResource BrandTealBrush}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="13" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSubmitting}" />
+      <Button Classes="danger" Content="确认永久删除此出库单" Command="{Binding ConfirmRemoveCommand}" IsEnabled="{Binding CanSubmit}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

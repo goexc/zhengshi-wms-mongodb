@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Inbound"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Inbound.InboundRemoveWindow"
+        x:DataType="vm:InboundRemoveViewModel"
+        Title="{Binding WindowTitle}"
+        Width="620"
+        SizeToContent="Height"
+        MinHeight="300"
+        MaxHeight="720"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{Binding ReceiptCode, StringFormat='入库单删除影响核对 · {0}'}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="secondary" Content="重新预览" Command="{Binding RefreshPreviewCommand}" IsEnabled="{Binding CanRefresh}" Padding="10,5" />
+    </Grid>
+
+    <Border Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="8" Padding="12" IsVisible="{Binding IsBlocked}">
+      <TextBlock Text="{Binding BlockReasonDisplay, StringFormat='禁止删除：{0}'}" Foreground="#B91C1C" FontWeight="SemiBold" TextWrapping="Wrap" />
+    </Border>
+
+    <Border Classes="card" Padding="14" IsVisible="{Binding HasPreview}">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,*">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding PartnerLabel, StringFormat='{}{0}：'}" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBlock Text="{Binding PartnerNameDisplay}" FontWeight="SemiBold" />
+          </StackPanel>
+          <TextBlock Grid.Column="1" Text="{Binding FinanceStatusDisplay, StringFormat='财务状态：{0}'}" HorizontalAlignment="Right" />
+        </Grid>
+        <TextBlock Text="{Binding TransactionCountDisplay}" Foreground="{StaticResource InkSecondaryBrush}" FontSize="13" />
+
+        <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="账务冲销影响" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding BalanceLabel}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding CreditLabel}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding LedgerImpactDisplay}" FontWeight="Bold" Foreground="#B91C1C" Margin="0,4,0,0" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="{Binding BalanceBeforeDisplay}" />
+              <TextBlock Text="→" />
+              <TextBlock Text="{Binding BalanceAfterDisplay}" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="{Binding CreditBeforeDisplay}" />
+              <TextBlock Text="→" />
+              <TextBlock Text="{Binding CreditAfterDisplay}" FontWeight="SemiBold" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="13" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSubmitting}" />
+      <Button Classes="danger" Content="确认永久删除此入库单" Command="{Binding ConfirmRemoveCommand}" IsEnabled="{Binding CanSubmit}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

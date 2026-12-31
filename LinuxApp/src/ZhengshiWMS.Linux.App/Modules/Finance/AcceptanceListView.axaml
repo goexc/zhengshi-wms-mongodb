@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Finance"
+             xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Finance.AcceptanceListView"
+             x:DataType="vm:AcceptanceListViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,14">
+    <!-- KPI 汇总卡 -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*,*" Margin="0,0,0,10">
+      <Border Grid.Column="0" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="承兑总金额" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding TotalAmountText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="待兑付金额" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding PendingAmountText}" FontSize="16" FontWeight="Bold" Foreground="#B45309" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="已兑付金额" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding RedeemedAmountText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="3" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="已逾期金额" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding OverdueAmountText}" FontSize="16" FontWeight="Bold" Foreground="#B91C1C" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="4" Classes="card" Padding="12,10">
+        <StackPanel><TextBlock Text="已作废金额" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding VoidedAmountText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource InkMutedBrush}" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 筛选栏 -->
+    <Border Grid.Row="1" Classes="card" Padding="12" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="1.1*,1.1*,1*,96,104,108,108,Auto">
+        <TextBox Grid.Column="0" Text="{Binding Keyword}" PlaceholderText="票号 / 备注" Margin="0,0,6,0" KeyDown="Filter_OnKeyDown" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:CustomerItem"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="2" ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedEntity}" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:OperatingEntityOption"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="3" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="4" ItemsSource="{Binding DueStateOptions}" SelectedItem="{Binding SelectedDueState}" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Grid.Column="5" Text="{Binding DateStartText}" PlaceholderText="起 YYYY-MM-DD" Margin="0,0,6,0" KeyDown="Filter_OnKeyDown" />
+        <TextBox Grid.Column="6" Text="{Binding DateEndText}" PlaceholderText="止 YYYY-MM-DD" Margin="0,0,6,0" KeyDown="Filter_OnKeyDown" />
+        <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6">
+          <Button Classes="primary" Content="查询" Command="{Binding QueryCommand}" Padding="10,6" />
+          <Button Classes="secondary" Content="重置" Command="{Binding ResetCommand}" Padding="8,6" />
+          <Button Classes="primary" Content="+ 登记承兑" IsVisible="{Binding CanAdd}" Command="{Binding AddNewCommand}" Padding="10,6" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 承兑列表 -->
+    <Border Grid.Row="2" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="1.3*,1.1*,92,108,88,88,88,68,240" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="票据号码 / 备注" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="客户" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="经营主体" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="3" Text="票面金额" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="4" Text="收票日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="5" Text="到期日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="6" Text="兑付日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="7" Text="状态" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="8" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+          <Grid MinWidth="1020">
+            <ItemsControl ItemsSource="{Binding Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AcceptanceRowVm">
+                  <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,7">
+                    <Grid ColumnDefinitions="1.3*,1.1*,92,108,88,88,88,68,240">
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="10,0">
+                        <TextBlock Text="{Binding BillNumber}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Remark}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding CustomerName}" VerticalAlignment="Center" Padding="6,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding EntityName}" VerticalAlignment="Center" Padding="6,0" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding AmountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontWeight="Bold" Foreground="#B91C1C" FontSize="13" />
+                      <TextBlock Grid.Column="4" Text="{Binding ReceivedDateText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                      <TextBlock Grid.Column="5" Text="{Binding DueDateText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="6" Text="{Binding RedemptionDateText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+                      <TextBlock Grid.Column="7" Text="{Binding StatusLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+
+                      <WrapPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button Classes="primary" Content="兑付" Padding="8,3" FontSize="11.5" Margin="2" IsVisible="{Binding ShowRedeem}"
+                                Command="{Binding $parent[UserControl].((vm:AcceptanceListViewModel)DataContext).RedeemRowCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="编辑" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding ShowEdit}"
+                                Command="{Binding $parent[UserControl].((vm:AcceptanceListViewModel)DataContext).EditRowCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="撤销" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding ShowReverse}"
+                                Command="{Binding $parent[UserControl].((vm:AcceptanceListViewModel)DataContext).ReverseRowCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="凭证" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding HasAnnex}"
+                                Command="{Binding $parent[UserControl].((vm:AcceptanceListViewModel)DataContext).PreviewAnnexCommand}" CommandParameter="{Binding}" />
+                        <Button Classes="danger" Content="作废" Padding="7,3" FontSize="11.5" Margin="2" IsVisible="{Binding ShowVoid}"
+                                Command="{Binding $parent[UserControl].((vm:AcceptanceListViewModel)DataContext).VoidRowCommand}" CommandParameter="{Binding}" />
+                      </WrapPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="暂无客户承兑票据记录。" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" FontSize="14.5" Margin="24" />
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="3" Classes="card" Padding="14,8" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource InkSecondaryBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Content="上一页" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanPrevPage}" />
+          <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

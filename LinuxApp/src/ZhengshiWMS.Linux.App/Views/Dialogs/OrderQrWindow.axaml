@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.OrderQrWindow"
+        Title="送货单二维码"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12" HorizontalAlignment="Center">
+    <TextBlock x:Name="CodeText" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{StaticResource BrandTealBrush}" />
+    <TextBlock x:Name="MetaText" FontSize="13" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+    <Border Background="White" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="14" HorizontalAlignment="Center">
+      <Image x:Name="QrImage" Width="260" Height="260" Stretch="Uniform" />
+    </Border>
+    <TextBlock Text="移动端 App 扫码可直接定位本单并办理现场签收" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Center" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,6,0,0">
+      <Button Classes="secondary" Content="复制单号" Click="CopyCode_OnClick" />
+      <Button x:Name="PrintBtn" Classes="primary" Content="打开 A5R 打印预览" Click="Print_OnClick" />
+      <Button Classes="secondary" Content="关 闭" Click="Close_OnClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

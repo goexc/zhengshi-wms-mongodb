@@ -1,0 +1,193 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+        xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+        xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Outbound.OutboundFinanceApproveWindow"
+        x:DataType="vm:OutboundFinanceApproveViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1360"
+        Height="860"
+        MinWidth="1120"
+        MinHeight="680"
+        WindowStartupLocation="CenterOwner">
+  <Grid ColumnDefinitions="450,14,*" Margin="16">
+    <!-- 左侧：签字回单高清核对区 -->
+    <Border Grid.Column="0" Classes="card" Padding="14">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Grid.Row="0" Text="{Binding AnnexHeaderText}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" Margin="0,0,0,8" />
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+          <Button Classes="secondary" Content="上一张" Command="{Binding PrevAnnexCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+          <Button Classes="secondary" Content="下一张" Command="{Binding NextAnnexCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+          <Button Classes="secondary" Content="放大" Command="{Binding ZoomInCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+          <Button Classes="secondary" Content="缩小" Command="{Binding ZoomOutCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+          <Button Classes="secondary" Content="旋转" Command="{Binding RotateImageCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+          <Button Classes="secondary" Content="全屏查看" Command="{Binding OpenFullAnnexCommand}" Padding="8,4" FontSize="12" Margin="0,0,6,6" />
+        </WrapPanel>
+
+        <Border Grid.Row="2" Background="#1F2937" CornerRadius="8" ClipToBounds="True">
+          <Grid>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <Image Source="{Binding CurrentAnnexBitmap}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10">
+                <Image.RenderTransform>
+                  <TransformGroup>
+                    <ScaleTransform ScaleX="{Binding ImageZoom}" ScaleY="{Binding ImageZoom}" />
+                    <RotateTransform Angle="{Binding ImageRotation}" />
+                  </TransformGroup>
+                </Image.RenderTransform>
+              </Image>
+            </ScrollViewer>
+            <TextBlock Text="{Binding AnnexStatusText}" Foreground="#E5E7EB" FontSize="13.5" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="18" />
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+          <Button Classes="primary" Content="+ 财务补传回单照片" Command="{Binding UploadSupplementalAnnexCommand}" IsEnabled="{Binding !IsUploading}" FontSize="12.5" Padding="10,6" />
+          <Button Classes="secondary" Content="移除补充照" Command="{Binding RemoveCurrentAnnexCommand}" FontSize="12.5" Padding="10,6" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 右侧：核价明细与入账表单 -->
+    <Border Grid.Column="2" Classes="card" Padding="16">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+        <!-- 现场签收差异提示 -->
+        <Border Grid.Row="0" Background="{StaticResource WarningSoftBrush}" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding DeliveryAlertText}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding PartnerTaxBadgeText}" Foreground="{StaticResource BrandTealBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </Grid>
+        </Border>
+
+        <!-- 抬头字段 -->
+        <Grid Grid.Row="1" ColumnDefinitions="130,*,130,110,110" Margin="0,0,0,8">
+          <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,8,0">
+            <TextBlock Text="出库类型" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <ComboBox ItemsSource="{Binding OrderTypeOptions}" SelectedItem="{Binding SelectedType}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,8,0">
+            <TextBlock Text="我方经营主体" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <ComboBox ItemsSource="{Binding OperatingEntityOptions}" SelectedItem="{Binding SelectedOperatingEntity}" HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="contracts:OperatingEntityOption">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="3" Margin="0,0,8,0">
+            <TextBlock Text="签收日期" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBox Text="{Binding ReceiptDateText}" PlaceholderText="YYYY-MM-DD" />
+          </StackPanel>
+          <StackPanel Grid.Column="3" Spacing="3" Margin="0,0,8,0">
+            <TextBlock Text="运费(元)" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBox Text="{Binding CarrierCostText}" HorizontalContentAlignment="Right" />
+          </StackPanel>
+          <StackPanel Grid.Column="4" Spacing="3">
+            <TextBlock Text="其他费用(元)" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+            <TextBox Text="{Binding OtherCostText}" HorizontalContentAlignment="Right" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 计税方式 + 工具按钮 -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,10,0">
+            <TextBlock Text="主计税：" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" />
+            <Button Content="含税" Padding="10,5" CornerRadius="6" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsHeaderTaxIncluded, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsHeaderTaxIncluded, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SelectTaxModeCommand}" CommandParameter="tax_included" />
+            <Button Content="未税" Padding="10,5" CornerRadius="6" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsHeaderTaxExcluded, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsHeaderTaxExcluded, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SelectTaxModeCommand}" CommandParameter="tax_excluded" />
+          </StackPanel>
+          <TextBox Grid.Column="1" Text="{Binding Remark}" PlaceholderText="财务审核/单据备注…" Margin="0,0,10,0" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Classes="secondary" Content="一键带入未定价参考价" Command="{Binding ApplyAllReferencePricesCommand}" Padding="10,5" FontSize="12.5" />
+            <Button Classes="secondary" Content="+ 加料" IsVisible="{Binding CanModifyLines}" Command="{Binding AddMaterialsCommand}" Padding="10,5" FontSize="12.5" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 明细核价表 -->
+        <Grid Grid.Row="3" RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,110,130,175,54,96,46" Background="#F3F4F6" Margin="0,0,0,4">
+            <TextBlock Grid.Column="0" Text="物料（型号 / 名称 · 规格）" FontWeight="Bold" Padding="6,6" FontSize="12.5" />
+            <TextBlock Grid.Column="1" Text="实交数量" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+            <TextBlock Grid.Column="2" Text="单价(元)" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+            <TextBlock Grid.Column="3" Text="历史参考价 / 告警" FontWeight="Bold" Padding="6,6" FontSize="12.5" />
+            <TextBlock Grid.Column="4" Text="含税" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+            <TextBlock Grid.Column="5" Text="金额" FontWeight="Bold" HorizontalAlignment="Right" Padding="6,6" FontSize="12.5" />
+            <TextBlock Grid.Column="6" Text="删" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+          </Grid>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FinanceApproveLineVm">
+                  <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,6">
+                    <Grid ColumnDefinitions="*,110,130,175,54,96,46">
+                      <StackPanel Grid.Column="0" Margin="6,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding TitleDisplay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding SubDisplay}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="4,0" VerticalAlignment="Center" Spacing="2">
+                        <TextBox Text="{Binding QuantityText}" IsEnabled="{Binding CanEditQuantity}" HorizontalContentAlignment="Right" />
+                        <TextBlock Text="{Binding DiffHintText}" IsVisible="{Binding HasDiffHint}" FontSize="11" Foreground="#B45309" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding QtyAnomalyText}" IsVisible="{Binding IsQtyAnomaly}" FontSize="11" FontWeight="Bold" Foreground="#B91C1C" HorizontalAlignment="Right" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Margin="4,0" VerticalAlignment="Center" Spacing="2">
+                        <TextBox Text="{Binding PriceText}" PlaceholderText="0.000" HorizontalContentAlignment="Right" />
+                        <TextBlock Text="{Binding PriceDeviationText}" IsVisible="{Binding IsPriceDeviationWarning}" FontSize="11" FontWeight="Bold" Foreground="#B91C1C" HorizontalAlignment="Right" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="3" Margin="4,0" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding ReferenceHintText}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+                        <Button Classes="secondary" Content="采用" Padding="6,2" FontSize="11" HorizontalAlignment="Left"
+                                IsVisible="{Binding HasRefPrice}"
+                                Command="{Binding $parent[Window].((vm:OutboundFinanceApproveViewModel)DataContext).ApplyReferencePriceCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                      <CheckBox Grid.Column="4" IsChecked="{Binding TaxIncluded}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="5" Text="{Binding SubtotalText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0" />
+                      <Button Grid.Column="6" Classes="secondary" Content="删" Padding="6,3" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              IsEnabled="{Binding CanEditQuantity}"
+                              Command="{Binding $parent[Window].((vm:OutboundFinanceApproveViewModel)DataContext).RemoveLineCommand}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- 现场取消的原发物料追踪 -->
+          <Border Grid.Row="2" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,6,0,0" IsVisible="{Binding HasRemovedSnapshots}">
+            <TextBlock Text="提示：本单存在现场取消的原发物料，请对照左侧签字回单确认无误。" Foreground="#B91C1C" FontSize="12" />
+          </Border>
+        </Grid>
+
+        <!-- 汇总与错误 -->
+        <StackPanel Grid.Row="4" Spacing="6" Margin="0,10,0,0">
+          <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="12,8">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBlock Text="{Binding ArPostBadgeText}" Foreground="#115E59" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding TaxableAmountText, StringFormat='入开票池：{0}'}" FontWeight="SemiBold" Margin="0,0,18,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding TotalOrderAmountText, StringFormat='合计：{0}'}" FontSize="16" FontWeight="Bold" Foreground="#B91C1C" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="13" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 底部动作条 -->
+        <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+          <Button Grid.Column="0" Classes="danger" Content="退回重签" IsVisible="{Binding CanReject}" Command="{Binding RejectCommand}" IsEnabled="{Binding !IsBusy}" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+            <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Classes="primary" Content="确认核价审核并入账" Command="{Binding ApproveCommand}" IsEnabled="{Binding !IsBusy}" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

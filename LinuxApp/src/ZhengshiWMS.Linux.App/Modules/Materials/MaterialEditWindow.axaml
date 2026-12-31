@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Materials"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Materials.MaterialEditWindow"
+        x:DataType="vm:MaterialEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="660"
+        SizeToContent="Height"
+        MinHeight="400"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="物料名称（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Name}" PlaceholderText="如 内六角圆柱头螺钉" />
+      </StackPanel>
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="产品型号（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Model}" PlaceholderText="如 GB/T70.1-M8x25" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="规格描述" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Specification}" PlaceholderText="尺寸/牙距/公差" />
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="材质" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Material}" PlaceholderText="如 304不锈钢 / 碳钢" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="表面处理" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding SurfaceTreatment}" PlaceholderText="如 蓝白锌 / 发黑 / 达克罗" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="强度等级" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding StrengthGrade}" PlaceholderText="如 8.8级 / 12.9级 / A2-70" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="计量单位" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Unit}" PlaceholderText="件 / 千件 / kg" />
+      </StackPanel>
+      <StackPanel Grid.Row="3" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="通用参考价（选填，元）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding PriceText}" PlaceholderText="留空不改动历史价" HorizontalContentAlignment="Right" />
+      </StackPanel>
+
+      <TextBox Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding Remark}" PlaceholderText="备注说明（选填）" />
+    </Grid>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存物料" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

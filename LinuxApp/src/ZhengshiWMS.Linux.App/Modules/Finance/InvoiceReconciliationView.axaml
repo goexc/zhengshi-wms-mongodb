@@ -1,0 +1,151 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Finance"
+             xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+             xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Finance.InvoiceReconciliationView"
+             x:DataType="vm:InvoiceReconciliationViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="18,14">
+    <!-- 顶部方向切换 + 筛选栏 -->
+    <Border Grid.Row="0" Classes="card" Padding="14" Margin="0,0,0,10">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+            <Button Content="客户销项发票差额对账" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsCustomerSide, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsCustomerSide, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchSideCommand}" CommandParameter="customer" />
+            <Button Content="供应商进项发票差额对账" Padding="14,6" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsSupplierSide, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsSupplierSide, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchSideCommand}" CommandParameter="supplier" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+            <Button Classes="secondary" Content="导出 Excel 对账表" Command="{Binding ExportExcelCommand}" IsEnabled="{Binding CanExport}" />
+            <Button Classes="primary" Content="查询对账" Command="{Binding QueryCommand}" IsEnabled="{Binding !IsLoading}" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="1.2*,1.1*,120,120,Auto">
+          <TextBox Grid.Column="0" Text="{Binding Keyword}" PlaceholderText="往来单位名称搜索" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedEntity}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:OperatingEntityOption"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="2" Text="{Binding DateStartText}" PlaceholderText="起 YYYY-MM-DD" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <TextBox Grid.Column="3" Text="{Binding DateEndText}" PlaceholderText="止 YYYY-MM-DD" Margin="0,0,10,0" KeyDown="Filter_OnKeyDown" />
+          <CheckBox Grid.Column="4" Content="仅看有差额单位" IsChecked="{Binding OnlyNonzero}" VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 5 KPI 汇总卡 -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*,*" Margin="0,0,0,10">
+      <Border Grid.Column="0" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="对账往来单位" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding PartnerCountText}" FontSize="16" FontWeight="Bold" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="期初差额合计" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding TotalOpeningText}" FontSize="16" FontWeight="Bold" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="{Binding BusinessColumnHeader}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding TotalBusinessText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="3" Classes="card" Padding="12,10" Margin="0,0,8,0">
+        <StackPanel><TextBlock Text="{Binding InvoiceColumnHeader}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding TotalInvoiceText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+      <Border Grid.Column="4" Classes="card" Padding="12,10">
+        <StackPanel><TextBlock Text="{Binding GapColumnHeader}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" /><TextBlock Text="{Binding TotalGapText}" FontSize="16" FontWeight="Bold" Foreground="#B91C1C" Margin="0,3,0,0" /></StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 未定价告警条 -->
+    <Border Grid.Row="2" Background="#FEF2F2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,0,10" IsVisible="{Binding HasUnpricedTotal}">
+      <TextBlock Text="{Binding UnpricedSummaryText}" Foreground="#B91C1C" FontWeight="SemiBold" FontSize="12.5" />
+    </Border>
+
+    <!-- 对账明细列表（支持逐家展开月度明细） -->
+    <Border Grid.Row="3" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="1.5*,96,76,86,104,104,108,108,112,158" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="往来单位" FontWeight="Bold" FontSize="12" Padding="10,9" />
+          <TextBlock Grid.Column="1" Text="经营主体" FontWeight="Bold" FontSize="12" Padding="6,9" />
+          <TextBlock Grid.Column="2" Text="默认计税" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="3" Text="期初日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+          <TextBlock Grid.Column="4" Text="期初差额" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="5" Text="区间期初" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="6" Text="{Binding BusinessColumnHeader}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="7" Text="{Binding InvoiceColumnHeader}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="8" Text="{Binding GapColumnHeader}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,9" />
+          <TextBlock Grid.Column="9" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,9" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+          <Grid MinWidth="1080">
+            <ItemsControl ItemsSource="{Binding Partners}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ReconciliationPartnerRowVm">
+                  <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1">
+                    <StackPanel>
+                      <Grid ColumnDefinitions="1.5*,96,76,86,104,104,108,108,112,158" Margin="0,7">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="10,0">
+                          <TextBlock Text="{Binding PartnerName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding UnpricedHint}" IsVisible="{Binding HasUnpriced}" FontSize="11" Foreground="#B91C1C" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding EntityName}" FontSize="12" VerticalAlignment="Center" Padding="6,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding TaxLabel}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource BrandTealBrush}" />
+                        <TextBlock Grid.Column="3" Text="{Binding OpeningDateText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" />
+                        <TextBlock Grid.Column="4" Text="{Binding OpeningBalanceText}" FontSize="12.5" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" />
+                        <TextBlock Grid.Column="5" Text="{Binding RangeStartText}" FontSize="12.5" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" />
+                        <TextBlock Grid.Column="6" Text="{Binding PeriodBusinessText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" />
+                        <TextBlock Grid.Column="7" Text="{Binding PeriodInvoiceText}" FontSize="12.5" Foreground="{StaticResource BrandTealBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" />
+                        <TextBlock Grid.Column="8" Text="{Binding ClosingGapText}" FontSize="13" FontWeight="Bold" Foreground="#B91C1C" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" />
+
+                        <StackPanel Grid.Column="9" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Button Classes="secondary" Content="{Binding ExpandButtonText}" Padding="7,3" FontSize="11.5" IsVisible="{Binding HasMonthly}"
+                                  Command="{Binding $parent[UserControl].((vm:InvoiceReconciliationViewModel)DataContext).ToggleExpandCommand}" CommandParameter="{Binding}" />
+                          <Button Classes="secondary" Content="设期初" Padding="7,3" FontSize="11.5"
+                                  IsVisible="{Binding $parent[UserControl].((vm:InvoiceReconciliationViewModel)DataContext).CanEditOpening}"
+                                  Command="{Binding $parent[UserControl].((vm:InvoiceReconciliationViewModel)DataContext).EditOpeningCommand}" CommandParameter="{Binding}" />
+                        </StackPanel>
+                      </Grid>
+
+                      <!-- 展开的月度逐月对账明细 -->
+                      <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="24,8" IsVisible="{Binding IsExpanded}">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="90,*,*,*,*,80">
+                            <TextBlock Grid.Column="0" Text="月份" FontWeight="Bold" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                            <TextBlock Grid.Column="1" Text="当月业务应票" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                            <TextBlock Grid.Column="2" Text="当月实开/实收票" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                            <TextBlock Grid.Column="3" Text="当月净差额" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                            <TextBlock Grid.Column="4" Text="月末累计差额" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                            <TextBlock Grid.Column="5" Text="未定价" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                          </Grid>
+                          <ItemsControl ItemsSource="{Binding MonthlyRows}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ReconciliationMonthRowVm">
+                                <Grid ColumnDefinitions="90,*,*,*,*,80" Margin="0,2">
+                                  <TextBlock Grid.Column="0" Text="{Binding Month}" FontSize="12" FontWeight="SemiBold" />
+                                  <TextBlock Grid.Column="1" Text="{Binding BusinessText}" FontSize="12" HorizontalAlignment="Right" />
+                                  <TextBlock Grid.Column="2" Text="{Binding InvoiceText}" FontSize="12" HorizontalAlignment="Right" Foreground="{StaticResource BrandTealBrush}" />
+                                  <TextBlock Grid.Column="3" Text="{Binding DeltaText}" FontSize="12" HorizontalAlignment="Right" />
+                                  <TextBlock Grid.Column="4" Text="{Binding CumulativeGapText}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#B91C1C" />
+                                  <TextBlock Grid.Column="5" Text="{Binding UnpricedText}" FontSize="11.5" HorizontalAlignment="Right" Foreground="{StaticResource InkMutedBrush}" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="当前条件下暂无发票差额对账记录。" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" FontSize="14.5" Margin="24" />
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

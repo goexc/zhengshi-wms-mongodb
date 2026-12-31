@@ -1,0 +1,50 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{2B73C754-3F1E-4A31-9B18-8E5D1A293C01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZhengshiWMS.Core", "..\WindowsApp\src\ZhengshiWMS.Core\ZhengshiWMS.Core.csproj", "{C0EF886D-07FE-40FA-BBAB-689961290F22}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZhengshiWMS.Linux.Infrastructure", "src\ZhengshiWMS.Linux.Infrastructure\ZhengshiWMS.Linux.Infrastructure.csproj", "{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZhengshiWMS.Linux.App", "src\ZhengshiWMS.Linux.App\ZhengshiWMS.Linux.App.csproj", "{4C8E2D71-9A35-4F12-B814-2A69F1C40E22}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{9D41B802-6E23-4C5A-8F39-7B12A4E85D02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZhengshiWMS.Linux.Tests", "tests\ZhengshiWMS.Linux.Tests\ZhengshiWMS.Linux.Tests.csproj", "{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C0EF886D-07FE-40FA-BBAB-689961290F22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C0EF886D-07FE-40FA-BBAB-689961290F22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C0EF886D-07FE-40FA-BBAB-689961290F22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C0EF886D-07FE-40FA-BBAB-689961290F22}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4C8E2D71-9A35-4F12-B814-2A69F1C40E22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4C8E2D71-9A35-4F12-B814-2A69F1C40E22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4C8E2D71-9A35-4F12-B814-2A69F1C40E22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4C8E2D71-9A35-4F12-B814-2A69F1C40E22}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{C0EF886D-07FE-40FA-BBAB-689961290F22} = {2B73C754-3F1E-4A31-9B18-8E5D1A293C01}
+		{7F52A1B3-1C64-4B7C-9D21-6E78C3F92A11} = {2B73C754-3F1E-4A31-9B18-8E5D1A293C01}
+		{4C8E2D71-9A35-4F12-B814-2A69F1C40E22} = {2B73C754-3F1E-4A31-9B18-8E5D1A293C01}
+		{3E19F6A4-5B87-4D01-A62C-8F91D2B74C33} = {9D41B802-6E23-4C5A-8F39-7B12A4E85D02}
+	EndGlobalSection
+EndGlobal

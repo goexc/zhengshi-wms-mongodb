@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Acl"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Acl.AclNodeEditWindow"
+        x:DataType="vm:AclNodeEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="560"
+        SizeToContent="Height"
+        MinHeight="340"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,110">
+      <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+        <TextBlock Text="名称 / 标题（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Name}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="3">
+        <TextBlock Text="排序号" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding SortIdText}" HorizontalContentAlignment="Right" />
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="{Binding CodeOrPathLabel}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding CodeOrPath}" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsMenu}">
+      <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,8,0">
+        <TextBlock Text="前端组件路径（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding ComponentOrMethod}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="3">
+        <TextBlock Text="权限标识 Perms（按钮必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Perms}" />
+      </StackPanel>
+    </Grid>
+
+    <Grid ColumnDefinitions="140,*" IsVisible="{Binding IsMenu}">
+      <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+        <TextBlock Text="类型（0目录/1菜单/2按钮）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding NodeTypeOptions}" SelectedItem="{Binding NodeType}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <CheckBox Grid.Column="1" Content="在侧边栏隐藏此菜单" IsChecked="{Binding Hidden}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+    </Grid>
+
+    <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsApi}">
+      <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+        <TextBlock Text="HTTP 方法" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding HttpMethods}" SelectedItem="{Binding ComponentOrMethod}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="3">
+        <TextBlock Text="类型（0分组 / 1接口）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding NodeTypeOptions}" SelectedItem="{Binding NodeType}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="备注说明" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding Remark}" />
+    </StackPanel>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保 存" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

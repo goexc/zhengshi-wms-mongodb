@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Materials"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Materials.MaterialPricesWindow"
+        x:DataType="vm:MaterialPricesViewModel"
+        Title="{Binding WindowTitle}"
+        Width="740"
+        Height="520"
+        MinWidth="640"
+        MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18">
+    <TextBlock Grid.Row="0" Text="{Binding WindowTitle}" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" Margin="0,0,0,10" />
+
+    <Border Grid.Row="1" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="1.5*,110,100,110,74" Background="#F1F5F9">
+          <TextBlock Grid.Column="0" Text="客户 / 适用范围" FontWeight="Bold" FontSize="12" Padding="10,8" />
+          <TextBlock Grid.Column="1" Text="参考单价" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" Padding="6,8" />
+          <TextBlock Grid.Column="2" Text="生效日期" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,8" />
+          <TextBlock Grid.Column="3" Text="来源" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,8" />
+          <TextBlock Grid.Column="4" Text="操作" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Padding="4,8" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <ItemsControl ItemsSource="{Binding Prices}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MaterialPriceRowVm">
+                  <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,6">
+                    <Grid ColumnDefinitions="1.5*,110,100,110,74">
+                      <TextBlock Grid.Column="0" Text="{Binding CustomerName}" VerticalAlignment="Center" Padding="10,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding PriceText}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,0" FontWeight="Bold" Foreground="#B91C1C" FontSize="13" />
+                      <TextBlock Grid.Column="2" Text="{Binding SinceText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                      <TextBlock Grid.Column="3" Text="{Binding SourceLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                      <Button Grid.Column="4" Classes="danger" Content="删" Padding="8,2" FontSize="11.5" HorizontalAlignment="Center"
+                              IsVisible="{Binding CanDelete}"
+                              Command="{Binding $parent[Window].((vm:MaterialPricesViewModel)DataContext).DeletePriceCommand}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="暂无历史参考价记录。" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" Margin="20" />
+            <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource DangerBrush}" Margin="20" />
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Button Grid.Row="2" Classes="secondary" Content="关 闭" HorizontalAlignment="Right" Margin="0,10,0,0" Click="CloseButton_OnClick" />
+  </Grid>
+</Window>

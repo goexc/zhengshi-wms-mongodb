@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Partners"
+        xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Partners.PartnerEditWindow"
+        x:DataType="vm:PartnerEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="740"
+        SizeToContent="Height"
+        MinHeight="460"
+        MaxHeight="780"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,4,0,0">
+      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="名称（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Name}" PlaceholderText="输入单位全称或简称" />
+      </StackPanel>
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="编码（必填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Code}" PlaceholderText="如 KH001 / GYS001" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="主体性质" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="默认绑定经营主体" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding OperatingEntities}" SelectedItem="{Binding SelectedOperatingEntity}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:OperatingEntityOption"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3" Margin="0,0,10,10" IsVisible="{Binding ShowDefaultTaxMode}">
+        <TextBlock Text="默认计税方式" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding TaxModeOptions}" SelectedItem="{Binding SelectedTaxMode}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:TaxModeOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3" Margin="0,0,0,10" IsVisible="{Binding IsSupplier}">
+        <TextBlock Text="供应商等级（1-5）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding SupplierLevelOptions}" SelectedItem="{Binding SelectedLevel}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3" Margin="0,0,0,10" IsVisible="{Binding ShowOpeningReceivable}">
+        <TextBlock Text="期初应收余额（选填，元）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding OpeningReceivableText}" PlaceholderText="留空为 0" HorizontalContentAlignment="Right" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="负责人 / 联系人" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Manager}" PlaceholderText="姓名" />
+      </StackPanel>
+      <StackPanel Grid.Row="3" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="联系电话" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Contact}" PlaceholderText="手机或座机" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="4" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="统一社会信用代码" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Usci}" PlaceholderText="选填" />
+      </StackPanel>
+      <StackPanel Grid.Row="4" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="法定代表人 / 邮箱" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <Grid ColumnDefinitions="*,*">
+          <TextBox Grid.Column="0" Text="{Binding LegalRepresentative}" PlaceholderText="法人" Margin="0,0,6,0" />
+          <TextBox Grid.Column="1" Text="{Binding Email}" PlaceholderText="邮箱" />
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Spacing="8">
+        <TextBox Text="{Binding Address}" PlaceholderText="详细地址（选填）" />
+        <TextBox Text="{Binding Remark}" PlaceholderText="备注说明（选填）" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存档案" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

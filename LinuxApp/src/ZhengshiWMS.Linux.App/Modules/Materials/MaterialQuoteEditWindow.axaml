@@ -1,0 +1,94 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Materials"
+        xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Materials.MaterialQuoteEditWindow"
+        x:DataType="vm:MaterialQuoteEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="780"
+        Height="680"
+        MinWidth="680"
+        MinHeight="540"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,10">
+      <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+      <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="10,7">
+        <TextBlock Text="{Binding ContextBanner}" Foreground="#115E59" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <!-- 报价模式 + 公共字段 -->
+    <Border Grid.Row="1" Classes="card" Padding="12" Margin="0,0,0,10">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="Auto,*,100,120,120">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+            <Button Content="详细成本报价" Padding="10,5" CornerRadius="6" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsDetailedMode, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsDetailedMode, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchModeCommand}" CommandParameter="detailed" />
+            <Button Content="简单单价报价" Padding="10,5" CornerRadius="6" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Background="{Binding IsSimpleMode, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsSimpleMode, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    Command="{Binding SwitchModeCommand}" CommandParameter="simple" />
+          </StackPanel>
+          <TextBox Grid.Column="1" Text="{Binding Remark}" PlaceholderText="报价说明（选填）" Margin="0,0,8,0" />
+          <TextBox Grid.Column="2" Text="{Binding TaxRateText}" PlaceholderText="税率%" HorizontalContentAlignment="Right" Margin="0,0,8,0" />
+          <TextBox Grid.Column="3" Text="{Binding ValidFromText}" PlaceholderText="生效起" Margin="0,0,8,0" />
+          <TextBox Grid.Column="4" Text="{Binding ValidToText}" PlaceholderText="生效止" />
+        </Grid>
+
+        <Grid ColumnDefinitions="200,*" IsVisible="{Binding IsSimpleMode}">
+          <TextBox Grid.Column="0" Text="{Binding SimplePriceText}" PlaceholderText="不含税单价（元）" HorizontalContentAlignment="Right" />
+          <TextBlock Grid.Column="1" Text="简单模式下直接按不含税单价 + 税率自动核算最终含税报价。" Foreground="{StaticResource InkMutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 详细成本构成表 -->
+    <Border Grid.Row="2" Classes="card" Padding="12" IsVisible="{Binding IsDetailedMode}">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="单位成本明细构成（元）" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="secondary" Content="+ 增加费用项" Command="{Binding AddCostLineCommand}" Padding="9,4" FontSize="12" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding CostItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:QuoteCostLineVm">
+                <Grid ColumnDefinitions="36,1.2*,120,1.2*,52" Margin="0,4">
+                  <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Text="{Binding Name}" Margin="0,0,8,0" />
+                  <TextBox Grid.Column="2" Text="{Binding AmountText}" HorizontalContentAlignment="Right" Margin="0,0,8,0" />
+                  <TextBox Grid.Column="3" Text="{Binding Remark}" PlaceholderText="备注" Margin="0,0,6,0" />
+                  <Button Grid.Column="4" Classes="secondary" Content="删" Padding="7,3" FontSize="12"
+                          Command="{Binding $parent[Window].((vm:MaterialQuoteEditViewModel)DataContext).RemoveCostLineCommand}" CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,140,*" Margin="0,8,0,0">
+          <TextBlock Grid.Column="0" Text="目标单位利润（元）：" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+          <TextBox Grid.Column="1" Text="{Binding ProfitAmountText}" HorizontalContentAlignment="Right" />
+          <TextBlock Grid.Column="2" Text="{Binding TotalCostText, StringFormat='成本小计：{0}'}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <TextBlock Grid.Row="3" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <TextBlock Text="{Binding TaxAmountText, StringFormat='税额：{0}'}" FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding FinalPriceText, StringFormat='最终报价：{0}'}" FontSize="16" FontWeight="Bold" Foreground="#B91C1C" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+        <Button Classes="primary" Content="保存报价草稿" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

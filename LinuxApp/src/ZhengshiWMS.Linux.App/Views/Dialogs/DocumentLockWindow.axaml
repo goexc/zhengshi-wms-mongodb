@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.DocumentLockWindow"
+        Width="500"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock x:Name="TitleText" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+    <TextBlock x:Name="TargetSummaryText" FontSize="13" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" />
+
+    <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+      <StackPanel Spacing="8">
+        <TextBlock Text="请选择要操作的单据锁类型（至少选一项）：" FontWeight="SemiBold" FontSize="13" />
+        <CheckBox x:Name="FlagReconciled" Content="已对账锁（reconciled）— 防止调价/修正/删除破坏对账结果" IsChecked="True" />
+        <CheckBox x:Name="FlagInvoiced" Content="已开票锁（invoiced）— 防止已开具发票的单据被改动" />
+        <CheckBox x:Name="FlagSettled" Content="已回款/结款锁（settled）— 防止已结清单据被修改" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="RemarkLabel" Text="操作备注 / 解锁原因" FontSize="13" FontWeight="SemiBold" />
+      <TextBox x:Name="RemarkBox" AcceptsReturn="True" MinHeight="64" PlaceholderText="请填写备注（解锁时必填原因）…" />
+    </StackPanel>
+
+    <TextBlock x:Name="ErrorText" Foreground="{StaticResource DangerBrush}" FontSize="12.5" IsVisible="False" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
+      <Button x:Name="CancelBtn" Classes="secondary" Content="取 消" Click="Cancel_OnClick" />
+      <Button x:Name="SubmitBtn" Classes="primary" Content="确认提交" Click="Submit_OnClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

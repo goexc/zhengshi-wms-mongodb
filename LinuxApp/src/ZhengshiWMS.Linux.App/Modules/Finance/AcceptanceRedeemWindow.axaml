@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Finance"
+        xmlns:outvm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Finance.AcceptanceRedeemWindow"
+        x:DataType="vm:AcceptanceRedeemViewModel"
+        Title="{Binding WindowTitle}"
+        Width="620"
+        SizeToContent="Height"
+        MinHeight="340"
+        MaxHeight="640"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="确认承兑兑付核销" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+    <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="10,8">
+      <TextBlock Text="{Binding HeaderSummary}" Foreground="#115E59" FontWeight="SemiBold" TextWrapping="Wrap" />
+    </Border>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="兑付日期（YYYY-MM-DD）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding RedemptionDateText}" PlaceholderText="YYYY-MM-DD" />
+    </StackPanel>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="关联客户回款流水" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <ComboBox ItemsSource="{Binding MatchingPayments}" SelectedItem="{Binding SelectedPayment}" HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AcceptancePaymentChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
+
+    <StackPanel Spacing="3">
+      <TextBlock Text="兑付备注（选填）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+      <TextBox Text="{Binding Remark}" PlaceholderText="银行托收/贴现说明" />
+    </StackPanel>
+
+    <Border Classes="card" Padding="10,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Grid.Column="0" Classes="secondary" Content="+ 上传兑付回单" Command="{Binding UploadAnnexCommand}" IsEnabled="{Binding !IsUploading}" Padding="10,5" FontSize="12" />
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Attachments}" Margin="10,0" VerticalAlignment="Center">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="outvm:VoucherAnnexItemVm">
+              <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,6,0">
+                <TextBlock Text="{Binding FileName}" FontSize="11.5" VerticalAlignment="Center" />
+                <Button Classes="secondary" Content="×" Padding="4,1" FontSize="11"
+                        Command="{Binding $parent[Window].((vm:AcceptanceRedeemViewModel)DataContext).RemoveAnnexCommand}" CommandParameter="{Binding}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Grid.Column="2" Text="{Binding AnnexSummaryText}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSubmitting}" />
+      <Button Classes="primary" Content="确认兑付并核销应收" Command="{Binding ConfirmRedeemCommand}" IsEnabled="{Binding !IsSubmitting}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

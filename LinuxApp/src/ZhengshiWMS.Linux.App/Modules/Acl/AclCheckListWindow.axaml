@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Acl"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Acl.AclCheckListWindow"
+        x:DataType="vm:AclCheckListViewModel"
+        Title="{Binding WindowTitle}"
+        Width="680"
+        Height="640"
+        MinWidth="560"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="3" Margin="0,0,0,10">
+      <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+      <TextBlock Text="{Binding Subtitle}" FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+      <TextBox Grid.Column="0" Text="{Binding Keyword}" PlaceholderText="输入名称或路径关键词过滤…" Margin="0,0,8,0" />
+      <Button Grid.Column="1" Classes="secondary" Content="全选" Command="{Binding SelectAllVisibleCommand}" Padding="10,5" Margin="0,0,6,0" />
+      <Button Grid.Column="2" Classes="secondary" Content="全不选" Command="{Binding ClearAllVisibleCommand}" Padding="10,5" />
+    </Grid>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding FilteredOptions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AclCheckOptionVm">
+              <Border BorderBrush="#F1F5F9" BorderThickness="0,0,0,1" Padding="4,5">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding IndentedLabel}" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding SubText}" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" Margin="10,0,0,0" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <TextBlock Grid.Row="3" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <TextBlock Text="{Binding SelectedCountText}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource BrandTealBrush}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+        <Button Classes="primary" Content="保存授权配置" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

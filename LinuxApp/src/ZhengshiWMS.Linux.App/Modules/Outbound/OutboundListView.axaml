@@ -1,0 +1,349 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Outbound"
+             xmlns:contracts="using:ZhengshiWMS.Core.Contracts"
+             xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+             x:Class="ZhengshiWMS.Linux.App.Modules.Outbound.OutboundListView"
+             x:DataType="vm:OutboundListViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,14">
+    <!-- 顶部队列栏 + 扫码枪 + 高频操作 -->
+    <Border Grid.Row="0" Classes="card" Padding="14,12" Margin="0,0,0,10">
+      <Grid RowDefinitions="Auto,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+          <!-- 四队列切换 -->
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="全部单据"
+                    Background="{Binding IsQueueAll, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsQueueAll, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="16" Padding="14,6"
+                    Command="{Binding SwitchQueueCommand}" CommandParameter="0" />
+            <Button Content="{Binding PendingSignQueueLabel}"
+                    Background="{Binding IsQueuePendingSign, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsQueuePendingSign, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="16" Padding="14,6"
+                    Command="{Binding SwitchQueueCommand}" CommandParameter="1" />
+            <Button Content="{Binding PendingFinanceQueueLabel}"
+                    IsVisible="{Binding CanFinanceApprove}"
+                    Background="{Binding IsQueuePendingFinance, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsQueuePendingFinance, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="16" Padding="14,6"
+                    Command="{Binding SwitchQueueCommand}" CommandParameter="2" />
+            <Button Content="已签收"
+                    Background="{Binding IsQueueSigned, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsQueueSigned, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="16" Padding="14,6"
+                    Command="{Binding SwitchQueueCommand}" CommandParameter="3" />
+          </StackPanel>
+
+          <!-- 右侧核心动作按钮 -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="primary" Content="+ 极速开单" IsVisible="{Binding CanDispatch}" Command="{Binding NewDispatchCommand}" />
+            <Button Classes="secondary" Content="极速签收补录" IsVisible="{Binding CanFastOutbound}" Command="{Binding OpenFastReceiptCommand}" />
+            <Button Classes="secondary" Content="刷新" Command="{Binding QueryCommand}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 扫码枪连扫框 + 快捷类型 -->
+        <Grid Grid.Row="1" ColumnDefinitions="340,*,Auto">
+          <TextBox x:Name="ScanInputBox"
+                   Grid.Column="0"
+                   Text="{Binding ScanCode}"
+                   PlaceholderText="USB 扫码枪扫描送货单二维码（回车直查）…"
+                   KeyDown="ScanInputBox_OnKeyDown"
+                   Margin="0,0,12,0" />
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="类型：" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" FontSize="13" />
+            <Button Content="全部" Padding="10,4" FontSize="12.5" CornerRadius="12"
+                    Background="{Binding IsTypeAll, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsTypeAll, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Command="{Binding SelectTypeCommand}" CommandParameter="全部" />
+            <Button Content="销售出库" Padding="10,4" FontSize="12.5" CornerRadius="12"
+                    Background="{Binding IsTypeSale, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsTypeSale, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Command="{Binding SelectTypeCommand}" CommandParameter="销售出库" />
+            <Button Content="样品出库" Padding="10,4" FontSize="12.5" CornerRadius="12"
+                    Background="{Binding IsTypeSample, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsTypeSample, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Command="{Binding SelectTypeCommand}" CommandParameter="样品出库" />
+            <Button Content="赠品出库" Padding="10,4" FontSize="12.5" CornerRadius="12"
+                    Background="{Binding IsTypeGift, Converter={x:Static conv:BoolToChipBackgroundConverter.Instance}}"
+                    Foreground="{Binding IsTypeGift, Converter={x:Static conv:BoolToChipForegroundConverter.Instance}}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    Command="{Binding SelectTypeCommand}" CommandParameter="赠品出库" />
+            <ComboBox ItemsSource="{Binding PriceStatusOptions}"
+                      SelectedItem="{Binding SelectedPriceStatus}"
+                      IsVisible="{Binding ShowPriceStatusFilter}"
+                      Width="140"
+                      Margin="8,0,0,0">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PriceStatusFilterOption">
+                  <TextBlock Text="{Binding Label}" FontSize="12.5" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <TextBlock Grid.Column="2" Text="{Binding SummaryText}" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" FontSize="12.5" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- 细化筛选栏 + 扫码提示 -->
+    <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,10">
+      <Border Classes="card" Padding="12,10">
+        <Grid ColumnDefinitions="*,*,*,*,*,*,Auto">
+          <TextBox Grid.Column="0" Text="{Binding FilterCode}" PlaceholderText="单号筛选" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <TextBox Grid.Column="1" Text="{Binding FilterModel}" PlaceholderText="物料型号筛选" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <ComboBox Grid.Column="2" ItemsSource="{Binding CustomerFilterOptions}" SelectedItem="{Binding SelectedCustomer}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="contracts:CustomerItem">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Grid.Column="3" ItemsSource="{Binding OperatingEntityFilterOptions}" SelectedItem="{Binding SelectedOperatingEntity}" HorizontalAlignment="Stretch" Margin="0,0,8,0">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="contracts:OperatingEntityOption">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="4" Text="{Binding StartDateText}" PlaceholderText="起 YYYY-MM-DD" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <TextBox Grid.Column="5" Text="{Binding EndDateText}" PlaceholderText="止 YYYY-MM-DD" Margin="0,0,8,0" KeyDown="Filter_OnKeyDown" />
+          <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6">
+            <Button Classes="primary" Content="查询" Command="{Binding QueryCommand}" Padding="12,6" />
+            <Button Classes="secondary" Content="重置" Command="{Binding ResetFiltersCommand}" Padding="10,6" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="12,8" IsVisible="{Binding HasScanHint}">
+        <TextBlock Text="{Binding ScanHint}" Foreground="#115E59" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <!-- 经典黄底蓝线一体化纸单流 -->
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+      <Grid MinWidth="960">
+        <ItemsControl ItemsSource="{Binding Orders}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:OutboundOrderRowVm">
+              <Border Classes="voucher-card">
+                <StackPanel>
+                  <!-- 1. 纸单顶部工具条（状态标签 + 逐单互斥操作按钮） -->
+                  <Border Background="{StaticResource VoucherToolbarBgBrush}"
+                          BorderBrush="{StaticResource VoucherBorderBrush}"
+                          BorderThickness="0,0,0,1"
+                          CornerRadius="7,7,0,0"
+                          Padding="14,8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <ItemsControl ItemsSource="{Binding ToolbarFlags}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:VoucherBadgeVm">
+                            <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
+                              <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Classes="primary" Content="现场签收" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowReceiptButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).ConfirmReceiptOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="修改送货单" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowEditButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).EditOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="primary" Content="财务核价" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowFinanceApproveButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).FinanceApproveOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="调价" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowReviseButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).ReviseOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="原单修正" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowCorrectButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).CorrectOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="锁定" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowLockButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).LockOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="解锁" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowUnlockButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).UnlockOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="打印 A5R" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).PrintOrderCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="secondary" Content="二维码" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).ShowOrderQrCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="danger" Content="删除" Padding="10,4" FontSize="12.5" Margin="6,0,0,0"
+                                IsVisible="{Binding ShowDeleteButton}"
+                                Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).DeleteOrderCommand}"
+                                CommandParameter="{Binding}" />
+                      </WrapPanel>
+                    </Grid>
+                  </Border>
+
+                  <!-- 2. 纸单主体 -->
+                  <StackPanel Margin="18,14" Spacing="10">
+                    <!-- 三列抬头：左企业与标签 / 中印章与主标题 / 右单号与二维码 -->
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="{Binding OperatingEntityDisplayName}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" />
+                        <TextBlock Text="{Binding VoucherSubtitle}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+                        <ItemsControl ItemsSource="{Binding MastheadChips}" Margin="0,2,0,0">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:VoucherBadgeVm">
+                              <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="1" CornerRadius="4" Padding="7,2">
+                                <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}" FontSize="11.5" FontWeight="SemiBold" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+
+                      <!-- 居中状态印章 -->
+                      <Border Grid.Column="1" BorderBrush="{Binding StampBrush}" BorderThickness="2" CornerRadius="6" Padding="14,5" VerticalAlignment="Center" Margin="18,0">
+                        <TextBlock Text="{Binding StampText}" Foreground="{Binding StampBrush}" FontSize="15" FontWeight="Bold" />
+                      </Border>
+
+                      <!-- 右侧单号 + 二维码 -->
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
+                          <TextBlock Text="{Binding SerialCodeText}" FontSize="14.5" FontWeight="Bold" Foreground="#B91C1C" HorizontalAlignment="Right" />
+                          <TextBlock Text="{Binding MaterialCountText}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Right" />
+                        </StackPanel>
+                        <Border Background="White" BorderBrush="{StaticResource VoucherBorderBrush}" BorderThickness="1" Padding="3">
+                          <Image Source="{Binding QrBitmap}" Width="58" Height="58" Stretch="Uniform" />
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- 蓝线元数据区 -->
+                    <Border BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,1.5,0,1" Padding="0,7">
+                      <Grid ColumnDefinitions="2*,*,*,*">
+                        <TextBlock Grid.Column="0" Text="{Binding CustomerName, StringFormat='购货客户：{0}'}" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding DepartureDateText, StringFormat='出库日期：{0}'}" Foreground="{StaticResource InkSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding ReceiptDateText, StringFormat='签收日期：{0}'}" Foreground="{StaticResource InkSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="{Binding CarrierName, StringFormat='承运商：{0}'}" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Right" />
+                      </Grid>
+                    </Border>
+
+                    <!-- 内嵌物料明细表（严格隔离无价格权限） -->
+                    <Border BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="1">
+                      <StackPanel>
+                        <!-- 表头 -->
+                        <Grid ColumnDefinitions="44,1.3*,1.5*,1.9*,56,88,92,108" Background="#EEF4FF">
+                          <TextBlock Grid.Column="0" Text="序号" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="1" Text="物料名称" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" Padding="6,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="2" Text="型号" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" Padding="6,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="3" Text="规格" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" Padding="6,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="4" Text="单位" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" HorizontalAlignment="Center" Padding="4,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="5" Text="数量" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" HorizontalAlignment="Right" Padding="6,6" FontSize="12.5" />
+                          <TextBlock Grid.Column="6" Text="单价" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" HorizontalAlignment="Right" Padding="6,6" FontSize="12.5" IsVisible="{Binding CanViewPrice}" />
+                          <TextBlock Grid.Column="7" Text="金额" FontWeight="Bold" Foreground="{StaticResource VoucherBlueInkBrush}" HorizontalAlignment="Right" Padding="6,6" FontSize="12.5" IsVisible="{Binding CanViewPrice}" />
+                        </Grid>
+
+                        <!-- 明细行 -->
+                        <ItemsControl ItemsSource="{Binding MaterialRows}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:OutboundVoucherMaterialRowVm">
+                              <Border Background="{Binding IsEvenRow, Converter={x:Static conv:BoolToRowBackgroundConverter.Instance}}"
+                                      BorderBrush="#DBEAFE" BorderThickness="0,1,0,0">
+                                <Grid ColumnDefinitions="44,1.3*,1.5*,1.9*,56,88,92,108">
+                                  <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="4,5" FontSize="13" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" Padding="6,5" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="2" Text="{Binding Model}" VerticalAlignment="Center" Padding="6,5" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="3" Text="{Binding Specification}" VerticalAlignment="Center" Padding="6,5" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="4" Text="{Binding Unit}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="4,5" FontSize="13" />
+                                  <StackPanel Grid.Column="5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="6,4">
+                                    <TextBlock Text="{Binding QuantityText}" FontWeight="SemiBold" HorizontalAlignment="Right" FontSize="13" />
+                                    <TextBlock Text="{Binding DispatchDiffText}" IsVisible="{Binding HasDispatchDiff}" FontSize="11" Foreground="#B45309" HorizontalAlignment="Right" />
+                                  </StackPanel>
+                                  <TextBlock Grid.Column="6" Text="{Binding UnitPriceText}" IsVisible="{Binding CanViewPrice}"
+                                             Foreground="{Binding IsUnpriced, Converter={x:Static conv:BoolToStatusBrushConverter.Instance}}"
+                                             HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,5" FontSize="13" />
+                                  <TextBlock Grid.Column="7" Text="{Binding LineAmountText}" IsVisible="{Binding CanViewPrice}"
+                                             FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,5" FontSize="13" />
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 合计行 -->
+                        <Border Background="#FEF9C3" BorderBrush="{StaticResource VoucherBlueLineBrush}" BorderThickness="0,1,0,0" Padding="10,7">
+                          <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBlock Grid.Column="0" Text="{Binding ChineseUpperText}" IsVisible="{Binding CanViewPrice}" FontWeight="SemiBold" Foreground="{StaticResource VoucherBlueInkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding TotalQuantityText, StringFormat='合计数量：{0}'}" FontWeight="Bold" Margin="0,0,18,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding TotalAmountCurrencyText, StringFormat='合计金额：{0}'}" IsVisible="{Binding CanViewPrice}" FontWeight="Bold" FontSize="14.5" Foreground="#B91C1C" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 备注、三列签认栏与回单附件 -->
+                    <Grid ColumnDefinitions="2*,*,*" Margin="0,2,0,0">
+                      <TextBlock Grid.Column="0" Text="{Binding RemarkDisplay, StringFormat='备注：{0}'}" FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{Binding CreatorNameDisplay, StringFormat='开单：{0}'}" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" />
+                      <TextBlock Grid.Column="2" Text="{Binding ApprovedByDisplay, StringFormat='财务核验：{0}'}" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasAnnex}">
+                      <TextBlock Text="{Binding AnnexHeading}" FontSize="12.5" Foreground="{StaticResource BrandTealBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <ItemsControl ItemsSource="{Binding AnnexItems}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:VoucherAnnexItemVm">
+                            <Button Classes="secondary" Content="{Binding FileName}" Padding="8,3" FontSize="12" Margin="0,0,6,0"
+                                    Command="{Binding $parent[UserControl].((vm:OutboundListViewModel)DataContext).PreviewAnnexCommand}"
+                                    CommandParameter="{Binding}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="36" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="当前条件下暂无出库单，可调整筛选条件或点击右上角「+ 极速开单」。" Foreground="{StaticResource InkMutedBrush}" FontSize="15" />
+        </Border>
+      </Grid>
+    </ScrollViewer>
+
+    <!-- 底部分页条 -->
+    <Border Grid.Row="3" Classes="card" Padding="14,8" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding PageSummary}" VerticalAlignment="Center" Foreground="{StaticResource InkSecondaryBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Content="上一页" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanPrevPage}" />
+          <Button Classes="secondary" Content="下一页" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNextPage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

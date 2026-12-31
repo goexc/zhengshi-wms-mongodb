@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.Modules.Acl"
+        xmlns:fin="using:ZhengshiWMS.Linux.App.Modules.Finance"
+        x:Class="ZhengshiWMS.Linux.App.Modules.Acl.AclOperatingEntityEditWindow"
+        x:DataType="vm:AclOperatingEntityEditViewModel"
+        Title="{Binding WindowTitle}"
+        Width="720"
+        SizeToContent="Height"
+        MinHeight="460"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="{Binding WindowTitle}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource BrandTealBrush}" />
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="主体全称（必填，用于送货单打印抬头）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Name}" />
+      </StackPanel>
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="简称 / 编码" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <Grid ColumnDefinitions="*,110">
+          <TextBox Grid.Column="0" Text="{Binding ShortName}" PlaceholderText="简称" Margin="0,0,6,0" />
+          <TextBox Grid.Column="1" Text="{Binding Code}" PlaceholderText="编码" />
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="纳税人身份" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <ComboBox ItemsSource="{Binding TaxpayerOptions}" SelectedItem="{Binding SelectedTaxpayer}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="fin:FilterChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="统一社会信用代码（税号）" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Usci}" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3" Margin="0,0,10,10">
+        <TextBlock Text="法定代表人 / 联系电话" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <Grid ColumnDefinitions="*,*">
+          <TextBox Grid.Column="0" Text="{Binding LegalRepresentative}" PlaceholderText="法人" Margin="0,0,6,0" />
+          <TextBox Grid.Column="1" Text="{Binding Contact}" PlaceholderText="电话" />
+        </Grid>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="开户行 / 银行账号" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <Grid ColumnDefinitions="*,*">
+          <TextBox Grid.Column="0" Text="{Binding BankName}" PlaceholderText="开户行" Margin="0,0,6,0" />
+          <TextBox Grid.Column="1" Text="{Binding BankAccount}" PlaceholderText="账号" />
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Spacing="3" Margin="0,0,0,10">
+        <TextBlock Text="注册 / 发货地址" FontSize="12" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding Address}" />
+      </StackPanel>
+
+      <Grid Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="120,Auto,*" Margin="0,0,0,8">
+        <TextBox Grid.Column="0" Text="{Binding SortIdText}" PlaceholderText="排序号" Margin="0,0,12,0" />
+        <CheckBox Grid.Column="1" Content="设为默认经营主体" IsChecked="{Binding IsDefault}" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <TextBox Grid.Column="2" Text="{Binding Remark}" PlaceholderText="备注" />
+      </Grid>
+    </Grid>
+
+    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
+      <Button Classes="primary" Content="保存经营主体" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsSaving}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

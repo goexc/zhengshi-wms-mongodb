@@ -1,0 +1,124 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ZhengshiWMS.Linux.App.ViewModels"
+        xmlns:conv="using:ZhengshiWMS.Linux.App.Converters"
+        x:Class="ZhengshiWMS.Linux.App.Views.Dialogs.ConfirmReceiptWindow"
+        x:DataType="vm:ConfirmReceiptViewModel"
+        Title="{Binding WindowTitle}"
+        Width="980"
+        Height="720"
+        MinWidth="820"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="18">
+    <!-- 顶部说明条 -->
+    <Border Grid.Row="0" Background="{StaticResource BrandTealSoftBrush}" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+      <TextBlock Text="{Binding BannerText}" Foreground="#115E59" FontWeight="SemiBold" TextWrapping="Wrap" />
+    </Border>
+
+    <!-- 签收时间与涂改标注 -->
+    <Grid Grid.Row="1" ColumnDefinitions="240,Auto,*" Margin="0,0,0,12">
+      <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
+        <TextBlock Text="签收时间（北京时间）" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding ReceiptTimeText}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+      <CheckBox Grid.Column="1" Content="纸质送货单有涂改/手写加项" IsChecked="{Binding DeliveryHasMark}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Bottom" Margin="0,0,16,4" />
+      <StackPanel Grid.Column="2" Spacing="4">
+        <TextBlock Text="现场签收说明（可选）" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" />
+        <TextBox Text="{Binding DeliveryRemark}" IsEnabled="{Binding !IsBusy}" PlaceholderText="如现场少交/多交/加货说明…" />
+      </StackPanel>
+    </Grid>
+
+    <!-- 实交明细表 -->
+    <Border Grid.Row="2" Classes="card" Padding="12">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="核对实交物料明细" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="secondary" Content="+ 现场临时加货" Command="{Binding AddMaterialOnSiteCommand}" IsEnabled="{Binding !IsBusy}" />
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="44,*,120,210,84,64" Background="#F3F4F6" Margin="0,0,0,6">
+          <TextBlock Grid.Column="0" Text="序号" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="1" Text="物料（型号 / 名称 · 规格）" FontWeight="Bold" Padding="6,6" />
+          <TextBlock Grid.Column="2" Text="原发数量" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="3" Text="实交数量" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="4" Text="状态" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+          <TextBlock Grid.Column="5" Text="操作" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,6" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Lines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConfirmReceiptLineItem">
+                <Border BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="0,6">
+                  <Grid ColumnDefinitions="44,*,120,210,84,64">
+                    <TextBlock Grid.Column="0" Text="{Binding Index}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0">
+                      <TextBlock Text="{Binding PrimaryDisplay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding SecondaryDisplay}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding PlannedDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Button Classes="secondary" Content="−" Padding="8,4"
+                              Command="{Binding $parent[Window].((vm:ConfirmReceiptViewModel)DataContext).DecrementQuantityCommand}"
+                              CommandParameter="{Binding}" />
+                      <TextBox Text="{Binding ActualQuantityText}" Width="96" HorizontalContentAlignment="Right" PlaceholderText="必填" />
+                      <Button Classes="secondary" Content="+" Padding="8,4"
+                              Command="{Binding $parent[Window].((vm:ConfirmReceiptViewModel)DataContext).IncrementQuantityCommand}"
+                              CommandParameter="{Binding}" />
+                      <TextBlock Text="{Binding Unit}" VerticalAlignment="Center" Foreground="{StaticResource InkMutedBrush}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="4" Text="{Binding DiffBadge}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource BrandTealBrush}" />
+                    <Button Grid.Column="5" Classes="secondary" Content="删" Padding="8,4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Command="{Binding $parent[Window].((vm:ConfirmReceiptViewModel)DataContext).RemoveLineCommand}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- 回单照片附件区 -->
+    <Border Grid.Row="3" Classes="card" Padding="12" Margin="0,10,0,0">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="客户签字回单照片（上传至 outbound_receipt 目录）" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="secondary" Content="选择回单照片…" Command="{Binding PickAttachmentsCommand}" IsEnabled="{Binding !IsBusy}" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Attachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LocalAttachmentItem">
+              <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,8,6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding FileName}" FontSize="12.5" VerticalAlignment="Center" />
+                  <Button Content="×" Padding="4,0" FontSize="12" Background="Transparent" BorderThickness="0"
+                          Command="{Binding $parent[Window].((vm:ConfirmReceiptViewModel)DataContext).RemoveAttachmentCommand}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- 底部状态与按钮 -->
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <TextBlock Text="{Binding StatusMessage}"
+                 Foreground="{Binding HasError, Converter={x:Static conv:BoolToStatusBrushConverter.Instance}}"
+                 VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        <Button Classes="secondary" Content="取 消" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsBusy}" />
+        <Button Classes="primary" Content="确认签收并提交财务核价" Command="{Binding SubmitCommand}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>
